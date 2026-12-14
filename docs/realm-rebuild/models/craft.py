@@ -195,13 +195,31 @@ for j in [-1,1]:
 for i in range(7):
  x=(i-3)*.54
  board(x,.01,0,.53,.12,3.68,0x69422a)
+bake('farm',.006)
+start()
+for i in range(7):
+ x=(i-3)*.54
  for j in range(14):
   z=(j-6.5)*.25
   for k in range(2):
    a=x+random.uniform(-.196,.196);b=random.uniform(.58,1.05)
    beam((a,.1,z),(a+.14,b,z),.048,.051,moss)
    lathe(a+.14,b,z,[(0,.061),(.12,.098),(.32,.014)],random.choice([0xe6a23c,0xe9b851,0xffdc76]),5)
-bake('farm',.006)
+bake('wheat',.006)
+start()
+# Oak-splint grain basket, with a rolled rim and visible kernels.
+lathe(0,.71,.41,[(0,.163),(.247,.234),(.272,.238)],0x975b24,16)
+for j in range(6):
+ y=.73+j*.043;r=.18+j*.012
+ lathe(0,y,.41,[(0,r),(.024,r+.008)],0xd09552,16)
+for j in range(12):
+ a=j*pi/6
+ beam((.176*sin(a),.72,.41+.176*cos(a)),(.249*sin(a),.99,.41+.249*cos(a)),.017,.018,wood)
+lathe(0,.97,.41,[(0,.25),(.041,.249)],0xe6b774,16)
+for j in range(44):
+ a=j*2.3999;r=.194*math.sqrt(j/44)
+ lathe(r*sin(a),1.036-.25*r,.41+r*cos(a),[(0,.034),(.044,.013)],random.choice([0xeac572,0xdf9d39,0xf5da88]),5)
+bake('basket',.003)
 # The grain mill is a battered limewashed tower with a boarded cap and gallery.
 start()
 lathe(0,0,0,[(0,1.82),(.5,1.76),(4.9,1.18),(5.3,1.21)],0xf5d9a2,24)

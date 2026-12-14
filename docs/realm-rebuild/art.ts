@@ -316,6 +316,8 @@ await Promise.all(
     "wall1",
     "wall2",
     "farm",
+    "basket",
+    "wheat",
     "market",
   ].map(async (name) => {
     const res = await fetch(
@@ -403,6 +405,10 @@ export function animate(
       angle,
       limit,
     );
+    if (kind === "farm" && complete(h)) {
+      const growth = Math.max(0.09, Math.min(1, 1 - (h.ready - s.tick) / 200));
+      instances.push({ mesh: kit.get("wheat")!, x, z, angle, limit, growth });
+    }
     if (kind === "gate" && hp) {
       const target = h.open ? 1 : 0;
       const openness = target + ((gates.get(h.id) ?? target) - target) * 0.85;
@@ -423,6 +429,7 @@ export function animate(
     const x = w.x / 5,
       z = w.z / 5;
     const carry = w.phase === "Carrying timber" || w.phase === "Delivering";
+    const reap = w.phase === "Harvesting";
     const work = w.phase === "Building" || w.phase === "Gathering timber";
     const goal =
       w.path[0] ??
@@ -463,13 +470,14 @@ export function animate(
         "arm",
         i * 0.251,
         0.998,
-        carry
+        carry || w.cargo
           ? -1.22
-          : work
+          : work || reap
             ? -0.97 + Math.sin(s.tick * 0.54) * 0.56
             : -i * stride * 0.76,
       );
     }
+    if (w.cargo) part("basket", 0, 0, 0);
     if (carry)
       for (let i = 0; i < 3; i++)
         beam(

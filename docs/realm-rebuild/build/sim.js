@@ -29,6 +29,7 @@ function worker(id, x, z) {
         x: x * 5,
         z: z * 5,
         job: 0,
+        cargo: 0,
         phase: "Idle",
         time: 0,
         path: [],
@@ -45,6 +46,8 @@ function site(id, p, paint = 0, work = duration) {
         open: p.kind === "gate",
         hp: 2,
         repair: false,
+        ready: 0,
+        output: 0,
     };
 }
 export function initial(seed = 935) {
@@ -278,7 +281,7 @@ function command(s, c) {
             h.work = 0;
             break;
         case "cross": {
-            const w = s.workers.find((w) => !w.job && w.phase === "Idle");
+            const w = s.workers.find((w) => !w.job && !w.cargo && w.phase === "Idle");
             if (!w)
                 return "All workers busy";
             if (!route(s, position(w), [offset(h, 0, 2)]) ||
@@ -338,19 +341,99 @@ function update(s, w) {
         // A closed gate must not reserve a job indefinitely.
         phase(w, "Idle");
     }
+    if (w.blocked &&
+        !w.cargo &&
+        ["To the croft", "Collecting grain"].includes(w.phase))
+        phase(w, "Idle");
     if (!w.job) {
+        if (w.cargo) {
+            if (walk(s, w, [mill])) {
+                s.grain += w.cargo;
+                w.cargo = 0;
+                phase(w, "Idle");
+            }
+            return;
+        }
         if (!connected(s, position(w)))
             return;
         const next = s.sites.find((h) => !complete(h) &&
             !s.workers.some((a) => a.job === h.id) &&
             reachable(s, h));
-        if (!next)
-            return;
-        w.job = next.id;
-        phase(w, "To the mill");
+        if (next) {
+            w.job = next.id;
+            phase(w, "To the mill");
+        }
+        else {
+            // Oldest request wins. A building can reserve only one courier.
+            const requests = s.sites.filter((h) => complete(h) &&
+                h.ready <= s.tick &&
+                (h.kind === "farm" || (h.kind === "market" && s.grain >= 2)) &&
+                !s.workers.some((a) => a.job === h.id) &&
+                reachable(s, h));
+            requests.sort((a, b) => a.ready - b.ready || a.id - b.id);
+            const job = requests[0];
+            if (!job)
+                return;
+            w.job = job.id;
+            phase(w, job.kind === "farm" ? "To the croft" : "Collecting grain");
+        }
     }
     const h = s.sites.find((h) => h.id === w.job);
     switch (w.phase) {
+        case "To the croft":
+            if (walk(s, w, approach(h)))
+                phase(w, "Harvesting");
+            break;
+        case "Harvesting":
+            if (++w.time === 22) {
+                h.ready = s.tick + 200;
+                w.cargo = 3;
+                phase(w, "Hauling grain");
+            }
+            break;
+        case "Hauling grain":
+            if (walk(s, w, [mill])) {
+                s.grain += w.cargo;
+                h.output += w.cargo;
+                w.cargo = 0;
+                phase(w, "Idle");
+            }
+            break;
+        case "Collecting grain":
+            if (walk(s, w, [mill])) {
+                if (s.grain < 2) {
+                    phase(w, "Idle");
+                    break;
+                }
+                s.grain -= 2;
+                w.cargo = 2;
+                phase(w, "Supplying market");
+            }
+            break;
+        case "Supplying market":
+            if (walk(s, w, approach(h))) {
+                if (!reachable(s, h)) {
+                    w.job = 0;
+                    phase(w, "Returning");
+                    break;
+                }
+                phase(w, "Trading");
+            }
+            break;
+        case "Trading":
+            if (++w.time >= 14) {
+                if (!reachable(s, h)) {
+                    w.job = 0;
+                    phase(w, "Returning");
+                    break;
+                }
+                h.ready = s.tick + 100;
+                h.output += 3;
+                s.coins += 3;
+                w.cargo = 0;
+                phase(w, "Idle");
+            }
+            break;
         case "To the mill":
             if (walk(s, w, [mill]))
                 phase(w, "Gathering timber");
@@ -380,6 +463,7 @@ function update(s, w) {
             }
             if (++h.work === duration) {
                 h.hp = 2;
+                h.ready = s.tick + (h.kind === "farm" ? 200 : 0);
                 h.repair = false;
                 s.revision++;
                 phase(w, "Idle");
@@ -415,15 +499,11 @@ export function step(s, c) {
     if (s.tick % 200 === 0) {
         const count = (kind) => s.sites.filter((h) => h.kind === kind && complete(h) && reachable(s, h))
             .length;
-        s.grain += count("farm") * 3;
         if (s.grain >= 4 &&
             s.workers.length < Math.min(names.length, 1 + 2 * count("home"))) {
             s.grain -= 4;
             s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
         }
-        const trade = Math.min(count("market"), Math.floor(s.grain / 2));
-        s.grain -= 2 * trade;
-        s.coins += trade * 3;
     }
     return error;
 }
@@ -453,6 +533,12 @@ export function restore(raw) {
         s.workers.some((w) => !Array.isArray(w.path) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
+    for (const w of s.workers)
+        w.cargo ??= 0;
+    for (const h of s.sites) {
+        h.ready ??= s.tick;
+        h.output ??= 0;
+    }
     return s;
 }
 export class LocalTransport {

@@ -326,7 +326,7 @@ function ui(now) {
             : mode === "gate"
                 ? "Gates start open · Rotate to align"
                 : mode === "farm"
-                    ? "Produces 3 grain every 10 seconds"
+                    ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
                     : mode === "market"
                         ? "Trades 2 grain for 3 crowns"
                         : mode === "home"
@@ -341,6 +341,33 @@ function ui(now) {
                                             .slice(0, 3)
                                             .join(" / ")
                                         : "Drag to pan · right drag to turn · pinch or scroll to zoom";
+    if (h && complete(h) && now >= until) {
+        const courier = s.workers.find((w) => w.job === h.id);
+        if (h.kind === "farm") {
+            const remaining = Math.ceil((h.ready - s.tick) / hz);
+            $("status").textContent =
+                "Croft · " +
+                    (courier
+                        ? courier.name + " · " + courier.phase
+                        : remaining > 0
+                            ? "Ripe in " + remaining + "s"
+                            : "Ready for harvest") +
+                    " · " +
+                    h.output +
+                    " grain delivered";
+        }
+        if (h.kind === "market")
+            $("status").textContent =
+                "Market · " +
+                    (courier
+                        ? courier.name + " · " + courier.phase
+                        : s.grain < 2
+                            ? "Awaiting grain"
+                            : "Open") +
+                    " · " +
+                    h.output +
+                    " crowns earned";
+    }
     if (h && h.kind !== "mill" && !edge(h) && complete(h))
         $("hint").textContent = !quote
             ? "Disconnected · open a route to the mill"

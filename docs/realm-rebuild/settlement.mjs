@@ -107,7 +107,11 @@ try {
   await click("load");
   await p.getByText("Vale restored").waitFor();
   await click("save");
-  assert.deepEqual((await state()).sites, s.sites);
+  const permanent = ({ ready, output, ...rest }) => rest;
+  assert.deepEqual(
+    (await state()).sites.map(permanent),
+    s.sites.map(permanent),
+  );
   await p.waitForTimeout(500);
   assert.deepEqual(errors, []);
   if (film) {

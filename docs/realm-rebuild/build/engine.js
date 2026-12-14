@@ -16,7 +16,7 @@ if (!gl) {
 const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint; uniform float cutoff;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform float growth; uniform float cutoff;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
@@ -49,6 +49,11 @@ void main(){
  if(c.r>2.){
    C.r-=3.;
    P.y-=smoothstep(.22,.64,surface(P.xz).r)*.43;
+ }
+ if(growth<1.1){
+  P.y=.1+(P.y-.1)*growth;
+  P.x+=.046*sin(t*2.5+P.x*1.4+P.z)*P.y;
+  C=mix(vec3(.33,.52,.136),C,smoothstep(.63,1.,growth));
  }
  vec3 d=P-eye;
  float z=dot(d,F);
@@ -174,7 +179,8 @@ export function pick(x, y, level = 0) {
     return { x: at(0), z: at(2) };
 }
 export const instances = [];
-function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0) {
+function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0, growth = 2) {
+    gl.uniform1f(loc("growth"), growth);
     gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
     gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
     gl.uniform1f(loc("cutoff"), limit);
@@ -184,7 +190,7 @@ function drawAll(meshes) {
     for (const m of meshes)
         m.draw();
     for (const m of instances) {
-        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift);
+        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth);
         m.mesh.draw();
     }
     pose();

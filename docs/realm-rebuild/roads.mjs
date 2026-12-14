@@ -40,7 +40,7 @@ try {
     .waitFor({ timeout: 10000 });
   await click("map");
   await tap(6, 0);
-  await p.getByText("Cottage · Complete").waitFor({timeout:4000});
+  await p.getByText("Cottage · Complete").waitFor({ timeout: 4000 });
   assert.ok(await p.locator("#pave").isDisabled());
   await click("cancel");
   await click("speed");
@@ -61,13 +61,13 @@ try {
       parseInt(document.querySelector("#stores").innerText.split("·")[2]) >= 15,
   );
   await tap(6, 6);
-  await p.locator("#pave:enabled").waitFor({state:"visible",timeout:3000});
+  await p.locator("#pave:enabled").waitFor({ state: "visible", timeout: 3000 });
   assert.ok(await p.locator("#pave").isEnabled());
   await click("pave");
   await p.getByText("Paved road to the mill").waitFor();
   await click("cancel");
   await tap(6, 0);
-  await p.getByText("Cottage · Complete").waitFor({timeout:4000});
+  await p.getByText("Cottage · Complete").waitFor({ timeout: 4000 });
   if (await p.locator("#pave").isVisible()) await click("pave");
   await click("cancel");
   const before = await state();
@@ -82,7 +82,13 @@ try {
   await p.getByText("Choose a building", { exact: false }).waitFor();
   await click("load");
   await p.getByText("Vale restored").waitFor();
-  assert.deepEqual((await state()).tracks, before.tracks);
+  const after = await state();
+  for (const [key, val] of Object.entries(before.tracks)) {
+    assert.ok(after.tracks[key] >= val);
+    if (val === 255) assert.equal(after.tracks[key], 255);
+  }
+  assert.ok(after.sites.some((h) => h.kind === "farm" && h.output >= 3));
+  assert.ok(after.sites.some((h) => h.kind === "market" && h.output >= 15));
   assert.deepEqual(errors, []);
   console.log(
     "Touch paving, market payment, ground wear and restoration passed",

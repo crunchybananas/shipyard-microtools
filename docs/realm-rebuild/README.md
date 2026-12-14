@@ -15,7 +15,7 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 
 ## Settlement economy
 
-Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Every ten simulation seconds each croft grows three grain. If housing and four grain are available, one new worker moves in, up to ten. Markets trade two surplus grain for three crowns apiece. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
+Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
 
 ## Development
 
@@ -36,6 +36,6 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 
 ## Recorded evidence
 
-[Gameplay recording](settlement.webm) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+[Gameplay recording](settlement.webm) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
 
 The settlement scenario uses emulated touch in Chrome on the Mini. It orders a perimeter with fifteen connected wall sections and one gate, two markets, two crofts and two additional cottages. The save includes 24 structures with the starter cottage and mill. The original release's single-worker screenshots are retained separately. Physical touchscreen behavior, other browsers and overnight stability remain unverified.

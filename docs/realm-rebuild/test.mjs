@@ -136,3 +136,42 @@ import { road, mill, paved } from "./build/sim.js";
     "Road cost, shared paving, saved wear and faster worker detours passed",
   );
 }
+{
+  const s = initial();
+  s.grain = 0;
+  step(s, {
+    tick: s.tick,
+    type: "build",
+    plans: [
+      { kind: "farm", x: 0, z: 0, vertical: false },
+      { kind: "market", x: 6, z: 6, vertical: false },
+    ],
+  });
+  const until = (check) => {
+    const t = s.tick;
+    while (!check()) {
+      assert.ok(s.tick - t < 900);
+      step(s);
+    }
+  };
+  until(() => s.workers.some((w) => w.phase === "Hauling grain"));
+  assert.equal(s.grain, 0);
+  assert.equal(s.coins, 0);
+  const snap = JSON.stringify(s);
+  until(() => s.workers.some((w) => w.phase === "Supplying market"));
+  assert.equal(s.grain, 1);
+  assert.equal(s.coins, 0);
+  const removed = restore(JSON.stringify(s));
+  step(removed, { type: "remove", tick: removed.tick, id: 4 });
+  for (let i = 0; i < 100; i++) step(removed);
+  assert.equal(removed.coins, 0);
+  assert.equal(removed.grain, 3);
+  until(() => s.coins === 3);
+  assert.equal(s.sites.find((h) => h.id === 4).output, 3);
+  const replay = restore(snap);
+  while (replay.tick < s.tick) step(replay);
+  assert.deepEqual(replay, s);
+  console.log(
+    "Grain is delivered before sale, returned on cancellation and preserved mid-haul",
+  );
+}
