@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown() {
+async function measureTown(night) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -31,6 +31,12 @@ async function measureTown() {
     if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR)
       throw Error("WebGL failure in " + name);
   };
+  if (night) {
+    for (let i = 0; i < 3; i++) click("light");
+    await sleep(100);
+    if (document.querySelector("#light").textContent !== "Night")
+      throw Error("Night override missing");
+  }
   await measure("opening", 180);
   const town = initial(185);
   const plans = [
@@ -167,7 +173,23 @@ try {
   p.on("pageerror", (e) => errors.push(e));
   await p.goto("http://127.0.0.1:8743/realm-rebuild/");
   await p.getByText("Choose a building", { exact: false }).waitFor();
-  console.log(await p.evaluate(measureTown));
+  const night = process.argv.includes("--night");
+  console.log(await p.evaluate(measureTown, night));
+  if (night && process.argv.includes("--shots")) {
+    await p.click("#cancel");
+    await p.evaluate(async () => {
+      const { cam } = await import("./build/engine.js");
+      Object.assign(cam, { x: 0, z: 5, pitch: 0.56, yaw: -0.35, dist: 38 });
+    });
+    for (const [name, presses] of [
+      ["night", 0],
+      ["dusk", 3],
+    ]) {
+      for (let i = 0; i < presses; i++) await p.click("#light");
+      await p.waitForTimeout(2500);
+      await p.screenshot({ path: name + ".jpg", quality: 90 });
+    }
+  }
   if (errors.length) throw errors[0];
 } finally {
   await b.close();

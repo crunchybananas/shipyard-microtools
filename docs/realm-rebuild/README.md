@@ -13,6 +13,12 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
+## Changing light
+
+The clock next to Realm starts at 09:15. A day lasts 24 minutes at 1× speed. Tap the clock to cycle through Day, Dusk, Night and the live clock. A fixed view changes the lighting on this device only. The simulation and guildhall hands keep moving. Returning to live lighting follows the saved tick.
+
+Finished houses, markets, the mill, gates and the guildhall add lamps. Workers carry their own lanterns after dark. Light pools approximate spill across surfaces without checking every wall for occlusion.
+
 ## Building progress
 
 Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching timber. Green means the bundle is being unloaded. Red marks a disconnected site. Tap a plot to see its assigned worker and task. Lumber stacks shrink as crews raise the frame, fit trusses and finish the roof. Scaffolds flank the gate so the central opening stays visible. A repair keeps the old section's collision until the last step.
@@ -54,13 +60,13 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 
 ## Measuring a full town
 
-With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing.
+With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.
 
 ## Recorded evidence
 
 [Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The settlement recording below includes the controls, building previews and loading screen.
 
-[Gameplay recording](settlement.webm) · [Phone view](phone.jpg) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+[Dusk](dusk.jpg) · [Night](night.jpg) · [Gameplay recording](settlement.webm) · [Phone view](phone.jpg) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
 
 Run `node palette.mjs` with the local server running to test six touch layouts and recovery from a failed model request. Add `--shot` to update the phone screenshot.
 

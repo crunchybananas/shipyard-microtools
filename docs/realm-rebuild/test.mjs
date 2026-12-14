@@ -550,3 +550,40 @@ import { bridgeOpen, toll } from "./build/sim.js";
     `Gate timing sweep passed for ${closed} closures and ${occupied} occupied crossings`,
   );
 }
+
+import { daylight, localTick, lamps } from "./build/lighting.js";
+{
+  const s = initial();
+  const n = lamps(s).length;
+  assert.equal(localTick(0), 11100);
+  assert.equal(localTick(17700), 0);
+  for (let tick = 0; tick < 28800; tick += 5) {
+    const sky = daylight(tick, 0);
+    assert.deepEqual(sky, daylight(tick + 28800, 0));
+    assert.ok(Math.abs(Math.hypot(...sky.dir) - 1) < 1e-9);
+    assert.ok(sky.dir[1] > 0 && Math.hypot(sky.dir[0], sky.dir[2]) > 0.1);
+  }
+  for (const look of [1, 2, 3])
+    assert.deepEqual(daylight(23, look), daylight(15000, look));
+  assert.equal(
+    step(s, {
+      type: "build",
+      tick: 0,
+      plans: [{ kind: "home", x: 0, z: 0, vertical: false, facing: 1 }],
+    }),
+    "",
+  );
+  assert.equal(lamps(s).length, n);
+  for (let i = 0; i < 500; i++) step(s);
+  assert.equal(lamps(s).length, n + 1);
+  const lamp = lamps(s).at(-1);
+  assert.ok(lamp.x < -2 && Math.abs(lamp.z - 0.56) < 0.001);
+  const copy = restore(JSON.stringify(s));
+  assert.deepEqual(lamps(copy), lamps(s));
+  assert.deepEqual(daylight(copy.tick, 0), daylight(s.tick, 0));
+  assert.equal(step(s, { type: "remove", tick: s.tick, id: 3 }), "");
+  assert.equal(lamps(s).length, n);
+  console.log(
+    "Clock wraps, sun vectors, light overrides and restored porch lights passed",
+  );
+}

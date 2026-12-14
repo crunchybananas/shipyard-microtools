@@ -1,3 +1,5 @@
+import { deck } from "./terrain.js";
+import { daylight, lamps } from "./lighting.js";
 import { paved } from "./sim.js";
 import { height } from "./terrain.js";
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -20,7 +22,8 @@ uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;unif
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
-const vec3 L=vec3(-.68,.64,.36);
+uniform vec3 L,weather;
+uniform highp sampler2D lights;
 vec3 light(vec3 p){
  vec3 r=normalize(cross(L,vec3(0,1,0)));
  return vec3(dot(p,r),dot(p,cross(r,L)),-dot(p,L))/vec3(32,32,80);
@@ -75,10 +78,26 @@ float noise(vec2 p){
 }
 void main(){
  vec3 d=normalize(mode==2?P:P-eye);
- float glow=pow(max(dot(d,normalize(vec3(-.65,.28,-1))),0.),12.);
- vec3 mist=mix(vec3(.81,.85,.84),vec3(1.,.84,.63),glow);
- vec3 sky=mix(mist,vec3(.22,.55,.72),smoothstep(-.05,.72,d.y));
- if(mode==2){frag=vec4(sky+pow(glow,500.),1);return;}
+ float day=mode==4?1.:weather.x,dusk=mode==4?0.:weather.y,night=mode==4?0.:weather.z;
+ float starDot=max(dot(d,L),0.);
+ float glow=pow(starDot,12.);
+ vec3 mist=mix(vec3(.17,.245,.405),vec3(.81,.85,.84),day);
+ mist=mix(mist,vec3(1.,.54,.29),dusk*(.52+.48*glow));
+ mist=mix(mist,vec3(1.,.86,.64),glow*day);
+ vec3 zenith=mix(vec3(.025,.049,.137),vec3(.22,.55,.72),day);
+ zenith=mix(zenith,vec3(.21,.235,.43),dusk*.7);
+ if(mode==2){
+  vec3 sky=mix(mist,zenith,smoothstep(-.05,.72,d.y));
+  vec2 uv=d.xz/max(.055,d.y+.08);
+  vec2 drift=uv*vec2(.53,1.)+vec2(t*.006,0.);
+  float cloud=noise(drift)*.56+noise(drift*2.24)*.27+noise(drift*5.6)*.17;
+  sky=mix(sky,mix(vec3(.24,.26,.38),vec3(1.,.89,.76),day+dusk*.44),smoothstep(.49,.78,cloud)*.64*smoothstep(.015,.2,d.y));
+  vec2 stars=uv*56.;
+  float speck=hash(floor(stars));
+  sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
+  sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
+  frag=vec4(sky,1);return;
+ }
  if(mode==3){frag=vec4(C,1);return;}
  if(P.y>cutoff)discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
@@ -115,7 +134,11 @@ void main(){
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
   albedo*=.84+grain*.17+wood*.16;
  }
- vec3 col=albedo*(vec3(.55,.63,.77)+vec3(.78,.59,.31)*max(dot(N,L),0.)*sh);
+ vec3 ambient=mix(vec3(.215,.29,.505),vec3(.55,.63,.77),day);
+ ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
+ vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
+ direct=mix(direct,vec3(1.21,.535,.199),dusk);
+ vec3 col=albedo*(ambient+direct*max(dot(N,L),0.)*sh);
  if(C.r<0.){
  // The current bends with the same river bed as terrain.ts.
  float bend=P.z+24.+5.*sin(P.x*.12);
@@ -132,6 +155,21 @@ void main(){
  col+=.085*(ripple-.5)+.05*(eddy-.5);
  col*=mix(vec3(.53,.68,.74),vec3(1.),sh);
  col+=sh*smoothstep(.76,.94,ripple)*(.12+1.65*pow(eddy,3.));
+ }
+ float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
+ if(C.r<0.){
+   col*=mix(vec3(.26,.34,.56),vec3(1.),day);
+   col+=dusk*vec3(.49,.13,.051)*(.44+grain*.31);
+ }
+ if(lampsOn>0.){
+   vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
+   float h=P.y-lamp.g*5.1;
+   float intensity=lamp.r*lampsOn/(1.+h*h*.139);
+   intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
+   col+=(albedo*.87+.23)*vec3(1.27,.66,.197)*intensity;
+   col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
+   if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38)
+    col=mix(col,vec3(1.22,.754,.291),lampsOn);
  }
  if(C.r>1.)col=C;
  if(mode==4)col=pow(col,vec3(.83))*1.2;
@@ -246,10 +284,68 @@ function uploadPaths(state) {
     lastState = state;
     lastVersion = state.trackVersion;
 }
+// Rasterize small pools only after a topology change. RG stores light energy
+// and the height of the dominant lamp. One lookup covers the whole valley.
+const size = 320, lightMap = gl.createTexture(), radiance = new Uint8Array(size * size * 2);
+gl.activeTexture(gl.TEXTURE2);
+gl.bindTexture(gl.TEXTURE_2D, lightMap);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, size, size);
+for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.uniform1i(loc("lights"), 2);
+gl.activeTexture(gl.TEXTURE0);
+let sources;
+const mobile = new Uint8Array(radiance.length);
+let lastLightTick = -1;
+function updateLights(state, moving) {
+    const list = lamps(state);
+    const tick = moving ? state.tick : -1;
+    if (list === sources && lastLightTick === tick)
+        return;
+    lastLightTick = tick;
+    if (list !== sources) {
+        sources = list;
+        radiance.fill(0);
+        for (const { x, y, z, radius } of list) {
+            const u = (x + 40) * 4 - 0.5, v = (z + 40) * 4 - 0.5, r = radius * 4;
+            for (let a = Math.floor(u - r); a <= u + r; a++)
+                for (let b = Math.floor(v - r); b <= v + r; b++) {
+                    const i = (b * size + a) * 2;
+                    const f = Math.max(0, 1 - ((a - u) ** 2 + (b - v) ** 2) / (r * r));
+                    const strength = Math.round(f * f * 209);
+                    if (strength > radiance[i])
+                        radiance[i + 1] = Math.round(y * 50);
+                    radiance[i] = Math.min(255, radiance[i] + strength);
+                }
+        }
+    }
+    // Merge by maximum, so several carriers sharing a path cannot overexpose it.
+    if (moving) {
+        mobile.set(radiance);
+        for (const w of state.workers) {
+            const u = (w.x / 5 + 40) * 4 - 0.5, v = (w.z / 5 + 40) * 4 - 0.5;
+            for (let a = Math.floor(u - 6); a <= u + 6; a++)
+                for (let b = Math.floor(v - 6); b <= v + 6; b++) {
+                    const i = (b * size + a) * 2;
+                    const falloff = Math.max(0, 1 - ((a - u) ** 2 + (b - v) ** 2) / 36);
+                    const strength = 105 * falloff * falloff;
+                    if (mobile[i] >= strength)
+                        continue;
+                    mobile[i] = strength;
+                    mobile[i + 1] = Math.round((deck(w.z / 5) + 0.72) * 50);
+                }
+        }
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RG, gl.UNSIGNED_BYTE, moving ? mobile : radiance);
+    gl.activeTexture(gl.TEXTURE0);
+}
 // Render the build palette once with the same meshes used in the valley.
 // The transparent canvas is copied before the first world frame.
 export function portrait(dist, level) {
     const previous = { ...cam };
+    gl.uniform3f(loc("L"), -0.68, 0.64, 0.36);
     Object.assign(cam, { x: 0, z: 0, yaw: -0.48, pitch: 0.47, dist });
     canvas.width = 176;
     canvas.height = 136;
@@ -271,7 +367,11 @@ export function portrait(dist, level) {
     instances.length = 0;
     return canvas.toDataURL();
 }
-export function render(time, meshes, state, guide) {
+export function render(time, meshes, state, guide, look = 0) {
+    const { day, dusk, night, dir } = daylight(state.tick, look);
+    gl.uniform3fv(loc("L"), dir);
+    gl.uniform3f(loc("weather"), day, dusk, night);
+    updateLights(state, day < 1);
     uploadPaths(state);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);

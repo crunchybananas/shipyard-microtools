@@ -427,6 +427,34 @@
       color: var(--brass);
       max-width: 440px;
     }
+    header small {
+      align-self: center;
+    }
+    #light {
+      position: absolute;
+      right: 8px;
+      top: 1px;
+      padding: 0 8px;
+      min-height: 30px;
+      font-size: 11px;
+      color: #ffda91;
+      font-variant-numeric: tabular-nums;
+      background: transparent;
+      border-color: transparent;
+    }
+    @media (max-width: 800px), (max-height: 500px) {
+      #light {
+        min-height: 24px;
+        top: 0;
+        right: 4px;
+        font-size: 10px;
+      }
+    }
+    @media (max-height: 500px) and (min-width: 540px) {
+      header strong {
+        padding-right: 55px;
+      }
+    }
   </style>
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
@@ -454,6 +482,11 @@
       />
     </svg>
     <small>Realm</small><strong>Oakmoot Vale</strong>
+    <button
+      id="light"
+      aria-label="Change valley lighting"
+      title="Cycle lighting between live, day, dusk and night"
+    ></button>
     <div id="stores"></div>
   </header>
   <nav aria-label="View and game controls">

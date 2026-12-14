@@ -1,3 +1,4 @@
+import { lamps, localTick } from "./lighting.js";
 import { height, deck } from "./terrain.js";
 import { Mesh, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { edge, reachable, complete, duration, } from "./sim.js";
@@ -875,6 +876,25 @@ function storm(h, angle, t) {
         beam(p, q, 0.022 + 0.018 * (i % 3), i % 2 ? 0xe2a25a : wood, 0.031);
     }
 }
+// Brass-and-copper bracket lantern, origin at the burning wick.
+function lantern() {
+    const bronze = 0x735029;
+    beam([0, 0.277, -0.38], [0, 0.277, 0.04], 0.049, bronze);
+    beam([0, 0.134, -0.32], [0, 0.28, -0.13], 0.031, bronze);
+    cone(0, 0.185, 0, 0.035, 0.12, bronze, 7, 0.033);
+    cone(0, 0.112, 0, 0.184, 0.113, 0x305255, 6, 0.038);
+    cone(0, -0.124, 0, 0.099, 0.244, 0x1ffbb60, 6, 0.131);
+    cone(0, -0.161, 0, 0.084, 0.054, bronze, 6, 0.145);
+    cone(0, -0.21, 0, 0.026, 0.07, bronze, 6, 0.067);
+    for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        beam([Math.sin(a) * 0.105, -0.12, Math.cos(a) * 0.105], [Math.sin(a) * 0.141, 0.122, Math.cos(a) * 0.141], 0.019, bronze);
+    }
+    const m = new Mesh();
+    flush(m);
+    kit.set("lantern", m);
+}
+lantern();
 const faces = new Map();
 const gates = new Map();
 export const guide = new Mesh();
@@ -905,7 +925,7 @@ function drawPassage(path) {
         }
     }
 }
-export function animate(s, t, plans, valid, selected, paving, passage = null) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false) {
     if (lastGuide !== passage) {
         if (passage)
             drawPassage(passage);
@@ -913,6 +933,16 @@ export function animate(s, t, plans, valid, selected, paving, passage = null) {
         lastGuide = passage;
     }
     instances.length = 0;
+    for (const light of lamps(s))
+        if (light.hanging)
+            instances.push({
+                mesh: kit.get("lantern"),
+                x: light.x,
+                z: light.z,
+                angle: light.angle,
+                lift: light.y,
+                limit: 500,
+            });
     for (let i = 0; i < 4; i++) {
         const a = t * 0.57 + (i * Math.PI) / 2;
         const p = (r, k = 0) => [
@@ -973,7 +1003,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null) {
                     [1200, 0.432],
                     [14400, 0.29],
                 ]) {
-                    const a = (2 * Math.PI * s.tick) / period;
+                    const a = (2 * Math.PI * localTick(s.tick)) / period;
                     beam([x, 6.136, z + side * 0.99], [
                         x + side * radius * Math.sin(a),
                         6.136 + radius * Math.cos(a),
@@ -1081,6 +1111,13 @@ export function animate(s, t, plans, valid, selected, paving, passage = null) {
                 : work || reap
                     ? -0.97 + Math.sin(s.tick * 0.54) * 0.56
                     : -i * stride * 0.76);
+        }
+        if (lit) {
+            const [u, v, k] = at(-0.263, 0.53, 0.178);
+            beam(at(-0.195, 0.715, 0.123), [u, v + 0.13, k], 0.024, dark);
+            cone(u, v, k, 0.069, 0.14, 0x1ffca75, 6, 0.079);
+            cone(u, v - 0.026, k, 0.043, 0.036, wood, 6, 0.081);
+            cone(u, v + 0.134, k, 0.092, 0.057, dark, 6, 0.04);
         }
         if (w.payment) {
             const pouch = at(0.18, 0.75, 0.19);

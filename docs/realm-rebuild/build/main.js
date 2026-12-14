@@ -1,3 +1,4 @@
+import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
 import { buildingIcons, landscape, land, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
@@ -389,7 +390,20 @@ $("crew").onclick = () => {
     refreshRoster();
     roster.showModal();
 };
+let look = 0;
+$("light").onclick = () => {
+    look = (look + 1) % looks.length;
+    note(look
+        ? "Lighting · " + looks[look] + " · clock keeps running"
+        : "Lighting follows the village clock");
+};
 function ui(now) {
+    const minutes = Math.floor(localTick(s.tick) / 20);
+    const pad = (i) => String(i).padStart(2, "0");
+    const clock = pad(Math.floor(minutes / 60)) + ":" + pad(minutes % 60);
+    const lighting = look ? looks[look] : clock;
+    if ($("light").textContent !== lighting)
+        $("light").textContent = lighting;
     if (roster.open)
         refreshRoster();
     const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
@@ -635,7 +649,7 @@ function ui(now) {
     if (h?.kind === "hall" && guild(s))
         $("hint").textContent =
             "Crew sets job priorities · " + capacity(s) + " beds available";
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72);
 }
 const icons = buildingIcons();
 for (const k of kinds) {
@@ -662,7 +676,7 @@ function frame(now) {
         for (const k of Object.keys(cam))
             cam[k] += (target[k] - cam[k]) * 0.105;
     ui(now);
-    render(now / 1000, [land, moving], s, guide);
+    render(now / 1000, [land, moving], s, guide, look);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);
