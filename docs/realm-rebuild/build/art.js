@@ -473,7 +473,6 @@ await Promise.all([
     "leaf1",
     "leaf2",
     "wall0",
-    "wall1",
     "wall2",
     "farm",
     "basket",
@@ -492,6 +491,35 @@ await Promise.all([
             vertices.push(bytes.getInt8(i + j) / 127);
         for (let j = 9; j < 12; j++)
             vertices.push(bytes.getUint8(i + j) / 255);
+    }
+    // A first hit snaps the palisade above its stone footing.
+    if (name === "wall2") {
+        const course = new Mesh();
+        for (let i = 0; i < vertices.length; i += 27) {
+            const center = (vertices[i] + vertices[i + 9] + vertices[i + 18]) / 3;
+            if (Math.abs(center) < 1.57 &&
+                Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) <
+                    0.43 &&
+                vertices[i + 8] > 0.32)
+                data.push(...vertices.slice(i, i + 27));
+        }
+        flush(course);
+        kit.set("footing", course);
+    }
+    // Keep the masonry and standing side posts. Replace the stock
+    // centre boards with the shared splintered opening.
+    if (name === "wall0") {
+        let n = 0;
+        for (let i = 0; i < vertices.length; i += 27) {
+            const ash = vertices[i + 6] === 0x98 / 255 &&
+                vertices[i + 7] === 0x73 / 255 &&
+                vertices[i + 8] === 0x57 / 255;
+            if (!ash) {
+                vertices.copyWithin(n, i, i + 27);
+                n += 27;
+            }
+        }
+        vertices.length = n;
     }
     if (name === "cottage")
         return cottages(vertices);
@@ -711,6 +739,126 @@ function yard(s, h, angle) {
             fit("stage" + tiers, -2.23, 0, Math.PI / 2);
     }
 }
+// Broken timber has an exposed pale core and a torn rim. The damage kit
+// is built once in local space so a restored wall keeps the same fracture.
+function stormTimber() {
+    let key = 3753;
+    const roll = () => (key = (Math.imul(key, 1664525) + 1013904223) >>> 0) / 4294967296;
+    function save(name) {
+        const m = new Mesh();
+        flush(m);
+        kit.set(name, m);
+    }
+    function split(a, b, r, col) {
+        const f = unit(sub(b, a)), u = unit(cross(f, Math.abs(f[2]) > 0.96 ? [0, 1, 0] : [0, 0, 1])), v = cross(f, u);
+        const pt = (at, i, width, len) => at.map((q, j) => q +
+            f[j] * len +
+            r *
+                width *
+                (Math.cos((Math.PI * i) / 6) * u[j] +
+                    Math.sin((Math.PI * i) / 6) * v[j]));
+        const len = Array.from({ length: 12 }, (_, i) => r * (i % 2 ? roll() * 0.29 : roll() * 1.72));
+        for (let i = 0; i < 12; i++) {
+            const j = (i + 1) % 12;
+            const p = pt(b, i, 0.93, len[i]), q = pt(b, j, 0.93, len[j]);
+            const l = pt(b, i, 0.54, len[i] * 0.44 - r * 0.33), m = pt(b, j, 0.54, len[j] * 0.44 - r * 0.33);
+            quad(pt(a, i, 1, 0), pt(a, j, 1, 0), q, p, col + (i % 3) * 0x080503);
+            quad(p, q, m, l, i % 2 ? 0xc58342 : 0xe1ac69);
+            tri(l, m, pt(b, 0, 0, -0.42 * r), 0x975328);
+            tri(a, pt(a, j, 1, 0), pt(a, i, 1, 0), wood);
+        }
+    }
+    for (let j = -5; j <= 5; j++) {
+        const x = j * 0.287, y = 0.52 + 0.54 * roll() + 0.021 * j * j;
+        split([x, 0, 0], [x + 0.076 * roll() - 0.038, y, 0.43 * (roll() - 0.5)], 0.158, j % 2 ? 0x7b4124 : 0x924f2d);
+    }
+    for (const side of [-1, 1]) {
+        split([1.76 * side, 1.81, 0.22 * side], [0.69 * side, 1.27, 0.31 * side], 0.103, wood);
+        split([-1.76 * side, 0.56, 0.21 * side], [-0.21 * side, 0.28, 0.39 * side], 0.085, dark);
+    }
+    save("fracture");
+    for (const gate of [false, true]) {
+        for (const side of [-1, 1]) {
+            const root = gate ? 1.89 : 1.63;
+            if (gate) {
+                for (const y of [0.36, 1, 2.61]) {
+                    beam([side * 2, y, 0], [side * 1.64, y - 0.123, 0.16], 0.106, 0x353036);
+                    box(side * 1.66, y - 0.21, 0.16, 0.092, 0.21, 0.094, 0xa07949);
+                }
+            }
+            else {
+                split([side * 1.76, 1.82, 0.221], [side * 1.46, 1.41, 0.47], 0.082, wood);
+                split([side * 1.74, 0.58, -0.23], [side * 1.37, 0.47, -0.36], 0.082, wood);
+            }
+            for (let j = 0; j < 5; j++) {
+                const z = j % 2 ? -1 : 1;
+                const x = side * (root + roll() * 0.32);
+                split([x, 0.084, 0.23 * z], [
+                    side * (1.25 + roll() * 0.65),
+                    0.085 + roll() * 0.17,
+                    (0.47 + roll() * 0.86) * z,
+                ], 0.077 + roll() * 0.049, j % 2 ? wood : oak);
+            }
+            split([root * side, 0, 0], [side * (root - 0.17), 0.47 + roll() * 0.22, -0.31], 0.122, wood);
+        }
+        // Small chips leave an unobstructed, visibly worn passage in the middle.
+        for (let j = 0; j < 65; j++) {
+            const x = (j % 2 ? 1 : -1) * (0.28 + Math.sqrt(roll()) * 1.65), z = roll() * 2.14 - 1.07;
+            const len = 0.04 + roll() * 0.31, r = 0.014 + roll() * 0.04;
+            const p = [x, 0.024, z], q = [x + r, 0.022, z - r], tip = [x + (roll() - 0.5) * 0.37, 0.027, z + len], ridge = [x, 0.025 + r, z - 0.023];
+            tri(p, ridge, tip, 0xd6a268);
+            tri(q, tip, ridge, 0x8d4e2b);
+            tri(p, q, ridge, 0x6a442b);
+        }
+        save(gate ? "sunderedGate" : "sunderedWall");
+    }
+}
+stormTimber();
+// Track short-lived fragments by site object. Loading a snapshot creates
+// new objects and must never replay an old storm.
+const strikes = new WeakMap();
+function storm(h, angle, t) {
+    let strike = strikes.get(h);
+    if (!strike) {
+        strike = { hp: h.hp, at: -10 };
+        strikes.set(h, strike);
+    }
+    if (h.hp !== strike.hp) {
+        strike.at = h.hp < strike.hp ? t : -10;
+        strike.hp = h.hp;
+    }
+    if (h.hp === 2)
+        return;
+    if (h.hp === 0)
+        model(h.kind === "gate" ? "sunderedGate" : "sunderedWall", h.x, h.z, angle);
+    else if (h.kind === "wall") {
+        model("fracture", h.x, h.z, angle);
+        model("footing", h.x, h.z, angle);
+    }
+    const time = t - strike.at;
+    if (time > 1.3)
+        return;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (let i = 0; i < 29; i++) {
+        const id = i + 31 * h.id + 19 * h.hp;
+        const dt = time - (i % 5) * 0.018;
+        if (dt <= 0)
+            continue;
+        const a = Math.sin(id * 5.3);
+        const height = (h.hp ? 1.94 : 0.94) + dt * (1.87 + a * 1.76) - 4.905 * dt * dt;
+        if (height < 0.11)
+            continue;
+        const u = 1.34 * Math.cos(id * 1.37) + dt * a, v = dt * Math.sin(id * 2.17) * 1.83;
+        const p = [h.x + u * c - v * s, height, h.z + u * s + v * c];
+        const spin = 10 * dt + id, r = 0.083 + 0.074 * a;
+        const q = [
+            p[0] + r * Math.cos(spin),
+            height + r * Math.sin(spin),
+            p[2] + r * Math.sin(id),
+        ];
+        beam(p, q, 0.022 + 0.018 * (i % 3), i % 2 ? 0xe2a25a : wood, 0.031);
+    }
+}
 const faces = new Map();
 const gates = new Map();
 export function animate(s, t, plans, valid, selected, paving) {
@@ -749,6 +897,8 @@ export function animate(s, t, plans, valid, selected, paving) {
             if (!h.repair && !h.work)
                 continue;
         }
+        if (edge(h))
+            storm(h, angle, t);
         const limit = complete(h) || h.repair
             ? 500
             : Math.max(0.08, (h.work / duration) *
@@ -761,7 +911,9 @@ export function animate(s, t, plans, valid, selected, paving) {
                     farm: 1.4,
                 }[kind]);
         model(kind === "wall"
-            ? "wall" + hp
+            ? hp === 2
+                ? "wall2"
+                : "wall0"
             : kind === "home"
                 ? "cottage" + (h.paint & 3)
                 : kind, x, z, angle, limit);
