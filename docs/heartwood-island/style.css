@@ -3,3 +3,33 @@
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 
 .quest-progress button{pointer-events:auto;min-height:44px;font:inherit;cursor:pointer}.quest-progress button:hover{background:#56745d}.quest-progress button b{font-size:.65rem}
+
+#journal-pages {
+  align-items: start;
+}
+.journal-page:not(.locked) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 155px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: .85rem;
+}
+.journal-page img {
+  grid-row: span 2;
+  height: auto;
+  max-width: 180px;
+  margin-inline: auto;
+}
+.journal-page .journal-story {
+  margin-top: .25rem;
+  color: inherit;
+}
+@media (max-width: 520px) {
+  .journal-page:not(.locked) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .journal-page img {
+    grid-row: auto;
+  }
+}

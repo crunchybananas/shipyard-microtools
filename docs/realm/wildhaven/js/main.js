@@ -1,3 +1,7 @@
+import { createObservedWorld } from './observed-world.js';
+import { canImportObservedWorld } from './observed-state.js';
+import { createObservedUI } from './observed-ui.js';
+import { fishingActivity } from './fishing.js';
 import { CROPS, gardenState } from './hinterland.js';
 import { objectiveChecklist, objectiveGuidance } from './objective-checklist.js';
 import { createReadingClock } from './reading-clock.js';
@@ -32,8 +36,8 @@ const compactTablet = matchMedia('(min-width:0px)');
 const shortReadingLayout = matchMedia('(min-width:521px) and (max-height:600px)');
 const SAVE_KEY = 'wildhaven.v4', SETTINGS_KEY = 'wildhaven.preferences.v1';
 const CATEGORIES = {
-  beginnings: { name: 'Foundations', types: ['cottage','orchard','lumber','quarry','garden','well','school','bell'] },
-  harvest: { name: 'Food & fields', types: ['garden','orchard','farm','windmill','bakery','brewery'] },
+  beginnings: { name: 'Foundations', types: ['cottage','orchard','fishingpier','lumber','quarry','garden','well','school','bell'] },
+  harvest: { name: 'Food & fields', types: ['garden','orchard','fishingpier','farm','windmill','bakery','brewery'] },
   craft: { name: 'Craft & industry', types: ['lumber','quarry','sawmill','mine','smith','toolmaker','flaxfield','weaver'] },
   town: { name: 'Town life', types: ['cottage','well','school','clinic','chapel','manor'] },
   coast: { name: 'Trade & watch', types: ['market','warehouse','barracks','bell'] },
@@ -41,7 +45,7 @@ const CATEGORIES = {
 let state = sim.createGame(), saved = null, playing = false, speed = 1, previousSpeed = 1;
 let tool = null, hovered = null, rotation = 0, selected = null, icons = {}, uiClock = 0, saveClock = 0, toastTimer;
 let touchPlacement = false, touchSite = null;
-let soundEnabled = false, storageAvailable = true, victorySeen = false, world, town, frontierUI, fieldbook, companionUI, coop, coopUI, inviteOpened = false, category = 'beginnings';
+let soundEnabled = false, storageAvailable = true, victorySeen = false, world, town, frontierUI, fieldbook, companionUI, coop, coopUI, observed, observedUI, inviteOpened = false, category = 'beginnings';
 const keys = new Set();
 const readingClock = createReadingClock();
 function updateReadingPause() {
@@ -80,6 +84,7 @@ function preparePanel(destination) {
   if (destination !== 'fieldbook') fieldbook?.close();
   if (destination !== 'companion') companionUI?.close();
   if (destination !== 'coop') coopUI?.close();
+  if (destination !== 'observed') observedUI?.close();
   if (destination !== 'journal') closeJournal();
   cancelTool(); closeInspector(); keys.clear();
 }
@@ -165,7 +170,7 @@ function mountCompactDock() {
   const towns = document.createElement('button'); towns.id = 'towns-toggle'; towns.type = 'button'; towns.textContent = 'Your towns'; towns.onclick = () => townLibraryUI.open();
   const currentName = document.createElement('span'); currentName.id = 'current-town-name';
   $('help').textContent = 'How to play'; $('sound-settings').textContent = 'Sound settings';
-  menu.append(currentName, towns, $('landing-button'), $('journal-button'), $('coop-toggle'), $('sound-settings'), $('help'));
+  menu.append(currentName, towns, $('landing-button'), $('journal-button'), $('coop-toggle'), $('observed-toggle'), $('sound-settings'), $('help'));
   menu.addEventListener('click', event => { if (event.target.closest('button')) more.open = false; });
   more.append(summary, menu); dock.append(more);
   document.addEventListener('click', event => { if (!more.contains(event.target)) more.open = false; });
@@ -191,6 +196,7 @@ function sync() { sim.refreshTown(state); world.sync(state); updateUI(); save();
 function mutate(result, cue='build') { if (!companions.canManage) return; if (result?.ok) { sync(); audio.play(cue); } else audio.play('error'); announce(result?.reason, !result?.ok); }
 function newVillage() { townLibraryUI.open({ create: true }); }
 function enter(resuming = false) {
+  observed?.syncTown();
   playing = true; tool = null; selected = null; speed = resuming ? 0 : 1; previousSpeed = 1; readingClock.reset(speed);
   frontierUI?.resetSelection();
   touchPlacement = false; touchSite = null; closeBuildDrawer(); document.body.classList.remove('touch-placement-active'); $('confirm-building').hidden = true;
@@ -200,6 +206,7 @@ function enter(resuming = false) {
   if (!resuming) setObjectiveExpanded(true);
   preparePanel(null); world.select(null); world.selectCitizen?.(null); world.hoverCitizen?.(null); world.showPreview(null); world.home(); world.sync(state); updateUI(); save(); audio.start();
   if (coopUI?.incoming && !inviteOpened) { inviteOpened = true; coopUI.open(); }
+  else if (observedUI?.incoming && !inviteOpened) { inviteOpened = true; observedUI.open(); }
 }
 function useTool(type) {
   if (!playing || !companions.canManage) return;
@@ -215,29 +222,35 @@ function useTool(type) {
   $('inspector').hidden = true; $('journal').hidden = true; world.select(null); world.selectCitizen?.(null);
   document.body.classList.add('placement-active'); $('placement-info').hidden = false; $('placement').hidden = false; $('placement-title').textContent = `${BUILDINGS[type].name} · ${costText(BUILDINGS[type].cost)}`;
   $('placement-context').textContent = '';
-  $('placement-detail').textContent = touchPlacement ? 'Tap a site, then choose Build here.' : 'Choose a site on the island. The arrow marks the entrance.';
+  $('rotate-building').hidden = type==='fishingpier';
+  world.showPierSites(type==='fishingpier');
+  $('placement-detail').textContent = type==='fishingpier' ? 'Choose a marked spot on the shore. The deck turns toward the water.' : touchPlacement ? 'Tap a site, then choose Build here.' : 'Choose a site on the island. The arrow marks the entrance.';
   $('confirm-building').hidden = !touchPlacement; $('confirm-building').disabled = true;
   $('world').style.cursor = 'crosshair'; if (hovered) hover(hovered); updateShelf(); audio.play('select');
 }
-function cancelTool() { tool = null; touchSite = null; touchPlacement = false; closeBuildDrawer(); document.body.classList.remove('touch-placement-active'); world.showPreview(null); world.showServiceArea(null, null); $('placement').hidden = true; $('placement-info').hidden = true; document.body.classList.remove('placement-active'); $('confirm-building').hidden = true; $('world').style.cursor = 'grab'; updateShelf(); }
+function cancelTool() { world.showPierSites(false); tool = null; touchSite = null; touchPlacement = false; closeBuildDrawer(); document.body.classList.remove('touch-placement-active'); world.showPreview(null); world.showServiceArea(null, null); $('placement').hidden = true; $('placement-info').hidden = true; document.body.classList.remove('placement-active'); $('confirm-building').hidden = true; $('world').style.cursor = 'grab'; updateShelf(); }
 function hover(tile, pointer = {}) {
   // Moving onto the placement controls must retain the site being rotated.
   if (tool && !tile && pointer.relatedTarget?.closest?.('#placement')) return;
   if (tool && touchPlacement && pointer.pointerType === 'mouse') { touchPlacement = false; touchSite = null; document.body.classList.remove('touch-placement-active'); $('confirm-building').hidden = true; }
   if (tool && touchPlacement && ['touch','pen'].includes(pointer.pointerType)) return;
   hovered = tile; if (!playing) return; world.hoverCitizen?.(!tool ? tile?.citizen?.id || null : null); if (frontierUI?.hover(tile)) return; if (!tool) return;
-  if (!tile) { world.showPreview(null); world.showServiceArea(null, null); $('placement-detail').textContent = 'Choose a site on the island.'; $('placement-context').textContent = ''; $('confirm-building').disabled = true; $('placement').classList.remove('invalid'); $('placement-info').classList.remove('invalid'); return; }
+  if (!tile) { world.showPreview(null); world.showServiceArea(null, null); $('placement-detail').textContent = tool==='fishingpier'?'Choose a marked spot on the shore.':'Choose a site on the island.'; $('placement-context').textContent = ''; $('confirm-building').disabled = true; $('placement').classList.remove('invalid'); $('placement-info').classList.remove('invalid'); return; }
   const verdict = sim.canBuild(state, tool, tile.x, tile.z, rotation);
   // Keep only the footprint, entrance arrow and reach ring over the island.
-  world.showPreview(tool, tile, verdict.ok, rotation, { entranceLabel: false }); const reach = world.showServiceArea(tool, tile, 1, { label: false }); $('placement').classList.toggle('invalid', !verdict.ok); $('placement-info').classList.toggle('invalid', !verdict.ok);
+  world.showPreview(tool, tile, verdict.ok, verdict.rotation ?? rotation, { entranceLabel: false }); const reach = world.showServiceArea(tool, tile, 1, { label: false }); $('placement').classList.toggle('invalid', !verdict.ok); $('placement-info').classList.toggle('invalid', !verdict.ok);
   $('confirm-building').disabled = !verdict.ok || !touchSite;
   $('placement-detail').textContent = verdict.ok ? (touchPlacement ? 'Entrance clear. Choose Build here to confirm.' : 'Click to build here. The arrow marks the entrance.') : verdict.reason;
+  if(tool==='fishingpier' && verdict.ok) $('placement-detail').textContent=touchPlacement?'Deck faces the water. Choose Build here.':'Click to build a fishing pier here.';
   $('placement-context').textContent = reach ? `${reach.inRangeHomes} of ${reach.totalHomes} homes in reach · ${reach.radius}-space radius` : verdict.ok && verdict.boosted ? verdict.bonus : '';
 }
 function commitBuilding(tile) {
   if (!tool || !tile || !companions.canManage) return;
   const result = sim.build(state, tool, tile.x, tile.z, rotation);
   if (!result.ok) { announce(result.reason, true); audio.play('error'); hover(tile); return; }
+  if(tool==='fishingpier'){
+    audio.play('build');sync();inspect(result.building);announce('Fishing pier queued. Assign a fisher when the deck is ready.');return;
+  }
   audio.play('build'); sync(); world.showPreview(null); world.showServiceArea(null, null); hovered = null; touchSite = null; $('confirm-building').disabled = true; $('placement-context').textContent = ''; $('placement').classList.remove('invalid'); $('placement-info').classList.remove('invalid'); const feedback = constructionFeedback(state, sim.constructionQueue(state), { paused: speed === 0 }); $('placement-detail').textContent = `Queued. ${feedback.reason}`; announce(`${BUILDINGS[tool].name} queued.${feedback.ready ? '' : ` ${feedback.reason}`}`);
 }
 function tap(tile, pointer = {}) {
@@ -291,6 +304,7 @@ function updateInspector() {
   const signature = JSON.stringify([selected.id, selected.type, state.day, state.population, speed === 0, state.woodland,
     state.buildings.map(b => [b.id, b.level, b.status, b.progress, b.workerIds, b.desiredWorkers, b.paused, b.restored, Math.round((b.production?.efficiency || 0) * 100), b.production?.blockedReason]),
     Object.values(state.resources).map(Math.floor), state.research.completed,
+    selected.type==='fishingpier' ? [selected.trip?.stage,selected.trip?.landed,selected.trip?.worker] : null,
     selected.type === 'citizen' ? [state.citizens.find(c => c.id === selected.id),world.actors.find(a=>a.citizen.id===selected.id)?.root.userData.workState,world.actors.find(a=>a.citizen.id===selected.id)?.parcel.visible] : null]);
   if (signature === lastInspectorSignature) return;
   lastInspectorSignature = signature;
@@ -319,6 +333,10 @@ function updateInspector() {
     const actor=world.actors.find(a=>a.citizen.id===citizen.id),activity=world.citizenCue?.(citizen.id)?.action || (actor?.parcel.visible?`Carrying ${actor.parcel.userData.cargo} to the village stores`:({working:'At the workbench',foraging:'Gathering food',walking:'On the way',unloading:'Delivering goods',watching:'Keeping watch',waiting:'Taking a short break'})[actor?.root.userData.workState]||'Finding the next task');
     $('inspect-description').textContent=(speed === 0 ? 'Time paused · ' : '')+activity+'. '+$('inspect-description').textContent;
     $('inspect-detail').textContent = `Practice: +${Math.round((sim.citizenSkill(citizen, citizen.job) - 1) * 100)}% output in this job. Experience stays with the person when work changes.`;
+    if(citizen.job==='fisher' && workplace){
+      $('inspect-description').textContent=(speed===0?'Time paused · ':'')+fishingActivity(workplace)+'.';
+      $('inspect-detail').textContent=workplace.trip?.landed ? Math.round(workplace.trip.landed)+' food delivered from this pier.' : 'The catch goes into stores when the basket reaches the hearth.';
+    }
     $('inspect-action').textContent = 'Manage people & jobs'; $('inspect-focus').hidden = true;
     if (workplace) { $('inspect-secondary').hidden = false; $('inspect-secondary').textContent = 'Find their workplace'; } return;
   }
@@ -343,7 +361,12 @@ function updateInspector() {
       const home = sim.villageNeeds(state).homes?.find(h => h.id === selected.id);
       if (home) details.push(['water', 'health', 'community'].map(k => `${k}: ${Math.round((home.coverage[k] || 0) * 100)}%`).join(' · ') + '.');
     }
-    if (status.maxWorkers) details.push(`${status.blockedReason || 'Working'}${production && Object.values(production.output || {}).some(n => n > 0) ? ` · ${resourceText(perMinuteGoods(production.output))} per minute` : ''}${production && Object.values(production.input || {}).some(n => n > 0) ? ` · uses ${resourceText(perMinuteGoods(production.input))} per minute` : ''}.`);
+    if (selected.type==='fishingpier') {
+      details.push(fishingActivity(selected)+'.');
+      if(selected.trip?.landed) details.push(Math.round(selected.trip.landed)+' food delivered to town.');
+      if(selected.workerIds.length){$('inspect-secondary').hidden=false;$('inspect-secondary').textContent='Watch '+state.citizens.find(c=>c.id===selected.workerIds[0]).name;}
+    }
+    else if (status.maxWorkers) details.push(`${status.blockedReason || 'Working'}${production && Object.values(production.output || {}).some(n => n > 0) ? ` · ${resourceText(perMinuteGoods(production.output))} per minute` : ''}${production && Object.values(production.input || {}).some(n => n > 0) ? ` · uses ${resourceText(perMinuteGoods(production.input))} per minute` : ''}.`);
     if (selected.type === 'barracks') {const troops=state.frontier.units.filter(u=>u.quartersId===selected.id&&!['dead','released'].includes(u.status));details.push(`${troops.filter(u=>u.garrisoned).length} troops inside · ${troops.length} assigned. Troops train and recover here.`);$('inspect-secondary').hidden=false;$('inspect-secondary').textContent='Manage company';}
     if (selected.type === 'garden') {const bed=gardenState(state,selected.id),crop=CROPS[bed.crop];details.push(`${crop.name} growing for neighbor projects. Choose the next crop in Explore → Gardens.`);$('inspect-secondary').hidden=false;$('inspect-secondary').textContent='Choose garden crops';}
     if (selected.type === 'lumber') {
@@ -437,7 +460,7 @@ function updateUI() {
   $('speed-toggle').textContent = `${previousSpeed}×`;
   $('speed-toggle').setAttribute('aria-label', `Speed ${previousSpeed}×. Switch to ${previousSpeed === 1 ? 3 : 1}×.`);
   $('journal-entries').replaceChildren(...state.events.map(event => { const item = document.createElement('li'), label = document.createElement('small'); label.textContent = `Day ${calendarDay(state, event.day)}`; item.append(label, document.createTextNode(event.text)); return item; }));
-  updateShelf(); updateInspector(); town?.update(); frontierUI?.update(); fieldbook?.update(); companionUI?.update(); coopUI?.update(); coop?.tick(); if (tool && hovered) hover(hovered);
+  updateShelf(); updateInspector(); town?.update(); frontierUI?.update(); fieldbook?.update(); companionUI?.update(); coopUI?.update(); coop?.tick(); observedUI?.update(); observed?.tick(); if (tool && hovered) hover(hovered);
 }
 function setSpeed(value) { if (value > 0 && !companions.canManage) { announce(companions.readOnly ? 'This is a paused visit. Take the chair to manage this local town.' : companions.reason, true); return; } speed = readingClock.choose(value); $('reading-pause').hidden = true; if (value > 0) previousSpeed = value; updateUI(); audio.play('select'); }
 function togglePause() { setSpeed(speed === 0 ? previousSpeed : 0); }
@@ -513,7 +536,7 @@ function bind() {
     if (selected.type === 'bell') { if (selected.restored) { audio.play('bell'); announce('The bell carries all the way across the water.'); } else mutate(sim.build(state, 'bell', 0, -5)); return; }
     const result = sim.demolish(state, selected.id); if (result.ok) closeInspector(); mutate(result);
   };
-  $('inspect-secondary').onclick = () => { if(selected?.type==='barracks'){closeInspector();frontierUI.open('company');return;}if(selected?.type==='garden'){frontierUI.open('gardens');return;} if (selected?.type === 'lumber') { const grove = sim.woodlandStatus(state, selected), site = grove.youngTarget || grove.target; if (site) { inspectTree(site); world.focusWorld(site.x, site.z, 10); } return; } const citizen = state.citizens.find(c => c.id === selected?.id), workplace = state.buildings.find(b => b.id === citizen?.workplace); if (workplace) { inspect(workplace); world.focus(workplace); } };
+  $('inspect-secondary').onclick = () => { if(selected?.type==='fishingpier'){const person=state.citizens.find(c=>c.id===selected.workerIds[0]);if(person){focusCitizen(person);world.followFisher(person.id);}return;}if(selected?.type==='barracks'){closeInspector();frontierUI.open('company');return;}if(selected?.type==='garden'){frontierUI.open('gardens');return;} if (selected?.type === 'lumber') { const grove = sim.woodlandStatus(state, selected), site = grove.youngTarget || grove.target; if (site) { inspectTree(site); world.focusWorld(site.x, site.z, 10); } return; } const citizen = state.citizens.find(c => c.id === selected?.id), workplace = state.buildings.find(b => b.id === citizen?.workplace); if (workplace) { inspect(workplace); world.focus(workplace); } };
   $('landing-button').onclick = () => activateDock('landing');
   $('undo').onclick = () => { if (companions.canManage) mutate(sim.undo(state)); };
   $('find-bell').onclick = () => { const b = state.buildings.find(b => b.type === 'bell'); inspect(b); world.focus(b); };
@@ -525,7 +548,7 @@ function bind() {
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
   $('restart').onclick = newVillage; $('cancel-restart').onclick = () => $('restart-confirm').hidden = true; $('confirm-restart').onclick = newVillage;
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input,textarea,select') || document.querySelector('dialog[open]') || !playing) return;
+    if (e.target.matches('input,textarea,select') || e.target.closest('#observed-panel') || document.querySelector('dialog[open]') || !playing) return;
     if (!companions.canManage && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Home','Escape','KeyP'].includes(e.code)) return;
     if (e.code === 'Space' && e.target.closest('button,summary')) return;
     if (e.code.startsWith('Arrow') && e.target.closest('#town-book, #inspector, #journal, #frontier-panel, #fieldbook, #companion-panel, #coop-panel')) return;
@@ -557,9 +580,10 @@ async function boot() {
       const modal = !!document.querySelector('dialog[open]');
       if (playing && !modal) {
         let dx = 0, dz = 0; if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1; if (keys.has('KeyW') || keys.has('ArrowUp')) dz -= 1; if (keys.has('KeyS') || keys.has('ArrowDown')) dz += 1;
-        if (dx || dz) world.moveCamera(dx * dt * 8, dz * dt * 8); if (speed > 0 && companions.canManage) advance(Math.min(wallDt, .5) * speed);
+        if (!observedUI?.active && (dx || dz)) world.moveCamera(dx * dt * 8, dz * dt * 8); if (speed > 0 && companions.canManage) advance(Math.min(wallDt, .5) * speed);
         uiClock += dt; saveClock += dt; if (uiClock > .5) { updateUI(); uiClock = 0; } if (saveClock > 5) { save(); saveClock = 0; }
       }
+      if(playing&&observed)world.setVisitingScouts(observed.info().scouts);
       world.render(dt, { speed: playing ? (companions.canManage ? speed : 0) : 1, playing: !modal, dayTime: calendarFraction(state), won: playing && state.won }); frames++; total += wallDt;
       if (total > 2) { document.documentElement.dataset.fps = String(Math.round(frames / total)); frames = 0; total = 0; }
     }
@@ -574,13 +598,19 @@ async function boot() {
       canUse:()=>playing && companions.canManage && companions.activeId==='home', save:next=>companions.save(next),
       onChange:()=>{sim.refreshTown(state);world.sync(state);updateUI();} });
     coopUI=createCoopUI({coop,getState:()=>state,beforeOpen:()=>preparePanel('coop'),openLocal:()=>companionUI.open(),cloneModel:type=>world.clone(type),announce,
-      importState:next=>{if(!companions.canManage||companions.activeId!=='home'||coop.info().busy)return{ok:false,reason:'Return home and finish connecting before importing.'};
+      importState:next=>{if((observed?.info().online || observed?.info().busy))return{ok:false,reason:'Go offline in World before importing a backup.'};if(!companions.canManage||companions.activeId!=='home'||coop.info().busy)return{ok:false,reason:'Return home and finish connecting before importing.'};
+        const worldAllowed=canImportObservedWorld(state,next);if(!worldAllowed.ok)return worldAllowed;
         const allowed=canImportCoop(state,next);if(!allowed.ok)return allowed;
         const result=companions.save(next);if(!result.ok)return result;state=next;victorySeen=state.won;keys.clear();enter(true);return result;} });
+    observed=createObservedWorld({config:COOP_CONFIG,auth:coop.auth,getState:()=>state,
+      canUse:()=>playing&&companions.canManage&&companions.activeId==='home',save:next=>companions.save(next),
+      actors:()=>world.actors.filter(a=>a.root.visible).map(a=>({id:a.citizen.id,x:a.root.position.x/1.8,z:a.root.position.z/1.8,heading:a.root.rotation.y,working:a.root.userData.workState==='working',job:a.citizen.job,pose:['left_arm','right_arm','left_leg','right_leg'].map(k=>{const r=a.limbs?.[k]?.rotation;return r?[r.x,r.y,r.z]:[0,0,0];})})),
+      onChange:()=>observedUI?.update()});
+    observedUI=createObservedUI({network:observed,beforeOpen:()=>preparePanel('observed'),openAccount:()=>coopUI.open(),cloneModel:(type,level)=>world.clone(type,level)});
     mountTabletControls();
     townLibraryUI = createTownLibraryUI({ library: townLibrary, getState: () => playing ? state : null,
       beforeOpen: () => { preparePanel(null); closeBuildDrawer(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); keys.clear(); updateDock(); },
-      canSwitch: () => coop.info().busy ? { ok: false, reason: 'Finish the current online action before changing towns.' } : { ok: true },
+      canSwitch: () => (coop.info().busy || observed.info().busy) ? { ok: false, reason: 'Finish the current online action before changing towns.' } : { ok: true },
       onOpenTown: next => { state = next; saved = next; victorySeen = state.won; keys.clear(); enter(true); announce(`${townLibrary.activeName} opened. Resume when you’re ready.`); coop.reconnect(); }
     });
     mountCompactDock();

@@ -25,7 +25,38 @@ function tell(message,duration=7000){$('#notice').textContent=message;$('#notice
 function tone(note=0,success=false){if(!save.sound)return;try{audio ||= new (window.AudioContext||window.webkitAudioContext)();void audio.resume();const frequencies=success?[392,523.25,659.25]:[[329.63],[440],[587.33]][note];frequencies.forEach((frequency,i)=>{const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+i*.12;osc.type='sine';osc.frequency.value=frequency;gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.08,t+.03);gain.gain.exponentialRampToValueAtTime(.0001,t+.7);osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.72);});}catch{save.sound=false;updateUI();}}
 function burst(x,z){animator?.celebrate();for(let i=0;i<20;i++){const s=mesh(new THREE.SphereGeometry(.035,4,4),new THREE.MeshBasicMaterial({color:i%2?'#f4d483':'#cceba4'}),x,.8,z);s.castShadow=false;sparks.push({mesh:s,start:elapsed,dx:Math.sin(i*2.4)*(1+i%3*.2),dz:Math.cos(i*2.4)*(1+i%3*.2),vy:1.2+i%4*.3});}}
 function updateUI(){nearest=null;for(const s of SHRINES)$('#progress-'+s.id).classList.toggle('done',save.shrines.includes(s.id));$('#journal-count').textContent=`${save.plates.length}/5`;$('#quest').textContent=save.complete?'The island is awake. Find its hidden stories.':save.shrines.length===3?'Bring the three ingredients to your workshop.':`Recover the woodland melodies · ${save.shrines.length}/3`;$('#sound').textContent=save.sound?'Sound on':'Sound off';$('#sound').setAttribute('aria-pressed',String(save.sound));$('#motion').textContent=motion?'Motion on':'Motion off';$('#motion').setAttribute('aria-pressed',String(motion));for(const obj of objects){if(obj.type==='plate')obj.group.visible=!save.plates.includes(obj.id);if(obj.type==='shrine'){obj.gem.material.emissiveIntensity=save.shrines.includes(obj.id)?1.4:.35;obj.halo.scale.setScalar(save.shrines.includes(obj.id)?1.2:1);}}renderJournal();persist();}
-function renderJournal(){$('#journal-pages').replaceChildren(...PLATES.map(p=>{const article=document.createElement('article');article.className='journal-page';if(save.plates.includes(p.id)){const img=document.createElement('img');img.src=`./assets/plates/${p.id}.svg`;img.alt=p.name;img.width=180;img.height=180;const heading=document.createElement('h3');heading.textContent=p.name;article.append(img,heading);}else{article.classList.add('locked');const b=document.createElement('b');b.textContent='✧';const p=document.createElement('p');p.textContent='A story still hidden';article.append(b,p);}return article;}));}
+function renderJournal() {
+  const discoveredPages = [];
+  const lockedPages = [];
+  for (const plate of PLATES) {
+    const article = document.createElement('article');
+    article.className = 'journal-page';
+    if (save.plates.includes(plate.id)) {
+      const image = document.createElement('img');
+      image.src = `./assets/plates/${plate.id}.svg`;
+      image.alt = plate.name;
+      image.width = 180;
+      image.height = 180;
+
+      const heading = document.createElement('h3');
+      heading.textContent = plate.name;
+      const story = document.createElement('p');
+      story.className = 'journal-story';
+      story.textContent = plate.story;
+      article.append(image, heading, story);
+      discoveredPages.push(article);
+    } else {
+      article.classList.add('locked');
+      const symbol = document.createElement('b');
+      symbol.textContent = '✧';
+      const hint = document.createElement('p');
+      hint.textContent = 'A story still hidden';
+      article.append(symbol, hint);
+      lockedPages.push(article);
+    }
+  }
+  $('#journal-pages').replaceChildren(...discoveredPages, ...lockedPages);
+}
 function openDialog(id){keys.clear();path=[];marker.visible=false;$('#'+id).showModal();}
 function closeDialog(id){$('#'+id).close();}
 for(const button of document.querySelectorAll('[data-close]'))button.addEventListener('click',()=>closeDialog(button.dataset.close));
@@ -36,7 +67,7 @@ async function playSong(){if(!activeShrine)return;const pattern=[...activeShrine
 function shrinePuzzle(obj){activeShrine=obj;echo=[];reveal=false;$('#show-song').textContent='Keep pattern visible';$('#puzzle-title').textContent=obj.name;$('#puzzle-description').textContent=obj.story;$('#puzzle-location').textContent=`Recover ${obj.ingredient.toLowerCase()}`;openDialog('puzzle');void playSong();}
 for(const button of document.querySelectorAll('[data-note]'))button.addEventListener('click',()=>{if(playing||!activeShrine)return;const n=Number(button.dataset.note);tone(n);if(n!==activeShrine.pattern[echo.length]){echo=[];paintMelody();$('#puzzle-feedback').textContent='Almost. The song starts again. Replay it or keep the pattern visible, then try once more.';return;}echo.push(n);paintMelody();$('#puzzle-feedback').textContent=`${echo.length} of ${activeShrine.pattern.length} notes remembered.`;if(echo.length===activeShrine.pattern.length){const obj=activeShrine;playing=true;if(!save.shrines.includes(obj.id))save.shrines.push(obj.id);updateUI();burst(obj.x,obj.z);tone(0,true);$('#puzzle-feedback').textContent=`${obj.ingredient} found! Its melody is safe with you.`;winTimer=setTimeout(()=>{if(activeShrine?.id===obj.id){closeDialog('puzzle');tell(save.shrines.length===3?'All three ingredients! Return to the glowing workshop to brew a little dawn.':`${obj.ingredient} recovered. Follow another glowing shrine.`);}},1000);}});
 $('#replay-song').addEventListener('click',()=>void playSong());$('#show-song').addEventListener('click',()=>{reveal=!reveal;$('#show-song').textContent=reveal?'Hide pattern':'Keep pattern visible';paintMelody();});
-function interact(){if(!nearest||!started||document.querySelector('dialog[open]'))return;const obj=nearest;if(obj.type==='plate'){if(!save.plates.includes(obj.id)){save.plates.push(obj.id);burst(obj.x,obj.z);tone(0,true);updateUI();tell(`${obj.name}: a new original field plate in your journal.`);}}else if(obj.type==='shrine'){if(save.shrines.includes(obj.id))tell(`${obj.name} is singing again. Look for another shrine.`);else shrinePuzzle(obj);}else if(save.shrines.length!==3)tell(`Your workshop needs ${3-save.shrines.length} more woodland ${3-save.shrines.length===1?'melody':'melodies'}. Follow the lavender, green and blue shrines.`);else if(!save.complete){save.complete=true;updateUI();burst(5,-2.8);tone(0,true);openDialog('ending');}else openDialog('ending');}
+function interact(){if(!nearest||!started||document.querySelector('dialog[open]'))return;const obj=nearest;if(obj.type==='plate'){if(!save.plates.includes(obj.id)){save.plates.push(obj.id);burst(obj.x,obj.z);tone(0,true);updateUI();tell(`The ${obj.name} story is in your field journal.`);}}else if(obj.type==='shrine'){if(save.shrines.includes(obj.id))tell(`${obj.name} is singing again. Look for another shrine.`);else shrinePuzzle(obj);}else if(save.shrines.length!==3)tell(`Your workshop needs ${3-save.shrines.length} more woodland ${3-save.shrines.length===1?'melody':'melodies'}. Follow the lavender, green and blue shrines.`);else if(!save.complete){save.complete=true;updateUI();burst(5,-2.8);tone(0,true);openDialog('ending');}else openDialog('ending');}
 $('#interact').addEventListener('click',interact);
 function findNearby(){const candidates=objects.filter(o=>!(o.type==='plate'&&save.plates.includes(o.id))).map(o=>({o,d:Math.hypot(player.position.x-o.x,player.position.z-o.z)})).filter(p=>p.d<2.05).sort((a,b)=>a.d-b.d);const next=candidates[0]?.o||null;if(next===nearest)return;nearest=next;$('#interact').disabled=!next;$('#nearby').textContent=next?.name||'Tap a path to walk';$('#interact').textContent=!next?'Explore the island':next.type==='plate'?'Discover field plate':next.type==='workshop'?(save.complete?'Visit your workshop':save.shrines.length===3?'Brew a little dawn':'Visit the workshop'):save.shrines.includes(next.id)?'Listen to the shrine':'Wake this shrine';}
 const keys=new Set();
