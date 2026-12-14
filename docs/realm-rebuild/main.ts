@@ -13,6 +13,8 @@ import {
   reachable,
   restore,
   edge,
+  center,
+  enclosure,
   line,
   labels,
   complete,
@@ -56,7 +58,7 @@ function note(m: string) {
 }
 $("reset").onclick = reset;
 $("vista").onclick = () => {
-  mode = undefined;
+  clear();
   target = { x: -16, z: -29, dist: 32, pitch: 0.34, yaw: 0.46 };
   note("The old toll bridge");
 };
@@ -66,9 +68,37 @@ let vertical = false,
   speed = 1,
   remove = 0;
 const kinds = ["home", "farm", "market", "hall", "wall", "gate"] as const;
+let district: { a?: Point; b?: Point; entrance?: Point } | undefined;
+function ring() {
+  if (!district?.a) return;
+  return enclosure(s, district.a, district.b ?? district.a, district.entrance);
+}
+$("enclose").onclick = () => {
+  if (district) {
+    district = undefined;
+    length = 1;
+    return;
+  }
+  const lots = s.sites.filter((h) => !edge(h));
+  const xs = lots.map((h) => h.x),
+    zs = lots.map((h) => h.z);
+  district = {
+    a: { x: Math.min(...xs), z: Math.min(...zs) },
+    b: { x: Math.max(...xs), z: Math.max(...zs) },
+  };
+  overview();
+};
+$("redraw").onclick = () => {
+  district = {};
+};
 const plans = () =>
-  mode ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1) : [];
+  district
+    ? (ring()?.plans ?? [])
+    : mode
+      ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+      : [];
 function clear() {
+  district = undefined;
   mode = undefined;
   selected = 0;
   remove = 0;
@@ -99,11 +129,13 @@ $("speed").onclick = () => {
 };
 $("place").onclick = () => {
   const list = plans();
+  if (district && !district.b) return;
   if (!list.length || list.some((p) => reason(s, p)) || bus.pending) return;
   bus.send({ type: "build", plans: list, tick: s.tick });
   clear();
 };
 for (const type of [
+  "fitGate",
   "pave",
   "repair",
   "weather",
@@ -123,7 +155,22 @@ for (const type of [
 function tap(x: number, y: number) {
   until = 0;
   if (mode) {
-    lot = pick(x, y);
+    const point = pick(x, y);
+    if (district) {
+      const plot = { x: center(point.x), z: center(point.z) };
+      if (district.b) {
+        district.entrance = point;
+        return;
+      }
+      if (Math.abs(plot.x) > 18 || plot.z < -6 || plot.z > 18) {
+        note("Choose a corner inside the meadow");
+        return;
+      }
+      if (district.a) district.b = plot;
+      else district.a = plot;
+      return;
+    }
+    lot = point;
     return;
   }
   clear();
@@ -346,9 +393,12 @@ function ui(now: number) {
   const visible = {
     place: !!mode,
     cancel: !!mode || !!selected,
-    rotate: mode === "wall" || mode === "gate",
-    less: mode === "wall",
-    more: mode === "wall",
+    enclose: mode === "wall",
+    redraw: !!district,
+    fitGate: actions && h?.kind === "wall",
+    rotate: !district && (mode === "wall" || mode === "gate"),
+    less: !district && mode === "wall",
+    more: !district && mode === "wall",
     toggle: actions && h?.kind === "gate" && !!h.hp,
     weather: actions && !!h?.hp,
     repair: actions && h!.hp < 2,
@@ -361,7 +411,9 @@ function ui(now: number) {
   $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
-  $("place").disabled = !!why || !!bus.pending;
+  $("enclose").textContent = district ? "Line" : "Enclose";
+  $("place").disabled =
+    !list.length || !!why || !!bus.pending || !!(district && !district.b);
   $("place").textContent =
     "Build" + (list.length > 1 ? " × " + list.length : "");
   $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
@@ -457,6 +509,30 @@ function ui(now: number) {
         : s.coins < quote.cost
           ? "Trade grain at the market to pave this route"
           : "Paved routes cut travel time by 40%";
+  if (district && now >= until) {
+    const design = ring();
+    $("status").textContent = !district.a
+      ? "Tap the first corner plot"
+      : !district.b
+        ? "Tap the opposite plot · repeat for one lot"
+        : !list.length
+          ? "Perimeter already occupied"
+          : list.length -
+            (design?.gate ? 1 : 0) +
+            " walls · " +
+            (design?.gate ? "1 new gate" : "existing gate") +
+            (design?.existing.length
+              ? " · " + design.existing.length + " reused"
+              : "");
+    $("hint").textContent = !district.b
+      ? "The wall follows the outer edges of the selected plots"
+      : !list.length
+        ? "Redraw or select a wall to fit a gate"
+        : "Tap an edge for the gold gate · Redraw sets new corners";
+  }
+  if (h?.fittingGate && now >= until)
+    $("status").textContent =
+      "Fitting gate · " + Math.floor((h.work / 60) * 100) + "%";
   if (mode === "hall")
     $("hint").textContent =
       "Assign crew priorities and raise the worker limit to 16";

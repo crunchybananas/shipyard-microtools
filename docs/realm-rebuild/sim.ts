@@ -18,6 +18,7 @@ export type Site = Plan & {
   open: boolean;
   work: number;
   repair: boolean;
+  fittingGate?: boolean;
   ready: number;
   output: number;
 };
@@ -94,7 +95,7 @@ export function initial(seed = 935) {
 }
 export type State = ReturnType<typeof initial>;
 export type Action =
-  "pave" | "weather" | "repair" | "toggle" | "remove" | "cross";
+  "fitGate" | "pave" | "weather" | "repair" | "toggle" | "remove" | "cross";
 export type Order = (
   | { type: "build"; plans: Plan[] }
   | { type: "assign"; worker: number; priority: Priority }
@@ -114,6 +115,58 @@ export function line(p: Plan, n: number) {
     x: p.x + (p.vertical ? 0 : i * 6),
     z: p.z + (p.vertical ? i * 6 : 0),
   }));
+}
+// The selected plots are inside the new boundary. Traverse clockwise and
+// keep shared walls when adjacent districts reuse an edge.
+export function perimeter(a: Point, b: Point): Plan[] {
+  const west = Math.min(a.x, b.x),
+    east = Math.max(a.x, b.x);
+  const north = Math.min(a.z, b.z),
+    south = Math.max(a.z, b.z);
+  if (
+    [a, b].some(
+      (p) =>
+        !Number.isInteger(p.x / 6) ||
+        !Number.isInteger(p.z / 6) ||
+        Math.abs(p.x) > 18 ||
+        p.z < -6 ||
+        p.z > 18,
+    )
+  )
+    return [];
+  const across = 1 + (east - west) / 6,
+    down = 1 + (south - north) / 6;
+  return [
+    ...line({ kind: "wall", vertical: false, x: west, z: north - 3 }, across),
+    ...line({ kind: "wall", vertical: true, x: east + 3, z: north }, down),
+    ...line(
+      { kind: "wall", vertical: false, x: west, z: south + 3 },
+      across,
+    ).reverse(),
+    ...line(
+      { kind: "wall", vertical: true, x: west - 3, z: north },
+      down,
+    ).reverse(),
+  ];
+}
+export function enclosure(s: State, a: Point, b: Point, entrance?: Point) {
+  const sides = perimeter(a, b);
+  const existing = s.sites.filter(
+    (h) => edge(h) && sides.some((p) => same(h, p)),
+  );
+  const vacant = sides.filter((p) => !existing.some((h) => same(h, p)));
+  const south = { x: (a.x + b.x) / 2, z: Math.max(a.z, b.z) + 3 };
+  const goal = entrance ?? south;
+  const distance = (p: Point) => (p.x - goal.x) ** 2 + (p.z - goal.z) ** 2;
+  const gate =
+    !entrance && existing.some((h) => h.kind === "gate" || h.fittingGate)
+      ? undefined
+      : vacant.slice().sort((l, r) => distance(l) - distance(r))[0];
+  // Commission the gate first. Its arch remains passable as the ring closes.
+  const plans: Plan[] = gate
+    ? [{ ...gate, kind: "gate" }, ...vacant.filter((p) => p !== gate)]
+    : vacant;
+  return { plans, existing, gate, valid: sides.length > 0 };
 }
 export function reason(s: State, p: Plan) {
   if (
@@ -297,6 +350,14 @@ function command(s: State, c: Order) {
   }
   if (!edge(h) || !complete(h)) return "Finish construction first";
   switch (c.type) {
+    case "fitGate":
+      if (h.kind !== "wall") return "Choose a wall";
+      if (s.workers.some((w) => w.job === h.id))
+        return "Wait for the crossing to finish";
+      h.fittingGate = true;
+      h.repair = true;
+      h.work = 0;
+      break;
     case "toggle":
       if (h.kind !== "gate" || !h.hp) return "Repair this gate first";
       if (h.open && occupied(s, { ...h, open: false }))
@@ -318,8 +379,8 @@ function command(s: State, c: Order) {
       const w = s.workers.find((w) => !w.job && !w.cargo && w.phase === "Idle");
       if (!w) return "All workers busy";
       if (
-        !route(s, position(w), [offset(h, 0, 2)]) ||
-        !route(s, offset(h, 0, 2), [offset(h, 0, -2)])
+        !route(s, position(w), [offset(h, 0, 1)]) ||
+        !route(s, offset(h, 0, 1), [offset(h, 0, -1)])
       )
         return "No passage · open a gate";
       w.job = h.id;
@@ -541,6 +602,11 @@ function update(s: State, w: Worker) {
         return;
       }
       if (++h.work === duration) {
+        if (h.fittingGate) {
+          h.kind = "gate";
+          h.open = true;
+          delete h.fittingGate;
+        }
         h.hp = 2;
         h.ready = s.tick + (h.kind === "farm" ? 200 : 0);
         h.repair = false;
@@ -556,14 +622,14 @@ function update(s: State, w: Worker) {
         phase(w, "Idle");
         break;
       }
-      if (walk(s, w, [offset(h, 0, 2)])) phase(w, "Crossing");
+      if (walk(s, w, [offset(h, 0, 1)])) phase(w, "Crossing");
       break;
     case "Crossing":
       if (w.blocked) {
         phase(w, "Idle");
         break;
       }
-      if (walk(s, w, [offset(h, 0, -2)])) phase(w, "Idle");
+      if (walk(s, w, [offset(h, 0, -1)])) phase(w, "Idle");
       break;
   }
 }

@@ -332,8 +332,28 @@ export function animate(s, t, plans, valid, selected, paving) {
     }
     for (const p of paving)
         cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
-    for (const p of plans)
-        outline(p, valid ? 0x36fbc4 : 0x1ff3030);
+    for (const p of plans) {
+        const gold = 0x1ffca52;
+        const c = valid ? (p.kind === "gate" ? gold : 0x36fbc4) : 0x1ff3030;
+        outline(p, c);
+        if (!edge(p))
+            continue;
+        const post = (n, y) => [
+            p.x + (p.vertical ? 0 : n),
+            y,
+            p.z + (p.vertical ? n : 0),
+        ];
+        if (p.kind === "gate") {
+            for (const i of [-1, 1])
+                beam(post(i * 1.97, 0), post(i * 1.97, 2.77), 0.15, c);
+            beam(post(-2.48, 2.65), post(2.48, 2.65), 0.195, c);
+            beam(post(-0.46, 1.78), post(0, 1.36), 0.134, c);
+            beam(post(0.46, 1.78), post(0, 1.36), 0.134, c);
+        }
+        else {
+            beam(post(-3, 0.54), post(3, 0.54), 0.063, c);
+        }
+    }
     for (const w of s.workers) {
         const x = w.x / 5, z = w.z / 5;
         const carry = w.phase === "Carrying timber" || w.phase === "Delivering";
