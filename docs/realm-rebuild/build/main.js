@@ -1,5 +1,5 @@
 import { cam, canvas, pick, render } from "./engine.js";
-import { landscape, land, moving, guide, animate } from "./art.js";
+import { buildingIcons, landscape, land, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -9,7 +9,7 @@ function reset() {
     Object.assign(cam, origin);
     if (innerWidth < innerHeight) {
         cam.pitch = 0.82;
-        cam.dist = 28;
+        cam.dist = Math.min(49, Math.max(31, (18.5 * innerHeight) / innerWidth));
     }
 }
 let target;
@@ -19,9 +19,15 @@ function overview() {
     Object.assign(cam, {
         yaw: 0,
         x: 0,
-        z: 7,
+        z: innerWidth < innerHeight && innerHeight < 760 ? 5 : 7,
         pitch: 1.37,
-        dist: innerWidth < innerHeight ? 44 : 49,
+        dist: innerWidth < innerHeight
+            ? innerHeight < 640
+                ? 52
+                : 44
+            : innerHeight < 480
+                ? 60
+                : 49,
     });
 }
 $("map").onclick = overview;
@@ -59,6 +65,18 @@ $("enclose").onclick = () => {
         b: { x: Math.max(...xs), z: Math.max(...zs) },
     };
     overview();
+    // Frame a proposed district even when the phone is narrower than the town.
+    if (innerWidth < innerHeight || innerHeight < 480) {
+        const { a, b } = district;
+        if (!a || !b)
+            return;
+        cam.x = (a.x + b.x) / 2;
+        cam.z = (a.z + b.z) / 2;
+        const span = ((b.x - a.x + 8) * 1.05 * innerHeight) / (innerWidth - 28);
+        const depth = ((b.z - a.z + 9) * 1.05 * innerHeight) /
+            Math.max(105, innerHeight - (innerHeight < 480 ? 190 : 274));
+        cam.dist = Math.min(124, Math.max(cam.dist, span + 3, depth));
+    }
 };
 $("redraw").onclick = () => {
     district = {};
@@ -254,7 +272,7 @@ $("sound").onclick = async () => {
 };
 function zoom(k) {
     target = undefined;
-    cam.dist = Math.min(59, Math.max(7, cam.dist * k));
+    cam.dist = Math.min(124, Math.max(7, cam.dist * k));
 }
 canvas.onwheel = (e) => {
     e.preventDefault();
@@ -486,11 +504,13 @@ function ui(now) {
                                             .map((w) => w.name + " · " + w.phase)
                                             .slice(0, 3)
                                             .join(" / ")
-                                        : "Drag to pan · right drag to turn · pinch or scroll to zoom";
+                                        : navigator.maxTouchPoints
+                                            ? "Drag to pan · pinch to zoom · slide two fingers to turn"
+                                            : "Drag to pan · right drag to turn · scroll to zoom";
     if (h && actions) {
         const tester = active.find((w) => w.job === h.id);
         const path = !passage
-            ? "No passage"
+            ? "Sealed section"
             : passage.length === 3
                 ? "Direct passage"
                 : passage.length - 1 + " m around";
@@ -570,7 +590,8 @@ function ui(now) {
                     ? "Trade grain at the market to pave this route"
                     : "Paved routes cut travel time by 40%";
     if (h?.kind === "home" && complete(h) && now >= until)
-        $("status").textContent = "Cottage · " + designs[h.paint & 3] + " · 2 beds";
+        $("status").textContent =
+            "Cottage · Complete · " + designs[h.paint & 3] + " · 2 beds";
     if (h?.kind === "market" && complete(h) && quote) {
         const carrier = s.workers.find((w) => w.job === h.id);
         if (carrier?.blocked)
@@ -581,6 +602,8 @@ function ui(now) {
                 : "River route cut off · open a gate";
         else
             $("hint").textContent = "Local trade · 3 crowns per load · export for 7";
+        if (!quote.cost)
+            $("hint").textContent += " · Paved road to the mill";
     }
     if (district && now >= until) {
         const design = ring();
@@ -614,7 +637,17 @@ function ui(now) {
             "Crew sets job priorities · " + capacity(s) + " beds available";
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage);
 }
+const icons = buildingIcons();
+for (const k of kinds) {
+    const img = new Image();
+    img.src = icons[k];
+    img.alt = "";
+    img.draggable = false;
+    $(k).classList.add("lot");
+    $(k).prepend(img);
+}
 landscape();
+const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {
     acc += speed * Math.min(250, now - last);
@@ -630,6 +663,8 @@ function frame(now) {
             cam[k] += (target[k] - cam[k]) * 0.105;
     ui(now);
     render(now / 1000, [land, moving], s, guide);
+    if (arrival?.isConnected)
+        arrival.remove();
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

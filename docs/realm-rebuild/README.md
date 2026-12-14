@@ -58,8 +58,10 @@ With the server on port 8743, Chrome installed and dependencies available, run `
 
 ## Recorded evidence
 
-[Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The older settlement footage and stills below predate some of the artwork and construction changes.
+[Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The settlement recording below includes the controls, building previews and loading screen.
 
-[Gameplay recording](settlement.webm) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+[Gameplay recording](settlement.webm) · [Phone view](phone.jpg) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+
+Run `node palette.mjs` with the local server running to test six touch layouts and recovery from a failed model request. Add `--shot` to update the phone screenshot.
 
 The settlement scenario uses emulated touch in Chrome on the Mini. It orders a perimeter with fifteen connected wall sections and one gate, two markets, two crofts and two additional cottages. The save includes 24 structures with the starter cottage and mill. The original release's single-worker screenshots are retained separately. Physical touchscreen behavior, other browsers and overnight stability remain unverified.

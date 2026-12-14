@@ -92,7 +92,7 @@ void main(){
  vec3 q=light(P)*.5+.5;
  float sh=1.;
  float extent=max(abs(q.x-.5),abs(q.y-.5));
- if(extent<.498){
+ if(mode!=4&&extent<.498){
  q.z-=.00065;
  sh=mix(texture(tex,q),1.,smoothstep(.412,.498,extent));
  }
@@ -140,8 +140,11 @@ void main(){
  col+=sh*smoothstep(.76,.94,ripple)*(.12+1.65*pow(eddy,3.));
  }
  if(C.r>1.)col=C;
+ if(mode==4)col=pow(col,vec3(.83))*1.2;
  if(preview)col=mix(col,vec3(.26,.96,.78),.21);
- float fog=1.-exp(-pow(max(length(P-eye)-23.,0.)*.011,1.45));
+ // Reduce aerial haze only for distant planning views.
+ float overhead=smoothstep(.84,.99,-F.y)*max(eye.y-52.,0.);
+ float fog=1.-exp(-pow(max(length(P-eye)-23.-overhead,0.)*.011,1.45));
  frag=vec4(mix(col,mist,fog),1);
 }`,
 );
@@ -318,6 +321,30 @@ function uploadPaths(state: State) {
   gl.activeTexture(gl.TEXTURE0);
   lastState = state;
   lastVersion = state.trackVersion;
+}
+// Render the build palette once with the same meshes used in the valley.
+// The transparent canvas is copied before the first world frame.
+export function portrait(dist: number, level: number) {
+  const previous = { ...cam };
+  Object.assign(cam, { x: 0, z: 0, yaw: -0.48, pitch: 0.47, dist });
+  canvas.width = 176;
+  canvas.height = 136;
+  const view = basis();
+  view.eye[1] += level - 1.85;
+  for (const [k, v] of Object.entries(view)) gl.uniform3fv(loc(k), v);
+  gl.uniform1f(loc("aspect"), canvas.width / canvas.height);
+  gl.uniform1f(loc("nearPlane"), 0.2);
+  gl.uniform1f(loc("t"), 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniform1i(loc("mode"), 4);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  drawAll([]);
+  Object.assign(cam, previous);
+  instances.length = 0;
+  return canvas.toDataURL();
 }
 export function render(
   time: number,

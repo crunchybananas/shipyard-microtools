@@ -1,5 +1,13 @@
 import { height, deck } from "./terrain.js";
-import { Mesh, instances, sub, unit, cross, type V } from "./engine.js";
+import {
+  Mesh,
+  portrait,
+  instances,
+  sub,
+  unit,
+  cross,
+  type V,
+} from "./engine.js";
 import {
   type State,
   type Plan,
@@ -752,6 +760,22 @@ await Promise.all(
 );
 function model(name: string, x: number, z: number, angle = 0, limit = 500) {
   instances.push({ mesh: kit.get(name)!, x, z, angle, limit });
+}
+export function buildingIcons() {
+  function icon(name: string, d: number, height: number) {
+    model(name, 0, 0);
+    return portrait(d, height);
+  }
+  const home = icon("cottage0", 8.25, 2.45);
+  model("wheat", 0, 0);
+  const farm = icon("farm", 6.6, 0.52);
+  const market = icon("market", 6.78, 1.54);
+  const hall = icon("hall", 12.85, 4.82);
+  const wall = icon("wall2", 6.77, 1.29);
+  model("leaf2", -1.89, 0, 0.28);
+  model("leaf2", 1.89, 0, Math.PI - 0.28);
+  const gate = icon("gate", 8.07, 2.74);
+  return { home, farm, market, hall, wall, gate };
 }
 function outline(p: Plan, c: number) {
   const a = edge(p) && p.vertical ? 0.38 : 2.94,

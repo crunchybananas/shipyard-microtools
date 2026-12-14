@@ -5,15 +5,23 @@
     content="width=device-width, initial-scale=1"
   /><link rel="icon" href="data:," /><title>Realm · Oakmoot Vale</title>
   <style>
+    :root {
+      --ink: #112524;
+      --vellum: #ffefcf;
+      --brass: #edbf72;
+      --rim: #dfbc7766;
+      --panel: linear-gradient(160deg, #213a36fa, #101f20f7);
+    }
     * {
       box-sizing: border-box;
     }
     body {
       margin: 0;
-      background: #172f30;
-      color: #fff6dd;
+      background: var(--ink);
+      color: var(--vellum);
       font: 14px system-ui;
       user-select: none;
+      overflow: hidden;
     }
     canvas {
       position: fixed;
@@ -23,164 +31,194 @@
       touch-action: none;
     }
     header,
+    nav,
     footer,
-    aside,
+    aside {
+      background: var(--panel);
+      border: 1px solid var(--rim);
+      border-radius: 12px;
+      box-shadow:
+        0 4px 16px #08120f52,
+        inset 0 1px #fff5d711;
+    }
+    header,
     nav {
       position: fixed;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px;
-      border: 1px solid #f3d19055;
-      background: #13282aef;
-      border-radius: 14px;
-      box-shadow: 0 5px 22px #12212045;
+      top: 16px;
     }
     header {
-      left: 18px;
-      top: 18px;
-      padding: 12px 18px;
-      display: block;
+      left: 16px;
+      display: grid;
+      grid-template-columns: 44px auto;
+      column-gap: 11px;
+      align-items: center;
+      padding: 11px 16px 12px;
+    }
+    header svg {
+      grid-row: 1/3;
+      color: var(--brass);
+      width: 44px;
     }
     small {
       display: block;
-      text-transform: uppercase;
-      color: #ffd487;
+      color: var(--brass);
+      font: 700 10px system-ui;
       letter-spacing: 0.25em;
-      font: bold 10px system-ui;
+      text-transform: uppercase;
     }
     strong {
-      font: 24px Georgia;
+      font:
+        24px Georgia,
+        serif;
+    }
+    #stores {
+      grid-column: 1/-1;
+      padding-top: 7px;
+      margin-top: 7px;
+      border-top: 1px solid #f0c58838;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      white-space: pre;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
     }
     nav {
-      top: 18px;
-      right: 18px;
-    }
-    footer,
-    aside {
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: 18px;
-      white-space: nowrap;
-    }
-    aside {
-      bottom: 88px;
-      display: block;
-      padding: 11px 18px;
-      text-align: center;
-      pointer-events: none;
-      line-height: 1.6;
-    }
-    #hint {
-      font-size: 12px;
-      color: #efdbb6;
+      right: 16px;
     }
     button {
-      border: 1px solid #fff2cd26;
-      background: #ffffff0c;
-      color: inherit;
-      border-radius: 8px;
-      padding: 12px 15px;
+      font: 600 13px system-ui;
       cursor: pointer;
-      font: bold 14px system-ui;
-    }
-    button:hover {
-      background: #ffffff24;
-    }
-    button.active,
-    #place {
-      background: #f4c578;
-      color: #203230;
+      min-height: 44px;
+      border: 1px solid #ecd7ab28;
+      border-radius: 7px;
+      background: #fff9e509;
+      color: inherit;
+      padding: 9px 14px;
+      touch-action: manipulation;
     }
     button:disabled {
-      opacity: 0.5;
+      opacity: 0.48;
+      cursor: default;
     }
     button[hidden] {
       display: none;
     }
-    @media (max-width: 900px) {
-      header {
-        left: 6px;
-        top: 6px;
-        padding: 8px;
-      }
-      strong {
-        font-size: 16px;
-      }
-      nav {
-        right: 6px;
-        top: 6px;
-      }
-      @media (max-width: 440px) {
-        nav {
-          top: 65px;
-          left: 6px;
-          right: auto;
-        }
-      }
-      button {
-        padding: 11px 7px;
-        font-size: 12px;
-      }
-      nav,
-      footer {
-        gap: 3px;
-        padding: 4px;
-      }
-      footer {
-        bottom: 8px;
-        flex-wrap: wrap;
-        width: max-content;
-        max-width: 98vw;
-        justify-content: center;
-      }
-      aside {
-        bottom: 115px;
-        font-size: 12px;
-        max-width: 96vw;
-        white-space: normal;
-        width: max-content;
-      }
-      #hint {
-        font-size: 11px;
-      }
+    button:hover:not(:disabled),
+    button:focus-visible {
+      border-color: var(--brass);
+      background: #dbbd7130;
+      color: white;
     }
-    #stores {
-      font-size: 12px;
-      color: #ffe7b2;
-      margin-top: 4px;
+    button:focus-visible {
+      outline: 2px solid #fff2b0;
+      outline-offset: 1px;
+    }
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    nav button {
+      border-color: transparent;
+      background: transparent;
+      padding: 8px 10px;
+      min-width: 44px;
+    }
+    #speed,
+    #map,
+    #reset {
+      color: #ffd58e;
+    }
+    #speed {
+      background: #08171888;
+      border: 1px solid #f0c58838;
+    }
+    #controls {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      pointer-events: none;
+    }
+    aside {
+      padding: 8px 19px 10px;
+      text-align: center;
+      max-width: min(96vw, 610px);
+      background: #12241fee;
+    }
+    #status {
+      font:
+        18px Georgia,
+        serif;
     }
     #hint {
-      white-space: normal;
-      max-width: min(85vw, 600px);
+      font-size: 12px;
+      line-height: 1.4;
+      margin-top: 4px;
+      color: #efd7aa;
     }
-    @media (max-width: 650px) {
-      nav {
-        top: 85px;
-        left: 6px;
-        right: auto;
-      }
-      #stores {
-        font-size: 11px;
-      }
+    footer {
+      justify-content: center;
+      flex-wrap: wrap;
+      pointer-events: auto;
+      width: max-content;
+      max-width: 98vw;
     }
-    @media (max-width: 800px) {
-      nav {
-        top: 87px;
-        left: 6px;
-        right: auto;
-        max-width: 98vw;
-        flex-wrap: wrap;
-      }
-      nav button {
-        padding: 8px 5px;
-        font-size: 11px;
-      }
+    footer .lot {
+      width: 90px;
+      padding: 4px 2px 8px;
+      font:
+        15px Georgia,
+        serif;
+      background:
+        radial-gradient(ellipse at 50% 52%, #b99a5b47, transparent 72%),
+        linear-gradient(#51645240, #151f1d77);
+    }
+    footer .lot img {
+      pointer-events: none;
+      display: block;
+      width: 78px;
+      height: 58px;
+      object-fit: contain;
+      margin: auto;
+      filter: drop-shadow(0 3px 2px #08120fc2);
+    }
+    #place,
+    #toggle,
+    #repair {
+      background: linear-gradient(#ffdd93, #dfaa5b);
+      color: #312516;
+      border-color: #f4d792;
+    }
+    #place:hover:not(:disabled),
+    #toggle:hover,
+    #repair:hover {
+      background: #ffe5ae;
+      color: var(--ink);
+    }
+    #place {
+      min-width: 92px;
+    }
+    #less,
+    #more {
+      min-width: 44px;
+      font-size: 16px;
+    }
+    #remove {
+      color: #ffb395;
     }
     #roster {
       background: #142d2e;
       color: #fcf1cf;
-      border: 1px solid #cfaf6e66;
+      border: 1px solid var(--rim);
       border-radius: 16px;
       width: min(92vw, 460px);
       padding: 18px;
@@ -216,52 +254,236 @@
     }
     #roster select {
       background: #203f40;
-      border-radius: 8px;
       color: #ffdb95;
       border: 1px solid #758682;
+      border-radius: 8px;
       padding: 9px;
       font-size: 14px;
+      min-height: 44px;
     }
-    @media (max-width: 390px) {
+    @media (max-width: 800px), (max-height: 500px) {
+      header,
+      nav {
+        top: 6px;
+      }
+      header {
+        left: 6px;
+        grid-template-columns: 26px auto;
+        column-gap: 6px;
+        padding: 6px 9px;
+      }
+      header svg {
+        width: 25px;
+      }
+      header small {
+        font-size: 8px;
+      }
+      strong {
+        font-size: 17px;
+      }
+      #stores {
+        font-size: 11px;
+        margin-top: 4px;
+        padding-top: 4px;
+      }
+      nav {
+        right: 6px;
+      }
+      nav,
+      footer {
+        gap: 2px;
+        padding: 3px;
+      }
+      nav button {
+        padding: 5px 6px;
+        font-size: 11px;
+        min-width: 36px;
+        min-height: 40px;
+      }
+      #controls {
+        bottom: max(6px, env(safe-area-inset-bottom));
+        gap: 4px;
+      }
+      aside {
+        padding: 7px 12px;
+      }
+      #status {
+        font-size: 15px;
+      }
+      #hint {
+        font-size: 11px;
+      }
       footer button {
-        padding: 10px 6px;
+        font-size: 12px;
+        padding: 8px;
+      }
+      #place {
+        min-width: 66px;
+      }
+    }
+    @media (max-width: 600px) {
+      nav {
+        top: 78px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: calc(100% - 12px);
+        justify-content: space-between;
+      }
+      nav button {
+        flex: auto;
+        padding: 4px 2px;
+        min-width: 30px;
+      }
+      footer .lot {
+        width: calc((98vw - 19px) / 6);
+        padding: 3px 0 6px;
+        font-size: 12px;
+      }
+      footer .lot img {
+        width: 100%;
+        height: 45px;
+      }
+      aside {
+        width: max-content;
+      }
+      footer button {
+        padding: 7px 6px;
+      }
+    }
+    @media (max-width: 350px) {
+      nav button {
+        font-size: 10px;
+      }
+      footer .lot {
         font-size: 11px;
       }
     }
-    @media (max-width:900px),(pointer:coarse){
-      footer button { min-height:44px; min-width:44px }
-      nav button { min-height:40px }
+    @media (max-height: 500px) and (min-width: 540px) {
+      nav {
+        top: 6px;
+        left: auto;
+        right: 6px;
+        width: auto;
+        transform: none;
+      }
+      header {
+        padding: 6px 8px;
+      }
+      header svg,
+      header small {
+        display: none;
+      }
+      header strong {
+        grid-column: 1/-1;
+        font-size: 15px;
+      }
+      #stores {
+        white-space: normal;
+        font-size: 10px;
+      }
+    }
+    @media (max-height: 500px) {
+      #hint {
+        display: none;
+      }
+      aside {
+        padding: 5px 11px;
+      }
+      footer .lot {
+        width: 68px;
+        font-size: 12px;
+        padding: 2px 0 5px;
+      }
+      footer .lot img {
+        height: 34px;
+        width: 55px;
+      }
+    }
+    body:has(#arrival) :is(nav, footer, aside, header, canvas) {
+      visibility: hidden;
+    }
+    #arrival {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      text-align: center;
+      gap: 12px;
+      padding: 32px;
+      background: radial-gradient(ellipse at center, #344e41, #101e20 73%);
+      color: var(--vellum);
+    }
+    #arrival strong {
+      font-size: clamp(30px, 6vw, 52px);
+    }
+    #arrival small {
+      letter-spacing: 0.42em;
+    }
+    #arrival span {
+      padding: 14px 8px;
+      border-top: 1px solid var(--rim);
+      color: var(--brass);
+      max-width: 440px;
     }
   </style>
+  <section id="arrival" role="status">
+    <small>Realm</small><strong>Oakmoot Vale</strong
+    ><span>Preparing the valley…</span>
+  </section>
   <canvas></canvas>
   <header>
+    <svg
+      viewBox="0 0 48 54"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linejoin="round"
+    >
+      <path d="M24 1 45 8 43 29Q41 42 24 52Q7 42 5 29L3 8Z" fill="#102522" />
+      <path
+        d="M24 5 41 11 39 29Q38 39 24 48Q10 39 9 29L7 11Z"
+        stroke-opacity=".48"
+      />
+      <path d="M24 13v27m-7 0h14M24 27l10-9m-10 9-10-9m10 15 11-7m-11 7-11-7" />
+      <path
+        d="M24 10q-7 7 0 11 7-4 0-11M12 16q-1 8 7 6-1-6-7-6M36 16q1 8-7 6 1-6 7-6M11 25q1 7 8 5-3-5-8-5M37 25q-1 7-8 5 3-5 8-5"
+        fill="currentColor"
+      />
+    </svg>
     <small>Realm</small><strong>Oakmoot Vale</strong>
     <div id="stores"></div>
   </header>
-  <nav>
+  <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
     ><button id="vista">Bridge</button><button id="sound">Sound off</button
     ><button id="save">Save</button><button id="load">Load</button
     ><button id="reset">⌂ View</button>
   </nav>
-  <aside>
-    <div id="status"></div>
-    <div id="hint"></div>
-  </aside>
-  <footer>
-    <button id="home">Cottage</button><button id="farm">Croft</button
-    ><button id="market">Market</button><button id="hall">Guildhall</button
-    ><button id="wall">Wall</button><button id="gate">Gate</button>
-    <button id="enclose">Enclose</button><button id="redraw">Redraw</button
-    ><button id="fitGate">Fit gate</button><button id="less">−</button
-    ><button id="more">+</button><button id="rotate">Rotate</button>
-    <button id="design" hidden>Design</button><button id="place">Build</button
-    ><button id="cross">Cross</button><button id="toggle"></button
-    ><button id="weather">Storm</button><button id="repair">Repair</button
-    ><button id="crew">Crew</button><button id="tradeRoute">Export</button
-    ><button id="pave"></button><button id="remove">Remove</button
-    ><button id="cancel">Back</button>
-  </footer>
+  <section id="controls" aria-label="Settlement">
+    <aside>
+      <div id="status"></div>
+      <div id="hint"></div>
+    </aside>
+    <footer>
+      <button id="home">Cottage</button><button id="farm">Croft</button
+      ><button id="market">Market</button><button id="hall">Guildhall</button
+      ><button id="wall">Wall</button><button id="gate">Gate</button>
+      <button id="enclose">Enclose</button><button id="redraw">Redraw</button
+      ><button id="fitGate">Fit gate</button
+      ><button id="less" aria-label="Shorten wall">−</button
+      ><button id="more" aria-label="Extend wall">+</button
+      ><button id="rotate">Rotate</button>
+      <button id="design" hidden>Design</button><button id="place">Build</button
+      ><button id="cross">Cross</button><button id="toggle"></button
+      ><button id="weather">Storm</button><button id="repair">Repair</button
+      ><button id="crew">Crew</button><button id="tradeRoute">Export</button
+      ><button id="pave"></button><button id="remove">Remove</button
+      ><button id="cancel">Back</button>
+    </footer>
+  </section>
   <dialog id="roster" aria-labelledby="guildTitle">
     <form method="dialog"><button>Done</button></form>
     <small>Oakmoot Guildhall</small>
@@ -273,5 +495,20 @@
     </p>
     <div id="members"></div>
   </dialog>
-  <script type="module" src="build/main.js"></script>
+  <script type="module">
+    try {
+      await import("./build/main.js");
+    } catch (error) {
+      const note = document.querySelector("#arrival span");
+      if (note) {
+        note.textContent =
+          "The valley could not load. Check your connection and try again.";
+        const retry = document.createElement("button");
+        retry.textContent = "Reload";
+        retry.onclick = () => location.reload();
+        note.after(retry);
+      }
+      console.error(error);
+    }
+  </script>
 </html>
