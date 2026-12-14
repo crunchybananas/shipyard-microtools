@@ -612,3 +612,113 @@ import { standing, room, dyes, Crowd } from "./build/crowd.js";
     "Sixteen mill visitors have distinct positions and coats without mutating the saved town",
   );
 }
+
+// Pickups reserve material, and cancellations cannot mint a second load.
+{
+  const send = (s, type, data) =>
+    assert.equal(step(s, { tick: s.tick, type, ...data }), "");
+  const wait = (s, n) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+  const yard = initial();
+  send(yard, "build", {
+    plans: line({ kind: "wood", vertical: false, x: 0, z: 0 }, 1),
+  });
+  wait(yard, 300);
+  assert.equal(yard.sites[2].stock, 3);
+  const wall = line({ kind: "wall", x: -6, z: 3, vertical: false }, 3);
+  const run = (s, n, save) => {
+    send(s, "build", { plans: wall });
+    let done = 0;
+    for (let i = 0; i < n; i++) {
+      if (!done && s.sites.every(complete)) done = i;
+      if (save) s = restore(JSON.stringify(s));
+      step(s);
+    }
+    return { s, done };
+  };
+  const full = run(structuredClone(yard), 650, false);
+  assert.deepEqual(full, run(structuredClone(yard), 650, true));
+  assert.equal(full.s.sites[2].output, 6);
+  assert.equal(full.s.sites[2].stock, 3);
+  const empty = structuredClone(yard);
+  empty.sites[2].stock = 0;
+  const fromMill = run(empty, 650, false);
+  assert.ok(full.done > 0 && full.done < fromMill.done);
+  const reserved = run(structuredClone(yard), 0, false).s;
+  assert.ok(reserved.workers.every((w) => w.source === 3));
+  const oversold = structuredClone(reserved);
+  oversold.sites[2].stock = 2;
+  assert.throws(() => restore(JSON.stringify(oversold)), /stock/);
+  send(reserved, "remove", { id: 3 });
+  assert.ok(reserved.workers.every((w) => !w.source));
+  wait(reserved, 500);
+  assert.ok(reserved.sites.every(complete));
+  for (let t = 0; t < 85; t++) {
+    const s = structuredClone(yard);
+    send(s, "build", { plans: wall.slice(0, 1) });
+    wait(s, t);
+    const used = Number(s.workers[0].phase === "Building");
+    send(s, "remove", { id: 4 });
+    const r = restore(JSON.stringify(s));
+    wait(r, 200);
+    assert.equal(r.sites[0].stock + r.sites[2].stock + used, 3);
+    assert.ok(r.workers.every((w) => !w.timber && !w.source));
+  }
+  const old = initial();
+  send(old, "build", { plans: wall });
+  wait(old, 82);
+  for (const w of old.workers) {
+    delete w.source;
+    delete w.timber;
+  }
+  for (const h of old.sites) delete h.stock;
+  const migrated = restore(JSON.stringify(old));
+  assert.ok(migrated.workers.some((w) => w.timber === 1));
+  wait(migrated, 350);
+  assert.ok(migrated.sites.every(complete));
+  console.log(
+    "Three sections supplied in",
+    full.done,
+    "ticks from the yard vs",
+    fromMill.done,
+    "from the mill. Every-tick saves, 85 cancellations, removal and old saves passed",
+  );
+}
+
+{
+  const s = initial();
+  const order = (type, data) =>
+    assert.equal(step(s, { tick: s.tick, type, ...data }), "");
+  const wait = (n) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+  order("build", {
+    plans: enclosure(s, { x: 0, z: 6 }, { x: 0, z: 6 }, { x: 0, z: 3 }).plans,
+  });
+  wait(650);
+  order("build", {
+    plans: line({ kind: "wood", x: 0, z: 0, vertical: false }, 1),
+  });
+  wait(400);
+  order("build", {
+    plans: line({ kind: "home", x: 0, z: 6, vertical: false }, 1),
+  });
+  assert.equal(s.workers[0].source, 7);
+  wait(14);
+  assert.equal(s.workers[0].timber, 1);
+  order("toggle", { id: 3 });
+  wait(140);
+  assert.equal(s.sites[0].stock, 1);
+  assert.equal(s.sites.at(-1).work, 0);
+  order("toggle", { id: 3 });
+  const saved = restore(JSON.stringify(s));
+  wait(310);
+  for (let i = 0; i < 310; i++) step(saved);
+  assert.deepEqual(s, saved);
+  assert.ok(s.sites.every(complete));
+  assert.equal(s.sites[0].stock + s.sites[6].stock, 2);
+  console.log(
+    "Closed gate returned a bundle, reopening dispatched the delayed builder after reload",
+  );
+}

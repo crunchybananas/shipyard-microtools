@@ -7,7 +7,7 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
 
 1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
-2. Pick **Cottage**, **Croft** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
+2. Pick **Cottage**, **Croft**, **Yard** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
 3. Use **Wall** on the boundary of a lot. The plus button extends a run east or south. Rotate or press R to turn 90 degrees. Leave a section free for a **Gate**. Gate leaves start open.
 4. Select a gate to open or close it. **Cross** tests actual access. **Storm** damages one selected section. Two storms create a breach. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
@@ -25,7 +25,11 @@ Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching
 
 ## Settlement economy
 
-Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
+Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
+
+Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers both grain and timber. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
+
+![Cut timber ready for three crews](woodyard.jpg)
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
@@ -75,6 +79,8 @@ With the server on port 8743, Chrome installed and dependencies available, run `
 [Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The settlement recording below includes the controls, building previews and loading screen.
 
 [Dusk](dusk.jpg) · [Night](night.jpg) · [Gameplay recording](settlement.webm) · [Phone view](phone.jpg) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+
+Run `node wood.mjs` to build a yard, reload its stock and use three bundles to build a wall in Chrome. Add `--shot` to record the yard.
 
 Run `node palette.mjs` with the local server running to test six touch layouts and recovery from a failed model request. Add `--shot` to update the phone screenshot.
 

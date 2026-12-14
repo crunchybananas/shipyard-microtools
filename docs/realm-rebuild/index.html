@@ -173,7 +173,7 @@
       max-width: 98vw;
     }
     footer .lot {
-      width: 90px;
+      width: min(90px, calc((98vw - 52px) / 7));
       padding: 4px 2px 8px;
       font:
         15px Georgia,
@@ -185,7 +185,7 @@
     footer .lot img {
       pointer-events: none;
       display: block;
-      width: 78px;
+      width: min(78px, 100%);
       height: 58px;
       object-fit: contain;
       margin: auto;
@@ -336,7 +336,7 @@
         min-width: 30px;
       }
       footer .lot {
-        width: calc((98vw - 19px) / 6);
+        width: calc((98vw - 21px) / 7);
         padding: 3px 0 6px;
         font-size: 12px;
       }
@@ -351,12 +351,17 @@
         padding: 7px 6px;
       }
     }
+    @media (max-width: 410px) {
+      #hall span {
+        display: none;
+      }
+    }
     @media (max-width: 350px) {
       nav button {
         font-size: 10px;
       }
       footer .lot {
-        font-size: 11px;
+        font-size: 10px;
       }
     }
     @media (max-height: 500px) and (min-width: 540px) {
@@ -391,13 +396,13 @@
         padding: 5px 11px;
       }
       footer .lot {
-        width: 68px;
+        width: min(68px, calc((98vw - 21px) / 7));
         font-size: 12px;
         padding: 2px 0 5px;
       }
       footer .lot img {
         height: 34px;
-        width: 55px;
+        width: min(55px, 100%);
       }
     }
     body:has(#arrival) :is(nav, footer, aside, header, canvas) {
@@ -543,7 +548,9 @@
     </aside>
     <footer>
       <button id="home">Cottage</button><button id="farm">Croft</button
-      ><button id="market">Market</button><button id="hall">Guildhall</button
+      ><button id="wood" aria-label="Woodyard">Yard</button
+      ><button id="market">Market</button
+      ><button id="hall" aria-label="Guildhall">Guild<span>hall</span></button
       ><button id="wall">Wall</button><button id="gate">Gate</button>
       <button id="enclose">Enclose</button><button id="redraw">Redraw</button
       ><button id="fitGate">Fit gate</button

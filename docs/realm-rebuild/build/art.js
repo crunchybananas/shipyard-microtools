@@ -477,6 +477,9 @@ await Promise.all([
     "wall0",
     "wall2",
     "farm",
+    "wood",
+    "grove",
+    "bundle",
     "basket",
     "wheat",
     "market",
@@ -561,13 +564,16 @@ export function buildingIcons() {
     const home = icon("cottage0", 8.25, 2.45);
     model("wheat", 0, 0);
     const farm = icon("farm", 6.6, 0.52);
+    model("grove", 0, 0);
+    model("bundle", 0, 0);
+    const wood = icon("wood", 8.1, 2.25);
     const market = icon("market", 6.78, 1.54);
     const hall = icon("hall", 12.85, 4.82);
     const wall = icon("wall2", 6.77, 1.29);
     model("leaf2", -1.89, 0, 0.28);
     model("leaf2", 1.89, 0, Math.PI - 0.28);
     const gate = icon("gate", 8.07, 2.74);
-    return { home, farm, market, hall, wall, gate };
+    return { home, wood, farm, market, hall, wall, gate };
 }
 function outline(p, c) {
     const a = edge(p) && p.vertical ? 0.38 : 2.94, b = edge(p) && !p.vertical ? 0.38 : 2.94;
@@ -1057,6 +1063,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     home: 2.8 + 3.14 * [1, 1.25, 1.1, 0.89][h.paint & 3],
                     market: 3.4,
                     gate: 5.9,
+                    wood: 3.85,
                     farm: 1.4,
                 }[kind]);
         model(kind === "wall"
@@ -1081,6 +1088,19 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 }
             const tip = [x + 1.38, 10.38, z + Math.sin(t * 2.4) * 0.167];
             tri([x, 10.56, z], [x, 9.98, z], tip, 0xc63828);
+        }
+        if (kind === "wood" && complete(h)) {
+            const growth = Math.max(0.18, 1 - (0.82 * (h.ready - s.tick)) / 480);
+            instances.push({
+                mesh: kit.get("grove"),
+                x,
+                z,
+                angle,
+                limit,
+                growth: Math.min(1, growth),
+            });
+            for (let j = 0; j < h.stock; j++)
+                model("bundle", x + Math.cos(angle) * j * 0.32, z + Math.sin(angle) * j * 0.32, angle);
         }
         if (kind === "farm" && complete(h)) {
             const growth = Math.max(0.09, Math.min(1, 1 - (h.ready - s.tick) / 200));
@@ -1152,13 +1172,16 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             for (const i of [-1, 1])
                 beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
         }
-        const carry = w.phase === "Carrying timber" || w.phase === "Delivering";
+        const carry = !!w.timber;
         const reap = w.phase === "Harvesting";
-        const work = w.phase === "Building" || w.phase === "Gathering timber";
+        const work = w.phase === "Cutting poles" ||
+            w.phase === "Loading timber" ||
+            w.phase === "Building" ||
+            w.phase === "Gathering timber";
         const goal = w.path[0] ??
             (w.phase === "Gathering timber"
                 ? { x: -6, z: -6 }
-                : s.sites.find((h) => h.id === w.job));
+                : s.sites.find((h) => h.id === (w.source || w.job)));
         const last = faces.get(w.id) ?? 0;
         const target = goal ? Math.atan2(x - goal.x, goal.z - z) : last;
         const angle = last +

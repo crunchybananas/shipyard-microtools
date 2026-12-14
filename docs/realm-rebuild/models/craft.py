@@ -1,5 +1,5 @@
 """Bake the village kit with Blender: blender -b -t 4 -P models/craft.py"""
-import bpy, math, random, struct, os
+import sys, bpy, math, random, struct, os
 from mathutils import Vector
 from math import sin,cos,pi
 from pathlib import Path
@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
  obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
@@ -370,3 +371,84 @@ for i in range(9):
  lathe(0,y,0,[(0,r),(.075,r-.04),(.27,max(.074,r-.31))],tint(copper,1.04-.021*i),8)
 lathe(0,9.74,0,[(0,.12),(.155,.161),(.27,.071),(.87,.04)],gold)
 bake('hall',.011)
+
+# Coppice and seasoning shed. Independent log bundles occupy four bays.
+start()
+for x in [-1.52,-.22]:
+ for z in [-1.19,.56]:
+  stone(x,0,z,.33,.34,.35)
+  board(x,.28,z,.18,1.93,.18,wood)
+  for h in [.36,1.85]:board(x,h,z,.207,.082,.213,iron)
+  beam((x,1.43,z),(-.87,2.13,z),.132,.138,oak)
+  beam((x,1.53,z),(x,2.11,-.34),.126,.131,oak)
+ board(x,2.08,-.32,.22,.18,2.58,dark)
+for z in [-1.19,.56]:
+ board(-.87,2.1,z,1.85,.19,.17,oak)
+ board(-.87,2.21,z,.14,.89,.16,wood)
+for j in range(8):
+ board(-1.57,.32+j*.21,-.32,.08,.186,1.64,tint(ash,random.uniform(.68,1.14)))
+for j in range(8):
+ board(-1.45+j*.17,.23,-1.21,.157,2,.09,tint(oak,random.uniform(.72,1.12)))
+for j in range(5):
+ for k in range(3):
+  board(-1.24+k*.29,.15+j*.119,-.36+random.uniform(-.13,.13),.265,.108,1.6,tint(0xd89550,random.uniform(.75,1.18)))
+for z in [-.56,.21]:
+ board(-.92,.07,z,1.19,.1,.18,dark)
+roof(-.87,2.11,-.32,1,1.11,2.66,0x986145)
+for i in [-1,1]:
+ beam((-.87+i*.86,2.44,1.065),(-.87-i*.21,3.61,1.065),.093,.081,cream)
+for x in [-1.14,-.62]:board(x,1.96,.83,.036,.45,.035,iron)
+board(-.88,1.74,.83,.96,.41,.09,0x225759)
+for i in range(3):
+ for j in range(3-i):
+  x=-1.027+.15*j+.075*i
+  beam((x,1.815+i*.125,.881),(x,1.815+i*.125,.912),.114,.086,cream)
+barrel(-1.38,.08,1.23)
+lathe(-.53,.05,1.28,[(0,.36),(.21,.28),(.54,.257)],wood,11)
+for j,c in enumerate([cream,oak,0xd2a464,ash,cream]):
+ lathe(-.53,.59,1.28,[(j*.007,.24-j*.046),((j+1)*.007,.24-j*.046)],c,12)
+for j in range(22):
+ a=random.random()*2*pi
+ x,z=-.53+.46*sin(a),1.24+.46*cos(a)
+ beam((x,.098,z),(x+random.uniform(-.14,.14),.106,z+random.uniform(-.11,.11)),.026,.052,tint(cream,random.uniform(.64,1.04)))
+for z in [.61,1.39]:
+ board(.925,.08,z,1.66,.182,.14,wood)
+ for x in [.211,1.64]:
+  board(x,.08,z,.1,.87,.102,oak)
+  board(x,.72,z,.11,.14,.114,iron)
+for x,z in [(.72,-1.35),(1.46,-.91),(.92,-.36)]:
+ lathe(x,.028,z,[(0,.29),(.21,.18),(.39,.165)],wood,9)
+ lathe(x,.415,z,[(0,.156),(.013,.153)],ash,9)
+bake('wood',.01)
+
+start()
+for i in range(3):
+ x,y=.451,.39+i*.272
+ a,b=.18+random.uniform(-.1,.067),1.8+random.uniform(-.06,.08)
+ def pole(f,t,r,c):
+  sweep([[(x+r*cos(j*pi/5),y+r*sin(j*pi/5),z) for j in range(10)] for z in [f,t]],c)
+ pole(a,b,.131,tint(wood,1+i*.12))
+ for sign,end in [(-1,a),(1,b)]:
+  for k,c in enumerate([0xe5b477,0xa05c2d,0xf5c580,0xc38345]):
+   pole(end+sign*.01*k,end+sign*.01*(k+1),.111-k*.026,c)
+ for z in [.57,1.31]:pole(z,z+.049,.143,0xcd9a58)
+bake('bundle',.002)
+
+start()
+# Multi-stem hazels, with small asymmetric leaf sprays in graduating tones.
+for x,z,h in [(.72,-1.35,4.91),(1.46,-.91,3.6),(.92,-.36,2.71)]:
+ for i in range(4):
+  a=i*pi*.5+random.random()*.4
+  X=x+.46*sin(a); Z=z+.45*cos(a)
+  Y=h*random.uniform(.72,1)
+  beam((x,.12,z),(X,Y,Z),.083,.093,ash)
+  for j in range(7):
+   f=j/7
+   d=a+j*2.4
+   y=Y*(.53+.45*f)
+   u=X+sin(d)*.41*(1-f);v=Z+cos(d)*.4*(1-f)
+   beam((x+(X-x)*y/Y,y-.16,z+(Z-z)*y/Y),(u,y,v),.042,.037,wood)
+   r=.49-f*.17
+   c=tint([0x547239,0x648937,0x94a533,0xabbb41][j//2],random.uniform(.84,1.15))
+   sweep([[(u+sin(d+k*pi*.4)*b*r,y+e*r+random.uniform(-.081,.081),v+cos(d+k*pi*.4)*b*r) for k in range(5)] for e,b in [(-.54,.54),(0,1),(.65,.59),(1.22,.14)]],c)
+bake('grove',0)

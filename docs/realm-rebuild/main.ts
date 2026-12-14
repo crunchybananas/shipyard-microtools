@@ -16,6 +16,7 @@ import {
   capacity,
   bridgeOpen,
   guild,
+  reserved,
   priorities,
   type Priority,
   hz,
@@ -101,7 +102,15 @@ let paint = 0,
   selected = 0,
   speed = 1,
   remove = 0;
-const kinds = ["home", "farm", "market", "hall", "wall", "gate"] as const;
+const kinds = [
+  "home",
+  "farm",
+  "wood",
+  "market",
+  "hall",
+  "wall",
+  "gate",
+] as const;
 let district: { a?: Point; b?: Point; entrance?: Point } | undefined;
 function ring() {
   if (!district?.a) return;
@@ -255,6 +264,7 @@ function tap(x: number, y: number) {
         home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
         hall: 10.5,
         market: 3.1,
+        wood: 3.55,
         farm: 1.1,
         gate: 5.3,
         wall: 2.4,
@@ -597,24 +607,26 @@ function ui(now: number) {
       ? "Extend with + · Rotate to turn a corner"
       : mode === "gate"
         ? "Gates start open · Rotate to align"
-        : mode === "farm"
-          ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
-          : mode === "market"
-            ? "Trades 2 grain for 3 crowns"
-            : mode === "home"
-              ? "Tap Design to change the cottage · Rotate to face the road"
-              : blocked.length
-                ? "Open a gate or clear a route"
-                : barrier
-                  ? "Cross tests passage · Storm damages this section"
-                  : active.length
-                    ? active
-                        .map((w) => w.name + " · " + w.phase)
-                        .slice(0, 3)
-                        .join(" / ")
-                    : navigator.maxTouchPoints
-                      ? "Drag to pan · pinch to zoom · slide two fingers to turn"
-                      : "Drag to pan · right drag to turn · scroll to zoom";
+        : mode === "wood"
+          ? "Crews cut 3 bundles here · place near future projects"
+          : mode === "farm"
+            ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
+            : mode === "market"
+              ? "Trades 2 grain for 3 crowns"
+              : mode === "home"
+                ? "Tap Design to change the cottage · Rotate to face the road"
+                : blocked.length
+                  ? "Open a gate or clear a route"
+                  : barrier
+                    ? "Cross tests passage · Storm damages this section"
+                    : active.length
+                      ? active
+                          .map((w) => w.name + " · " + w.phase)
+                          .slice(0, 3)
+                          .join(" / ")
+                      : navigator.maxTouchPoints
+                        ? "Drag to pan · pinch to zoom · slide two fingers to turn"
+                        : "Drag to pan · right drag to turn · scroll to zoom";
   if (h && actions) {
     const tester = active.find((w) => w.job === h.id);
     const path = !passage
@@ -667,6 +679,23 @@ function ui(now: number) {
   }
   if (h && complete(h) && now >= until) {
     const courier = s.workers.find((w) => w.job === h.id);
+    if (h.kind === "wood") {
+      const remaining = Math.ceil((h.ready - s.tick) / hz);
+      const held = reserved(s, h);
+      $("status").textContent =
+        "Woodyard · " +
+        h.stock +
+        "/4 bundles · " +
+        (held
+          ? held + " reserved"
+          : courier
+            ? courier.phase
+            : h.stock > 1
+              ? "Stocked"
+              : remaining > 0
+                ? "Regrows in " + remaining + "s"
+                : "Ready to cut");
+    }
     if (h.kind === "farm") {
       const remaining = Math.ceil((h.ready - s.tick) / hz);
       $("status").textContent =
@@ -752,7 +781,7 @@ function ui(now: number) {
       ? w.cargo + " grain"
       : w.payment
         ? w.payment + " crowns"
-        : w.phase === "Carrying timber"
+        : w.timber
           ? "Timber"
           : "";
     $("status").textContent =

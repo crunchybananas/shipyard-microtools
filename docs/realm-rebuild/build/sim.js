@@ -2,6 +2,7 @@ export const hz = 20;
 export const labels = {
     hall: "Guildhall",
     home: "Cottage",
+    wood: "Woodyard",
     farm: "Croft",
     market: "Market",
     wall: "Wall",
@@ -40,6 +41,8 @@ function worker(id, x, z) {
         z: z * 5,
         job: 0,
         cargo: 0,
+        source: 0,
+        timber: 0,
         payment: 0,
         phase: "Idle",
         time: 0,
@@ -58,6 +61,7 @@ function site(id, p, paint = 0, work = duration) {
         hp: 2,
         repair: false,
         ready: 0,
+        stock: 0,
         output: 0,
     };
 }
@@ -224,7 +228,7 @@ function search(s, from, goals, seen) {
 export function route(s, from, goals) {
     return search(s, from, goals, new Set());
 }
-// The mill is the source for all building materials. Flood its component
+// The mill anchors the town supply network. Flood its component
 // once per topology change, keeping the derived index out of save files.
 const networks = new WeakMap();
 function connected(s, p) {
@@ -268,6 +272,8 @@ function phase(w, p) {
     w.path = [];
     w.revision = -1;
     w.blocked = false;
+    if (p === "Idle" || p === "Returning")
+        w.source = 0;
     if (p === "Idle")
         w.job = 0;
 }
@@ -320,7 +326,7 @@ function command(s, c) {
     }
     if (c.type === "remove") {
         for (const w of s.workers)
-            if (w.job === h.id) {
+            if (w.job === h.id || w.source === h.id) {
                 w.job = 0;
                 phase(w, "Returning");
             }
@@ -361,7 +367,7 @@ function command(s, c) {
             h.work = 0;
             break;
         case "cross": {
-            const free = s.workers.filter((w) => !w.job && !w.cargo && !w.payment && w.phase === "Idle");
+            const free = s.workers.filter((w) => !w.job && !w.cargo && !w.timber && !w.payment && w.phase === "Idle");
             if (!free.length)
                 return "All workers busy";
             const sides = approach(h);
@@ -442,8 +448,9 @@ function service(s, kind) {
     return s.sites
         .filter((h) => complete(h) &&
         h.ready <= s.tick &&
-        (!kind || h.kind === kind) &&
-        (h.kind === "farm" ||
+        (!kind || h.kind === kind || (kind === "farm" && h.kind === "wood")) &&
+        ((h.kind === "wood" && h.stock <= 1) ||
+            h.kind === "farm" ||
             (h.kind === "market" &&
                 available >= 2 &&
                 (!h.exporting || bridgeOpen(s)))) &&
@@ -451,13 +458,49 @@ function service(s, kind) {
         reachable(s, h))
         .sort((a, b) => a.ready - b.ready || a.id - b.id)[0];
 }
-function take(w, h) {
+// Reserve a bundle at dispatch. The nearest pickup face is also the one
+// walk() will use. Compare both legs at actual road speeds plus loading.
+export function reserved(s, h) {
+    return s.workers.filter((w) => w.source === h.id).length;
+}
+function supplier(s, w, h) {
+    const yards = s.sites.filter((a) => a.kind === "wood" &&
+        complete(a) &&
+        a.stock > reserved(s, a) &&
+        reachable(s, a));
+    if (!yards.length)
+        return 0;
+    const start = position(w);
+    const travel = (path) => path.reduce((cost, p) => cost + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5), 0);
+    function trip(goals, loading) {
+        const pickup = route(s, start, goals);
+        if (!pickup)
+            return Infinity;
+        const delivery = route(s, pickup.at(-1) ?? start, approach(h));
+        return delivery ? travel(pickup) + loading + travel(delivery) : Infinity;
+    }
+    let best = trip([mill], s.sites[0].stock ? 6 : 20), source = 0;
+    for (const a of yards) {
+        const ticks = trip(approach(a), 6);
+        if (ticks < best) {
+            best = ticks;
+            source = a.id;
+        }
+    }
+    return source;
+}
+function take(s, w, h) {
     w.job = h.id;
-    phase(w, !complete(h)
-        ? "To the mill"
-        : h.kind === "farm"
-            ? "To the croft"
-            : "Collecting grain");
+    if (!complete(h)) {
+        w.source = supplier(s, w, h);
+        phase(w, w.source ? "To the stack" : "To the mill");
+    }
+    else
+        phase(w, h.kind === "wood"
+            ? "To the grove"
+            : h.kind === "farm"
+                ? "To the croft"
+                : "Collecting grain");
 }
 // Specialists claim a matching job before general dispatch. Idle specialists
 // help on other tasks, and no assignment interrupts a load already in transit.
@@ -469,6 +512,7 @@ function dispatch(s) {
             w.phase !== "Idle" ||
             w.job ||
             w.cargo ||
+            w.timber ||
             w.payment ||
             !connected(s, position(w)))
             continue;
@@ -476,7 +520,7 @@ function dispatch(s) {
             ? project(s)
             : service(s, w.priority === "Harvest" ? "farm" : "market");
         if (h)
-            take(w, h);
+            take(s, w, h);
     }
 }
 function update(s, w) {
@@ -490,13 +534,15 @@ function update(s, w) {
         phase(w, "Idle");
     }
     if (w.blocked &&
-        (w.phase === "To the mill" || w.phase === "Carrying timber")) {
+        (w.phase === "To the stack" ||
+            w.phase === "To the mill" ||
+            w.phase === "Carrying timber")) {
         // A closed gate must not reserve a job indefinitely.
         phase(w, "Idle");
     }
     if (w.blocked &&
         !w.cargo &&
-        ["To the croft", "Collecting grain"].includes(w.phase))
+        ["To the grove", "To the croft", "Collecting grain"].includes(w.phase))
         phase(w, "Idle");
     // When an outward market trip is cut off, send the load back to the mill
     // if it is on this side of the closure. A changed network gets a fresh
@@ -511,10 +557,16 @@ function update(s, w) {
         phase(w, "Idle");
     }
     if (!w.job) {
-        if (w.cargo || w.payment) {
+        if (w.timber || w.cargo || w.payment) {
             if (w.phase === "Idle")
-                phase(w, w.payment ? "Returning crowns" : "Returning grain");
+                phase(w, w.timber
+                    ? "Returning timber"
+                    : w.payment
+                        ? "Returning crowns"
+                        : "Returning grain");
             if (walk(s, w, [mill])) {
+                s.sites[0].stock += w.timber;
+                w.timber = 0;
                 s.grain += w.cargo;
                 s.coins += w.payment;
                 w.payment = 0;
@@ -528,7 +580,7 @@ function update(s, w) {
         const next = project(s) ?? service(s);
         if (!next)
             return;
-        take(w, next);
+        take(s, w, next);
     }
     const h = s.sites.find((h) => h.id === w.job);
     switch (w.phase) {
@@ -611,21 +663,52 @@ function update(s, w) {
                 phase(w, "Idle");
             }
             break;
+        case "To the grove":
+            if (walk(s, w, approach(h)))
+                phase(w, "Cutting poles");
+            break;
+        case "Cutting poles":
+            if (++w.time >= 50) {
+                h.stock += 3;
+                h.output += 3;
+                h.ready = s.tick + 480;
+                phase(w, "Idle");
+            }
+            break;
+        case "To the stack":
+            if (walk(s, w, approach(s.sites.find((a) => a.id === w.source))))
+                phase(w, "Loading timber");
+            break;
+        case "Loading timber":
+            if (++w.time >= 6) {
+                const yard = s.sites.find((a) => a.id === w.source);
+                yard.stock--;
+                w.source = 0;
+                w.timber = 1;
+                phase(w, "Carrying timber");
+            }
+            break;
         case "To the mill":
             if (walk(s, w, [mill]))
                 phase(w, "Gathering timber");
             break;
         case "Gathering timber":
-            if (++w.time >= 20)
+            if (++w.time >= (s.sites[0].stock ? 6 : 20)) {
+                if (s.sites[0].stock)
+                    s.sites[0].stock--;
+                w.timber = 1;
                 phase(w, "Carrying timber");
+            }
             break;
         case "Carrying timber":
             if (walk(s, w, approach(h)))
                 phase(w, "Delivering");
             break;
         case "Delivering":
-            if (++w.time >= 12)
+            if (++w.time >= 12) {
+                w.timber = 0;
                 phase(w, "Building");
+            }
             break;
         case "Building":
             if (h.work === duration - 1 && occupied(s, { ...h, hp: 2 })) {
@@ -633,6 +716,7 @@ function update(s, w) {
                     if (!a.job &&
                         !a.cargo &&
                         !a.payment &&
+                        !a.timber &&
                         a.phase === "Idle" &&
                         footprint({ ...h, hp: 2 }).has(key(a.x / 5, a.z / 5))) {
                         a.job = h.id;
@@ -711,7 +795,7 @@ export function restore(raw) {
         !Array.isArray(s.sites) ||
         !Array.isArray(s.workers) ||
         !Number.isSafeInteger(s.tick) ||
-        !s.sites.some((h) => h.kind === "mill") ||
+        s.sites[0]?.kind !== "mill" ||
         !s.workers.length ||
         s.workers.some((w) => !Array.isArray(w.path) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
@@ -719,6 +803,8 @@ export function restore(raw) {
     for (const w of s.workers) {
         w.cargo ??= 0;
         w.payment ??= 0;
+        w.source ??= 0;
+        w.timber ??= Number(["Carrying timber", "Delivering"].includes(w.phase));
         w.priority ??= "General";
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");
@@ -726,6 +812,20 @@ export function restore(raw) {
     for (const h of s.sites) {
         h.ready ??= s.tick;
         h.output ??= 0;
+        h.stock ??= 0;
+    }
+    for (const h of s.sites) {
+        if (!Number.isSafeInteger(h.stock) ||
+            h.stock < reserved(s, h) ||
+            (h.kind === "wood" && h.stock > 4))
+            throw Error("Invalid stock");
+    }
+    for (const w of s.workers) {
+        if (![0, 1].includes(w.timber) ||
+            (w.source &&
+                !s.sites.some((h) => h.id === w.source && h.kind === "wood" && complete(h))) ||
+            !!w.source !== ["To the stack", "Loading timber"].includes(w.phase))
+            throw Error("Invalid timber trip");
     }
     return s;
 }

@@ -27,7 +27,7 @@ try {
       () =>
         [...document.querySelectorAll(".lot img")].filter(
           (im) => im.naturalWidth > 0,
-        ).length === 6,
+        ).length === 7,
     );
     const check = async () =>
       assert.deepEqual(
@@ -54,6 +54,13 @@ try {
         [],
       );
     await check();
+    assert.equal(
+      await p
+        .locator("footer .lot")
+        .evaluateAll((lots) => new Set(lots.map((b) => b.offsetTop)).size),
+      1,
+      "Keep the building palette on one row",
+    );
     if (width === 390 && process.argv.includes("--shot"))
       await p.screenshot({ path: "phone.jpg", quality: 90 });
     await tap("home");
