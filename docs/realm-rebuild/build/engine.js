@@ -19,7 +19,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform float growth; uniform float cutoff;uniform bool preview;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform float growth; uniform float cutoff;uniform bool preview,inFocus;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
@@ -47,8 +47,33 @@ out vec3 P,N,C;
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
- P=p;P.yz=swing*vec2(p.y-joint.z,p.z)+vec2(joint.z+joint.w,0.);
- P.xz=rot*P.xz+placement.xy;N=n;N.yz=swing*n.yz;N.xz=rot*N.xz;C=c;
+ P=p;N=n;
+ // Negative hinge identifies a coat. Flare the panels over the moving knees.
+ if(hinge.z<0. && p.y<.645){
+   float leg=mix(hinge.x,hinge.y,smoothstep(-.09,.09,p.x));
+   float hem=max(0.,.643-p.y);
+   P.z+=leg*hem*.72;
+   P.y+=abs(leg)*hem*.26;
+ }
+ // Blend the elbow or knee across a narrow band of fabric.
+ if(hinge.z>0. && p.y<hinge.z+.051){
+   float k=1.-smoothstep(hinge.z-.051,hinge.z+.051,p.y);
+   mat2 bend=mat2(hinge.x,hinge.y,-hinge.y,hinge.x);
+   // Undo both rotations below the ankle, keeping the sole level.
+   if(hinge.z<.5&&p.y<.16){
+     mat2 soleRotation=transpose(swing*bend);
+     vec2 ankle=vec2(.1,0.);
+     float plant=1.-smoothstep(.095,.16,p.y);
+     P.yz=mix(P.yz,soleRotation*(P.yz-ankle)+ankle,plant);
+     N.yz=mix(N.yz,soleRotation*N.yz,plant);
+   }
+   vec2 center=vec2(hinge.z,0.);
+   P.yz=mix(P.yz,bend*(P.yz-center)+center,k);
+   N.yz=mix(N.yz,bend*N.yz,k);
+   N=normalize(N);
+ }
+ P.yz=swing*vec2(P.y-joint.z,P.z)+vec2(joint.z+joint.w,0.);
+ P.xz=rot*P.xz+placement.xy;N.yz=swing*N.yz;N.xz=rot*N.xz;C=c;
  // Tufts and flowers retreat as feet compact the soil.
  if(c.r>2.){
    C.r-=3.;
@@ -105,12 +130,12 @@ void main(){
  if(mode==1){frag=vec4(1);return;}
  // Reveal just the sightline to a tracked worker. Keep a faint stipple to
  // preserve context when the camera looks through a gatehouse or a roof.
- if(watching.w>.5){
+ if(watching.w>.5&&!inFocus&&P.y>watching.y-.82&&C.r<=1.){
    vec3 aim=watching.xyz-eye;
    float dist=dot(d,aim);
-   if(dist>length(P-eye)+1.04){
+   if(dist>length(P-eye)+.035){
      float gap=length(aim-dist*d);
-     if(gap<1.47 && hash(floor(gl_FragCoord.xy))>.09+.91*smoothstep(.94,1.47,gap))discard;
+     if(gap<1.47 && hash(floor(gl_FragCoord.xy))>.026+.974*smoothstep(.77,1.47,gap))discard;
    }
  }
  vec3 q=light(P)*.5+.5;
@@ -230,9 +255,9 @@ sky.upload([
     0, 0,
 ]);
 export const cam = { x: 0, z: 0, yaw: 0.22, pitch: 0.343, dist: 22 };
-function basis() {
+function basis(level = 1.85 - Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191))) {
     const { x, z, yaw, pitch, dist } = cam, c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch);
-    const F = [-s * h, -Math.sin(pitch), -c * h], R = [c, 0, -s], U = cross(R, F), eye = sub([x, 1.85, z], F.map((v) => v * dist));
+    const F = [-s * h, -Math.sin(pitch), -c * h], R = [c, 0, -s], U = cross(R, F), eye = sub([x, level, z], F.map((v) => v * dist));
     eye[1] += Math.max(0, Math.min(3, (-z - 14) * 0.25), height(x, z), height(eye[0], eye[2]) + 1.6 - eye[1]);
     return { R, U, F, eye };
 }
@@ -246,9 +271,14 @@ export function pick(x, y, level = 0) {
     return { x: at(0), z: at(2) };
 }
 export const instances = [];
-function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0, growth = 2, preview = false) {
+function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0, growth = 2, preview = false, hinge = 0, bend = 0, focus = false, coat) {
+    gl.uniform1i(loc("inFocus"), Number(focus));
     gl.uniform1i(loc("preview"), Number(preview));
     gl.uniform1f(loc("growth"), growth);
+    if (coat)
+        gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
+    else
+        gl.uniform3f(loc("hinge"), Math.cos(bend), Math.sin(bend), hinge);
     gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
     gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
     gl.uniform1f(loc("cutoff"), limit);
@@ -260,7 +290,7 @@ function drawAll(meshes, shadow = false) {
     for (const m of instances) {
         if (shadow && m.preview)
             continue;
-        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.preview);
+        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.preview, m.hinge, m.bend, m.focus, m.coat);
         m.mesh.draw();
     }
     pose();
@@ -354,13 +384,13 @@ function updateLights(state, moving, people) {
 }
 // Render the build palette once with the same meshes used in the valley.
 // The transparent canvas is copied before the first world frame.
-export function portrait(dist, level) {
+export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
     const previous = { ...cam };
     gl.uniform3f(loc("L"), -0.68, 0.64, 0.36);
-    Object.assign(cam, { x: 0, z: 0, yaw: -0.48, pitch: 0.47, dist });
+    Object.assign(cam, { x: 0, z: 0, yaw, pitch, dist });
     canvas.width = 176;
     canvas.height = 136;
-    const view = basis();
+    const view = basis(1.85);
     view.eye[1] += level - 1.85;
     for (const [k, v] of Object.entries(view))
         gl.uniform3fv(loc(k), v);

@@ -475,6 +475,19 @@
     #roster .member {
       gap: 6px;
     }
+    #roster .member img {
+      width: clamp(32px, 10vw, 54px);
+      aspect-ratio: 1;
+      object-fit: cover;
+      background: radial-gradient(#7b8170, #344843);
+      border: 1px solid #d1ac7199;
+      border-radius: 50%;
+    }
+    @media (max-width: 350px) {
+      #roster .member:has(select:not([hidden])) img {
+        display: none;
+      }
+    }
     #roster .member div {
       flex: 1;
       padding-left: 7px;

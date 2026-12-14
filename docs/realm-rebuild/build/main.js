@@ -1,7 +1,7 @@
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
-import { buildingIcons, landscape, land, moving, guide, animate, } from "./art.js";
+import { buildingIcons, crewIcons, landscape, land, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -303,7 +303,7 @@ $("sound").onclick = async () => {
 };
 function zoom(k) {
     target = undefined;
-    cam.dist = Math.min(124, Math.max(7, cam.dist * k));
+    cam.dist = Math.min(124, Math.max(4.1, cam.dist * k));
 }
 canvas.onwheel = (e) => {
     e.preventDefault();
@@ -379,9 +379,9 @@ function track(id) {
     target = {
         x: p.x,
         z: p.z,
-        dist: innerWidth < innerHeight ? 12 : 10,
+        dist: innerWidth < innerHeight ? 8.6 : 6.8,
         yaw: cam.yaw,
-        pitch: 0.75,
+        pitch: 0.42,
     };
 }
 $("refocus").onclick = () => track(follow);
@@ -432,7 +432,10 @@ function refreshRoster() {
             watch.onclick = () => track(w.id);
             name.style.borderLeft =
                 "5px solid #" + dyes[w.id - 1].toString(16).padStart(6, "0");
-            row.append(name, select, watch);
+            const picture = new Image();
+            picture.src = portraits[w.id - 1];
+            picture.alt = "";
+            row.append(picture, name, select, watch);
             members.append(row);
         }
         row.querySelector("select").hidden = !manage;
@@ -758,6 +761,7 @@ function ui(now) {
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000);
 }
 const icons = buildingIcons();
+const portraits = crewIcons();
 for (const k of kinds) {
     const img = new Image();
     img.src = icons[k];

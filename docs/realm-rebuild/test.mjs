@@ -587,7 +587,14 @@ import { daylight, localTick, lamps } from "./build/lighting.js";
     "Clock wraps, sun vectors, light overrides and restored porch lights passed",
   );
 }
-import { standing, room, dyes, Crowd } from "./build/crowd.js";
+import {
+  standing,
+  room,
+  dyes,
+  Crowd,
+  walkPose,
+  features,
+} from "./build/crowd.js";
 {
   const s = initial();
   s.workers = Array.from({ length: 16 }, (_, i) => ({
@@ -722,3 +729,25 @@ import { standing, room, dyes, Crowd } from "./build/crowd.js";
     "Closed gate returned a bundle, reopening dispatched the delayed builder after reload",
   );
 }
+
+// Recover each ankle from the same two joint transforms as the vertex shader.
+assert.equal(features.length, dyes.length);
+for (const pace of [0, 0.25, 0.75, 1]) {
+  for (let i = 0; i < 360; i++) {
+    const pose = walkPose((i * Math.PI) / 180, pace);
+    assert.equal(Math.min(pose.left.high, pose.right.high), 0);
+    for (const leg of [pose.left, pose.right]) {
+      const z =
+        -0.266 * Math.sin(leg.hip) - 0.224 * Math.sin(leg.hip + leg.knee);
+      const y =
+        0.49 +
+        pose.lift -
+        0.266 * Math.cos(leg.hip) -
+        0.224 * Math.cos(leg.hip + leg.knee);
+      assert.ok(Math.abs(z - leg.z) < 1e-6 && Math.abs(y - leg.high) < 1e-6);
+    }
+  }
+}
+console.log(
+  "Checked 1,440 poses for a grounded foot and matching ankle targets",
+);

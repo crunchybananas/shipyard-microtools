@@ -62,6 +62,7 @@ def roof(x,y,z,w,h,d,color):
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
+ if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
  obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
@@ -75,6 +76,9 @@ def bake(name,bevel=.022):
    c=palette[tri.material_index];n=tri.normal
    for i in tri.vertices:
     v=m.vertices[i].co
+    if name.startswith('person'):
+     smooth=m.vertices[i].normal
+     n=(smooth*.68+tri.normal*.32).normalized() if tri.normal.dot(smooth)>.52 else tri.normal
     out.write(struct.pack('<hhhbbbBBB',*(round(a*2048) for a in v),*(round(a*127) for a in n),c>>16,c>>8&255,c&255))
  print(name,len(m.loop_triangles))
  obj.to_mesh_clear()
@@ -252,46 +256,157 @@ for j in range(4):
  for i in range(4-j):
   beam((1.6,.18+.29*j,(i-.5*(3-j))*.32+1.24),(2.4,.18+.29*j,(i-.5*(3-j))*.32+1.24),.274,.275,oak)
 bake('mill',.013)
-# Tailored outfits with flared tunics, layered hair and stitched leather belts.
+# Villagers. Coordinates in meters, local +Z looks forward.
 def form(profile,c,steps=14):
  sweep([[(x+w*sin(2*pi*j/steps),y,z+d*cos(2*pi*j/steps)) for j in range(steps)] for y,x,z,w,d in profile],c)
-for index,(coat,skin,hair) in enumerate([(0x246361,0xe3a578,0x65331e),(0xb64331,0x9b5739,0x30242a),(0x344f89,0xf1b589,0xb45029)]):
- start()
- form([(.51,0,0,.245,.173),(.6,0,0,.26,.18),(.79,0,0,.195,.14),(1.03,0,0,.235,.163),(1.09,0,0,.196,.144),(1.16,0,0,.092,.08)],coat)
- lathe(0,1.08,0,[(0,.1),(.18,.093)],skin)
- form([(.737,0,0,.225,.166),(.814,0,0,.216,.156)],wood)
- board(0,.747,.163,.103,.056,.021,gold)
- board(.18,.62,.094,.125,.155,.127,oak)
- for y in [.87,.95,1.03]:board(0,y,.164,.027,.026,.022,gold)
- form([(1.063,0,0,.17,.144),(1.132,0,0,.149,.144),(1.17,0,0,.118,.118)],gold if index!=2 else red)
- form([(1.17,0,.047,.081,.117),(1.21,0,.015,.144,.158),(1.29,0,.01,.183,.179),(1.43,0,.006,.185,.17),(1.54,0,0,.127,.12)],skin)
- form([(1.2,0,-.1,.153,.105),(1.365,0,-.046,.205,.182),(1.48,0,-.007,.211,.208),(1.57,0,0,.143,.154),(1.62,0,0,.058,.048)],hair)
+def oval(x,y,z,w,h,d,c,n=9):
+ form([(y+h*b,x,z,w*r,d*r) for b,r in [(-.99,.21),(-.54,.84),(.12,1),(.71,.72),(.99,.16)]],c,n)
+def cord(points,r,col):
+ for a,b in zip(points,points[1:]):beam(a,b,r,r,col)
+def cloth(rings,c,n=28,fold=.012):
+ # Pleats widen below the belt. Stagger the hem on the bias.
+ sweep([[((w+fold*b*cos(9*a))*sin(a),y+b*(.018*sin(3*a+.5)+.012*cos(5*a)),(d+fold*b*cos(9*a))*cos(a)) for a in [i*2*pi/n for i in range(n)]] for y,w,d,b in rings],c)
+def tunic(i,coat,skin):
+ shade=[0x103e40,0x652425,0x202d4e][i]
+ trim=[0xf1bb52,0xedbb77,0xe3b454][i]
+ hem=[.472,.55,.416][i]
+ cloth([(hem,.258,.206,1),(.636,.233,.17,.84),(.77,.195,.145,.23),(.85,.204,.143,.56),(1.006,.242,.16,.24),(1.08,.215,.139,.12),(1.129,.113,.096,0)],coat)
+ cloth([(hem-.015,.262,.21,1),(hem+.029,.257,.208,.98)],shade)
+ cloth([(hem+.024,.258,.21,.98),(hem+.036,.257,.208,.97)],trim)
+ # Stitched v-neck, frogs and wrapped shoulder scarf.
+ lathe(0,1.082,0,[(0,.098),(.185,.082)],tint(skin,.86))
  for side in [-1,1]:
-  lathe(side*.173,1.275,.004,[(0,.016),(.048,.044),(.091,.019)],skin,8)
-  lathe(side*.078,1.303,.17,[(0,.014),(.025,.023),(.061,.016)],dark,8)
-  beam((side*.047,1.38,.18),(side*.115,1.389,.155),.017,.022,hair)
-  lathe(side*.163,1.33,.075,[(0,.021),(.085,.059),(.172,.048)],hair,7)
- lathe(0,1.278,.185,[(0,.018),(.031,.032),(.061,.015)],tint(skin,.89),8)
- if index==0:
-  lathe(0,1.45,0,[(0,.351),(.046,.376),(.071,.201),(.19,.161),(.24,.088)],0xd89032,22)
-  lathe(0,1.52,0,[(0,.21),(.05,.193)],wood)
- if index==1:
-  lathe(0,1.426,0,[(0,.204),(.055,.228),(.165,.171),(.233,.036)],coat,16)
-  lathe(0,1.419,0,[(0,.222),(.06,.216)],0x782a20)
- if index==2:
-  for j in range(6):lathe(.06*sin(j*1.5),1.02+j*.07,-.171,[(0,.05),(.075,.09),(.124,.061)],hair,8)
-  lathe(0,1.411,0,[(0,.21),(.059,.224)],gold)
- bake('person'+str(index),.004)
+  cord([(0,.887,.16),(.116*side,1.035,.144),(.136*side,1.089,.112)],.028,shade)
+ for k in range(3):
+  y=.929+k*.036
+  beam((-.034,y,.171),(.035,y,.171),.013,.013,cream)
+  for side in [-1,1]:oval(side*.036,y,.171,.011,.011,.009,trim,6)
+ for j in range(2):
+  sweep([[(w*sin(a),y+.029*sin(a+.8)-.07*max(0,cos(a-.29))**6,d*cos(a)) for a in [i*pi/12 for i in range(24)]] for y,w,d in [(1.061+.04*j,.289-.049*j,.192-.014*j),(1.109+.041*j,.22-.063*j,.16-.013*j),(1.139+.025*j,.129,.13)]],shade if not j else trim)
+ for r,d,col in [(.043,.151,wood),(.035,.161,trim),(.024,.172,coat),(.012,.179,cream)]:oval(-.156,1.055,d,r,r,.01,col)
+ # Cross-body leather strap and gusseted side bag.
+ for side in [-1,1]:
+  cord([(-.186,1.085,side*.106),(-.103,1.018,side*.16),(.045,.889,side*.158),(.176,.788,side*.104),(.211,.704,side*.043)],.034,wood)
+ form([(.731,0,0,.219,.164),(.804,0,0,.212,.162)],dark,22)
+ form([(.742,0,0,.222,.168),(.794,0,0,.216,.165)],wood,22)
+ for x in [-.048,.048]:board(x,.737,.17,.013,.061,.014,trim)
+ for y in [.731,.795]:board(0,y,.17,.108,.011,.013,trim)
+ for x in [-.119,.12]:
+  board(x,.73,.142,.028,.078,.023,oak)
+  oval(x,.78,.157,.008,.008,.008,trim,6)
+ bag=len(vs)
+ form([(.575,.223,.05,.059,.072),(.61,.225,.05,.078,.095),(.717,.22,.045,.073,.087),(.748,.219,.044,.056,.074)],0x80422a,10)
+ form([(.67,.229,.055,.077,.096),(.737,.221,.05,.075,.087),(.757,.218,.04,.061,.079)],0xbc7140,10)
+ board(.233,.639,.146,.032,.086,.018,wood)
+ oval(.233,.66,.155,.013,.013,.008,trim)
+ for j in range(bag,len(vs)):
+  x,y,z=vs[j]
+  vs[j]=(x-.082,y,z+.111)
+ if i==1:
+  # Linen work apron inset under the belt.
+  sweep([[(sin(a)*rx,y,cos(a)*rz) for a in [j*.19 for j in range(-4,5)]] for y,rx,rz in [(.49,.279,.234),(.61,.268,.211),(.73,.234,.182)]],0xe9c394)
+  board(0,.56,.221,.141,.081,.019,0xb07a4c)
+ if i==2:
+  for k in range(7):
+   a=k*.43-1.32
+   cord([(.239*sin(a),.63,.194*cos(a)),(.257*sin(a+.16),.573,.199*cos(a+.16)),(.247*sin(a+.28),.628,.19*cos(a+.28))],.009,trim)
+def portrait(i,skin,hair):
+ # Defined jaw, lifted cheekbones, eye sockets, ears and expressive brows.
+ jaw=[.114,.135,.104][i]
+ form([(1.177,0,.075,.052,.079),(1.201,0,.05,jaw,.119),(1.254,0,.02,.148,.153),(1.295,0,.014,.164,.164),(1.335,0,.009,.167,.157),(1.37,0,.004,.171,.168),(1.447,0,-.007,.17,.162),(1.541,0,-.016,.118,.116)],skin,22)
+ for side in [-1,1]:
+  oval(.162*side,1.298,.005,.036,.05,.035,skin)
+  oval(.178*side,1.3,.028,.019,.03,.012,tint(skin,.75))
+  if i!=1:oval(.174*side,1.247,.021,.014,.025,.014,gold,8)
+  # Eyelids follow the curve of the cheek.
+  x=.066*side
+  oval(x,1.327,.155,.04,.024,.012,0xffe7c9,12)
+  oval(x*.92,1.328,.165,.021,.024,.01,[0x295451,0x42271e,0x3b5741][i])
+  oval(x*.91,1.329,.173,.011,.016,.006,0x161620)
+  oval(x*.91-.006,1.335,.179,.005,.006,.004,0xfffaff,6)
+  cord([(.025*side,1.337,.165),(.064*side,1.351,.166),(.103*side,1.341,.145),(.112*side,1.343,.138)],.008,0x48272a)
+  cord([(.031*side,1.37,.173),(.076*side,1.38+i*.002,.157),(.115*side,1.373,.136)],.014,hair)
+  for j in range(3):
+   x=(.074+j*.012)*side
+   oval(x,1.29+.004*(j%2),.163-j*.007,.004,.004,.004,tint(skin,.65),5)
+ form([(1.271,0,.174,.018,.014),(1.281,0,.177,.029,.025),(1.3,0,.179,.021,.028),(1.351,0,.158,.011,.014)],skin,11)
+ cord([(-.043,1.243,.167),(-.02,1.235,.174),(.018,1.236,.174),(.044,1.244,.166)],.007,0x803d37)
+ oval(0,1.228,.17,.022,.006,.004,tint(skin,.88))
+ # Overlapping tufts and curls form a distinct hairline.
+ form([(1.222,0,-.11,.122,.094),(1.326,0,-.076,.187,.146),(1.432,0,-.028,.188,.19),(1.537,0,-.024,.149,.169),(1.586,0,-.018,.065,.066)],hair)
+ for j in range(15):
+  a=(j-7)*.331
+  y=1.348+.093*max(0,cos(a))-.045*sin(a*2+i)
+  x,z=.154*sin(a),-.023+.157*cos(a)
+  form([(y,x,z,.017,.028),(y+.053,x+.015,z,.051,.049),(1.511,x*.84,z*.85,.054,.067),(1.555,x*.73,z*.71,.028,.042)],tint(hair,random.uniform(.78,1.26)),8)
+ if i==0:
+  # Bound straw hat. The woven rim dips in front and curls on the sides.
+  def straw(profile,col):
+   sweep([[(r*sin(a),y+.017*sin(a*3+.36)-.033*cos(2*a)*r/.34,r*cos(a)) for a in [j*pi/18 for j in range(36)]] for y,r in profile],col)
+  straw([(1.472,.212),(1.452,.356),(1.482,.341),(1.527,.191),(1.63,.16),(1.672,.112),(1.648,.055)],0xe3a53b)
+  straw([(1.447,.354),(1.458,.361),(1.467,.352)],0xb37127)
+  for j in range(3):
+   r=.309-.031*j;y=1.481+j*.01
+   straw([(y,r+.008),(y+.005,r)],0xffcf68)
+  straw([(1.516,.211),(1.557,.19),(1.57,.181)],wood)
+  for j in range(7):
+   a=2*pi*j/7
+   oval(-.127+.036*cos(a),1.544+.037*sin(a),.164,.027,.021,.018,cream,7)
+  oval(-.127,1.546,.183,.021,.021,.018,gold)
+  for j in [-1,1]:
+   for k in range(4):oval(.138*j,1.268-k*.041,-.114,.048-.005*k,.042,.047,tint(hair,1.07+.1*(k%2)))
+ if i==1:
+  for j in range(-6,7):
+   a=j*.219
+   x=.14*sin(a);z=.027+.157*cos(a)
+   y=1.172+.086*(abs(j)/6)**2
+   form([(y-.064,.82*x,z,.011,.021),(y,x,z,.039,.044),(1.211+.084*(abs(j)/6)**2,1.07*x,z-.013,.037,.038)],tint(hair,random.uniform(.76,1.25)),8)
+  for side in [-1,1]:cord([(.007*side,1.259,.187),(.044*side,1.258,.184),(.078*side,1.229,.166)],.026,hair)
+  form([(1.413,0,0,.19,.193),(1.511,0,0,.213,.206),(1.61,.02,-.046,.173,.164),(1.64,.086,-.097,.122,.11),(1.609,.187,-.164,.044,.048)],0xaa0000)
+  lathe(0,1.422,0,[(0,.199),(.029,.214),(.078,.213)],0x782a20,22)
+  for j in range(20):
+   a=j*pi/10
+   cord([(.214*sin(a),1.454,.214*cos(a)),(.214*sin(a+.08),1.483,.214*cos(a+.08))],.007,0xc97747)
+  oval(.183,1.588,-.166,.053,.057,.058,cream)
+ if i==2:
+  for j in range(8):
+   oval(.063*sin(j*.38)+.023*(-1)**j,1.314-j*.051,-.201,.071-.004*j,.074,.066,tint(hair,1+.15*(j%2)))
+  oval(.041,.949,-.202,.052,.022,.059,gold)
+  oval(.042,.891,-.206,.044,.051,.048,hair)
+  lathe(0,1.415,-.017,[(0,.199),(.051,.21),(.073,.191)],0x223652,22)
+  for j in [-1,1]:lathe(0,1.444+.022*j,-.017,[(0,.211),(.008,.21)],gold,22)
+  oval(0,1.452,.194,.029,.037,.014,gold)
+  oval(0,1.452,.207,.018,.021,.009,0x267875)
+# Saturated channels are tint masks for cloth, skin and hair respectively.
+# Preserve the shading of individual curls and freckles when recoloring.
+for index in range(3):
+ coat,skin,hair=0xaa0000,0x00aa00,0x0000aa
+ start()
+ tunic(index,coat,skin)
+ portrait(index,skin,hair)
+ bake('person'+str(index),0)
 start()
-form([(.095,0,-.016,.084,.08),(.26,0,-.012,.072,.08),(.39,0,.014,.082,.083),(.55,0,0,.109,.111),(.672,0,0,.108,.111)],0x403641)
-form([(.016,0,.056,.098,.169),(.075,0,.056,.103,.169),(.114,0,.037,.099,.151),(.155,0,-.015,.083,.099),(.272,0,-.015,.088,.092)],wood)
-lathe(0,.233,0,[(0,.091),(.052,.098)],ash)
-bake('leg',.005)
+form([(.1,0,0,.058,.065),(.25,0,-.009,.065,.069),(.279,0,0,.08,.089),(.315,0,.012,.088,.095),(.351,0,.017,.079,.089),(.426,0,.008,.095,.098),(.555,0,0,.109,.115),(.63,0,0,.099,.1)],0x403641)
+form([(.012,0,.058,.093,.16),(.043,0,.058,.095,.167),(.057,0,.054,.096,.162)],0x38212a)
+form([(.049,0,.054,.093,.161),(.082,0,.054,.094,.158),(.11,0,.04,.091,.146),(.145,0,-.008,.076,.088),(.231,0,-.009,.088,.092),(.277,0,-.012,.09,.091)],wood)
+lathe(0,.214,-.006,[(0,.101),(.046,.108),(.073,.103)],0x995b34)
+lathe(0,.149,-.008,[(0,.093),(.024,.096)],dark)
+for j in range(3):
+ beam((-.035,.111+j*.023,.151-.032*j),(.036,.108+j*.024,.137-.03*j),.012,.014,ash)
+bake('leg',.002)
 start()
-form([(.676,0,.07,.048,.06),(.79,0,.022,.067,.062),(.89,0,-.02,.075,.076),(.977,0,-.014,.101,.102),(1.048,0,0,.084,.085),(1.085,0,0,.042,.046)],cream,10)
-lathe(0,.692,.053,[(0,.071),(.061,.077)],oak,10)
-lathe(0,.55,.087,[(0,.041),(.088,.069),(.146,.052)],0xd79664,10)
-bake('arm',.005)
+form([(.691,0,.009,.057,.059),(.76,0,0,.068,.067),(.796,0,0,.067,.073),(.87,0,-.008,.077,.079),(.967,0,0,.092,.092),(1.039,0,0,.085,.084),(1.085,0,0,.028,.04)],cream,12)
+lathe(0,.801,-.004,[(0,.073),(.028,.09),(.051,.086)],0xe1be88)
+lathe(0,.742,0,[(0,.069),(.023,.068)],wood)
+# Fitted leather gauntlets with overlapping cuff and bent fingers.
+form([(.58,0,.028,.046,.053),(.624,0,.019,.056,.065),(.683,0,.012,.056,.052),(.733,0,.005,.062,.061)],0xa06139,10)
+lathe(0,.683,.009,[(0,.065),(.036,.071),(.05,.068)],0x6f402c)
+for j in range(4):
+ oval((j-1.5)*.025,.592,.051-abs(j-1.5)*.009,.016,.031,.039,tint(0xad7142,1-.047*j),7)
+oval(.042,.639,.064,.024,.036,.031,oak)
+for j,(x,y,z) in enumerate(vs):
+ vs[j]=(x-.031*max(0,min(1,(.99-y)/.26)),y,z)
+bake('arm',.002)
 
 # Guildhall. A lime-plastered arcade under an oxidised copper clock lantern.
 start()

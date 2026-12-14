@@ -1,4 +1,4 @@
-import { dyes } from "./crowd.js";
+import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { height, deck } from "./terrain.js";
 import {
@@ -757,22 +757,34 @@ await Promise.all(
       }
       vertices.length = n;
     }
+    if (name === "arm") {
+      const mirror = vertices.slice();
+      for (let i = 0; i < mirror.length; i += 9) {
+        mirror[i] *= -1;
+        mirror[i + 3] *= -1;
+      }
+      const arm = new Mesh();
+      arm.upload(mirror);
+      kit.set("mirror", arm);
+    }
     if (name === "cottage") return cottages(vertices);
     if (name.startsWith("person")) {
       const index = Number(name.slice(-1));
-      const coat = dyes[index];
-      const rgb = (n: number) =>
-        [n >> 16, (n >> 8) & 255, n & 255].map((k) => k / 255);
       for (let j = index; j < dyes.length; j += 3) {
         const body = vertices.slice();
-        const next = rgb(dyes[j]);
-        for (let i = 0; i < body.length; i += 9) {
-          const col =
-            (Math.round(body[i + 6] * 255) << 16) +
-            (Math.round(body[i + 7] * 255) << 8) +
-            Math.round(body[i + 8] * 255);
-          if (col === coat)
-            for (let k = 0; k < 3; k++) body[i + 6 + k] = next[k];
+        const palette = [dyes[j], ...features[j]].map((color) => [
+          color >> 16,
+          (color >> 8) & 255,
+          color & 255,
+        ]);
+        for (let i = 6; i < body.length; i += 9) {
+          const r = body[i],
+            g = body[i + 1],
+            b = body[i + 2];
+          if (Number(r > 0) + Number(g > 0) + Number(b > 0) !== 1) continue;
+          const color = palette[r ? 0 : g ? 1 : 2];
+          for (let k = 0; k < 3; k++)
+            body[i + k] = Math.min(1, (color[k] * (r + g + b)) / 170);
         }
         const mesh = new Mesh();
         mesh.upload(body);
@@ -787,6 +799,13 @@ await Promise.all(
 );
 function model(name: string, x: number, z: number, angle = 0, limit = 500) {
   instances.push({ mesh: kit.get(name)!, x, z, angle, limit });
+}
+export function crewIcons() {
+  return dyes.map((_, i) => {
+    model("person" + i, 0, 0);
+    for (const side of [-1, 1]) model("arm", side * 0.251, 0);
+    return portrait(1.07, 1.295, -0.26, 0.11);
+  });
 }
 export function buildingIcons() {
   function icon(name: string, d: number, height: number) {
@@ -1342,7 +1361,21 @@ for (let count = 1; count <= 3; count++) {
   flush(load);
   kit.set("load" + count, load);
 }
+{
+  const mallet = new Mesh();
+  beam([0, 0, -0.096], [0, 0, 0.255], 0.037, oak);
+  beam([0, -0.094, 0.23], [0, 0.094, 0.23], 0.112, wood);
+  for (const side of [-1, 1])
+    beam([0, 0.066 * side, 0.23], [0, 0.084 * side, 0.23], 0.116, 0x99704b);
+  flush(mallet);
+  kit.set("mallet", mallet);
+}
 const faces = new Map<number, number>();
+const walks = new Map<
+  number,
+  { x: number; z: number; cycle: number; pace: number }
+>();
+let lastWorld: State | undefined;
 const gates = new Map<number, number>();
 export const guide = new Mesh();
 let lastGuide: { x: number; z: number }[] | null = null;
@@ -1386,6 +1419,12 @@ export function animate(
   follow = 0,
   subtick = 0,
 ) {
+  if (lastWorld !== s) {
+    faces.clear();
+    walks.clear();
+    gates.clear();
+    lastWorld = s;
+  }
   if (lastGuide !== passage) {
     if (passage) drawPassage(passage);
     flush(guide);
@@ -1603,17 +1642,32 @@ export function animate(
     faces.set(w.id, angle);
     const c = Math.cos(angle),
       d = Math.sin(angle);
-    const stride = w.path.length
-      ? Math.sin((s.tick + subtick) * 0.49 + w.id) * 0.51
-      : 0;
-    const lift =
-      deck(z) + Math.sin(t * 2 + w.id) * 0.008 - Math.abs(stride) * 0.05;
+    // Drive footfall from the distance the figure actually covers, including
+    // faster paved travel. Avoid jogging in place when a door closes.
+    const gait = walks.get(w.id) ?? { x, z, cycle: w.id, pace: 0 };
+    const distance = Math.hypot(x - gait.x, z - gait.z);
+    gait.pace +=
+      ((w.path.length || distance > 0.025 ? 1 : 0) - gait.pace) * 0.34;
+    gait.cycle =
+      (gait.cycle + (distance * Math.PI) / (2 * strideLength)) % (Math.PI * 2);
+    gait.x = x;
+    gait.z = z;
+    walks.set(w.id, gait);
+    const pose = walkPose(gait.cycle, gait.pace);
+    const lift = deck(z) + pose.lift;
     const at = (u: number, y: number, v: number): V => [
       x + c * u - d * v,
       y + lift,
       z + d * u + c * v,
     ];
-    function part(name: string, side: number, pivot: number, swing: number) {
+    function part(
+      name: string,
+      side: number,
+      pivot: number,
+      swing: number,
+      hinge = 0,
+      bend = 0,
+    ) {
       instances.push({
         mesh: kit.get(name)!,
         x: x + c * side,
@@ -1621,22 +1675,32 @@ export function animate(
         angle,
         swing,
         pivot,
+        hinge,
+        bend,
+        focus: w.id === follow,
+        coat: name.startsWith("person")
+          ? [-Math.sin(pose.left.hip), -Math.sin(pose.right.hip)]
+          : undefined,
         lift,
         limit: 500,
       });
     }
     part("person" + (w.id - 1), 0, 0, 0);
+    const stroke = Math.sin((s.tick + subtick) * 0.47);
+    const push = carry || w.cargo;
+    const sa = -0.81 + 0.44 * stroke,
+      ea = -0.62 + 0.17 * stroke;
     for (const i of [-1, 1]) {
-      part("leg", i * 0.109, 0.59, i * stride);
+      const leg = i === 1 ? pose.right : pose.left;
+      part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
+      const active = (work || reap) && i === 1;
       part(
-        "arm",
+        i > 0 ? "mirror" : "arm",
         i * 0.251,
         0.998,
-        carry || w.cargo
-          ? -1.22
-          : work || reap
-            ? -0.97 + Math.sin((s.tick + subtick) * 0.54) * 0.56
-            : -i * stride * 0.76,
+        push ? -0.79 : active ? sa : leg.z * 1.32 + 0.08,
+        0.786,
+        push ? -0.76 : active ? ea : -0.32 - 0.11 * gait.pace,
       );
     }
     if (lit) {
@@ -1666,14 +1730,26 @@ export function animate(
       if (n > 0) part("load" + n, 0, 0, 0);
     }
     if (work) {
-      const y = 0.92 - 0.31 * Math.sin((s.tick + subtick) * 0.54);
-      beam(at(0.25, y - 0.18, 0.27), at(0.25, y + 0.14, 0.52), 0.055, wood);
-      beam(
-        at(0.25, y + 0.19, 0.46),
-        at(0.25, y + 0.076, 0.604),
-        0.105,
-        0x565664,
-      );
+      // Keep the joiner's mallet anchored in the palm through both joints.
+      const a = sa + ea;
+      const y =
+        0.998 -
+        0.212 * Math.cos(sa) -
+        0.178 * Math.cos(a) -
+        0.036 * Math.sin(a);
+      const v =
+        -0.212 * Math.sin(sa) - 0.178 * Math.sin(a) + 0.036 * Math.cos(a);
+      const [mx, my, mz] = at(0.282, y, v);
+      instances.push({
+        mesh: kit.get("mallet")!,
+        x: mx,
+        z: mz,
+        angle,
+        swing: a,
+        lift: my,
+        limit: 500,
+        focus: w.id === follow,
+      });
     }
     if (!follow || w.id === follow)
       for (const p of w.path) {

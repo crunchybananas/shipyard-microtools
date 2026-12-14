@@ -89,3 +89,51 @@ export const dyes = [
     0x487046, 0xb87629, 0x465b7e, 0xa45261, 0x597a91, 0x59642c, 0xa26339,
     0x813343, 0x326d85,
 ];
+// One full cycle advances four half-strides. During the planted half,
+// retreat at walking speed relative to the hips. Return on a raised arc.
+export const strideLength = 0.248;
+export function walkPose(cycle, pace) {
+    const phase = cycle / (Math.PI * 2);
+    function foot(side) {
+        const t = ((phase + (side < 0 ? 0.5 : 0)) % 1) * 2;
+        const planted = t < 1;
+        const u = planted ? t : t - 1;
+        const z = strideLength *
+            pace *
+            (planted ? 1 - 2 * u : -1 + 2 * u - Math.sin(u * 2 * Math.PI) * 0.49);
+        const high = planted ? 0 : 0.095 * Math.sin(u * Math.PI) * pace;
+        return { z, high };
+    }
+    const left = foot(-1), right = foot(1);
+    const upper = 0.266, lower = 0.224;
+    const reach = (f) => Math.sqrt((upper + lower - 0.001) ** 2 - f.z * f.z) + f.high;
+    const height = Math.min(reach(left), reach(right));
+    function leg(f) {
+        const y = height - f.high;
+        const knee = Math.acos(Math.min(1, Math.max(-1, (y * y + f.z * f.z - upper * upper - lower * lower) /
+            (2 * upper * lower))));
+        const hip = Math.atan2(-f.z, y) -
+            Math.atan2(lower * Math.sin(knee), upper + lower * Math.cos(knee));
+        return { ...f, knee, hip };
+    }
+    return { lift: height - upper - lower, left: leg(left), right: leg(right) };
+}
+// Complexion and hair tints in the same stable order as the crew.
+export const features = [
+    [0xe3a578, 0x65331e],
+    [0x9b5739, 0x30242a],
+    [0xf1b589, 0xb45029],
+    [0xb87552, 0x3d2821],
+    [0xedb68d, 0x83452b],
+    [0x88472f, 0x271e20],
+    [0xefbe9f, 0x9b3f21],
+    [0xc48557, 0x453128],
+    [0xbe7851, 0x51241d],
+    [0x91492e, 0x292532],
+    [0xde9c71, 0x9c9b96],
+    [0xf0b690, 0x492827],
+    [0xf3be84, 0xb07a3b],
+    [0xb36f48, 0x282129],
+    [0xcf8659, 0x4c312a],
+    [0xc4815b, 0x655752],
+];

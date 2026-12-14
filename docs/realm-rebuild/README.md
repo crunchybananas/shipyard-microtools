@@ -45,7 +45,11 @@ Run `node districts.mjs` to build all 420 possible rectangular enclosures and wa
 
 Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
 
-Villagers still share simulation cells. The renderer spreads them out where there is space and interpolates movement between ticks. Some overlap remains possible at a narrow entrance or during a turn. These offsets never open a route, change arrival time or affect gate occupancy.
+Scroll or pinch closer while following to see a villager carry a load. Orbit with right-drag or two fingers. A partial cutaway keeps most of the tracked figure visible behind structures. The three base outfits use individual coat, hair and complexion colors for the sixteen villagers. Their portraits come from the same meshes used on the map.
+
+[Meet the crew](roster.jpg) · [Brynne, Ivor and Petra](brynne.jpg) · [Delivering grain](reaping.jpg)
+
+Villagers still share simulation cells. The renderer spreads them out where there is space and interpolates movement between ticks. Some overlap remains possible at a narrow entrance or during a turn. Elbows flex to carry a basket or bundle. Leg angles follow the distance each figure covers, using separate contact and swing phases. The feet stay level on flat ground. Slopes, sharp turns and overhead loads can still cause clipping. These offsets never open a route, change arrival time or affect gate occupancy.
 
 Run `node follow.mjs` with the local server running to follow the first construction job, pan and resume, then switch workers. Add `--shot` to update [the builder close-up](following.jpg).
 
@@ -57,7 +61,7 @@ Build one guildhall, connect it to the mill and select **Crew**. Each villager c
 
 From this folder, use Node 25 and run `npm ci`, then `npm test` to compile TypeScript and test replay, parallel construction, gate closures, queued lots and repairs. With the local server running and Chrome installed, run `node settlement.mjs` for the full browser scenario. Add `--film` to record the interface at 1280 × 800. The test overwrites proof files. Run `node roads.mjs` to check market payment and persistent roads with touch input. The previous play.mjs script and palisade.webm are historical first-release artifacts.
 
-Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with Blender 5.2. The exporter bakes bevels into local-space triangles. Each 12-byte vertex stores three little-endian signed 16-bit coordinates in 1/2048 units, three signed normal bytes and three sRGB bytes. The renderer reuses a GPU mesh per model and moves gate leaves and worker limbs independently. Terrain and tree canopies are generated at startup. No third-party runtime or downloaded art is needed.
+Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with Blender 5.2. The exporter bakes bevels into local-space triangles. Each 12-byte vertex stores three little-endian signed 16-bit coordinates in 1/2048 units, three signed normal bytes and three color bytes. In person meshes, pure red, green and blue channels encode tint strengths for clothes, skin and hair. Other colors carry sRGB values. Append `-- --people-only` to bake only the character kit. The renderer reuses a GPU mesh per model and moves gate leaves and worker limbs independently. Terrain and tree canopies are generated at startup. No third-party runtime or downloaded art is needed.
 
 ## Simulation and networking plan
 
@@ -75,6 +79,8 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.
 
 ## Recorded evidence
+
+[First harvest](harvest.webm) follows Brynne from the roster through timber collection, croft construction, ripening wheat and her first basket of grain. Run `node harvest.mjs --film --shot` for the recording and close-ups. The test checks that the mill gains three grain. Use `node harvest.mjs` for a check without updating the evidence.
 
 [Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The settlement recording below includes the controls, building previews and loading screen.
 
