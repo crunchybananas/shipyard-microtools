@@ -16,7 +16,7 @@ if (!gl) {
 const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
-uniform float aspect,t,nearPlane;
+uniform float aspect,t,nearPlane; uniform vec4 placement; uniform float cutoff;
 uniform highp int mode;
 const vec3 L=vec3(-.68,.64,.36);
 vec3 light(vec3 p){
@@ -41,10 +41,11 @@ layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
 out vec3 P,N,C;
 void main(){
- P=p;N=n;C=c;
- vec3 d=p-eye;
+ mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
+ P=p;P.xz=rot*p.xz+placement.xy;N=n;N.xz=rot*n.xz;C=c;
+ vec3 d=P-eye;
  float z=dot(d,F);
- gl_Position=mode==1?vec4(light(p),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
+ gl_Position=mode==1?vec4(light(P),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
  if(mode==2){gl_Position=vec4(p.xy,1,1);P=F+(R*p.x*aspect+U*p.y)/2.1;}
 }`,
 );
@@ -60,6 +61,7 @@ void main(){
  vec3 mist=mix(vec3(.81,.85,.84),vec3(1.,.84,.63),glow);
  vec3 sky=mix(mist,vec3(.22,.55,.72),smoothstep(-.05,.72,d.y));
  if(mode==2){frag=vec4(sky+pow(glow,500.),1);return;}
+ if(P.y>cutoff)discard;
  if(mode==1){frag=vec4(1);return;}
  vec3 q=light(P)*.5+.5;
  float sh=1.;
@@ -155,9 +157,28 @@ export function pick(x: number, y: number) {
         innerHeight /
         2.1,
   );
-  const at = (i: number) =>
-    d[1] >= 0 ? 999 : Math.round((eye[i] - (eye[1] * d[i]) / d[1]) / 4) * 4;
+  const at = (i: number) => (d[1] >= 0 ? 999 : eye[i] - (eye[1] * d[i]) / d[1]);
   return { x: at(0), z: at(2) };
+}
+export const instances: {
+  mesh: Mesh;
+  x: number;
+  z: number;
+  angle: number;
+  limit: number;
+}[] = [];
+function pose(x = 0, z = 0, angle = 0, limit = 500) {
+  gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
+  gl.uniform1f(loc("cutoff"), limit);
+}
+function drawAll(meshes: Mesh[]) {
+  pose();
+  for (const m of meshes) m.draw();
+  for (const m of instances) {
+    pose(m.x, m.z, m.angle, m.limit);
+    m.mesh.draw();
+  }
+  pose();
 }
 export function render(time: number, meshes: Mesh[]) {
   const scale = Math.min(
@@ -180,7 +201,7 @@ export function render(time: number, meshes: Mesh[]) {
   gl.viewport(0, 0, 2048, 2048);
   gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.uniform1i(loc("mode"), 1);
-  for (const m of meshes) m.draw();
+  drawAll(meshes);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, w, h);
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -188,5 +209,5 @@ export function render(time: number, meshes: Mesh[]) {
   gl.uniform1i(loc("mode"), 2);
   sky.draw();
   gl.uniform1i(loc("mode"), 0);
-  for (const m of meshes) m.draw();
+  drawAll(meshes);
 }

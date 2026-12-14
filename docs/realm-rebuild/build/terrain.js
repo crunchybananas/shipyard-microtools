@@ -1,5 +1,5 @@
 export const height = (x, z) => {
-    const edge = Math.max(Math.abs(x) - 14, Math.abs(z) - 10, 0);
+    const edge = Math.max(Math.abs(x) - 22, Math.abs(z - 6) - 16, 0);
     const river = Math.abs(z + 24 + 5 * Math.sin(x * 0.12));
     const raw = Math.min(1, edge * 0.3) *
         (river < 8

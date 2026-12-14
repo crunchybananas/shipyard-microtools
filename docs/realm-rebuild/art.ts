@@ -1,6 +1,6 @@
 import { height } from "./terrain.js";
-import { Mesh, sub, unit, cross, type V } from "./engine.js";
-import { type State, type Site } from "./sim.js";
+import { Mesh, instances, sub, unit, cross, type V } from "./engine.js";
+import { type State, type Plan, edge, complete, duration } from "./sim.js";
 let data: number[] = [],
   seed = 222;
 const rand = () =>
@@ -144,7 +144,7 @@ export function landscape() {
       y = height(x, z);
     if (
       (Math.abs(x + 16) < (z < -27 ? 9 : 3) && z < -10 && z > -40) ||
-      (Math.abs(x) < 15 && Math.abs(z) < 11) ||
+      (Math.abs(x) < 23 && Math.abs(z - 6) < 17) ||
       y < 0 ||
       (z > 9 && z < 20 && Math.abs(x) < 13)
     )
@@ -214,16 +214,11 @@ export function landscape() {
         0.047,
       );
   }
-  for (const x of [-14, 14])
-    for (let i = -9; i < 9; i += 2) {
-      box(x, 0, i, 0.17, 1, 0.17, wood);
-      for (const h of [0.3, 0.7]) beam([x, h, i], [x, h, i + 2], 0.12, oak);
-    }
-  cone(-8, 0, -4, 1.65, 5, linen, 12, 0.94);
+  cone(-6, 0, -6, 1.65, 5, linen, 12, 0.94);
   for (const h of [0.3, 3.5, 4.8])
-    cone(-8, h, -4, 1.74 - h * 0.14, 0.2, wood, 12, 1.74 - h * 0.14);
-  cone(-8, 5, -4, 1.46, 2, red, 12);
-  box(-8, 0, -2.49, 0.98, 1.8, 0.18, dark);
+    cone(-6, h, -6, 1.74 - h * 0.14, 0.2, wood, 12, 1.74 - h * 0.14);
+  cone(-6, 5, -6, 1.46, 2, red, 12);
+  box(-6, 0, -4.49, 0.98, 1.8, 0.18, dark);
   // The abandoned toll crossing beyond the mill.
   const stone = 0x857c71,
     cap = 0xb6a489;
@@ -270,219 +265,160 @@ export function landscape() {
   }
   flush(land);
 }
-function cottage(x: number, z: number, p: number, f: number) {
-  const tile = [red, 0x2a626d, 0x9b3931, 0xd57827][p];
-  box(x, 0, z, 3, 0.33, 2.65, 0x877568);
-  if (f < 0.12) return;
-  for (const i of [-1, 1])
-    for (const j of [-1, 1])
-      box(x + i * 1.31, 0.28, z + j * 1.14, 0.19, 2.05, 0.19, wood);
-  if (f < 0.38) return;
-  box(x, 0.32, z, 2.65, 1.97, 2.31, linen);
-  box(x, 0.3, z + 1.18, 0.77, 1.55, 0.09, dark);
-  for (let i = -2; i <= 2; i++)
-    box(x + i * 0.126, 0.31, z + 1.24, 0.11, 1.43, 0.05, wood);
-  box(x + 0.2, 0.93, z + 1.28, 0.09, 0.08, 0.06, 0xffc134);
-  box(x, 0.02, z + 1.48, 1.2, 0.15, 0.57, 0x9d907e);
-  box(x, 0.16, z + 1.38, 1, 0.15, 0.4, 0xb5a58e);
-  for (const i of [-1, 1]) {
-    box(x + i * 0.87, 1, z + 1.18, 0.55, 0.68, 0.12, wood);
-    box(x + i * 0.87, 1.09, z + 1.25, 0.37, 0.48, 0.04, 0x1ffb54a);
-    box(x + i * 0.87, 1.09, z + 1.28, 0.038, 0.48, 0.03, wood);
-    box(x + i * 0.87, 1.3, z + 1.28, 0.38, 0.038, 0.03, wood);
-    box(x + i * 0.87, 0.93, z + 1.26, 0.7, 0.11, 0.27, oak);
-    box(x + i * 1.34, 1, z, 0.14, 0.69, 0.69, dark);
-    for (const y of [0.45, 2.15])
-      box(x, y, z + i * 1.17, 2.87, 0.15, 0.17, wood);
-    tri(
-      [x - 1.4, 2.25, z + i * 1.15],
-      [x + 1.4, 2.25, z + i * 1.15],
-      [x, 3.98, z + i * 1.15],
-      oak,
+const kit = new Map<string, Mesh>();
+await Promise.all(
+  [
+    "cottage",
+    "gate",
+    "leaf1",
+    "leaf2",
+    "wall0",
+    "wall1",
+    "wall2",
+    "farm",
+    "market",
+  ].map(async (name) => {
+    const res = await fetch(
+      new URL("../models/" + name + ".bin", import.meta.url),
     );
-    beam([x, 2.2, z + i * 1.17], [x, 3.91, z + i * 1.17], 0.13, wood);
-  }
-  if (f < 0.67) return;
-  for (const i of [-1, 1]) {
-    for (let k = 0; k < 7; k++) {
-      const u = k / 7;
-      beam(
-        [x + i * 1.75 * u, 4.12 - u * 2.05, z],
-        [x + i * 1.75 * (u + 0.17), 4.12 - (u + 0.17) * 2.05, z],
-        0.16,
-        tile + (k % 2) * 0x0a0402,
-        3.16,
-      );
+    if (!res.ok) throw Error("Missing model " + name);
+    const bytes = new DataView(await res.arrayBuffer()),
+      vertices: number[] = [];
+    for (let i = 0; i < bytes.byteLength; i += 12) {
+      for (let j = 0; j < 6; j += 2)
+        vertices.push(bytes.getInt16(i + j, true) / 2048);
+      for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
+      for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
     }
-    for (const j of [-1, 1])
-      beam(
-        [x, 4.18, z + j * 1.6],
-        [x + i * 1.87, 1.95, z + j * 1.6],
-        0.16,
-        dark,
-      );
-  }
-  beam([x, 4.18, z - 1.71], [x, 4.18, z + 1.71], 0.21, wood);
-  box(x + 0.91, 2.7, z - 0.53, 0.48, 1.48, 0.48, 0xa08874);
-  box(x + 0.91, 4.15, z - 0.53, 0.6, 0.18, 0.6, wood);
+    const mesh = new Mesh();
+    mesh.upload(vertices);
+    kit.set(name, mesh);
+  }),
+);
+function model(name: string, x: number, z: number, angle = 0, limit = 500) {
+  instances.push({ mesh: kit.get(name)!, x, z, angle, limit });
 }
-function rampart(h: Site, f: number) {
-  const { x, z, hp } = h;
-  for (let i = -5; i <= 5; i++) {
-    const mid = Math.abs(i) < 2,
-      a = x + i * 0.34;
-    if (mid && !hp) {
-      box(a, 0.01, z + 0.53 * Math.cos(i * 3), 0.29, 0.14, 0.79, wood);
-      continue;
-    }
-    const y =
-      (mid && hp === 1
-        ? 0.72 + Math.abs(i) * 0.52
-        : 2.35 + 0.11 * Math.cos(i * 4)) * f;
-    box(
-      a,
-      0,
-      z,
-      0.325,
-      y,
-      0.4,
-      mid && hp === 1 ? dark : i % 2 ? oak : 0x94512d,
-    );
-    cone(a, y, z, 0.23, 0.31 * f, linen, 4);
+function outline(p: Plan, c: number) {
+  const a = edge(p) && p.vertical ? 0.38 : 2.94,
+    b = edge(p) && !p.vertical ? 0.38 : 2.94;
+  for (const i of [-1, 1]) {
+    box(p.x, 0.09, p.z + i * b, a * 2, 0.07, 0.084, c);
+    box(p.x + i * a, 0.09, p.z, 0.084, 0.07, b * 2, c);
+    box(p.x + i * a, 0, p.z - b, 0.1, 0.65, 0.1, c);
   }
-  for (const i of [-1, 1])
-    for (const y of [0.42, 1.7]) {
-      const length = hp === 2 ? 1.9 : 1.34;
-      box(
-        x + i * (1.9 - length / 2),
-        y * f,
-        z + 0.23,
-        length,
-        0.17,
-        0.17,
-        wood,
-      );
-    }
 }
 export function animate(
   s: State,
   t: number,
-  lot?: { x: number; z: number; valid: boolean },
+  plans: Plan[],
+  valid: boolean,
+  selected: number,
 ) {
+  instances.length = 0;
   for (let i = 0; i < 4; i++) {
     const a = t * 0.57 + (i * Math.PI) / 2;
     const p = (r: number, k = 0): V => [
-      -8 + r * Math.cos(a) - k * Math.sin(a),
+      -6 + r * Math.cos(a) - k * Math.sin(a),
       4.45 + r * Math.sin(a) + k * Math.cos(a),
-      -2.25,
+      -4.25,
     ];
     beam(p(0), p(3.36), 0.13, wood);
     quad(p(0.94), p(3.27), p(3.27, 0.64), p(0.94, 0.35), linen);
     beam(p(0.94), p(0.94, 0.35), 0.066, oak);
     beam(p(3.27), p(3.27, 0.64), 0.066, oak);
   }
-  box(-8, 4.22, -2.25, 0.46, 0.46, 0.58, dark);
-  for (const h of s.homes) {
-    if (h.kind === "wall") rampart(h, 1);
-    else {
-      cottage(h.x, h.z, h.paint, 1);
-      for (let i = 0; i < 5; i++) {
-        const a = (t * 0.54 + i * 0.4) % 2;
-        cone(
-          h.x + 0.91 + a * a * 0.29,
-          4.34 + a,
-          h.z - 0.53,
-          0.09 + a * 0.094,
-          0.26,
-          0xe7d9bb,
-          6,
-          0.14,
+  box(-6, 4.22, -4.25, 0.46, 0.46, 0.58, dark);
+  for (const h of s.sites) {
+    const { x, z, kind, hp } = h;
+    if (!complete(h) || h.id === selected)
+      outline(h, h.id === selected ? 0x1ffda77 : 0xe6b64c);
+    if (kind === "mill") continue;
+    const angle = h.vertical ? Math.PI / 2 : 0;
+    const limit =
+      complete(h) || h.repair
+        ? 500
+        : Math.max(
+            0.08,
+            (h.work / duration) *
+              { wall: 2.8, home: 5.6, market: 3.4, gate: 5.9, farm: 1.4 }[kind],
+          );
+    model(
+      kind === "wall" ? "wall" + hp : kind === "home" ? "cottage" : kind,
+      x,
+      z,
+      angle,
+      limit,
+    );
+    if (kind === "gate" && hp)
+      for (const i of [-1, 1]) {
+        model(
+          "leaf" + hp,
+          x + Math.cos(angle) * 1.89 * i,
+          z + Math.sin(angle) * 1.89 * i,
+          angle + (h.open ? Math.PI / 2 : i === 1 ? Math.PI : 0),
+          limit,
         );
       }
-    }
   }
-  const j = s.job;
-  const inUse =
-    s.phase === "Building" ||
-    s.phase === "Delivering" ||
-    s.phase === "Carrying timber";
-  if (j && s.phase === "Building")
-    for (let i = 0; i < 3 - Math.floor(s.progress / 30); i++)
-      beam(
-        [j.x - 1.62, 0.1 + i * 0.17, j.z + 1.61],
-        [j.x - 0.39, 0.1 + i * 0.17, j.z + 1.61],
-        0.16,
-        oak,
-      );
-  for (let i = 0; i < (inUse ? 3 : 6); i++)
-    beam(
-      [-7.2, 0.22 + (i % 3) * 0.34, -2.8 - Math.floor(i / 3) * 0.4],
-      [-5.6, 0.22 + (i % 3) * 0.34, -2.8 - Math.floor(i / 3) * 0.4],
-      0.31,
-      oak,
-    );
-
-  if (j && !s.homes.some((h) => h.id === j.id)) {
-    const f = s.phase === "Building" ? s.progress / 90 : 0.01;
-    if (j.kind === "home") cottage(j.x, j.z, j.paint, f);
-    else rampart(j, Math.max(0.08, f));
-  }
-  if (lot || j) {
-    const { x, z } = lot || j!,
-      c = lot && !lot.valid ? 0x1ff3333 : 0x36fbc4;
+  for (const p of plans) outline(p, valid ? 0x36fbc4 : 0x1ff3030);
+  for (const w of s.workers) {
+    const x = w.x / 5,
+      z = w.z / 5,
+      b = w.path.length ? Math.sin(s.tick * 0.87) : 0;
     for (const i of [-1, 1]) {
-      box(x, 0.05, z + i * 1.91, 3.9, 0.06, 0.094, c);
-      box(x + i * 1.91, 0.05, z, 0.094, 0.06, 3.9, c);
-      box(x + i * 1.91, 0, z - 1.91, 0.11, 0.73, 0.11, c);
+      box(x + i * 0.119, 0, z + i * b * 0.14, 0.17, 0.47, 0.19, dark);
+      beam(
+        [x + i * 0.23, 0.89, z],
+        [x + i * 0.37, 0.54 + i * b * 0.12, z + 0.14],
+        0.15,
+        linen,
+      );
+    }
+    cone(
+      x,
+      0.39,
+      z,
+      0.34,
+      0.56,
+      [0x196788, 0xb63d32, 0x39704b][w.id % 3],
+      8,
+      0.24,
+    );
+    box(x - 0.17, 0.72, z - 0.2, 0.39, 0.25, 0.37, red);
+    box(x - 0.18, 0.87, z - 0.24, 0.38, 0.095, 0.39, 0x1ffca6b);
+    box(x, 0.92, z, 0.4, 0.4, 0.39, 0xffbb76);
+    for (const i of [-1, 1]) {
+      box(x + i * 0.093, 1.09, z + 0.2, 0.044, 0.061, 0.025, dark);
+      box(x + i * 0.19, 1.04, z - 0.08, 0.074, 0.21, 0.25, wood);
+    }
+    box(x, 1, z - 0.18, 0.39, 0.26, 0.105, wood);
+    cone(x, 1.24, z, 0.46, 0.08, oak, 10, 0.42);
+    cone(x, 1.32, z, 0.28, 0.29, 0xf2b834, 9, 0.18);
+    if (w.phase === "Carrying timber" || w.phase === "Delivering")
+      for (let i = 0; i < 3; i++)
+        beam(
+          [x - 0.71, 0.7 + i * 0.15, z + 0.31],
+          [x + 0.71, 0.7 + i * 0.15, z + 0.31],
+          0.15,
+          oak,
+        );
+    if (w.phase === "Building" || w.phase === "Gathering timber")
+      beam(
+        [x + 0.31, 0.63, z],
+        [x + 0.56, 1 + Math.sin(t * 10) * 0.45, z - 0.35],
+        0.14,
+        dark,
+      );
+    for (const p of w.path) {
+      cone(p.x, 0.065, p.z, 0.167, 0.035, dark, 8);
+      cone(p.x, 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
     }
   }
-  const x = s.x / 5,
-    z = s.z / 5,
-    b = s.path.length ? Math.sin(s.tick * 0.87) : 0;
-  for (const i of [-1, 1]) {
-    box(x + i * 0.119, 0, z + i * b * 0.14, 0.17, 0.47, 0.19, dark);
-    beam(
-      [x + i * 0.23, 0.89, z],
-      [x + i * 0.37, 0.54 + i * b * 0.12, z + 0.14],
-      0.15,
-      linen,
-    );
-  }
-  cone(x, 0.39, z, 0.34, 0.56, 0x196788, 8, 0.24);
-  box(x - 0.17, 0.72, z - 0.2, 0.39, 0.25, 0.37, red);
-  box(x - 0.18, 0.87, z - 0.24, 0.38, 0.095, 0.39, 0x1ffca6b);
-  box(x, 0.92, z, 0.4, 0.4, 0.39, 0xffbb76);
-  for (const i of [-1, 1]) {
-    box(x + i * 0.093, 1.09, z + 0.2, 0.044, 0.061, 0.025, dark);
-    box(x + i * 0.19, 1.04, z - 0.08, 0.074, 0.21, 0.25, wood);
-  }
-  box(x, 1, z - 0.18, 0.39, 0.26, 0.105, wood);
-  cone(x, 1.24, z, 0.46, 0.08, oak, 10, 0.42);
-  cone(x, 1.32, z, 0.28, 0.29, 0xf2b834, 9, 0.18);
-  if (s.phase === "Carrying timber" || s.phase === "Delivering")
-    for (let i = 0; i < 3; i++)
-      beam(
-        [x - 0.71, 0.7 + i * 0.15, z + 0.31],
-        [x + 0.71, 0.7 + i * 0.15, z + 0.31],
-        0.15,
-        oak,
-      );
-  if (s.phase === "Building" || s.phase === "Gathering timber")
-    beam(
-      [x + 0.31, 0.63, z],
-      [x + 0.56, 1 + Math.sin(t * 10) * 0.45, z - 0.35],
-      0.14,
-      dark,
-    );
-  for (const p of s.path) {
-    cone(p.x, 0.065, p.z, 0.167, 0.035, dark, 8);
-    cone(p.x, 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
-  }
-  if (lot)
-    for (let a = -14; a <= 14; a += 4)
-      for (let b = -10; b <= 10; b += 4) {
-        box(a, 0.035, b, 0.46, 0.025, 0.042, linen);
-        box(a, 0.035, b, 0.042, 0.025, 0.46, linen);
+  if (plans.length)
+    for (let x = -21; x <= 21; x += 6)
+      for (let z = -9; z <= 21; z += 6) {
+        box(x, 0.065, z, 0.67, 0.035, 0.055, linen);
+        box(x, 0.065, z, 0.055, 0.035, 0.67, linen);
       }
   // A pair of swallows circling above the far bank.
   for (let i = 0; i < 5; i++) {
@@ -499,7 +435,7 @@ export function animate(
       );
   }
   for (const sign of [-1, 1]) {
-    const a = sign * 13.97;
+    const a = sign * 22.45;
     box(a, 0, 1, 0.15, 3.65, 0.15, wood);
     for (let i = 0; i < 6; i++) {
       const point = (u: number, v: number): V => [

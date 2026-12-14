@@ -1,43 +1,133 @@
 export const hz = 20;
-export function initial(seed = 935) {
+export const labels = {
+    home: "Cottage",
+    farm: "Croft",
+    market: "Market",
+    wall: "Wall",
+    gate: "Gate",
+    mill: "Mill",
+};
+export const edge = (p) => p.kind === "wall" || p.kind === "gate";
+export const duration = 60;
+export const mill = { x: -6, z: -2 };
+const names = [
+    "Brynne",
+    "Ivor",
+    "Petra",
+    "Aldwin",
+    "Liana",
+    "Rowen",
+    "Sibyl",
+    "Juna",
+    "Ferra",
+    "Cedric",
+];
+function worker(id, x, z) {
     return {
-        version: 1,
-        tick: 0,
-        seed,
-        next: 2,
-        homes: [{ id: 1, x: 8, z: -4, paint: 0, kind: "home", hp: 2 }],
-        job: null,
+        id,
+        name: names[id - 1],
+        x: x * 5,
+        z: z * 5,
+        job: 0,
         phase: "Idle",
-        progress: 0,
-        x: 0,
-        z: 10,
+        time: 0,
         path: [],
+        revision: -1,
+        blocked: false,
     };
 }
-export const wall = (s) => s.homes.find((h) => h.kind === "wall");
-export function reason(s, x, z, kind = "home") {
-    if (s.phase !== "Idle")
-        return "Worker busy";
-    if (kind === "wall" && wall(s))
-        return "One wall in this trial";
-    if (!Number.isInteger(x / 4) ||
-        !Number.isInteger(z / 4) ||
-        Math.abs(x) > 12 ||
-        z < -8 ||
-        z > 8)
-        return "Choose land inside the meadow";
-    if ((x === -8 && z === -4) || s.homes.some((h) => h.x === x && h.z === z))
-        return "Already occupied";
+function site(id, p, paint = 0, work = duration) {
+    return {
+        ...p,
+        id,
+        paint,
+        work,
+        open: p.kind === "gate",
+        hp: 2,
+        repair: false,
+    };
+}
+export function initial(seed = 935) {
+    return {
+        version: 2,
+        tick: 0,
+        seed,
+        next: 3,
+        revision: 0,
+        grain: 8,
+        coins: 0,
+        sites: [
+            site(1, { kind: "mill", x: -6, z: -6, vertical: false }),
+            site(2, { kind: "home", x: 6, z: 0, vertical: false }),
+        ],
+        workers: [worker(1, 0, 1), worker(2, -2, 2), worker(3, 2, 2)],
+    };
+}
+export const complete = (h) => h.work === duration;
+export const same = (a, b) => a.x === b.x && a.z === b.z;
+export const center = (n) => Math.round(n / 6) * 6;
+export function snap(p, kind, vertical = false) {
+    const dx = edge({ ...p, kind, vertical }) && vertical ? 3 : 0, dz = edge({ ...p, kind, vertical }) && !vertical ? 3 : 0;
+    return { x: center(p.x - dx) + dx, z: center(p.z - dz) + dz, kind, vertical };
+}
+export function line(p, n) {
+    return Array.from({ length: n }, (_, i) => ({
+        ...p,
+        x: p.x + (p.vertical ? 0 : i * 6),
+        z: p.z + (p.vertical ? i * 6 : 0),
+    }));
+}
+export function reason(s, p) {
+    if (!Object.hasOwn(labels, p.kind) ||
+        p.kind === "mill" ||
+        typeof p.vertical !== "boolean" ||
+        !same(p, snap(p, p.kind, p.vertical)))
+        return "Invalid plan";
+    if (Math.abs(p.x) > 21 || p.z < -9 || p.z > 21)
+        return "Outside the meadow";
+    if (s.sites.some((h) => same(h, p)))
+        return "Plot already reserved";
     return "";
 }
-// Search the meter grid. One step takes five fixed ticks.
-export function route(s, x, z) {
-    const start = { x: s.x / 5, z: s.z / 5 };
-    const q = [start], prev = new Map(), seen = new Set([start.x + 64 * start.z]);
+const key = (x, z) => x + 64 * z;
+const offset = (h, a, b) => ({
+    x: h.x + (h.vertical ? b : a),
+    z: h.z + (h.vertical ? a : b),
+});
+function footprint(h) {
+    const cells = new Set();
+    if (edge(h)) {
+        for (let i = -3; i <= 3; i++) {
+            if (Math.abs(i) <= 1 && (h.hp === 0 || (h.kind === "gate" && h.open)))
+                continue;
+            const p = offset(h, i, 0);
+            cells.add(key(p.x, p.z));
+        }
+    }
+    else
+        for (let a = -1; a <= 1; a++)
+            for (let b = -1; b <= 1; b++)
+                cells.add(key(h.x + a, h.z + b));
+    return cells;
+}
+function approach(h) {
+    if (edge(h))
+        return [offset(h, 0, 1), offset(h, 0, -1)];
+    return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
+}
+// Rebuild occupancy after a topology change. Integer-grid BFS guarantees a
+// stable tie break even when several open gates have equal travel cost.
+export function route(s, from, goals) {
+    const blocked = new Set();
+    for (const h of s.sites)
+        if (complete(h) || h.repair)
+            for (const k of footprint(h))
+                blocked.add(k);
+    const q = [from], prev = new Map(), seen = new Set([key(from.x, from.z)]);
     for (const p of q) {
-        if (p.x === x && p.z === z) {
+        if (goals.some((g) => same(g, p))) {
             const path = [];
-            for (let a = p; a !== start; a = prev.get(a))
+            for (let a = p; a !== from; a = prev.get(a))
                 path.push(a);
             return path.reverse();
         }
@@ -47,172 +137,229 @@ export function route(s, x, z) {
             [1, 0],
             [-1, 0],
         ]) {
-            const a = { x: p.x + dx, z: p.z + dz }, k = a.x + 64 * a.z;
-            if (seen.has(k) || Math.abs(a.x) > 14 || Math.abs(a.z) > 10)
+            const a = { x: p.x + dx, z: p.z + dz }, k = key(a.x, a.z);
+            if (seen.has(k) ||
+                blocked.has(k) ||
+                Math.abs(a.x) > 22 ||
+                a.z < -10 ||
+                a.z > 22)
                 continue;
             seen.add(k);
-            if (Math.abs(a.x + 8) < 2 && Math.abs(a.z + 4) < 2)
-                continue;
-            if (s.homes.some((h) => h.kind === "home"
-                ? Math.abs(a.x - h.x) < 2 && Math.abs(a.z - h.z) < 2
-                : a.z === h.z &&
-                    Math.abs(a.x - h.x) < 2 &&
-                    (h.hp > 0 || a.x !== h.x)))
-                continue;
             prev.set(a, p);
             q.push(a);
         }
     }
-    throw Error("Unreachable");
+    return null;
 }
-export function step(s, cmd) {
-    if (cmd) {
-        if (cmd.tick !== s.tick || s.phase !== "Idle")
-            throw Error("Invalid order");
-        const w = wall(s);
-        if ("x" in cmd && (cmd.type === "wall" || cmd.type === "home")) {
-            if (reason(s, cmd.x, cmd.z, cmd.type))
-                throw Error("Invalid lot");
+function position(w) {
+    return { x: w.x / 5, z: w.z / 5 };
+}
+function occupied(s, h) {
+    const cells = footprint(h);
+    return s.workers.some((w) => {
+        const { x, z } = position(w);
+        return [Math.floor(x), Math.ceil(x)].some((i) => [Math.floor(z), Math.ceil(z)].some((j) => cells.has(key(i, j))));
+    });
+}
+function phase(w, p) {
+    w.phase = p;
+    w.time = 0;
+    w.path = [];
+    w.revision = -1;
+    w.blocked = false;
+    if (p === "Idle")
+        w.job = 0;
+}
+function command(s, c) {
+    if (c.tick !== s.tick)
+        throw Error("Out of sequence");
+    if (c.type === "build") {
+        if (!c.plans.length ||
+            c.plans.some((p, i) => reason(s, p) || c.plans.slice(0, i).some((q) => same(q, p))))
+            return "Choose vacant plots inside the meadow";
+        for (const p of c.plans) {
             s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
-            s.job = {
-                id: s.next++,
-                x: cmd.x,
-                z: cmd.z,
-                paint: s.seed >>> 30,
-                kind: cmd.type,
-                hp: 2,
-            };
+            s.sites.push(site(s.next++, p, s.seed >>> 30, 0));
         }
-        else if (w && cmd.type === "weather" && w.hp > 0) {
-            w.hp--;
-        }
-        else if (w && cmd.type === "repair" && w.hp < 2) {
-            s.job = { ...w, hp: 2 };
-        }
-        else if (w && cmd.type === "cross") {
-            s.phase = "Approaching";
-            s.path = route(s, w.x, w.z + 2);
-        }
-        else
-            throw Error("Invalid order");
-        if (s.job) {
-            s.phase = "To the mill";
-            s.path = route(s, -6, -2);
+        return "";
+    }
+    const h = s.sites.find((a) => a.id === c.id);
+    if (!h || h.kind === "mill")
+        return "Select a structure";
+    if (c.type === "remove") {
+        for (const w of s.workers)
+            if (w.job === h.id) {
+                w.job = 0;
+                phase(w, "Returning");
+            }
+        s.sites.splice(s.sites.indexOf(h), 1);
+        s.revision++;
+        return "";
+    }
+    if (!edge(h) || !complete(h))
+        return "Finish construction first";
+    switch (c.type) {
+        case "toggle":
+            if (h.kind !== "gate" || !h.hp)
+                return "Repair this gate first";
+            if (h.open && occupied(s, { ...h, open: false }))
+                return "Wait for the crossing to clear";
+            h.open = !h.open;
+            break;
+        case "weather":
+            if (!h.hp)
+                return "Already breached";
+            h.hp--;
+            break;
+        case "repair":
+            if (h.hp === 2)
+                return "Already sound";
+            h.repair = true;
+            h.work = 0;
+            break;
+        case "cross": {
+            const w = s.workers.find((w) => !w.job && w.phase === "Idle");
+            if (!w)
+                return "All workers busy";
+            w.job = h.id;
+            phase(w, "Approaching");
+            break;
         }
     }
-    s.tick++;
-    if (s.path.length) {
-        const a = s.path[0];
-        s.x += Math.sign(a.x * 5 - s.x);
-        s.z += Math.sign(a.z * 5 - s.z);
-        if (s.x === a.x * 5 && s.z === a.z * 5)
-            s.path.shift();
-        return;
-    }
-    const w = wall(s);
-    if (s.phase === "Approaching" && w) {
-        s.phase = "Crossing";
-        s.path = route(s, w.x, w.z - 2);
-        return;
-    }
-    if (s.phase === "Crossing") {
-        s.phase = "Idle";
-        return;
-    }
-    const j = s.job;
-    if (!j)
-        return;
-    function work(duration, next) {
-        if (++s.progress === duration) {
-            s.progress = 0;
-            s.phase = next;
+    s.revision++;
+    return "";
+}
+function walk(s, w, goals) {
+    const p = position(w);
+    if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
+        if (goals.some((a) => same(a, p)))
             return true;
+        if (w.revision !== s.revision || !w.path.length) {
+            if (w.blocked && w.revision === s.revision)
+                return false;
+            const result = route(s, p, goals);
+            w.path = result || [];
+            w.blocked = !result;
+            w.revision = s.revision;
         }
     }
-    switch (s.phase) {
+    const a = w.path[0];
+    if (a) {
+        w.x += Math.sign(a.x * 5 - w.x);
+        w.z += Math.sign(a.z * 5 - w.z);
+        if (same(position(w), a))
+            w.path.shift();
+    }
+    return false;
+}
+function update(s, w) {
+    if (w.phase === "Returning") {
+        // A cancelled trip can end between two nodes. Retreat to the nearest node.
+        if (w.x % 5 || w.z % 5) {
+            w.x += Math.sign(Math.round(w.x / 5) * 5 - w.x);
+            w.z += Math.sign(Math.round(w.z / 5) * 5 - w.z);
+            return;
+        }
+        phase(w, "Idle");
+    }
+    if (!w.job) {
+        const next = s.sites.find((h) => !complete(h) && !s.workers.some((a) => a.job === h.id));
+        if (!next)
+            return;
+        w.job = next.id;
+        phase(w, "To the mill");
+    }
+    const h = s.sites.find((h) => h.id === w.job);
+    switch (w.phase) {
         case "To the mill":
-            s.phase = "Gathering timber";
+            if (walk(s, w, [mill]))
+                phase(w, "Gathering timber");
             break;
         case "Gathering timber":
-            if (work(34, "Carrying timber"))
-                s.path = route(s, j.x, j.z + 2);
+            if (++w.time >= 20)
+                phase(w, "Carrying timber");
             break;
         case "Carrying timber":
-            s.phase = "Delivering";
+            if (walk(s, w, approach(h)))
+                phase(w, "Delivering");
             break;
         case "Delivering":
-            work(15, "Building");
+            if (++w.time >= 12)
+                phase(w, "Building");
             break;
         case "Building":
-            if (work(90, "Idle")) {
-                s.homes = s.homes.filter((h) => h.id !== j.id);
-                s.homes.push(j);
-                s.job = null;
+            if (h.work === duration - 1 && occupied(s, { ...h, hp: 2 })) {
+                for (const a of s.workers)
+                    if (!a.job &&
+                        a.phase === "Idle" &&
+                        footprint({ ...h, hp: 2 }).has(key(a.x / 5, a.z / 5))) {
+                        a.job = h.id;
+                        phase(a, "Clearing");
+                    }
+                return;
             }
+            if (++h.work === duration) {
+                h.hp = 2;
+                h.repair = false;
+                s.revision++;
+                phase(w, "Idle");
+            }
+            break;
+        case "Clearing":
+            if (walk(s, w, approach(h)))
+                phase(w, "Idle");
+            break;
+        case "Approaching":
+            if (walk(s, w, [offset(h, 0, 2)]))
+                phase(w, "Crossing");
+            break;
+        case "Crossing":
+            if (walk(s, w, [offset(h, 0, -2)]))
+                phase(w, "Idle");
+            break;
     }
+}
+export function step(s, c) {
+    const error = c ? command(s, c) : "";
+    s.tick++;
+    for (const w of s.workers)
+        update(s, w);
+    if (s.tick % 200 === 0) {
+        const count = (kind) => s.sites.filter((h) => h.kind === kind && complete(h)).length;
+        s.grain += count("farm") * 3;
+        if (s.grain >= 4 &&
+            s.workers.length < Math.min(names.length, 1 + 2 * count("home"))) {
+            s.grain -= 4;
+            s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
+        }
+        const trade = Math.min(count("market"), Math.floor(s.grain / 2));
+        s.grain -= 2 * trade;
+        s.coins += trade * 3;
+    }
+    return error;
 }
 export function restore(raw) {
     const s = JSON.parse(raw);
-    const integer = Number.isSafeInteger;
-    const validSite = (h) => h &&
-        integer(h.id) &&
-        h.id > 0 &&
-        integer(h.paint) &&
-        h.paint >= 0 &&
-        h.paint < 4 &&
-        (h.kind === "home" || h.kind === "wall") &&
-        integer(h.hp) &&
-        h.hp >= 0 &&
-        h.hp <= 2 &&
-        !reason(initialEmpty(), h.x, h.z);
-    function initialEmpty() {
-        const world = initial();
-        world.homes = [];
-        return world;
-    }
-    const phases = [
-        "Idle",
-        "Approaching",
-        "Crossing",
-        "To the mill",
-        "Gathering timber",
-        "Carrying timber",
-        "Delivering",
-        "Building",
-    ];
-    const point = (p) => integer(p.x) && integer(p.z) && Math.abs(p.x) <= 14 && Math.abs(p.z) <= 10;
-    if (s.version !== 1 ||
-        !Array.isArray(s.homes) ||
-        !integer(s.tick) ||
-        s.tick < 0 ||
-        !integer(s.seed) ||
-        !integer(s.next) ||
-        !integer(s.progress) ||
-        s.progress < 0 ||
-        s.progress >= 90 ||
-        !integer(s.x) ||
-        !integer(s.z) ||
-        Math.abs(s.x) > 70 ||
-        Math.abs(s.z) > 50 ||
-        !Array.isArray(s.path) ||
-        !s.path.every(point) ||
-        !s.homes.every(validSite) ||
-        !phases.includes(s.phase) ||
-        (phases.indexOf(s.phase) >= 3
-            ? !s.job || !validSite(s.job)
-            : s.job !== null) ||
-        (["Approaching", "Crossing"].includes(s.phase) && !wall(s)) ||
-        (!s.path.length && (s.x % 5 !== 0 || s.z % 5 !== 0)))
+    if (s.version !== 2 ||
+        !Array.isArray(s.sites) ||
+        !Array.isArray(s.workers) ||
+        !Number.isSafeInteger(s.tick) ||
+        !s.sites.some((h) => h.kind === "mill") ||
+        !s.workers.length ||
+        s.workers.some((w) => !Array.isArray(w.path) ||
+            (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
     return s;
 }
 export class LocalTransport {
     pending;
     send(c) {
-        this.pending = structuredClone(c);
+        if (!this.pending)
+            this.pending = structuredClone(c);
     }
     advance(s) {
-        step(s, this.pending);
+        const error = step(s, this.pending);
         this.pending = undefined;
+        return error;
     }
 }

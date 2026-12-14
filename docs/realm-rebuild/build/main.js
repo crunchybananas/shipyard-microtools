@@ -1,9 +1,9 @@
 import { cam, canvas, pick, render } from "./engine.js";
 import { landscape, land, moving, animate } from "./art.js";
-import { initial, hz, LocalTransport, reason, restore, wall } from "./sim.js";
+import { initial, hz, LocalTransport, reason, restore, edge, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
-const key = "oakmoot.v1", origin = { ...cam };
+const key = "oakmoot.v2", origin = { ...cam };
 function reset() {
     target = undefined;
     Object.assign(cam, origin);
@@ -28,41 +28,77 @@ $("vista").onclick = () => {
     target = { x: -16, z: -29, dist: 32, pitch: 0.34, yaw: 0.46 };
     note("The old toll bridge");
 };
-for (const kind of ["wall", "home"])
-    $(kind).onclick = () => {
-        mode = kind;
-        lot = { x: 0, z: 0 };
-        until = 0;
-        reset();
-        for (let z of [0, 4, -4, 8, -8])
-            for (let x of [0, 4, -4, 8, -8, 12, -12]) {
-                if (!reason(s, x, z, kind)) {
-                    lot = { x, z };
-                    return;
-                }
-            }
-    };
-$("cancel").onclick = () => (mode = undefined);
-$("place").onclick = () => {
-    if (!mode || reason(s, lot.x, lot.z, mode))
-        return;
-    if (innerWidth < innerHeight || Math.abs(lot.x) > 8 || lot.z >= 4)
-        focus(lot.x, lot.z, 0.78, 19);
-    bus.send({ type: mode, ...lot, tick: s.tick });
+let vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
+const kinds = ["home", "farm", "market", "wall", "gate"];
+const plans = () => mode ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1) : [];
+function clear() {
     mode = undefined;
-};
-for (const type of ["weather", "cross", "repair"])
-    $(type).onclick = () => {
-        if (bus.pending)
-            return;
-        const w = wall(s);
-        if (type === "repair")
-            reset();
-        else
-            focus(w.x, w.z, type === "cross" ? 1.12 : 0.56, type === "cross" ? 12 : 10);
-        bus.send({ type, tick: s.tick });
-        until = 0;
+    selected = 0;
+    remove = 0;
+    until = 0;
+}
+for (const kind of kinds)
+    $(kind).onclick = () => {
+        clear();
+        mode = kind;
+        length = 1;
+        lot = { x: 0, z: 0 };
+        if (plans().some((p) => reason(s, p)))
+            for (let z of [6, 0, 12, -6, 18])
+                for (let x of [0, -6, 6, -12, 12, -18, 18]) {
+                    lot = { x, z };
+                    if (!plans().some((p) => reason(s, p)))
+                        return;
+                }
     };
+$("rotate").onclick = () => (vertical = !vertical);
+$("more").onclick = () => (length = Math.min(7, length + 1));
+$("less").onclick = () => (length = Math.max(1, length - 1));
+$("cancel").onclick = clear;
+$("speed").onclick = () => {
+    speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
+    $("speed").textContent = speed + "×";
+};
+$("place").onclick = () => {
+    const list = plans();
+    if (!list.length || list.some((p) => reason(s, p)) || bus.pending)
+        return;
+    bus.send({ type: "build", plans: list, tick: s.tick });
+    clear();
+};
+for (const type of ["repair", "weather", "toggle", "remove", "cross"])
+    $(type).onclick = () => {
+        if (bus.pending || !selected)
+            return;
+        if (type === "remove" && remove !== selected) {
+            remove = selected;
+            return;
+        }
+        bus.send({ type, id: selected, tick: s.tick });
+        if (type === "remove")
+            clear();
+    };
+function tap(point) {
+    until = 0;
+    if (mode) {
+        lot = point;
+        return;
+    }
+    clear();
+    const nearest = s.sites
+        .map((h) => {
+        const a = Math.abs(point.x - h.x), b = Math.abs(point.z - h.z);
+        return {
+            h,
+            d: edge(h)
+                ? Math.hypot(Math.max(0, (h.vertical ? b : a) - 3), h.vertical ? a : b)
+                : Math.hypot(a, b) * 0.48,
+        };
+    })
+        .sort((a, b) => a.d - b.d)[0];
+    if (nearest && nearest.d < 1.25)
+        selected = nearest.h.id;
+}
 $("save").onclick = () => {
     try {
         localStorage.setItem(key, JSON.stringify(s));
@@ -81,9 +117,7 @@ $("load").onclick = () => {
         bus = new LocalTransport();
         mode = undefined;
         reset();
-        const w = wall(s);
-        if (w && !s.job)
-            focus(w.x, w.z, 0.62, 11);
+        clear();
         note("Vale restored");
     }
     catch {
@@ -170,82 +204,111 @@ canvas.onpointermove = (e) => {
     points.set(e.pointerId, e);
 };
 canvas.onpointerup = (e) => {
-    if (!drag && mode)
-        lot = pick(e.clientX, e.clientY);
+    if (!drag)
+        tap(pick(e.clientX, e.clientY));
     points.delete(e.pointerId);
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
     if (e.key === "Escape")
-        mode = undefined;
+        clear();
+    if (e.key.toLowerCase() === "r")
+        vertical = !vertical;
 };
 function ui(now) {
-    const w = wall(s), busy = s.phase !== "Idle" || !!bus.pending, why = reason(s, lot.x, lot.z, mode);
-    for (const id of [
-        "wall",
-        "home",
-        "weather",
-        "cross",
-        "repair",
-        "place",
-        "cancel",
-    ]) {
-        const b = $(id);
-        b.hidden =
-            id === "wall"
-                ? !!w
-                : id === "home"
-                    ? false
-                    : id === "place" || id === "cancel"
-                        ? !mode
-                        : !w ||
-                            !!mode ||
-                            (id === "repair" && w.hp === 2) ||
-                            (id === "weather" && !w.hp);
-        b.disabled = busy || (id === "place" && !!why);
-        b.classList.toggle("active", mode === id);
-    }
+    const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
+    const h = s.sites.find((h) => h.id === selected);
+    const barrier = !!h && edge(h);
+    const actions = barrier && complete(h);
+    const active = s.workers.filter((w) => w.job);
+    const blocked = active.filter((w) => w.blocked);
+    const jobs = s.sites.filter((h) => !complete(h));
+    for (const k of kinds)
+        $(k).hidden = !!mode || !!selected;
+    const visible = {
+        place: !!mode,
+        cancel: !!mode || !!selected,
+        rotate: mode === "wall" || mode === "gate",
+        less: mode === "wall",
+        more: mode === "wall",
+        toggle: actions && h?.kind === "gate" && !!h.hp,
+        weather: actions && !!h?.hp,
+        repair: actions && h.hp < 2,
+        cross: actions,
+        remove: !!h && h.kind !== "mill",
+    };
+    for (const [id, v] of Object.entries(visible))
+        $(id).hidden = !v;
+    $("place").disabled = !!why || !!bus.pending;
+    $("place").textContent =
+        "Build" + (list.length > 1 ? " × " + list.length : "");
+    $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+    $("remove").textContent =
+        remove && selected === remove ? "Confirm removal" : "Remove";
     $("save").disabled = !!bus.pending;
+    $("stores").textContent =
+        s.workers.length +
+            " workers  ·  " +
+            s.grain +
+            " grain  ·  " +
+            s.coins +
+            " crowns";
     $("status").textContent =
         now < until
             ? message
             : mode
-                ? why || "Tap a plot, then confirm"
-                : busy
-                    ? "Brynne  ·  " +
-                        s.phase +
-                        (s.phase === "Building"
-                            ? "  " + Math.floor((s.progress / 90) * 100) + "%"
-                            : "")
-                    : w
-                        ? [
-                            "Breached · passage open",
-                            "Damaged · still blocking",
-                            "Palisade intact",
-                        ][w.hp]
-                        : "Raise a palisade or a cottage";
-    $("hint").textContent = mode
-        ? "Four paces per plot · green marks open land"
-        : busy
-            ? s.phase === "Crossing" || s.phase === "Approaching"
-                ? w?.hp
-                    ? "Walking around the palisade"
-                    : "Walking through the breach"
-                : "Timber yard  →  work site"
-            : w
-                ? w.hp
-                    ? "Cross tests the route · Storm damages the wall"
-                    : "Cross through the gap · Repair to close it"
-                : "Drag to pan · right drag to orbit · scroll or pinch to zoom";
-    animate(s, now / 1000, mode ? { ...lot, valid: !why } : undefined);
+                ? why || labels[mode] + " · tap to position"
+                : h
+                    ? labels[h.kind] +
+                        " · " +
+                        (!complete(h)
+                            ? Math.floor((h.work / 60) * 100) + "% built"
+                            : !h.hp
+                                ? "Breached"
+                                : h.hp === 1
+                                    ? "Damaged"
+                                    : h.kind === "gate"
+                                        ? h.open
+                                            ? "Open"
+                                            : "Closed"
+                                        : "Complete")
+                    : blocked.length
+                        ? blocked.length + " waiting for access"
+                        : jobs.length
+                            ? jobs.length + " projects · " + active.length + " workers active"
+                            : "Choose a building or tap a structure";
+    $("hint").textContent =
+        mode === "wall"
+            ? "Extend with + · Rotate to turn a corner"
+            : mode === "gate"
+                ? "Gates start open · Rotate to align"
+                : mode === "farm"
+                    ? "Produces 3 grain every 10 seconds"
+                    : mode === "market"
+                        ? "Trades 2 grain for 3 crowns"
+                        : mode === "home"
+                            ? "Room for two workers · 4 grain per arrival"
+                            : blocked.length
+                                ? "Open a gate or clear a route"
+                                : barrier
+                                    ? "Cross tests passage · Storm damages this section"
+                                    : active.length
+                                        ? active
+                                            .map((w) => w.name + " · " + w.phase)
+                                            .slice(0, 3)
+                                            .join(" / ")
+                                        : "Drag to pan · right drag to turn · pinch or scroll to zoom";
+    animate(s, now / 1000, list, !why, selected);
 }
 landscape();
 let last = performance.now(), acc = 0;
 function frame(now) {
-    acc += Math.min(250, now - last);
+    acc += speed * Math.min(250, now - last);
     last = now;
     while (acc >= 1000 / hz) {
-        bus.advance(s);
+        const error = bus.advance(s);
+        if (error)
+            note(error);
         acc -= 1000 / hz;
     }
     if (target)

@@ -145,23 +145,49 @@
         font-size: 11px;
       }
     }
+    #stores {
+      font-size: 12px;
+      color: #ffe7b2;
+      margin-top: 4px;
+    }
+    #hint {
+      white-space: normal;
+      max-width: min(85vw, 600px);
+    }
+    @media (max-width: 650px) {
+      nav {
+        top: 85px;
+        left: 6px;
+        right: auto;
+      }
+      #stores {
+        font-size: 11px;
+      }
+    }
   </style>
   <canvas></canvas>
-  <header><small>Realm</small><strong>Oakmoot Vale</strong></header>
+  <header>
+    <small>Realm</small><strong>Oakmoot Vale</strong>
+    <div id="stores"></div>
+  </header>
   <nav>
-    <button id="vista">Bridge</button><button id="sound">Sound off</button
-    ><button id="save">Save</button><button id="load">Load</button
-    ><button id="reset">⌂ View</button>
+    <button id="speed">1×</button><button id="vista">Bridge</button
+    ><button id="sound">Sound off</button><button id="save">Save</button
+    ><button id="load">Load</button><button id="reset">⌂ View</button>
   </nav>
   <aside>
     <div id="status"></div>
     <div id="hint"></div>
   </aside>
   <footer>
-    <button id="wall">Wall</button><button id="home">Cottage</button
-    ><button id="place">Confirm</button><button id="cancel">Cancel</button
-    ><button id="weather">Storm</button><button id="cross">Cross</button
-    ><button id="repair">Repair</button>
+    <button id="home">Cottage</button><button id="farm">Croft</button
+    ><button id="market">Market</button><button id="wall">Wall</button
+    ><button id="gate">Gate</button> <button id="less">−</button
+    ><button id="more">+</button><button id="rotate">Rotate</button>
+    <button id="place">Build</button><button id="cross">Cross</button
+    ><button id="toggle"></button><button id="weather">Storm</button
+    ><button id="repair">Repair</button><button id="remove">Remove</button
+    ><button id="cancel">Back</button>
   </footer>
   <script type="module" src="build/main.js"></script>
 </html>
