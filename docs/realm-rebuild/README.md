@@ -6,25 +6,25 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
 
-1. Pick **Wall**. Keep the center plot or tap the meadow. Green outlines mark a valid selection. Choose **Confirm**. The worker walks to the mill, gathers a bundle, carries it back, unloads and raises the wall.
-2. Choose **Cross**. The dots show the remaining path. From the near side to the far side, the intact wall forces eight one-meter steps.
-3. Choose **Storm** once to splinter the center. It still blocks. Choose it again to open a gap. **Save**, refresh the tab and choose **Load**. The fallen timbers remain.
-4. **Cross** now takes four steps through the center after the worker reaches the start. **Repair** sends Brynne for another load of timber. Cross again to see the detour return.
-5. Choose **Cottage** and use another plot. Saving also works mid-trip and mid-construction. Load replaces current progress with the single manual save on this browser origin.
+1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
+2. Pick **Cottage**, **Croft** or **Market**, tap an empty lot and choose **Build**. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
+3. Use **Wall** on the boundary of a lot. The plus button extends a run east or south. Rotate or press R to turn 90 degrees. Leave a section free for a **Gate**. Gate leaves start open.
+4. Select a gate to open or close it. **Cross** tests actual access. **Storm** damages one selected section. Two storms create a breach. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
+5. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
-Drag to pan, right-drag or Shift-drag to orbit and change elevation, scroll to zoom. On touch, drag with one finger or pinch with two and slide to turn. **Bridge** travels upriver. **View** returns to the meadow. **Sound** enables synthesized wind and slowly shifting chords. The recording is silent.
+## Settlement economy
 
-## Scope and checks
+Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Every ten simulation seconds each croft grows three grain. If housing and four grain are available, one new worker moves in, up to ten. Markets trade two surplus grain for three crowns apiece. Timber is replenished automatically. Crowns are a score for this checkpoint. Workers can share a path cell. The mill remains fixed.
 
-The buildable area is 7 by 5 lots including the mill and first cottage. One worker, one job at a time and one three-part palisade with a damageable middle. Timber replenishes after a job. The bridge is scenery outside the worker grid. No economy balancing, enemies, combat, terrain alteration or multiplayer. The camera can pass through scenery and clip nearby surfaces. The video predates the final near-plane adjustment for orbiting in foliage. The graphics are original procedural triangle meshes, including structures whose geometry changes during play. No downloaded models or runtime libraries.
+## Development
 
-From this folder, use Node 25 and run `npm ci`, then `npm test` to compile TypeScript and exercise the simulation. After source changes regenerate build/ with `npm run build`. With the local server running and Google Chrome installed, run `node play.mjs` to exercise the actual page with Playwright. It overwrites the local screenshots. `node play.mjs --film` records the desktop sequence again and requires Playwright's ffmpeg binary. The longer non-recording test also uses a 390 × 844 emulated touch viewport to place a cottage and reload during gathering.
+From this folder, use Node 25 and run `npm ci`, then `npm test` to compile TypeScript and test replay, parallel construction, gate closures, queued lots and repairs. With the local server running and Chrome installed, run `node settlement.mjs` for the full browser scenario. Add `--film` to record the interface at 1280 × 800. The test overwrites proof files. The previous play.mjs script and palisade.webm are historical first-release artifacts.
 
-The scene benchmark samples 180 animation frame intervals after startup at 1280 × 800 in headless Chrome with GPU enabled. This measures browser scheduling at the starting view, not GPU time or worst-case load. No physical touchscreen, Safari, Firefox or prolonged soak was verified.
+Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with Blender 5.2. The exporter bakes bevels into local-space triangles. Each 12-byte vertex stores three little-endian signed 16-bit coordinates in 1/2048 units, three signed normal bytes and three sRGB bytes. The renderer reuses a GPU mesh per model and moves gate leaves and worker limbs independently. Terrain and tree canopies are generated at startup. No third-party runtime or downloaded art is needed.
 
 ## Simulation and networking plan
 
-sim.ts owns a 20 Hz integer simulation. A meter takes five ticks. Breadth-first search expands neighbors in fixed order. The wall changes the passable cells used by the worker itself. A seeded integer generator selects paint. Site IDs remain stable through repair. The sole worker is a singleton. Version 1 JSON includes tick, RNG, next ID, sites, active job, stage progress, worker position and remaining route. The camera, sound, animation clock and preview stay local. Commands carry their tick and plain data. LocalTransport admits a single pending order and the UI disables saving until it has been applied. There is no network listener.
+sim.ts owns a 20 Hz integer simulation. A meter takes five ticks. Breadth-first search expands neighbors in fixed order. The wall changes the passable cells used by the worker itself. A seeded integer generator selects paint. Site IDs remain stable through repair. The sole worker is a singleton. Version 2 JSON includes tick, RNG, next ID, supplies, sites, construction progress, worker assignments, positions and remaining routes. Camera, sound, animation, preview and a derived connectivity cache stay local. Commands carry their tick and plain data. LocalTransport admits a single pending order and the UI disables saving until it has been applied. There is no network listener.
 
 The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work. By f4ba452, docs/realm/wildhaven/js/observed-world.js opens TownPeer through vendor/iroh/town_peer.js and the accompanying WebAssembly module. Wildhaven documents the build in vendor/iroh/README.md. Its separate shared-storehouse feature uses Firebase Authentication and Firestore REST. Neither service was exercised or reused here. Evaluate the browser peer module first for a direct client, checking relay reachability and browser compatibility. A possible future integration follows.
 
@@ -35,6 +35,6 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 
 ## Recorded evidence
 
-- [Playthrough](palisade.webm) from the Chrome page, including page reload. See the [opening view](vale.jpg), [orbit](orbit.jpg), [bridge](bridge.jpg), [worker](worker.jpg), [detour](detour.jpg), [damage](damaged.jpg), [reloaded breach](breach.jpg) and [touch selection](touch.jpg).
-- On this Mini, Chrome reported ANGLE Metal on Apple M4 Pro. The final 180-frame sample averaged 60.31 fps, with 16.7 ms median and 16.9 ms p95. Recording was off for that sample.
-- The simulation test fills all lots for each of the 33 possible wall locations. At full occupancy it checks eight steps with an intact or damaged center, four after a saved breach and eight after repair, retaining the same wall ID. A separate command replay compares uninterrupted play with snapshots restored every tick and every seven ticks.
+[Gameplay recording](settlement.webm) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
+
+The settlement scenario uses emulated touch in Chrome on the Mini. It orders a perimeter with fifteen connected wall sections and one gate, two markets, two crofts and two additional cottages. The save includes 24 structures with the starter cottage and mill. The original release's single-worker screenshots are retained separately. Physical touchscreen behavior, other browsers and overnight stability remain unverified.

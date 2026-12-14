@@ -16,7 +16,7 @@ if (!gl) {
 const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
-uniform float aspect,t,nearPlane; uniform vec4 placement; uniform float cutoff;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint; uniform float cutoff;
 uniform highp int mode;
 const vec3 L=vec3(-.68,.64,.36);
 vec3 light(vec3 p){
@@ -42,7 +42,9 @@ layout(location=2) in vec3 c;
 out vec3 P,N,C;
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
- P=p;P.xz=rot*p.xz+placement.xy;N=n;N.xz=rot*n.xz;C=c;
+ mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
+ P=p;P.yz=swing*vec2(p.y-joint.z,p.z)+vec2(joint.z+joint.w,0.);
+ P.xz=rot*P.xz+placement.xy;N=n;N.yz=swing*n.yz;N.xz=rot*N.xz;C=c;
  vec3 d=P-eye;
  float z=dot(d,F);
  gl_Position=mode==1?vec4(light(P),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
@@ -55,6 +57,15 @@ shader(
 in vec3 P,N,C;
 uniform highp sampler2DShadow tex;
 out vec4 frag;
+float hash(vec2 p){
+ vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
+ v+=dot(v,v.yzx+19.19);
+ return fract((v.x+v.y)*v.z);
+}
+float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
 void main(){
  vec3 d=normalize(mode==2?P:P-eye);
  float glow=pow(max(dot(d,normalize(vec3(-.65,.28,-1))),0.),12.);
@@ -69,11 +80,25 @@ void main(){
  q.z-=.00065;
  sh=texture(tex,q);
  }
- vec3 col=C*(vec3(.61,.69,.83)+vec3(.62,.47,.24)*max(dot(N,L),0.)*sh);
+ vec3 albedo=C;
+ float grain=noise(P.xz*14.+P.yy*18.);
+ if(distance(C,vec3(143.,165.,68.)/255.)<.001){
+  float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
+  albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
+  float trail=min(abs(P.z-2.),length(vec2(P.x+6.,P.z-clamp(P.z,-4.,2.))));
+  float wear=1.-smoothstep(.3,1.26,trail+noise(P.xz*3.)*.37);
+  albedo=mix(albedo,vec3(.76,.57,.32)*(.86+grain*.24),wear);
+  albedo=mix(vec3(.57,.51,.36),albedo,smoothstep(-.48,-.07,P.y));
+ }else{
+  float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
+  albedo*=.84+grain*.17+wood*.16;
+ }
+ vec3 col=albedo*(vec3(.55,.63,.77)+vec3(.78,.59,.31)*max(dot(N,L),0.)*sh);
  if(C.r<0.){
  float wave=sin(P.z*9.+t*1.8+sin(P.x*1.7+t))+sin(P.z*17.-t+P.x*.6);
  col=mix(vec3(.08,.46,.53),mist,pow(1.-abs(d.y),3.));
- col+=.035*wave+.26*smoothstep(1.81,2.,wave);
+ float ripple=noise(P.xz*vec2(1.7,13.)+vec2(t*.27,t*.48));
+ col+=.023*wave+.43*smoothstep(.79,.95,ripple)*max(wave,0.);
  }
  if(C.r>1.)col=C;
  float fog=1.-exp(-pow(max(length(P-eye)-23.,0.)*.011,1.45));
@@ -148,7 +173,7 @@ function basis() {
   );
   return { R, U, F, eye };
 }
-export function pick(x: number, y: number) {
+export function pick(x: number, y: number, level = 0) {
   const { R, U, F, eye } = basis();
   const d = F.map(
     (v, i) =>
@@ -157,7 +182,8 @@ export function pick(x: number, y: number) {
         innerHeight /
         2.1,
   );
-  const at = (i: number) => (d[1] >= 0 ? 999 : eye[i] - (eye[1] * d[i]) / d[1]);
+  const at = (i: number) =>
+    d[1] >= 0 ? 999 : eye[i] - ((eye[1] - level) * d[i]) / d[1];
   return { x: at(0), z: at(2) };
 }
 export const instances: {
@@ -166,8 +192,20 @@ export const instances: {
   z: number;
   angle: number;
   limit: number;
+  swing?: number;
+  pivot?: number;
+  lift?: number;
 }[] = [];
-function pose(x = 0, z = 0, angle = 0, limit = 500) {
+function pose(
+  x = 0,
+  z = 0,
+  angle = 0,
+  limit = 500,
+  swing = 0,
+  pivot = 0,
+  lift = 0,
+) {
+  gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
   gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
   gl.uniform1f(loc("cutoff"), limit);
 }
@@ -175,7 +213,7 @@ function drawAll(meshes: Mesh[]) {
   pose();
   for (const m of meshes) m.draw();
   for (const m of instances) {
-    pose(m.x, m.z, m.angle, m.limit);
+    pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift);
     m.mesh.draw();
   }
   pose();

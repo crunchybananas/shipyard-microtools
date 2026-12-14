@@ -9,7 +9,7 @@ export const labels = {
 };
 export const edge = (p) => p.kind === "wall" || p.kind === "gate";
 export const duration = 60;
-export const mill = { x: -6, z: -2 };
+export const mill = { x: -6, z: -4 };
 const names = [
     "Brynne",
     "Ivor",
@@ -117,13 +117,14 @@ function approach(h) {
 }
 // Rebuild occupancy after a topology change. Integer-grid BFS guarantees a
 // stable tie break even when several open gates have equal travel cost.
-export function route(s, from, goals) {
+function search(s, from, goals, seen) {
     const blocked = new Set();
     for (const h of s.sites)
         if (complete(h) || h.repair)
             for (const k of footprint(h))
                 blocked.add(k);
-    const q = [from], prev = new Map(), seen = new Set([key(from.x, from.z)]);
+    const q = [from], prev = new Map();
+    seen.add(key(from.x, from.z));
     for (const p of q) {
         if (goals.some((g) => same(g, p))) {
             const path = [];
@@ -150,6 +151,24 @@ export function route(s, from, goals) {
         }
     }
     return null;
+}
+export function route(s, from, goals) {
+    return search(s, from, goals, new Set());
+}
+// The mill is the source for all building materials. Flood its component
+// once per topology change, keeping the derived index out of save files.
+const networks = new WeakMap();
+function connected(s, p) {
+    let network = networks.get(s);
+    if (network?.revision !== s.revision) {
+        network = { revision: s.revision, seen: new Set() };
+        search(s, mill, [], network.seen);
+        networks.set(s, network);
+    }
+    return network.seen.has(key(p.x, p.z));
+}
+export function reachable(s, h) {
+    return approach(h).some((p) => connected(s, p));
 }
 function position(w) {
     return { x: w.x / 5, z: w.z / 5 };
@@ -214,6 +233,8 @@ function command(s, c) {
         case "repair":
             if (h.hp === 2)
                 return "Already sound";
+            if (s.workers.some((w) => w.job === h.id))
+                return "Wait for the crossing to finish";
             h.repair = true;
             h.work = 0;
             break;
@@ -221,6 +242,9 @@ function command(s, c) {
             const w = s.workers.find((w) => !w.job && w.phase === "Idle");
             if (!w)
                 return "All workers busy";
+            if (!route(s, position(w), [offset(h, 0, 2)]) ||
+                !route(s, offset(h, 0, 2), [offset(h, 0, -2)]))
+                return "No passage · open a gate";
             w.job = h.id;
             phase(w, "Approaching");
             break;
@@ -262,8 +286,17 @@ function update(s, w) {
         }
         phase(w, "Idle");
     }
+    if (w.blocked &&
+        (w.phase === "To the mill" || w.phase === "Carrying timber")) {
+        // A closed gate must not reserve a job indefinitely.
+        phase(w, "Idle");
+    }
     if (!w.job) {
-        const next = s.sites.find((h) => !complete(h) && !s.workers.some((a) => a.job === h.id));
+        if (!connected(s, position(w)))
+            return;
+        const next = s.sites.find((h) => !complete(h) &&
+            !s.workers.some((a) => a.job === h.id) &&
+            reachable(s, h));
         if (!next)
             return;
         w.job = next.id;
@@ -310,10 +343,18 @@ function update(s, w) {
                 phase(w, "Idle");
             break;
         case "Approaching":
+            if (w.blocked) {
+                phase(w, "Idle");
+                break;
+            }
             if (walk(s, w, [offset(h, 0, 2)]))
                 phase(w, "Crossing");
             break;
         case "Crossing":
+            if (w.blocked) {
+                phase(w, "Idle");
+                break;
+            }
             if (walk(s, w, [offset(h, 0, -2)]))
                 phase(w, "Idle");
             break;

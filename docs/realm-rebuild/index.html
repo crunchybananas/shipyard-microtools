@@ -164,6 +164,19 @@
         font-size: 11px;
       }
     }
+    @media (max-width: 800px) {
+      nav {
+        top: 87px;
+        left: 6px;
+        right: auto;
+        max-width: 98vw;
+        flex-wrap: wrap;
+      }
+      nav button {
+        padding: 8px 5px;
+        font-size: 11px;
+      }
+    }
   </style>
   <canvas></canvas>
   <header>
@@ -171,9 +184,10 @@
     <div id="stores"></div>
   </header>
   <nav>
-    <button id="speed">1×</button><button id="vista">Bridge</button
-    ><button id="sound">Sound off</button><button id="save">Save</button
-    ><button id="load">Load</button><button id="reset">⌂ View</button>
+    <button id="map">Plan</button><button id="speed">1×</button
+    ><button id="vista">Bridge</button><button id="sound">Sound off</button
+    ><button id="save">Save</button><button id="load">Load</button
+    ><button id="reset">⌂ View</button>
   </nav>
   <aside>
     <div id="status"></div>

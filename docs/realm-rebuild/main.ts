@@ -5,6 +5,7 @@ import {
   hz,
   LocalTransport,
   reason,
+  reachable,
   restore,
   edge,
   line,
@@ -31,9 +32,17 @@ function reset() {
 }
 let target: typeof cam | undefined;
 reset();
-function focus(x: number, z: number, pitch = 0.88, dist = 13) {
-  target = { x, z, yaw: 0.32, pitch, dist };
+function overview() {
+  target = undefined;
+  Object.assign(cam, {
+    yaw: 0,
+    x: 0,
+    z: 7,
+    pitch: 1.37,
+    dist: innerWidth < innerHeight ? 44 : 49,
+  });
 }
+$("map").onclick = overview;
 let message = "",
   until = 0;
 function note(m: string) {
@@ -64,6 +73,8 @@ for (const kind of kinds)
   $(kind).onclick = () => {
     clear();
     mode = kind;
+    vertical = false;
+    if (cam.pitch < 0.71) overview();
     length = 1;
     lot = { x: 0, z: 0 };
     if (plans().some((p) => reason(s, p)))
@@ -97,29 +108,37 @@ for (const type of ["repair", "weather", "toggle", "remove", "cross"] as const)
     bus.send({ type, id: selected, tick: s.tick });
     if (type === "remove") clear();
   };
-function tap(point: Point) {
+function tap(x: number, y: number) {
   until = 0;
   if (mode) {
-    lot = point;
+    lot = pick(x, y);
     return;
   }
   clear();
-  const nearest = s.sites
-    .map((h) => {
+  // Intersect the pointer ray with the roof and footprint at successive heights.
+  for (let level = 7; level >= 0; level -= 0.25) {
+    const point = pick(x, y, level);
+    for (const h of s.sites) {
+      const high = {
+        home: 5,
+        market: 3.1,
+        farm: 1.1,
+        gate: 5.3,
+        wall: 2.4,
+        mill: 6.5,
+      }[h.kind];
+      if (level > high * (h.repair ? 1 : h.work / 60) + 0.25) continue;
       const a = Math.abs(point.x - h.x),
         b = Math.abs(point.z - h.z);
-      return {
-        h,
-        d: edge(h)
-          ? Math.hypot(
-              Math.max(0, (h.vertical ? b : a) - 3),
-              h.vertical ? a : b,
-            )
-          : Math.hypot(a, b) * 0.48,
-      };
-    })
-    .sort((a, b) => a.d - b.d)[0];
-  if (nearest && nearest.d < 1.25) selected = nearest.h.id;
+      const hit = edge(h)
+        ? (h.vertical ? b : a) < 3 && (h.vertical ? a : b) < 0.78
+        : Math.max(a, b) < 2.15;
+      if (hit) {
+        selected = h.id;
+        return;
+      }
+    }
+  }
 }
 $("save").onclick = () => {
   try {
@@ -227,12 +246,13 @@ canvas.onpointermove = (e) => {
   points.set(e.pointerId, e);
 };
 canvas.onpointerup = (e) => {
-  if (!drag) tap(pick(e.clientX, e.clientY));
+  if (!drag) tap(e.clientX, e.clientY);
   points.delete(e.pointerId);
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
   if (e.key === "Escape") clear();
+  if (e.key.toLowerCase() === "m") overview();
   if (e.key.toLowerCase() === "r") vertical = !vertical;
 };
 function ui(now: number) {
@@ -242,8 +262,9 @@ function ui(now: number) {
   const barrier = !!h && edge(h);
   const actions = barrier && complete(h!);
   const active = s.workers.filter((w) => w.job);
-  const blocked = active.filter((w) => w.blocked);
+
   const jobs = s.sites.filter((h) => !complete(h));
+  const blocked = jobs.filter((h) => !reachable(s, h));
   for (const k of kinds) $(k).hidden = !!mode || !!selected;
   const visible = {
     place: !!mode,
@@ -258,6 +279,8 @@ function ui(now: number) {
     remove: !!h && h.kind !== "mill",
   };
   for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
+  $("more").disabled = length >= 7;
+  $("less").disabled = length === 1;
   $("place").disabled = !!why || !!bus.pending;
   $("place").textContent =
     "Build" + (list.length > 1 ? " × " + list.length : "");

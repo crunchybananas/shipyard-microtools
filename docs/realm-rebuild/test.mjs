@@ -56,3 +56,39 @@ assert.throws(() => restore("{}"));
 console.log(
   "Parallel jobs, economy, enclosed blocks, gate, breach, repair and every-tick restoration passed",
 );
+// Sealed lots stay queued. Work on the mill side can still start and reopening
+// the gate resumes all pending construction.
+{
+  const s = initial();
+  function plan(kind, x, z, vertical = false) {
+    assert.equal(
+      step(s, {
+        type: "build",
+        plans: [{ kind, x, z, vertical }],
+        tick: s.tick,
+      }),
+      "",
+    );
+  }
+  function wait(n) {
+    while (n--) step(s);
+  }
+  plan("gate", 0, 9);
+  plan("wall", 0, 15);
+  plan("wall", -3, 12, true);
+  plan("wall", 3, 12, true);
+  wait(800);
+  assert.ok(s.sites.every(complete));
+  const toggle = () =>
+    assert.equal(step(s, { type: "toggle", id: 3, tick: s.tick }), "");
+  toggle();
+  plan("market", 0, 12);
+  plan("farm", 12, 12);
+  wait(700);
+  assert.equal(s.sites.at(-2).work, 0);
+  assert.ok(complete(s.sites.at(-1)));
+  toggle();
+  wait(700);
+  assert.ok(s.sites.every(complete));
+  console.log("Blocked lots do not starve the rest of the queue");
+}
