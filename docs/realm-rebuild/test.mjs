@@ -198,3 +198,39 @@ import { road, mill, paved } from "./build/sim.js";
   assert.equal(restore(JSON.stringify(s)).workers[2].priority, "Build");
   console.log("Guildhall dispatch and saved worker preferences passed");
 }
+
+// A large town keeps supplying both markets with repeated save/reload.
+{
+  let s = initial(185);
+  const plans = [
+    ["hall", 0, 0],
+    ["farm", -6, 6],
+    ["farm", 6, 6],
+    ["farm", 12, 6],
+    ["farm", -12, 6],
+    ["market", 0, 6],
+    ["market", 12, -6],
+    ["farm", -12, -6],
+    ["farm", 0, -6],
+  ];
+  for (let x = -18; x <= 18; x += 6) plans.push(["home", x, 12]);
+  assert.equal(
+    step(s, {
+      type: "build",
+      tick: 0,
+      plans: plans.map(([kind, x, z]) => ({ kind, x, z, vertical: false })),
+    }),
+    "",
+  );
+  for (let i = 0; i < 30000; i++) {
+    if (i % 200 === 0) s = restore(JSON.stringify(s));
+    step(s);
+  }
+  assert.equal(s.workers.length, 16);
+  assert.ok(s.sites.every(complete));
+  assert.ok(
+    s.sites.every((h) => !["farm", "market"].includes(h.kind) || h.output > 0),
+  );
+  assert.equal(new Set(s.workers.map((w) => w.id)).size, 16);
+  console.log("16-worker guild town ran 30,000 ticks with 150 restorations");
+}
