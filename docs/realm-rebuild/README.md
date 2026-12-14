@@ -27,7 +27,7 @@ Select a finished market and choose **Export** to send two grain across the toll
 
 Choose **Wall → Enclose** to preview a perimeter around the current settlement. Tap an edge to reposition the gold gate. **Redraw** lets you choose the two opposite corner plots of a smaller or larger district. Select the same plot twice to enclose one lot. Existing shared edges are reused. The confirmation count includes only new sections. If a shared edge already has a gate, you can tap a free edge to add another.
 
-Select a finished wall and **Fit gate** to have a worker rebuild it in place. Its previous blocking state remains in effect during the conversion. The completed gate opens automatically. **Cross** tests the approach from one side to the other, including outer boundaries and plots beside buildings.
+Select a finished wall and **Fit gate** to have a worker rebuild it in place. Its previous blocking state remains in effect during the conversion. The completed gate opens automatically. Selecting a finished section draws the shortest travel-time route between its two sides in turquoise, including detours under roofs. **Cross** sends an idle worker who can reach it fastest. When a gate cuts off a market delivery, a courier who can reach the mill returns the cargo. A stranded courier keeps the load until a route reopens.
 
 Run `node districts.mjs` to build all 420 possible rectangular enclosures and walk through each gate.
 
@@ -57,6 +57,8 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing.
 
 ## Recorded evidence
+
+[Wall breach and repair](breach.webm) shows a 16-worker, 40-structure town in Chromium. It captures the WebGL canvas at 1152 × 648 without the control bar. The gate closes, two storms open a breach, the saved state reloads, and a worker repairs it. The recorded test checked path availability after each change. The older settlement footage and stills below predate some of the artwork and construction changes.
 
 [Gameplay recording](settlement.webm) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
 

@@ -498,8 +498,22 @@ function update(s, w) {
         !w.cargo &&
         ["To the croft", "Collecting grain"].includes(w.phase))
         phase(w, "Idle");
+    // When an outward market trip is cut off, send the load back to the mill
+    // if it is on this side of the closure. A changed network gets a fresh
+    // path attempt first. A stranded carrier keeps its cargo until connected.
+    if (w.blocked &&
+        w.revision === s.revision &&
+        (w.phase === "Supplying market" ||
+            w.phase === "Crossing river" ||
+            w.phase === "Bringing crowns") &&
+        connected(s, position(w))) {
+        w.job = 0;
+        phase(w, "Idle");
+    }
     if (!w.job) {
         if (w.cargo || w.payment) {
+            if (w.phase === "Idle")
+                phase(w, w.payment ? "Returning crowns" : "Returning grain");
             if (walk(s, w, [mill])) {
                 s.grain += w.cargo;
                 s.coins += w.payment;
@@ -564,13 +578,7 @@ function update(s, w) {
             }
             break;
         case "Crossing river":
-            // Recall a carrier on the town side of a closed gate. Beyond it, the
-            // worker can still reach the buyer but must wait for a route home.
-            if (w.blocked && connected(s, position(w))) {
-                w.job = 0;
-                phase(w, "Returning");
-            }
-            else if (walk(s, w, [toll]))
+            if (walk(s, w, [toll]))
                 phase(w, "At the tollhouse");
             break;
         case "At the tollhouse":

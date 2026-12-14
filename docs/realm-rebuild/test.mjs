@@ -452,3 +452,101 @@ import { bridgeOpen, toll } from "./build/sim.js";
     "Cross picks a reachable worker, takes the nearer approach and reloads in either direction",
   );
 }
+
+{
+  const s = initial();
+  const build = (plans) =>
+    assert.equal(step(s, { type: "build", plans, tick: s.tick }), "");
+  const advance = (state, n) => {
+    while (n-- > 0) step(state);
+  };
+  const toggle = (state) =>
+    assert.equal(step(state, { type: "toggle", id: 3, tick: state.tick }), "");
+  build(enclosure(s, { x: 0, z: 12 }, { x: 0, z: 12 }, { x: 0, z: 9 }).plans);
+  advance(s, 1500);
+  build([{ kind: "market", x: 0, z: 12, vertical: false }]);
+  const market = s.sites.at(-1);
+  for (let i = 0; i < 900 && !s.workers.some((w) => w.cargo === 2); i++)
+    step(s);
+  const carrier = s.workers.find((w) => w.cargo === 2);
+  assert.ok(carrier);
+  assert.equal(s.grain, 6);
+  advance(s, 13);
+  toggle(s);
+  const copy = restore(JSON.stringify(s));
+  for (const state of [s, copy]) {
+    advance(state, 230);
+    assert.equal(
+      state.grain,
+      8,
+      "Blocked courier must bring grain back to the reachable mill",
+    );
+    assert.equal(state.coins, 0);
+    assert.equal(
+      state.workers.some((w) => w.cargo || w.job === market.id),
+      false,
+    );
+    toggle(state);
+    for (let i = 0; i < 900 && !state.coins; i++) step(state);
+    assert.equal(state.grain, 6);
+    assert.equal(state.coins, 3);
+  }
+  assert.deepEqual(copy, s);
+  console.log(
+    "A gate closed during outward market delivery releases the courier and returns grain exactly once",
+  );
+}
+{
+  const s = initial();
+  const build = (plans) =>
+    assert.equal(step(s, { type: "build", plans, tick: s.tick }), "");
+  const advance = (state, n) => {
+    while (n-- > 0) step(state);
+  };
+  const order = (state, type, id) =>
+    step(state, { type, id, tick: state.tick });
+  build(enclosure(s, { x: 0, z: 12 }, { x: 0, z: 12 }, { x: 0, z: 9 }).plans);
+  advance(s, 1300);
+  build([{ kind: "market", x: 0, z: 12, vertical: false }]);
+  const market = s.sites.at(-1);
+  for (let i = 0; i < 900 && !complete(market); i++) step(s);
+  let closed = 0,
+    occupied = 0;
+  for (const river of [true, false]) {
+    const base = restore(JSON.stringify(s));
+    if (river) assert.equal(order(base, "tradeRoute", market.id), "");
+    for (let i = 0; i < 1400 && !base.coins; i++) {
+      const state = restore(JSON.stringify(base));
+      step(base);
+      const result = order(state, "toggle", 3);
+      if (result) {
+        assert.match(result, /crossing to clear/);
+        occupied++;
+        continue;
+      }
+      closed++;
+      advance(state, 180);
+      const total = (state) =>
+        state.grain +
+        state.workers.reduce(
+          (sum, w) => sum + w.cargo + (w.payment ? 2 : 0),
+          0,
+        ) +
+        (state.coins / (river ? 7 : 3)) * 2;
+      assert.equal(total(state), 8);
+      const copy = restore(JSON.stringify(state));
+      for (const a of [state, copy]) {
+        assert.equal(order(a, "toggle", 3), "");
+        for (let n = 0; n < 1300 && a.coins === 0; n++) step(a);
+        assert.equal(a.coins, river ? 7 : 3);
+        assert.equal(total(a), 8);
+      }
+      assert.deepEqual(copy, state);
+    }
+    assert.equal(base.coins, river ? 7 : 3);
+  }
+  assert.ok(closed > 800 && occupied > 10);
+  console.log(
+    `Gate timing sweep passed for ${closed} closures and ${occupied} occupied crossings`,
+  );
+}
