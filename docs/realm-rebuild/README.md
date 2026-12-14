@@ -13,6 +13,10 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
+## Building progress
+
+Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching timber. Green means the bundle is being unloaded. Red marks a disconnected site. Tap a plot to see its assigned worker and task. Lumber stacks shrink as crews raise the frame, fit trusses and finish the roof. Scaffolds flank the gate so the central opening stays visible. A repair keeps the old section's collision until the last step.
+
 ## Settlement economy
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
@@ -47,6 +51,10 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 - Replace LocalTransport with a command queue. Include room, player, sequence, protocol version and desired tick. The host validates membership, permissions, lot state, rates and message sizes, rejects duplicates and orders accepted commands by authoritative tick and sequence. Broadcast accepted events and acknowledgments. Do not trust client snapshots.
 - Send a versioned snapshot plus subsequent ordered events on join or reconnect. Compare canonical state hashes at intervals, resync from authority on mismatch and keep presentation local. Cap queues and handle disconnects explicitly.
 - Before claiming support, test two browsers behind separate networks with a real gateway and host, including failed authentication, delayed messages, duplicate sends, disconnection mid-build and replay across a breach and repair.
+
+## Measuring a full town
+
+With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing.
 
 ## Recorded evidence
 

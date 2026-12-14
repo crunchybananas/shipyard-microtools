@@ -1,0 +1,174 @@
+import { chromium } from "playwright";
+async function measureTown() {
+  const { initial, step, complete, enclosure } = await import("./build/sim.js");
+  const { cam } = await import("./build/engine.js");
+  const canvas = document.querySelector("canvas");
+  const gl = canvas.getContext("webgl2");
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const result = {
+    gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unreported",
+    width: canvas.width,
+    height: canvas.height,
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const click = (id) => document.getElementById(id).click();
+  const measure = async (name, frames) => {
+    await sleep(350);
+    const times = [];
+    for (let i = 0; i <= frames; i++)
+      times.push(await new Promise((r) => requestAnimationFrame(r)));
+    const gaps = times
+      .slice(1)
+      .map((t, i) => t - times[i])
+      .sort((a, b) => a - b);
+    result[name] = {
+      frames,
+      fps: Math.round((frames * 1000) / (times.at(-1) - times[0])),
+      medianMs: +gaps[Math.floor(frames * 0.5)].toFixed(1),
+      p95Ms: +gaps[Math.floor(frames * 0.95)].toFixed(1),
+      over32ms: gaps.filter((v) => v > 32).length,
+    };
+    if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR)
+      throw Error("WebGL failure in " + name);
+  };
+  await measure("opening", 180);
+  const town = initial(185);
+  const plans = [
+    ["hall", 0, 0],
+    ["farm", -6, 6],
+    ["farm", 6, 6],
+    ["farm", 12, 6],
+    ["farm", -12, 6],
+    ["market", 0, 6],
+    ["market", 12, -6],
+    ["farm", -12, -6],
+    ["farm", 0, -6],
+  ];
+  for (let x = -18; x <= 18; x += 6) plans.push(["home", x, 12]);
+  function build(plans) {
+    const why = step(town, { type: "build", tick: town.tick, plans });
+    if (why) throw Error(why);
+  }
+  const advance = (n) => {
+    for (let i = 0; i < n; i++) step(town);
+  };
+  function show() {
+    localStorage["oakmoot.v2"] = JSON.stringify(town);
+    click("load");
+    click("map");
+  }
+  build(plans.map(([kind, x, z]) => ({ kind, x, z, vertical: false })));
+  advance(10000);
+  build(enclosure(town, { x: -18, z: -6 }, { x: 18, z: 12 }).plans);
+  advance(104);
+  result.activeBuilders = town.workers.filter(
+    (w) => w.phase === "Building",
+  ).length;
+  show();
+  await measure("construction", 120);
+  advance(2000);
+  result.workers = town.workers.length;
+  result.sites = town.sites.length;
+  if (
+    result.workers !== 16 ||
+    result.sites !== 40 ||
+    !town.sites.every(complete)
+  )
+    throw Error("Incomplete town");
+  show();
+  Object.assign(cam, { x: 0, z: 5, pitch: 0.56, yaw: -0.35, dist: 38 });
+  click("speed");
+  click("speed");
+  await measure("town6x", 360);
+  click("save");
+  const end = JSON.parse(localStorage["oakmoot.v2"]);
+  if (
+    end.tick <= town.tick ||
+    end.workers.length !== 16 ||
+    end.sites.length !== 40 ||
+    document.getElementById("speed").textContent !== "6×"
+  )
+    throw Error("Simulation did not advance at requested setting");
+  result.ticks = end.tick - town.tick;
+  click("speed");
+  click("map");
+  await sleep(150);
+  const tap = async (x, z) => {
+    const a = 1.37,
+      d = 49 + 1.85 * Math.sin(a) - (z - 7) * Math.cos(a);
+    canvas.dispatchEvent(
+      new PointerEvent("pointerup", {
+        clientX: innerWidth / 2 + (innerHeight * 1.05 * x) / d,
+        clientY:
+          innerHeight / 2 +
+          (innerHeight * 1.05 * ((z - 7) * Math.sin(a) + 1.85 * Math.cos(a))) /
+            d,
+        pointerId: 9,
+      }),
+    );
+    await sleep(110);
+  };
+  const record = async () => {
+    click("save");
+    await sleep(90);
+    return JSON.parse(localStorage["oakmoot.v2"]);
+  };
+  const { route } = await import("./build/sim.js");
+  const pass = (s) => !!route(s, { x: -6, z: 14 }, [{ x: -6, z: 16 }]);
+  const wall = (s) => s.sites.find((h) => h.x === -6 && h.z === 15);
+  const action = async (id) => {
+    const el = document.getElementById(id);
+    if (!el || el.hidden || el.disabled)
+      throw Error(
+        "Unavailable " +
+          id +
+          " " +
+          document.getElementById("status").textContent,
+      );
+    click(id);
+    await sleep(140);
+  };
+  await tap(0, 15);
+  await action("toggle");
+  const before = await record();
+  await tap(-6, 15);
+  await action("weather");
+  const damaged = await record();
+  await action("weather");
+  const breach = await record();
+  click("load");
+  click("map");
+  await sleep(160);
+  const again = await record();
+  await tap(-6, 15);
+  click("speed");
+  click("speed");
+  await action("repair");
+  let after = await record();
+  for (let i = 0; i < 35 && wall(after).repair; i++) {
+    await sleep(120);
+    after = await record();
+  }
+  const stages = [before, damaged, breach, again, after];
+  result.hp = stages.map((s) => wall(s).hp);
+  result.pass = stages.map(pass);
+  if (
+    String(result.hp) !== "2,1,0,0,2" ||
+    String(result.pass) !== "false,false,true,true,false"
+  )
+    throw Error(JSON.stringify(result));
+
+  return result;
+}
+const b = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"] });
+try {
+  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e));
+  await p.goto("http://127.0.0.1:8743/realm-rebuild/");
+  await p.getByText("Choose a building", { exact: false }).waitFor();
+  console.log(await p.evaluate(measureTown));
+  if (errors.length) throw errors[0];
+} finally {
+  await b.close();
+}

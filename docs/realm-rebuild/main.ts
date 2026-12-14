@@ -500,6 +500,42 @@ function ui(now: number) {
                         .slice(0, 3)
                         .join(" / ")
                     : "Drag to pan · right drag to turn · pinch or scroll to zoom";
+  if (h && !complete(h) && now >= until) {
+    const crew = s.workers.find(
+      (w) => w.job === h.id && w.phase !== "Clearing",
+    );
+    const action = h.fittingGate
+      ? "Fitting gate"
+      : h.repair
+        ? "Repairing"
+        : labels[h.kind];
+    const state =
+      !reachable(s, h) && !h.work
+        ? "No route to mill"
+        : crew
+          ? crew.name + " · " + crew.phase
+          : "Waiting for crew";
+    $("status").textContent =
+      action +
+      " · " +
+      state +
+      (h.work ? " · " + Math.floor((h.work / 60) * 100) + "%" : "");
+    $("hint").textContent = h.work
+      ? h.kind === "farm"
+        ? "Preparing the field"
+        : h.kind === "home"
+          ? h.work < 8
+            ? "Laying foundations"
+            : h.work < 19
+              ? "Framing the walls"
+              : h.work < 37
+                ? "Raising roof trusses"
+                : "Fitting tiles and joinery"
+          : "Scaffolding comes down as work finishes"
+      : !reachable(s, h)
+        ? "Open a gate or clear a route"
+        : "White flag · queued / Gold · fetching timber / Green · unloading";
+  }
   if (h && complete(h) && now >= until) {
     const courier = s.workers.find((w) => w.job === h.id);
     if (h.kind === "farm") {

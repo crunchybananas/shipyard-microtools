@@ -1,6 +1,13 @@
 import { height, deck } from "./terrain.js";
 import { Mesh, instances, sub, unit, cross, type V } from "./engine.js";
-import { type State, type Plan, edge, complete, duration } from "./sim.js";
+import {
+  type State,
+  type Plan,
+  edge,
+  reachable,
+  complete,
+  duration,
+} from "./sim.js";
 let data: number[] = [],
   seed = 222;
 const rand = () =>
@@ -723,6 +730,257 @@ function outline(p: Plan, c: number) {
     box(p.x + i * a, 0, p.z - b, 0.1, 0.65, 0.1, c);
   }
 }
+// Sawyers bring a bundled load to each marked plot. Build the temporary
+// joinery only once. Its pose and the diminishing stock come from the save.
+function makeYards() {
+  const rope = 0xe7bd7c,
+    split = 0xba814b,
+    sap = 0xdfa66b;
+  function save(name: string) {
+    const mesh = new Mesh();
+    flush(mesh);
+    kit.set(name, mesh);
+  }
+  for (const narrow of [true, false]) {
+    const width = narrow ? 2.76 : 2.42,
+      depth = narrow ? 0.31 : 2.44;
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const x = side * width,
+          z = end * depth;
+        box(x, 0, z, 0.103, 0.49, 0.103, wood);
+        for (const y of [0.292, 0.336]) box(x, y, z, 0.138, 0.034, 0.138, rope);
+        const middle: V = [0, 0.246, z];
+        beam([x, 0.305, z], middle, 0.027, rope);
+        beam([x, 0.305, z], [x, 0.246, 0], 0.027, rope);
+      }
+    }
+    save(narrow ? "setLine" : "setLot");
+  }
+  for (const c of [linen, 0xe19e2d, 0xb53a26, 0x387f77]) {
+    box(0, 0, 0, 0.094, 1.68, 0.094, wood);
+    cone(0, 1.68, 0, 0.088, 0.133, sap, 7);
+    beam([-0.12, 1.53, 0], [0.64, 1.53, 0], 0.06, wood);
+    for (let j = 0; j < 6; j++) {
+      const p = (i: number, lower: boolean): V => [
+        0.06 + i * 0.09,
+        lower ? 0.94 + Math.abs(i - 3) * 0.064 : 1.535,
+        0.061 * Math.sin(1.12 * i),
+      ];
+      quad(
+        p(j, false),
+        p(j, true),
+        p(j + 1, true),
+        p(j + 1, false),
+        j === 0 || j === 5 ? rope : c,
+      );
+    }
+    save("marker" + c);
+  }
+  for (let pile = 1; pile <= 3; pile++) {
+    for (const x of [-0.62, 0.62]) box(x, 0, 0, 0.144, 0.124, 0.61, wood);
+    for (let j = 0; j < pile; j++) {
+      for (let k = 0; k < 3; k++) {
+        const y = 0.125 + 0.138 * j,
+          z = (k - 1) * 0.151;
+        box(
+          0.021 * (k - j),
+          y,
+          z,
+          1.94 - 0.077 * k,
+          0.129,
+          0.147,
+          (k + j) % 2 ? split : sap,
+        );
+        for (const sign of [-1, 1])
+          box(
+            sign * (0.971 - 0.0385 * k) + 0.021 * (k - j),
+            y,
+            z,
+            0.012,
+            0.13,
+            0.146,
+            0xe0b581,
+          );
+      }
+    }
+    for (const x of [-0.66, 0.66]) {
+      for (const z of [-0.226, 0.226])
+        box(x, 0.09, z, 0.045, 0.138 * pile + 0.06, 0.042, dark);
+      box(x, 0.116 + pile * 0.138, 0, 0.045, 0.032, 0.482, dark);
+    }
+    save("stack" + pile);
+  }
+  // Temporary corner uprights carry the lintels while infill goes in.
+  for (const k of [-1, 1]) {
+    for (const u of [-1, 1])
+      box(k * 1.78, 0.12, u * 1.73, 0.149, 2.65, 0.173, split);
+    box(0, 2.63, k * 1.73, 3.76, 0.152, 0.197, wood);
+    box(k * 1.79, 2.63, 0, 0.163, 0.152, 3.59, wood);
+    beam([k * 1.78, 0.29, -1.72], [k * 1.78, 2.64, -0.38], 0.126, wood);
+    beam([k * 1.78, 0.29, 1.72], [k * 1.78, 2.64, 0.38], 0.126, wood);
+  }
+  for (let i = -3; i <= 3; i++)
+    box(i * 0.51, 2.67, 0, 0.109, 0.152, 3.63, split);
+  save("frame");
+  for (let style = 0; style < 4; style++) {
+    const ridge = 2.8 + 2.29 * [1, 1.25, 1.1, 0.89][style];
+    for (let j = -3; j <= 3; j++) {
+      const z = j * 0.611;
+      box(0, 2.831, z, 3.66, 0.115, 0.118, split);
+      for (const k of [-1, 1]) {
+        beam([k * 1.884, 2.762, z], [0, ridge, z], 0.138, split);
+        beam([0, 2.914, z], [k * 0.9, (ridge + 2.76) * 0.5, z], 0.088, wood);
+      }
+      if (j % 2 !== 0) box(0, 2.874, z, 0.112, ridge - 2.86, 0.112, wood);
+    }
+    for (const k of [-1, 1])
+      box(k * 0.92, (ridge + 2.74) * 0.5, 0, 0.117, 0.134, 4.03, wood);
+    box(0, ridge - 0.063, 0, 0.167, 0.151, 4.17, wood);
+    save("truss" + style);
+  }
+  // Independent bays can flank occupied doorways and span the back of a cottage.
+  for (const tiers of [1, 2, 3]) {
+    const half = 1.93;
+    for (const x of [-half, 0, half])
+      for (const z of [-0.284, 0.284]) {
+        box(x, 0, z, 0.104, tiers * 1.54 + 0.75, 0.106, split);
+        box(x, 0.018, z, 0.22, 0.16, 0.2, wood);
+        for (let j = 1; j <= tiers; j++) {
+          const y = 1.54 * j;
+          for (const off of [-0.17, -0.117, 0.075, 0.131])
+            box(x, y + off, z, 0.154, 0.039, 0.165, rope);
+        }
+      }
+    for (let j = 1; j <= tiers; j++) {
+      const y = j * 1.54;
+      for (const k of [-1, 1]) {
+        box(0, y - 0.158, k * 0.29, 4.23, 0.122, 0.12, wood);
+        box(0, y + 0.6, k * 0.29, 4.17, 0.076, 0.077, split);
+        beam(
+          [0, y - 1.46, k * 0.349],
+          [k * half, y - 0.19, k * 0.349],
+          0.075,
+          wood,
+        );
+        beam(
+          [k * half, y - 1.46, k * 0.352],
+          [0, y - 0.19, k * 0.352],
+          0.074,
+          split,
+        );
+      }
+      for (let i = -2; i <= 2; i++)
+        box(
+          0,
+          y - 0.033,
+          i * 0.153,
+          4.31 - 0.044 * Math.abs(i),
+          0.079,
+          0.143,
+          i % 2 ? sap : split,
+        );
+    }
+    // Ladder foot kicks out towards the crew.
+    const h = tiers * 1.54 + 0.228;
+    const rung = (i: number, y: number): V => [
+      1 + i * 0.224,
+      y,
+      0.92 - (0.51 * y) / h,
+    ];
+    for (const side of [-1, 1]) beam(rung(side, 0), rung(side, h), 0.069, wood);
+    for (let y = 0.18; y < h; y += 0.245)
+      beam(rung(-1, y), rung(1, y), 0.067, sap);
+    save("stage" + tiers);
+    // Short bays sit beside the gate so deliveries can use the opening.
+    for (const u of [-0.49, 0.49])
+      for (const v of [-0.26, 0.26]) {
+        box(u, 0, v, 0.105, h + 0.32, 0.105, split);
+        for (let j = 1; j <= tiers; j++) {
+          box(u, 1.54 * j - 0.17, v, 0.133, 0.164, 0.134, wood);
+          for (const off of [-0.145, -0.082])
+            box(u, 1.54 * j + off, v, 0.16, 0.031, 0.16, rope);
+        }
+      }
+    for (let j = 1; j <= tiers; j++) {
+      const y = j * 1.54;
+      for (const sign of [-1, 1]) {
+        box(0, y - 0.15, 0.26 * sign, 1.222, 0.127, 0.118, wood);
+        box(0, y + 0.404, 0.26 * sign, 1.151, 0.084, 0.082, wood);
+        beam(
+          [-0.49, y - 1.45, sign * 0.334],
+          [0.49, y - 0.17, sign * 0.334],
+          0.074,
+          split,
+        );
+      }
+      for (let k = -2; k <= 2; k++)
+        box(0, y - 0.03, k * 0.145, 1.244, 0.086, 0.14, k % 2 ? split : sap);
+    }
+    for (const sign of [-1, 1])
+      beam([0.195 * sign, 0, 0.822], [0.195 * sign, h, 0.384], 0.064, wood);
+    for (let y = 0.21; y < h; y += 0.25)
+      beam(
+        [-0.2, y, 0.822 - (0.438 * y) / h],
+        [0.2, y, 0.822 - (0.438 * y) / h],
+        0.059,
+        sap,
+      );
+    save("pier" + tiers);
+  }
+}
+makeYards();
+function yard(s: State, h: State["sites"][number], angle: number) {
+  const narrow = edge(h);
+  const job = s.workers.find((w) => w.job === h.id && w.phase !== "Clearing");
+  const c = Math.cos(angle),
+    d = Math.sin(angle);
+  function fit(name: string, u: number, v: number, turn = 0) {
+    model(name, h.x + u * c - v * d, h.z + u * d + v * c, angle + turn);
+  }
+  if (!h.repair) fit(narrow ? "setLine" : "setLot", 0, 0);
+  if (!h.work) {
+    const flag = !reachable(s, h)
+      ? 0xb53a26
+      : !job
+        ? linen
+        : job.phase === "Delivering"
+          ? 0x387f77
+          : 0xe19e2d;
+    fit("marker" + flag, narrow ? -2.51 : -2.33, narrow ? 0.54 : 2.25);
+  }
+  if (!h.work && job?.phase !== "Building" && job?.phase !== "Delivering")
+    return;
+  const pct = h.work / duration;
+  const stock =
+    job?.phase === "Delivering"
+      ? Math.min(3, Math.floor(job.time / 4) + 1)
+      : Math.ceil((0.86 - pct) * 3);
+  if (stock > 0)
+    fit(
+      "stack" + stock,
+      h.kind === "gate" || h.fittingGate ? 2 : 0,
+      narrow ? -0.93 : -2.32,
+    );
+  if (h.kind === "farm" || pct < 0.08 || pct > 0.94) return;
+  if (h.kind === "home") {
+    if (pct > 0.12 && pct < 0.56) fit("frame", 0, 0);
+    if (pct > 0.31) fit("truss" + (h.paint & 3), 0, 0);
+  }
+  const tall =
+    h.kind === "hall" ||
+    h.kind === "home" ||
+    h.kind === "gate" ||
+    h.fittingGate;
+  const tiers = tall && pct > 0.61 ? 3 : tall && pct > 0.33 ? 2 : 1;
+  if (h.kind === "gate" || h.fittingGate) {
+    for (const sign of [-1, 1]) fit("pier" + tiers, 2.52 * sign, 1.02);
+  } else if (narrow) fit("stage" + tiers, 0, 0.79);
+  else {
+    fit("stage" + tiers, 2.23, 0, -Math.PI / 2);
+    if (tall && pct > 0.29) fit("stage" + tiers, -2.23, 0, Math.PI / 2);
+  }
+}
 const faces = new Map<number, number>();
 const gates = new Map<number, number>();
 export function animate(
@@ -757,13 +1015,16 @@ export function animate(
   box(-6, 4.22, -3.63, 0.46, 0.46, 1.94, dark);
   for (const h of s.sites) {
     const { x, z, kind, hp } = h;
-    if (!complete(h) || h.id === selected)
-      outline(h, h.id === selected ? 0x1ffda77 : 0xe6b64c);
+    if (h.id === selected) outline(h, 0x1ffda77);
     if (kind === "mill") {
       model("mill", x, z);
       continue;
     }
     const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+    if (!complete(h)) {
+      yard(s, h, angle);
+      if (!h.repair && !h.work) continue;
+    }
     const limit =
       complete(h) || h.repair
         ? 500
@@ -939,7 +1200,11 @@ export function animate(
     }
     if (w.cargo) part("basket", 0, 0, 0);
     if (carry)
-      for (let i = 0; i < 3; i++)
+      for (
+        let i = 0;
+        i < (w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3);
+        i++
+      )
         beam(
           at(-0.76, 0.89 + i * 0.15, 0.437),
           at(0.76, 0.89 + i * 0.15, 0.437),
