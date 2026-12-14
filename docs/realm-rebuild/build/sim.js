@@ -128,10 +128,14 @@ export function enclosure(s, a, b, entrance) {
         : vacant;
     return { plans, existing, gate, valid: sides.length > 0 };
 }
+export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
+export const nextSeed = (seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 export function reason(s, p) {
     if (!Object.hasOwn(labels, p.kind) ||
         p.kind === "mill" ||
         typeof p.vertical !== "boolean" ||
+        [p.paint, p.facing].some((n) => n !== undefined &&
+            (p.kind !== "home" || !Number.isInteger(n) || n < 0 || n > 3)) ||
         !same(p, snap(p, p.kind, p.vertical)))
         return "Invalid plan";
     if (Math.abs(p.x) > 21 || p.z < -9 || p.z > 21)
@@ -285,8 +289,8 @@ function command(s, c) {
             c.plans.some((p, i) => reason(s, p) || c.plans.slice(0, i).some((q) => same(q, p))))
             return "Choose vacant plots inside the meadow";
         for (const p of c.plans) {
-            s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
-            s.sites.push(site(s.next++, p, s.seed >>> 30, 0));
+            s.seed = nextSeed(s.seed);
+            s.sites.push(site(s.next++, p, p.paint ?? s.seed >>> 30, 0));
         }
         return "";
     }

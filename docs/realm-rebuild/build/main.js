@@ -1,6 +1,6 @@
 import { cam, canvas, pick, render } from "./engine.js";
 import { landscape, land, moving, animate } from "./art.js";
-import { initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
+import { designs, nextSeed, initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const key = "oakmoot.v2", origin = { ...cam };
@@ -38,7 +38,7 @@ $("vista").onclick = () => {
         ? "Toll bridge · open for river trade"
         : "Toll bridge · no route from the mill");
 };
-let vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
+let paint = 0, facing = 0, vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
 const kinds = ["home", "farm", "market", "hall", "wall", "gate"];
 let district;
 function ring() {
@@ -65,9 +65,11 @@ $("redraw").onclick = () => {
 };
 const plans = () => district
     ? (ring()?.plans ?? [])
-    : mode
-        ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-        : [];
+    : mode === "home"
+        ? [{ ...snap(lot, mode), paint, facing }]
+        : mode
+            ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+            : [];
 function clear() {
     district = undefined;
     mode = undefined;
@@ -79,6 +81,8 @@ for (const kind of kinds)
     $(kind).onclick = () => {
         clear();
         mode = kind;
+        facing = 0;
+        paint = nextSeed(s.seed) >>> 30;
         vertical = false;
         if (cam.pitch < 0.71)
             overview();
@@ -92,7 +96,16 @@ for (const kind of kinds)
                         return;
                 }
     };
-$("rotate").onclick = () => (vertical = !vertical);
+$("design").onclick = () => {
+    paint = (paint + 1) % designs.length;
+};
+function rotate() {
+    if (mode === "home")
+        facing = (facing + 1) % 4;
+    else if (mode === "gate" || mode === "wall")
+        vertical = !vertical;
+}
+$("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 $("cancel").onclick = clear;
@@ -159,7 +172,7 @@ function tap(x, y) {
         const point = pick(x, y, level);
         for (const h of s.sites) {
             const high = {
-                home: 5,
+                home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
                 hall: 10.5,
                 market: 3.1,
                 farm: 1.1,
@@ -297,7 +310,7 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === "m")
         overview();
     if (e.key.toLowerCase() === "r")
-        vertical = !vertical;
+        rotate();
 };
 let lastQuote = "", quote = null;
 const roster = document.querySelector("#roster");
@@ -382,7 +395,8 @@ function ui(now) {
         redraw: !!district,
         tradeRoute: h?.kind === "market" && complete(h),
         fitGate: actions && h?.kind === "wall",
-        rotate: !district && (mode === "wall" || mode === "gate"),
+        design: mode === "home",
+        rotate: !district && (mode === "wall" || mode === "gate" || mode === "home"),
         less: !district && mode === "wall",
         more: !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
@@ -399,6 +413,7 @@ function ui(now) {
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
     $("enclose").textContent = district ? "Line" : "Enclose";
+    $("design").textContent = "Design · " + designs[paint];
     $("place").disabled =
         !list.length || !!why || !!bus.pending || !!(district && !district.b);
     $("place").textContent =
@@ -451,7 +466,7 @@ function ui(now) {
                     : mode === "market"
                         ? "Trades 2 grain for 3 crowns"
                         : mode === "home"
-                            ? "Room for two workers · 4 grain per arrival"
+                            ? "Tap Design to change the cottage · Rotate to face the road"
                             : blocked.length
                                 ? "Open a gate or clear a route"
                                 : barrier
@@ -497,6 +512,8 @@ function ui(now) {
                 : s.coins < quote.cost
                     ? "Trade grain at the market to pave this route"
                     : "Paved routes cut travel time by 40%";
+    if (h?.kind === "home" && complete(h) && now >= until)
+        $("status").textContent = "Cottage · " + designs[h.paint & 3] + " · 2 beds";
     if (h?.kind === "market" && complete(h) && quote) {
         const carrier = s.workers.find((w) => w.job === h.id);
         if (carrier?.blocked)

@@ -17,7 +17,7 @@ if (!gl) {
 const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform float growth; uniform float cutoff;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform float growth; uniform float cutoff;uniform bool preview;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
@@ -86,6 +86,7 @@ void main(){
  vec3 sky=mix(mist,vec3(.22,.55,.72),smoothstep(-.05,.72,d.y));
  if(mode==2){frag=vec4(sky+pow(glow,500.),1);return;}
  if(P.y>cutoff)discard;
+ if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
  vec3 q=light(P)*.5+.5;
  float sh=1.;
@@ -138,6 +139,7 @@ void main(){
  col+=sh*smoothstep(.76,.94,ripple)*(.12+1.65*pow(eddy,3.));
  }
  if(C.r>1.)col=C;
+ if(preview)col=mix(col,vec3(.26,.96,.78),.21);
  float fog=1.-exp(-pow(max(length(P-eye)-23.,0.)*.011,1.45));
  frag=vec4(mix(col,mist,fog),1);
 }`,
@@ -233,6 +235,7 @@ export const instances: {
   pivot?: number;
   lift?: number;
   growth?: number;
+  preview?: boolean;
 }[] = [];
 function pose(
   x = 0,
@@ -243,17 +246,30 @@ function pose(
   pivot = 0,
   lift = 0,
   growth = 2,
+  preview = false,
 ) {
+  gl.uniform1i(loc("preview"), Number(preview));
   gl.uniform1f(loc("growth"), growth);
   gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
   gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
   gl.uniform1f(loc("cutoff"), limit);
 }
-function drawAll(meshes: Mesh[]) {
+function drawAll(meshes: Mesh[], shadow = false) {
   pose();
   for (const m of meshes) m.draw();
   for (const m of instances) {
-    pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth);
+    if (shadow && m.preview) continue;
+    pose(
+      m.x,
+      m.z,
+      m.angle,
+      m.limit,
+      m.swing,
+      m.pivot,
+      m.lift,
+      m.growth,
+      m.preview,
+    );
     m.mesh.draw();
   }
   pose();
@@ -324,7 +340,7 @@ export function render(time: number, meshes: Mesh[], state: State) {
   gl.viewport(0, 0, 2048, 2048);
   gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.uniform1i(loc("mode"), 1);
-  drawAll(meshes);
+  drawAll(meshes, true);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, w, h);
   gl.bindTexture(gl.TEXTURE_2D, tex);

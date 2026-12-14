@@ -10,7 +10,12 @@ export const labels = {
   mill: "Mill",
 };
 export type Kind = keyof typeof labels;
-export type Plan = Point & { kind: Kind; vertical: boolean };
+export type Plan = Point & {
+  kind: Kind;
+  vertical: boolean;
+  paint?: number;
+  facing?: number;
+};
 export type Site = Plan & {
   id: number;
   hp: number;
@@ -178,11 +183,19 @@ export function enclosure(s: State, a: Point, b: Point, entrance?: Point) {
     : vacant;
   return { plans, existing, gate, valid: sides.length > 0 };
 }
+export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
+export const nextSeed = (seed: number) =>
+  (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 export function reason(s: State, p: Plan) {
   if (
     !Object.hasOwn(labels, p.kind) ||
     p.kind === "mill" ||
     typeof p.vertical !== "boolean" ||
+    [p.paint, p.facing].some(
+      (n) =>
+        n !== undefined &&
+        (p.kind !== "home" || !Number.isInteger(n) || n < 0 || n > 3),
+    ) ||
     !same(p, snap(p, p.kind, p.vertical))
   )
     return "Invalid plan";
@@ -333,8 +346,8 @@ function command(s: State, c: Order) {
     )
       return "Choose vacant plots inside the meadow";
     for (const p of c.plans) {
-      s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
-      s.sites.push(site(s.next++, p, s.seed >>> 30, 0));
+      s.seed = nextSeed(s.seed);
+      s.sites.push(site(s.next++, p, p.paint ?? s.seed >>> 30, 0));
     }
     return "";
   }

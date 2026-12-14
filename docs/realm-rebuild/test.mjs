@@ -353,3 +353,59 @@ import { bridgeOpen, toll } from "./build/sim.js";
     "River trader waits for a gate, reloads and delivers payment once even after market removal",
   );
 }
+
+{
+  const s = initial();
+  const seeded = initial();
+  const plan = { kind: "home", x: 0, z: 0, vertical: false };
+  for (const options of [
+    { paint: 4 },
+    { paint: -1 },
+    { paint: 1.5 },
+    { facing: 4 },
+    { facing: null },
+    { kind: "farm", paint: 1 },
+  ]) {
+    const bad = initial();
+    assert.ok(
+      step(bad, { tick: 0, type: "build", plans: [{ ...plan, ...options }] }),
+    );
+    assert.equal(bad.sites.length, 2);
+    assert.equal(bad.seed, s.seed);
+  }
+  for (let paint = 0; paint < 4; paint++) {
+    const lot = { ...plan, x: paint * 6 - 12, z: 6 };
+    assert.equal(
+      step(s, {
+        type: "build",
+        tick: s.tick,
+        plans: [{ ...lot, paint, facing: 3 - paint }],
+      }),
+      "",
+    );
+    assert.equal(
+      step(seeded, { type: "build", tick: seeded.tick, plans: [lot] }),
+      "",
+    );
+  }
+  assert.equal(s.seed, seeded.seed);
+  const copy = restore(JSON.stringify(s));
+  for (let i = 0; i < 920; i++) {
+    step(s);
+    step(copy);
+  }
+  assert.deepEqual(copy, s);
+  assert.ok(s.sites.every(complete));
+  assert.deepEqual(
+    s.sites.slice(2).map((h) => [h.paint, h.facing]),
+    [
+      [0, 3],
+      [1, 2],
+      [2, 1],
+      [3, 0],
+    ],
+  );
+  console.log(
+    "Cottage selection and orientation survive replay without shifting subsequent seed draws",
+  );
+}

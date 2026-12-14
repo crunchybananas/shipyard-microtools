@@ -501,6 +501,176 @@ export function landscape() {
   }
   flush(land);
 }
+// Reuse the bevelled timber frame. Fit each district style with its own
+// joinery and roof pitch once at load time, including the shadow geometry.
+function cottages(frame: number[]) {
+  for (let style = 0; style < 4; style++) {
+    const tiles = [0xa93420, 0x325972, 0x547367, 0xa55a2a][style];
+    const trim = [0x315363, 0x942f21, 0x884928, 0x345453][style];
+    const plaster = [0xffdfab, 0xffedcb, 0xe7bc78, 0xffcc95][style];
+    const pitch = [1, 1.25, 1.1, 0.89][style];
+    const paint = (i: number, col: number, shade = 1) => {
+      data[i + 6] = ((col >> 16) * shade) / 255;
+      data[i + 7] = (((col >> 8) & 255) * shade) / 255;
+      data[i + 8] = ((col & 255) * shade) / 255;
+    };
+    data = frame.slice();
+    for (let i = 0; i < frame.length; i += 9) {
+      const r = Math.round(frame[i + 6] * 255),
+        g = Math.round(frame[i + 7] * 255),
+        b = Math.round(frame[i + 8] * 255);
+      const col = (r << 16) + (g << 8) + b;
+      if (col === 0x315363) paint(i, trim);
+      if (col === 0xffdfab) paint(i, plaster);
+      if (frame[i + 1] > 2.3 && r > g * 2.8 && b < g * 0.8)
+        paint(i, tiles, r / 169);
+    }
+    const pane = 0xffc15e;
+    function pot(x: number, z: number, y: number) {
+      cone(x, y, z, 0.146, 0.49, 0xb85930, 10, 0.122);
+      cone(x, y + 0.41, z, 0.17, 0.11, 0x603b2e, 10, 0.17);
+      cone(x, y + 0.522, z, 0.105, 0.008, 0x2b1f1a, 10);
+    }
+    pot(0.83, -0.74, 5.325);
+    if (style !== 3) pot(1.104, -0.74, 5.325);
+    // The slate loft has a pair of gabled dormers, one on each slope.
+    if (style === 1) {
+      for (const side of [-1, 1]) {
+        const p = (u: number, v: number, w: number): V => [
+          side * w,
+          v,
+          u + 0.49,
+        ];
+        box(side * 1.245, 3.23, 0.49, 0.63, 0.86, 1.12, wood);
+        tri(
+          p(-0.58, 4.08, 1.56),
+          p(0.58, 4.08, 1.56),
+          p(0, 4.76, 1.56),
+          plaster,
+        );
+        box(side * 1.58, 3.32, 0.49, 0.085, 0.78, 0.87, dark);
+        for (const sign of [-1, 1]) {
+          for (let j = 0; j < 2; j++)
+            box(
+              side * 1.637,
+              3.405 + j * 0.312,
+              0.49 + sign * 0.185,
+              0.054,
+              0.266,
+              0.297,
+              pane,
+            );
+          for (let j = 0; j < 5; j++) {
+            const u = j * 0.149 * sign;
+            beam(
+              p(u, 4.82 - j * 0.168, 1.03),
+              p(u + 0.173 * sign, 4.61 - j * 0.168, 1.03),
+              1.44,
+              tiles + j * 0x040303,
+              0.085,
+            );
+          }
+          beam(p(0, 4.84, 1.76), p(0.76 * sign, 3.98, 1.76), 0.127, dark);
+          beam(
+            p(0.535 * sign, 3.25, 1.57),
+            p(0.535 * sign, 4.12, 1.57),
+            0.086,
+            wood,
+          );
+        }
+        beam(p(0, 4.88, 0.33), p(0, 4.88, 1.85), 0.11, dark);
+        box(side * 1.61, 3.27, 0.49, 0.32, 0.092, 1.31, wood);
+      }
+      for (const sign of [-1, 1]) {
+        beam([0, 4.71, sign * 1.94], [0, 5.69, sign * 1.94], 0.116, dark);
+        cone(0, 5.66, sign * 1.94, 0.122, 0.27, 0xe3aa46, 8);
+      }
+    }
+    // The green tile house carries an enclosed gallery on carved brackets.
+    if (style === 2) {
+      for (const side of [-1, 1]) {
+        for (const k of [-1, 1]) {
+          beam(
+            [0.97 * k, 2.14, 1.83 * side],
+            [0.97 * k, 2.71, 2.54 * side],
+            0.137,
+            wood,
+          );
+          box(k * 1.19, 2.66, side * 2.47, 0.138, 0.73, 0.14, wood);
+          cone(k * 1.19, 3.38, side * 2.47, 0.104, 0.15, 0xc48644, 8);
+        }
+        for (let j = 0; j < 5; j++)
+          box(0, 2.68, side * (1.84 + 0.163 * j), 2.59, 0.124, 0.159, oak);
+        for (let j = -6; j <= 6; j++) {
+          box(j * 0.18, 2.8, 2.465 * side, 0.065, 0.51, 0.07, wood);
+          box(j * 0.18, 3.01, 2.465 * side, 0.124, 0.125, 0.092, trim);
+        }
+        box(0, 3.29, 2.47 * side, 2.46, 0.101, 0.121, oak);
+        for (const k of [-1, 1])
+          box(k * 1.18, 3.29, side * 2.13, 0.117, 0.095, 0.72, oak);
+        for (let i = -4; i <= 4; i++) {
+          const x = i * 0.121;
+          box(x, 2.96, side * 2.585, 0.119, 0.49, 0.058, trim);
+        }
+        box(0, 3.14, 2.62 * side, 0.42, 0.11, 0.038, linen);
+        box(0, 3.03, 2.62 * side, 0.105, 0.343, 0.038, linen);
+      }
+    }
+    // Wide eaves and a tiled porch over the front stoop.
+    if (style === 3) {
+      for (const sign of [-1, 1]) {
+        beam(
+          [sign * 0.51, 1.65, 1.81],
+          [sign * 0.51, 2.176, 2.54],
+          0.084,
+          wood,
+        );
+        beam([sign * 0.51, 2.15, 1.76], [sign * 0.51, 2.15, 2.59], 0.095, dark);
+        beam([sign * 0.82, 2.08, 2.66], [0, 2.74, 2.66], 0.103, dark);
+        for (let j = 0; j < 5; j++)
+          for (let k = 0; k < 4; k++) {
+            const x = sign * j * 0.154,
+              y = 2.76 - j * 0.127,
+              z = 1.89 + k * 0.21;
+            beam(
+              [x, y, z],
+              [x + 0.192 * sign, y - 0.162, z],
+              0.069,
+              tiles + ((j * 3 + k) % 5) * 0x050404,
+              0.207,
+            );
+          }
+      }
+      box(0, 2.71, 2.22, 0.12, 0.106, 1.09, dark);
+      for (const side of [-1, 1])
+        for (const k of [-1, 1]) {
+          beam(
+            [0.29 * k, 4.37, side * 1.911],
+            [1.45 * k, 2.89, side * 1.911],
+            0.097,
+            wood,
+          );
+          beam(
+            [1.11 * k, 3.32, side * 1.911],
+            [1.11 * k, 2.88, side * 1.911],
+            0.086,
+            wood,
+          );
+        }
+    }
+    for (let i = 0; i < data.length; i += 9) {
+      if (data[i + 1] <= 2.8) continue;
+      data[i + 1] = 2.8 + (data[i + 1] - 2.8) * pitch;
+      const n = unit([data[i + 3], data[i + 4] / pitch, data[i + 5]]);
+      data[i + 3] = n[0];
+      data[i + 4] = n[1];
+      data[i + 5] = n[2];
+    }
+    const mesh = new Mesh();
+    flush(mesh);
+    kit.set("cottage" + style, mesh);
+  }
+}
 const kit = new Map<string, Mesh>();
 await Promise.all(
   [
@@ -535,6 +705,7 @@ await Promise.all(
       for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
       for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
     }
+    if (name === "cottage") return cottages(vertices);
     const mesh = new Mesh();
     mesh.upload(vertices);
     kit.set(name, mesh);
@@ -592,7 +763,7 @@ export function animate(
       model("mill", x, z);
       continue;
     }
-    const angle = h.vertical ? Math.PI / 2 : 0;
+    const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
     const limit =
       complete(h) || h.repair
         ? 500
@@ -602,14 +773,18 @@ export function animate(
               {
                 hall: 10.9,
                 wall: 2.8,
-                home: 5.6,
+                home: 2.8 + 3.14 * [1, 1.25, 1.1, 0.89][h.paint & 3],
                 market: 3.4,
                 gate: 5.9,
                 farm: 1.4,
               }[kind],
           );
     model(
-      kind === "wall" ? "wall" + hp : kind === "home" ? "cottage" : kind,
+      kind === "wall"
+        ? "wall" + hp
+        : kind === "home"
+          ? "cottage" + (h.paint & 3)
+          : kind,
       x,
       z,
       angle,
@@ -659,6 +834,26 @@ export function animate(
     const gold = 0x1ffca52;
     const c = valid ? (p.kind === "gate" ? gold : 0x36fbc4) : 0x1ff3030;
     outline(p, c);
+    if (valid && !edge(p)) {
+      const angle = ((p.facing ?? Number(p.vertical)) * Math.PI) / 2;
+      instances.push({
+        mesh: kit.get(p.kind === "home" ? "cottage" + (p.paint ?? 0) : p.kind)!,
+        x: p.x,
+        z: p.z,
+        angle,
+        limit: 500,
+        preview: true,
+      });
+      if (p.kind === "home") {
+        const dir = (d: number, k: number): V => [
+          p.x - Math.sin(angle) * d + Math.cos(angle) * k,
+          0.13,
+          p.z + Math.cos(angle) * d + Math.sin(angle) * k,
+        ];
+        for (const sign of [-1, 1])
+          beam(dir(2.61, sign * 0.45), dir(2.91, 0), 0.105, gold);
+      }
+    }
     if (!edge(p)) continue;
     const post = (n: number, y: number): V => [
       p.x + (p.vertical ? 0 : n),
