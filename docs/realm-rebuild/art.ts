@@ -1,3 +1,4 @@
+import { dyes } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { height, deck } from "./terrain.js";
 import {
@@ -754,6 +755,28 @@ await Promise.all(
       vertices.length = n;
     }
     if (name === "cottage") return cottages(vertices);
+    if (name.startsWith("person")) {
+      const index = Number(name.slice(-1));
+      const coat = dyes[index];
+      const rgb = (n: number) =>
+        [n >> 16, (n >> 8) & 255, n & 255].map((k) => k / 255);
+      for (let j = index; j < dyes.length; j += 3) {
+        const body = vertices.slice();
+        const next = rgb(dyes[j]);
+        for (let i = 0; i < body.length; i += 9) {
+          const col =
+            (Math.round(body[i + 6] * 255) << 16) +
+            (Math.round(body[i + 7] * 255) << 8) +
+            Math.round(body[i + 8] * 255);
+          if (col === coat)
+            for (let k = 0; k < 3; k++) body[i + 6 + k] = next[k];
+        }
+        const mesh = new Mesh();
+        mesh.upload(body);
+        kit.set("person" + j, mesh);
+      }
+      return;
+    }
     const mesh = new Mesh();
     mesh.upload(vertices);
     kit.set(name, mesh);
@@ -1242,6 +1265,77 @@ function lantern() {
   kit.set("lantern", m);
 }
 lantern();
+// Hewn lengths bundled with two turns of rope. Cut ends keep the sapwood
+// visible even when viewed along the load from a side street.
+for (let count = 1; count <= 3; count++) {
+  for (let j = 0; j < count; j++) {
+    const y = 0.898 + 0.133 * j,
+      z = 0.434 + j * 0.009;
+    const crossSection = [
+      [-0.067, -0.043],
+      [-0.042, -0.061],
+      [0.049, -0.061],
+      [0.066, -0.037],
+      [0.066, 0.041],
+      [0.047, 0.062],
+      [-0.046, 0.062],
+      [-0.067, 0.043],
+    ];
+    for (const side of [-1, 1]) {
+      const end = side * [0.751, 0.815, 0.697][j];
+      const p = (i: number, r = 1, off = 0): V => {
+        const [h, d] = crossSection[i % 8];
+        return [end + off * side + h * 0.12 * j, y + h * r, z + d * r];
+      };
+      for (let i = 0; i < 8; i++) {
+        quad(
+          p(i),
+          p(i + 1),
+          p(i + 1, 0.64, 0.003),
+          p(i, 0.64, 0.003),
+          0xdfab6c,
+        );
+        tri(
+          p(i, 0.64, 0.003),
+          p(i + 1, 0.64, 0.003),
+          [end + side * 0.005, y, z],
+          0xc2834c,
+        );
+        if (side === 1) {
+          const start = (k: number): V => {
+            const [x, u, v] = p(k);
+            return [x - end * 2, u, v];
+          };
+          quad(
+            start(i),
+            p(i),
+            p(i + 1),
+            start(i + 1),
+            [0x975028, 0xae6439, 0x723927][j] + (i % 3) * 0x090602,
+          );
+        }
+      }
+    }
+  }
+  for (const side of [-1, 1])
+    for (const band of [-1, 1]) {
+      const x = 0.475 * side + 0.015 * band,
+        top = 0.843 + 0.133 * count;
+      const rope = band === 1 ? 0xe4bb77 : 0xa78050;
+      for (const k of [-1, 1])
+        beam(
+          [x, 0.828, 0.434 + 0.074 * k],
+          [x, top, 0.434 + 0.074 * k + 0.009 * (count - 1)],
+          0.028,
+          rope,
+        );
+      for (const y of [0.828, top])
+        beam([x, y, 0.356], [x, y, 0.518 + 0.009 * (count - 1)], 0.028, rope);
+    }
+  const load = new Mesh();
+  flush(load);
+  kit.set("load" + count, load);
+}
 const faces = new Map<number, number>();
 const gates = new Map<number, number>();
 export const guide = new Mesh();
@@ -1282,6 +1376,9 @@ export function animate(
   paving: { x: number; z: number }[],
   passage: { x: number; z: number }[] | null = null,
   lit = false,
+  people: { x: number; z: number }[] = [],
+  follow = 0,
+  subtick = 0,
 ) {
   if (lastGuide !== passage) {
     if (passage) drawPassage(passage);
@@ -1441,9 +1538,26 @@ export function animate(
       beam(post(-3, 0.54), post(3, 0.54), 0.063, c);
     }
   }
-  for (const w of s.workers) {
-    const x = w.x / 5,
-      z = w.z / 5;
+  for (const [index, w] of s.workers.entries()) {
+    const { x, z } = people[index];
+    if (w.id === follow) {
+      const p = (i: number, r: number): V => [
+        x + r * Math.sin((i * Math.PI) / 16),
+        deck(z) + 0.08,
+        z + r * Math.cos((i * Math.PI) / 16),
+      ];
+      for (let j = 0; j < 32; j++)
+        quad(
+          p(j, 0.41),
+          p(j, 0.478),
+          p(j + 1, 0.478),
+          p(j + 1, 0.41),
+          0x1ffce59,
+        );
+      const y = deck(z) + 2.06 + Math.sin(3 * t) * 0.046;
+      for (const i of [-1, 1])
+        beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
+    }
     const carry = w.phase === "Carrying timber" || w.phase === "Delivering";
     const reap = w.phase === "Harvesting";
     const work = w.phase === "Building" || w.phase === "Gathering timber";
@@ -1460,7 +1574,9 @@ export function animate(
     faces.set(w.id, angle);
     const c = Math.cos(angle),
       d = Math.sin(angle);
-    const stride = w.path.length ? Math.sin(s.tick * 0.49 + w.id) * 0.51 : 0;
+    const stride = w.path.length
+      ? Math.sin((s.tick + subtick) * 0.49 + w.id) * 0.51
+      : 0;
     const lift =
       deck(z) + Math.sin(t * 2 + w.id) * 0.008 - Math.abs(stride) * 0.05;
     const at = (u: number, y: number, v: number): V => [
@@ -1480,7 +1596,7 @@ export function animate(
         limit: 500,
       });
     }
-    part("person" + ((w.id - 1) % 3), 0, 0, 0);
+    part("person" + (w.id - 1), 0, 0, 0);
     for (const i of [-1, 1]) {
       part("leg", i * 0.109, 0.59, i * stride);
       part(
@@ -1490,7 +1606,7 @@ export function animate(
         carry || w.cargo
           ? -1.22
           : work || reap
-            ? -0.97 + Math.sin(s.tick * 0.54) * 0.56
+            ? -0.97 + Math.sin((s.tick + subtick) * 0.54) * 0.56
             : -i * stride * 0.76,
       );
     }
@@ -1516,20 +1632,12 @@ export function animate(
       );
     }
     if (w.cargo) part("basket", 0, 0, 0);
-    if (carry)
-      for (
-        let i = 0;
-        i < (w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3);
-        i++
-      )
-        beam(
-          at(-0.76, 0.89 + i * 0.15, 0.437),
-          at(0.76, 0.89 + i * 0.15, 0.437),
-          0.143,
-          oak,
-        );
+    if (carry) {
+      const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;
+      if (n > 0) part("load" + n, 0, 0, 0);
+    }
     if (work) {
-      const y = 0.92 - 0.31 * Math.sin(s.tick * 0.54);
+      const y = 0.92 - 0.31 * Math.sin((s.tick + subtick) * 0.54);
       beam(at(0.25, y - 0.18, 0.27), at(0.25, y + 0.14, 0.52), 0.055, wood);
       beam(
         at(0.25, y + 0.19, 0.46),
@@ -1538,10 +1646,11 @@ export function animate(
         0x565664,
       );
     }
-    for (const p of w.path) {
-      cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
-      cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
-    }
+    if (!follow || w.id === follow)
+      for (const p of w.path) {
+        cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
+        cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
+      }
   }
   if (plans.length)
     for (let x = -21; x <= 21; x += 6)

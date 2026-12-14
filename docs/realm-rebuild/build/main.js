@@ -1,11 +1,16 @@
+import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
 import { buildingIcons, landscape, land, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
+const crowd = new Crowd();
+let follow = 0, people = crowd.update(s, 0), tracking = false;
 const key = "oakmoot.v2", origin = { ...cam };
 function reset() {
+    follow = 0;
+    tracking = false;
     target = undefined;
     Object.assign(cam, origin);
     if (innerWidth < innerHeight) {
@@ -16,6 +21,8 @@ function reset() {
 let target;
 reset();
 function overview() {
+    follow = 0;
+    tracking = false;
     target = undefined;
     Object.assign(cam, {
         yaw: 0,
@@ -90,6 +97,10 @@ const plans = () => district
             ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
             : [];
 function clear() {
+    if (follow)
+        target = undefined;
+    follow = 0;
+    tracking = false;
     district = undefined;
     mode = undefined;
     selected = 0;
@@ -186,6 +197,16 @@ function tap(x, y) {
         return;
     }
     clear();
+    if (cam.dist < 26) {
+        for (const level of [1.4, 0.92, 0.44]) {
+            const point = pick(x, y, level);
+            const index = people.findIndex((a) => Math.hypot(point.x - a.x, point.z - a.z) < 0.42);
+            if (index >= 0) {
+                track(s.workers[index].id);
+                return;
+            }
+        }
+    }
     // Intersect the pointer ray with the roof and footprint at successive heights.
     for (let level = 10.5; level >= 0; level -= 0.25) {
         const point = pick(x, y, level);
@@ -308,6 +329,7 @@ canvas.onpointermove = (e) => {
         cam.pitch += dy * 0.005;
     }
     else {
+        tracking = false;
         const k = cam.dist / (2.1 * innerHeight), c = Math.cos(cam.yaw), a = Math.sin(cam.yaw);
         cam.x -= k * (dx * c + (dy * a) / Math.sin(cam.pitch));
         cam.z -= k * ((dy * c) / Math.sin(cam.pitch) - dx * a);
@@ -324,6 +346,8 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
+    if (roster.open)
+        return;
     if (e.key === "Escape")
         clear();
     if (e.key.toLowerCase() === "m")
@@ -333,12 +357,34 @@ window.onkeydown = (e) => {
 };
 let lastQuote = "", passage = null, quote = null;
 const roster = document.querySelector("#roster");
+function track(id) {
+    if (roster.open)
+        roster.close();
+    clear();
+    const i = s.workers.findIndex((w) => w.id === id);
+    const p = people[i];
+    if (!p)
+        return;
+    follow = id;
+    tracking = true;
+    target = {
+        x: p.x,
+        z: p.z,
+        dist: innerWidth < innerHeight ? 12 : 10,
+        yaw: cam.yaw,
+        pitch: 0.75,
+    };
+}
+$("refocus").onclick = () => track(follow);
+$("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id);
 function refreshRoster() {
     const members = $("members");
-    if (!guild(s)) {
-        roster.close();
-        return;
-    }
+    const manage = !!guild(s);
+    $("crewPlace").textContent = manage ? "Oakmoot Guildhall" : "Oakmoot Vale";
+    $("guildTitle").textContent = manage ? "Crew priorities" : "Villagers";
+    $("helpCrew").textContent = manage
+        ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
+        : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
     $("capacity").textContent =
         s.workers.length +
             " workers · " +
@@ -349,7 +395,8 @@ function refreshRoster() {
     for (const w of s.workers) {
         let row = document.getElementById("member" + w.id);
         if (!row) {
-            row = document.createElement("label");
+            row = document.createElement("div");
+            row.className = "member";
             row.id = "member" + w.id;
             const name = document.createElement("div");
             name.textContent = w.name;
@@ -370,9 +417,16 @@ function refreshRoster() {
                 else
                     select.value = w.priority;
             };
-            row.append(name, select);
+            const watch = document.createElement("button");
+            watch.textContent = "Follow";
+            watch.setAttribute("aria-label", "Follow " + w.name);
+            watch.onclick = () => track(w.id);
+            name.style.borderLeft =
+                "5px solid #" + dyes[w.id - 1].toString(16).padStart(6, "0");
+            row.append(name, select, watch);
             members.append(row);
         }
+        row.querySelector("select").hidden = !manage;
         const action = w.blocked
             ? "Waiting for access"
             : w.cargo && !w.job
@@ -383,9 +437,7 @@ function refreshRoster() {
             status.textContent = action;
     }
 }
-$("crew").onclick = () => {
-    if (!guild(s))
-        return note("Connect the guildhall to the mill");
+$("stores").onclick = $("crew").onclick = () => {
     $("members").replaceChildren();
     refreshRoster();
     roster.showModal();
@@ -429,10 +481,12 @@ function ui(now) {
     const jobs = s.sites.filter((h) => !complete(h));
     const blocked = jobs.filter((h) => !reachable(s, h));
     for (const k of kinds)
-        $(k).hidden = !!mode || !!selected;
+        $(k).hidden = !!mode || !!selected || !!follow;
     const visible = {
         place: !!mode,
-        cancel: !!mode || !!selected,
+        cancel: !!mode || !!selected || !!follow,
+        next: !!follow,
+        refocus: !!follow && !tracking,
         enclose: mode === "wall",
         redraw: !!district,
         tradeRoute: h?.kind === "market" && complete(h),
@@ -649,7 +703,31 @@ function ui(now) {
     if (h?.kind === "hall" && guild(s))
         $("hint").textContent =
             "Crew sets job priorities · " + capacity(s) + " beds available";
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72);
+    if (follow && now >= until) {
+        const w = s.workers.find((w) => w.id === follow);
+        const job = s.sites.find((h) => h.id === w.job);
+        const cargo = w.cargo
+            ? w.cargo + " grain"
+            : w.payment
+                ? w.payment + " crowns"
+                : w.phase === "Carrying timber"
+                    ? "Timber"
+                    : "";
+        $("status").textContent =
+            w.name + " · " + (w.blocked ? "Waiting for access" : w.phase);
+        $("hint").textContent = [
+            job ? labels[job.kind] : "",
+            cargo,
+            w.blocked
+                ? "Open a route"
+                : tracking
+                    ? "Following · drag to pan"
+                    : "Camera free",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    }
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000);
 }
 const icons = buildingIcons();
 for (const k of kinds) {
@@ -664,7 +742,8 @@ landscape();
 const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {
-    acc += speed * Math.min(250, now - last);
+    const elapsed = Math.min(250, now - last);
+    acc += speed * elapsed;
     last = now;
     while (acc >= 1000 / hz) {
         const error = bus.advance(s);
@@ -672,11 +751,26 @@ function frame(now) {
             note(error);
         acc -= 1000 / hz;
     }
+    people = crowd.update(s, elapsed);
+    if (follow && tracking) {
+        const p = people[s.workers.findIndex((w) => w.id === follow)];
+        if (target) {
+            target.x = p.x;
+            target.z = p.z;
+        }
+        else {
+            const ease = 1 - Math.exp(-elapsed * 0.017);
+            cam.x += (p.x - cam.x) * ease;
+            cam.z += (p.z - cam.z) * ease;
+        }
+    }
     if (target)
         for (const k of Object.keys(cam))
-            cam[k] += (target[k] - cam[k]) * 0.105;
+            cam[k] +=
+                (target[k] - cam[k]) *
+                    (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     ui(now);
-    render(now / 1000, [land, moving], s, guide, look);
+    render(now / 1000, [land, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

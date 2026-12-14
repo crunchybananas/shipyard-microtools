@@ -37,6 +37,14 @@ Select a finished wall and **Fit gate** to have a worker rebuild it in place. It
 
 Run `node districts.mjs` to build all 420 possible rectangular enclosures and walk through each gate.
 
+## Following villagers
+
+Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
+
+Villagers still share simulation cells. The renderer spreads them out where there is space and interpolates movement between ticks. Some overlap remains possible at a narrow entrance or during a turn. These offsets never open a route, change arrival time or affect gate occupancy.
+
+Run `node follow.mjs` with the local server running to follow the first construction job, pan and resume, then switch workers. Add `--shot` to update [the builder close-up](following.jpg).
+
 ## Guildhall
 
 Build one guildhall, connect it to the mill and select **Crew**. Each villager can prefer building, harvesting or trading. They claim matching work before general dispatch and help with other jobs when free. Priorities persist in saves. The guildhall raises the worker limit to sixteen while connected. Cottages still supply the beds. The clock advances with simulation time.

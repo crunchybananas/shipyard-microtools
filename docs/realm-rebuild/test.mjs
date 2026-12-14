@@ -587,3 +587,28 @@ import { daylight, localTick, lamps } from "./build/lighting.js";
     "Clock wraps, sun vectors, light overrides and restored porch lights passed",
   );
 }
+import { standing, room, dyes, Crowd } from "./build/crowd.js";
+{
+  const s = initial();
+  s.workers = Array.from({ length: 16 }, (_, i) => ({
+    ...s.workers[0],
+    id: i + 1,
+    x: mill.x * 5,
+    z: mill.z * 5,
+  }));
+  const saved = JSON.stringify(s);
+  const positions = standing(s);
+  assert.equal(new Set(dyes).size, 16);
+  for (const [i, p] of positions.entries()) {
+    assert.ok(room(s, p.x, p.z));
+    for (const q of positions.slice(0, i))
+      assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 0.62);
+  }
+  const crowd = new Crowd();
+  assert.deepEqual(crowd.update(s, 17), positions);
+  assert.deepEqual(crowd.update(restore(saved), 17), positions);
+  assert.equal(JSON.stringify(s), saved);
+  console.log(
+    "Sixteen mill visitors have distinct positions and coats without mutating the saved town",
+  );
+}

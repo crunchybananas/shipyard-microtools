@@ -239,14 +239,14 @@
     #roster form {
       float: right;
     }
-    #roster label {
+    #roster .member {
       display: flex;
       align-items: center;
       justify-content: space-between;
       border-top: 1px solid #f7d18236;
       padding: 7px 0;
     }
-    #roster label span {
+    #roster .member span {
       font-size: 12px;
       display: block;
       color: #e3ceaa;
@@ -455,6 +455,47 @@
         padding-right: 55px;
       }
     }
+    #stores {
+      min-height: 28px;
+      padding: 6px 0 0;
+      border-radius: 0;
+      border-width: 1px 0 0;
+      background: none;
+      text-align: left;
+    }
+    #stores::after {
+      content: " ›";
+      color: var(--brass);
+    }
+    #roster .member {
+      gap: 6px;
+    }
+    #roster .member div {
+      flex: 1;
+      padding-left: 7px;
+    }
+    #roster .member button {
+      color: var(--brass);
+      padding: 8px;
+    }
+    @media (max-width: 420px) {
+      #roster {
+        padding: 12px;
+        width: 96vw;
+      }
+      #roster .member select {
+        font-size: 12px;
+        padding: 5px;
+        max-width: 86px;
+      }
+      #roster .member span {
+        font-size: 10px;
+      }
+      #stores {
+        min-height: 21px;
+        padding-top: 3px;
+      }
+    }
   </style>
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
@@ -487,7 +528,7 @@
       aria-label="Change valley lighting"
       title="Cycle lighting between live, day, dusk and night"
     ></button>
-    <div id="stores"></div>
+    <button id="stores" title="View villagers" aria-haspopup="dialog"></button>
   </header>
   <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
@@ -514,15 +555,16 @@
       ><button id="weather">Storm</button><button id="repair">Repair</button
       ><button id="crew">Crew</button><button id="tradeRoute">Export</button
       ><button id="pave"></button><button id="remove">Remove</button
+      ><button id="refocus">Follow</button><button id="next">Next worker</button
       ><button id="cancel">Back</button>
     </footer>
   </section>
   <dialog id="roster" aria-labelledby="guildTitle">
     <form method="dialog"><button>Done</button></form>
-    <small>Oakmoot Guildhall</small>
+    <small id="crewPlace">Oakmoot Guildhall</small>
     <h2 id="guildTitle">Crew priorities</h2>
     <p id="capacity"></p>
-    <p>
+    <p id="helpCrew">
       Choose who takes each job first. Workers finish their current trip and
       help elsewhere when free.
     </p>

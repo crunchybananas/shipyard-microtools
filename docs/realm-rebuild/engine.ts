@@ -1,6 +1,6 @@
 import { deck } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
-import { paved, type State } from "./sim.js";
+import { paved, type State, type Point } from "./sim.js";
 import { height } from "./terrain.js";
 export type V = [number, number, number];
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -19,6 +19,7 @@ if (!gl) {
 const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
+uniform vec4 watching;
 uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform float growth; uniform float cutoff;uniform bool preview;
 uniform highp int mode;
 uniform highp sampler2D paths;
@@ -108,6 +109,16 @@ void main(){
  if(P.y>cutoff)discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
+ // Reveal just the sightline to a tracked worker. Keep a faint stipple to
+ // preserve context when the camera looks through a gatehouse or a roof.
+ if(watching.w>.5){
+   vec3 aim=watching.xyz-eye;
+   float dist=dot(d,aim);
+   if(dist>length(P-eye)+1.04){
+     float gap=length(aim-dist*d);
+     if(gap<1.47 && hash(floor(gl_FragCoord.xy))>.09+.91*smoothstep(.94,1.47,gap))discard;
+   }
+ }
  vec3 q=light(P)*.5+.5;
  float sh=1.;
  float extent=max(abs(q.x-.5),abs(q.y-.5));
@@ -376,7 +387,7 @@ gl.activeTexture(gl.TEXTURE0);
 let sources: ReturnType<typeof lamps> | undefined;
 const mobile = new Uint8Array(radiance.length);
 let lastLightTick = -1;
-function updateLights(state: State, moving: boolean) {
+function updateLights(state: State, moving: boolean, people: Point[]) {
   const list = lamps(state);
   const tick = moving ? state.tick : -1;
   if (list === sources && lastLightTick === tick) return;
@@ -401,9 +412,9 @@ function updateLights(state: State, moving: boolean) {
   // Merge by maximum, so several carriers sharing a path cannot overexpose it.
   if (moving) {
     mobile.set(radiance);
-    for (const w of state.workers) {
-      const u = (w.x / 5 + 40) * 4 - 0.5,
-        v = (w.z / 5 + 40) * 4 - 0.5;
+    for (const w of people) {
+      const u = (w.x + 40) * 4 - 0.5,
+        v = (w.z + 40) * 4 - 0.5;
       for (let a = Math.floor(u - 6); a <= u + 6; a++)
         for (let b = Math.floor(v - 6); b <= v + 6; b++) {
           const i = (b * size + a) * 2;
@@ -411,7 +422,7 @@ function updateLights(state: State, moving: boolean) {
           const strength = 105 * falloff * falloff;
           if (mobile[i] >= strength) continue;
           mobile[i] = strength;
-          mobile[i + 1] = Math.round((deck(w.z / 5) + 0.72) * 50);
+          mobile[i + 1] = Math.round((deck(w.z) + 0.72) * 50);
         }
     }
   }
@@ -460,11 +471,16 @@ export function render(
   state: State,
   guide: Mesh,
   look = 0,
+  people: Point[] = [],
+  watch?: Point,
 ) {
+  if (watch)
+    gl.uniform4f(loc("watching"), watch.x, deck(watch.z) + 0.92, watch.z, 1);
+  else gl.uniform4f(loc("watching"), 0, 0, 0, 0);
   const { day, dusk, night, dir } = daylight(state.tick, look);
   gl.uniform3fv(loc("L"), dir);
   gl.uniform3f(loc("weather"), day, dusk, night);
-  updateLights(state, day < 1);
+  updateLights(state, day < 1, people);
   uploadPaths(state);
   const scale = Math.min(
     devicePixelRatio,
