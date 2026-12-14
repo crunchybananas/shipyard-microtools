@@ -1,6 +1,6 @@
 import { cam, canvas, pick, render } from "./engine.js";
 import { landscape, land, moving, animate } from "./art.js";
-import { initial, hz, LocalTransport, reason, reachable, restore, edge, line, labels, complete, snap, } from "./sim.js";
+import { initial, hz, LocalTransport, reason, road, reachable, restore, edge, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const key = "oakmoot.v2", origin = { ...cam };
@@ -77,7 +77,14 @@ $("place").onclick = () => {
     bus.send({ type: "build", plans: list, tick: s.tick });
     clear();
 };
-for (const type of ["repair", "weather", "toggle", "remove", "cross"])
+for (const type of [
+    "pave",
+    "repair",
+    "weather",
+    "toggle",
+    "remove",
+    "cross",
+])
     $(type).onclick = () => {
         if (bus.pending || !selected)
             return;
@@ -136,6 +143,7 @@ $("load").onclick = () => {
         if (!raw)
             return note("No save yet");
         s = restore(raw);
+        lastQuote = "";
         bus = new LocalTransport();
         mode = undefined;
         reset();
@@ -239,11 +247,17 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === "r")
         vertical = !vertical;
 };
+let lastQuote = "", quote = null;
 function ui(now) {
     const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
     const h = s.sites.find((h) => h.id === selected);
     const barrier = !!h && edge(h);
     const actions = barrier && complete(h);
+    const quoteKey = selected + "/" + s.revision;
+    if (quoteKey !== lastQuote) {
+        quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
+        lastQuote = quoteKey;
+    }
     const active = s.workers.filter((w) => w.job);
     const jobs = s.sites.filter((h) => !complete(h));
     const blocked = jobs.filter((h) => !reachable(s, h));
@@ -259,6 +273,7 @@ function ui(now) {
         weather: actions && !!h?.hp,
         repair: actions && h.hp < 2,
         cross: actions,
+        pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
     };
     for (const [id, v] of Object.entries(visible))
@@ -269,6 +284,8 @@ function ui(now) {
     $("place").textContent =
         "Build" + (list.length > 1 ? " × " + list.length : "");
     $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+    $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
+    $("pave").disabled = !quote || s.coins < quote.cost;
     $("remove").textContent =
         remove && selected === remove ? "Confirm removal" : "Remove";
     $("save").disabled = !!bus.pending;
@@ -324,7 +341,15 @@ function ui(now) {
                                             .slice(0, 3)
                                             .join(" / ")
                                         : "Drag to pan · right drag to turn · pinch or scroll to zoom";
-    animate(s, now / 1000, list, !why, selected);
+    if (h && h.kind !== "mill" && !edge(h) && complete(h))
+        $("hint").textContent = !quote
+            ? "Disconnected · open a route to the mill"
+            : !quote.cost
+                ? "Paved road to the mill"
+                : s.coins < quote.cost
+                    ? "Trade grain at the market to pave this route"
+                    : "Paved routes cut travel time by 40%";
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? []);
 }
 landscape();
 let last = performance.now(), acc = 0;
@@ -341,7 +366,7 @@ function frame(now) {
         for (const k of Object.keys(cam))
             cam[k] += (target[k] - cam[k]) * 0.105;
     ui(now);
-    render(now / 1000, [land, moving]);
+    render(now / 1000, [land, moving], s);
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

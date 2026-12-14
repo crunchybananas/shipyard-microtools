@@ -1,3 +1,4 @@
+import { paved, type State } from "./sim.js";
 import { height } from "./terrain.js";
 export type V = [number, number, number];
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -18,6 +19,8 @@ precision highp float;
 uniform vec3 eye,R,U,F;
 uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint; uniform float cutoff;
 uniform highp int mode;
+uniform highp sampler2D paths;
+vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
 const vec3 L=vec3(-.68,.64,.36);
 vec3 light(vec3 p){
  vec3 r=normalize(cross(L,vec3(0,1,0)));
@@ -45,6 +48,11 @@ void main(){
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
  P=p;P.yz=swing*vec2(p.y-joint.z,p.z)+vec2(joint.z+joint.w,0.);
  P.xz=rot*P.xz+placement.xy;N=n;N.yz=swing*n.yz;N.xz=rot*N.xz;C=c;
+ // Tufts and flowers retreat as feet compact the soil.
+ if(c.r>2.){
+   C.r-=3.;
+   P.y-=smoothstep(.22,.64,surface(P.xz).r)*.43;
+ }
  vec3 d=P-eye;
  float z=dot(d,F);
  gl_Position=mode==1?vec4(light(P),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
@@ -85,9 +93,21 @@ void main(){
  if(distance(C,vec3(143.,165.,68.)/255.)<.001){
   float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
   albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
-  float trail=min(abs(P.z-2.),length(vec2(P.x+6.,P.z-clamp(P.z,-4.,2.))));
-  float wear=1.-smoothstep(.3,1.26,trail+noise(P.xz*3.)*.37);
-  albedo=mix(albedo,vec3(.76,.57,.32)*(.86+grain*.24),wear);
+  vec2 traffic=surface(P.xz);
+  float rough=noise(P.xz*4.)*.19+grain*.08;
+  float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
+  vec3 dust=mix(vec3(.56,.38,.21),vec3(.85,.68,.44),grain*.43+noise(P.xz*2.)*.57);
+  albedo=mix(albedo,dust,wear);
+  if(traffic.g>.19){
+    vec2 tiles=P.xz*vec2(2.6,4.2);
+    tiles.x+=mod(floor(tiles.y),2.)*.5;
+    vec2 uv=fract(tiles)-.5;
+    float lip=length(max(abs(uv)-vec2(.345,.309),0.));
+    vec3 stone=mix(vec3(.36,.32,.28),vec3(.73,.65,.51),hash(floor(tiles))*.77+.21*grain);
+    stone+=.08*(uv.y-uv.x);
+    stone=mix(stone,vec3(.3,.24,.19),smoothstep(.11,.18,lip));
+    albedo=mix(albedo,stone,smoothstep(.20,.46,traffic.g-rough*.36));
+  }
   albedo=mix(vec3(.57,.51,.36),albedo,smoothstep(-.48,-.07,P.y));
  }else{
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
@@ -218,7 +238,52 @@ function drawAll(meshes: Mesh[]) {
   }
   pose();
 }
-export function render(time: number, meshes: Mesh[]) {
+// One border texel on each side keeps the paths from bleeding onto the hills.
+const pathMap = gl.createTexture(),
+  pixels = new Uint8Array(48 * 36 * 2);
+gl.activeTexture(gl.TEXTURE1);
+gl.bindTexture(gl.TEXTURE_2D, pathMap);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, 48, 36);
+for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+  gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.uniform1i(loc("paths"), 1);
+gl.activeTexture(gl.TEXTURE0);
+let lastState: State | undefined,
+  lastVersion = -1;
+function uploadPaths(state: State) {
+  if (state === lastState && state.trackVersion === lastVersion) return;
+  pixels.fill(0);
+  for (let z = -10; z <= 22; z++)
+    for (let x = -22; x <= 22; x++) {
+      const i = ((z + 11) * 48 + x + 23) * 2;
+      const n = state.tracks[x + 64 * z] ?? 0;
+      // Retain the village's founding cart track.
+      const historic = z === 2 || (x === -6 && z >= -4 && z <= 2);
+      pixels[i] = Math.max(
+        historic ? 229 : 0,
+        n ? Math.min(255, 62 + Math.sqrt(n) * 56) : 0,
+      );
+      pixels[i + 1] = n === paved ? 255 : 0;
+    }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.texSubImage2D(
+    gl.TEXTURE_2D,
+    0,
+    0,
+    0,
+    48,
+    36,
+    gl.RG,
+    gl.UNSIGNED_BYTE,
+    pixels,
+  );
+  gl.activeTexture(gl.TEXTURE0);
+  lastState = state;
+  lastVersion = state.trackVersion;
+}
+export function render(time: number, meshes: Mesh[], state: State) {
+  uploadPaths(state);
   const scale = Math.min(
     devicePixelRatio,
     1.5,

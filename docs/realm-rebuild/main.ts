@@ -5,6 +5,7 @@ import {
   hz,
   LocalTransport,
   reason,
+  road,
   reachable,
   restore,
   edge,
@@ -98,7 +99,14 @@ $("place").onclick = () => {
   bus.send({ type: "build", plans: list, tick: s.tick });
   clear();
 };
-for (const type of ["repair", "weather", "toggle", "remove", "cross"] as const)
+for (const type of [
+  "pave",
+  "repair",
+  "weather",
+  "toggle",
+  "remove",
+  "cross",
+] as const)
   $(type).onclick = () => {
     if (bus.pending || !selected) return;
     if (type === "remove" && remove !== selected) {
@@ -153,6 +161,7 @@ $("load").onclick = () => {
     const raw = localStorage.getItem(key);
     if (!raw) return note("No save yet");
     s = restore(raw);
+    lastQuote = "";
     bus = new LocalTransport();
     mode = undefined;
     reset();
@@ -255,12 +264,19 @@ window.onkeydown = (e) => {
   if (e.key.toLowerCase() === "m") overview();
   if (e.key.toLowerCase() === "r") vertical = !vertical;
 };
+let lastQuote: string = "",
+  quote: ReturnType<typeof road> = null;
 function ui(now: number) {
   const list = plans(),
     why = list.map((p) => reason(s, p)).find(Boolean);
   const h = s.sites.find((h) => h.id === selected);
   const barrier = !!h && edge(h);
   const actions = barrier && complete(h!);
+  const quoteKey = selected + "/" + s.revision;
+  if (quoteKey !== lastQuote) {
+    quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
+    lastQuote = quoteKey;
+  }
   const active = s.workers.filter((w) => w.job);
 
   const jobs = s.sites.filter((h) => !complete(h));
@@ -276,6 +292,7 @@ function ui(now: number) {
     weather: actions && !!h?.hp,
     repair: actions && h!.hp < 2,
     cross: actions,
+    pave: !!quote?.cost,
     remove: !!h && h.kind !== "mill",
   };
   for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
@@ -285,6 +302,8 @@ function ui(now: number) {
   $("place").textContent =
     "Build" + (list.length > 1 ? " × " + list.length : "");
   $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+  $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
+  $("pave").disabled = !quote || s.coins < quote.cost;
   $("remove").textContent =
     remove && selected === remove ? "Confirm removal" : "Remove";
   $("save").disabled = !!bus.pending;
@@ -340,7 +359,15 @@ function ui(now: number) {
                         .slice(0, 3)
                         .join(" / ")
                     : "Drag to pan · right drag to turn · pinch or scroll to zoom";
-  animate(s, now / 1000, list, !why, selected);
+  if (h && h.kind !== "mill" && !edge(h) && complete(h))
+    $("hint").textContent = !quote
+      ? "Disconnected · open a route to the mill"
+      : !quote.cost
+        ? "Paved road to the mill"
+        : s.coins < quote.cost
+          ? "Trade grain at the market to pave this route"
+          : "Paved routes cut travel time by 40%";
+  animate(s, now / 1000, list, !why, selected, quote?.cells ?? []);
 }
 landscape();
 let last = performance.now(),
@@ -357,7 +384,7 @@ function frame(now: number) {
     for (const k of Object.keys(cam) as (keyof typeof cam)[])
       cam[k] += (target[k] - cam[k]) * 0.105;
   ui(now);
-  render(now / 1000, [land, moving]);
+  render(now / 1000, [land, moving], s);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

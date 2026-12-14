@@ -161,20 +161,18 @@ export function landscape() {
         else
             pine(x, y, z, h);
     }
+    const herbs = data.length;
     for (let i = 0; i < 13000; i++) {
         const x = rand() * 48 - 24, z = rand() * 38 - 19, y = height(x, z);
         if (y < 0)
             continue;
-        if (Math.abs(z - 2) < 0.53 + rand() * 0.25 ||
-            (Math.abs(x + 6) < 0.42 + rand() * 0.2 && z < 2 && z > -4)) {
-            cone(x, 0.012, z, 0.18 + rand() * 0.3, 0.005, choose([0xd4a969, 0xddb776, 0xe3ba76]), 6);
-            continue;
-        }
         const h = 0.06 + rand() * 0.18;
         tri([x - 0.06, y, z], [x + 0.06, y, z], [x + 0.07, y + h, z], choose([0x809a31, 0xcbcf54, 0xdadc62, 0x849f38]));
         if (rand() < 0.045)
             cone(x, y + h * 0.6, z, 0.078, 0.083, choose([0xfff9cb, 0xff9132, 0xf7e952]), 5, 0.047);
     }
+    for (let i = herbs + 6; i < data.length; i += 9)
+        data[i] += 3;
     // The abandoned toll crossing beyond the mill.
     const stone = 0x857c71, cap = 0xb6a489;
     for (let i = 0; i <= 40; i++) {
@@ -258,7 +256,7 @@ function outline(p, c) {
 }
 const faces = new Map();
 const gates = new Map();
-export function animate(s, t, plans, valid, selected) {
+export function animate(s, t, plans, valid, selected, paving) {
     instances.length = 0;
     for (let i = 0; i < 4; i++) {
         const a = t * 0.57 + (i * Math.PI) / 2;
@@ -302,6 +300,8 @@ export function animate(s, t, plans, valid, selected) {
                 model("leaf" + hp, x + Math.cos(angle) * 1.89 * i, z + Math.sin(angle) * 1.89 * i, angle + (i === 1 ? Math.PI : 0) - (i * openness * Math.PI) / 2, limit);
         }
     }
+    for (const p of paving)
+        cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
     for (const p of plans)
         outline(p, valid ? 0x36fbc4 : 0x1ff3030);
     for (const w of s.workers) {

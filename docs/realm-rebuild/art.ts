@@ -227,26 +227,12 @@ export function landscape() {
     if (rand() < 0.21) broadleaf(x, y, z, h * 0.77);
     else pine(x, y, z, h);
   }
+  const herbs = data.length;
   for (let i = 0; i < 13000; i++) {
     const x = rand() * 48 - 24,
       z = rand() * 38 - 19,
       y = height(x, z);
     if (y < 0) continue;
-    if (
-      Math.abs(z - 2) < 0.53 + rand() * 0.25 ||
-      (Math.abs(x + 6) < 0.42 + rand() * 0.2 && z < 2 && z > -4)
-    ) {
-      cone(
-        x,
-        0.012,
-        z,
-        0.18 + rand() * 0.3,
-        0.005,
-        choose([0xd4a969, 0xddb776, 0xe3ba76]),
-        6,
-      );
-      continue;
-    }
     const h = 0.06 + rand() * 0.18;
     tri(
       [x - 0.06, y, z],
@@ -266,6 +252,7 @@ export function landscape() {
         0.047,
       );
   }
+  for (let i = herbs + 6; i < data.length; i += 9) data[i] += 3;
   // The abandoned toll crossing beyond the mill.
   const stone = 0x857c71,
     cap = 0xb6a489;
@@ -368,6 +355,7 @@ export function animate(
   plans: Plan[],
   valid: boolean,
   selected: number,
+  paving: { x: number; z: number }[],
 ) {
   instances.length = 0;
   for (let i = 0; i < 4; i++) {
@@ -429,6 +417,7 @@ export function animate(
         );
     }
   }
+  for (const p of paving) cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
   for (const p of plans) outline(p, valid ? 0x36fbc4 : 0x1ff3030);
   for (const w of s.workers) {
     const x = w.x / 5,

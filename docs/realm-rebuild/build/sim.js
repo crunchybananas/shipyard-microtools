@@ -56,6 +56,8 @@ export function initial(seed = 935) {
         revision: 0,
         grain: 8,
         coins: 0,
+        tracks: {},
+        trackVersion: 0,
         sites: [
             site(1, { kind: "mill", x: -6, z: -6, vertical: false }),
             site(2, { kind: "home", x: 6, z: 0, vertical: false }),
@@ -115,39 +117,51 @@ function approach(h) {
         return [offset(h, 0, 1), offset(h, 0, -1)];
     return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
 }
-// Rebuild occupancy after a topology change. Integer-grid BFS guarantees a
-// stable tie break even when several open gates have equal travel cost.
+export const paved = 255;
+// A small integer-weight Dijkstra search. Buckets are FIFO within each
+// arrival tick so ties retain a stable direction order across browsers.
 function search(s, from, goals, seen) {
     const blocked = new Set();
     for (const h of s.sites)
         if (complete(h) || h.repair)
             for (const k of footprint(h))
                 blocked.add(k);
-    const q = [from], prev = new Map();
-    seen.add(key(from.x, from.z));
-    for (const p of q) {
-        if (goals.some((g) => same(g, p))) {
-            const path = [];
-            for (let a = p; a !== from; a = prev.get(a))
-                path.push(a);
-            return path.reverse();
-        }
-        for (const [dx, dz] of [
-            [0, 1],
-            [0, -1],
-            [1, 0],
-            [-1, 0],
-        ]) {
-            const a = { x: p.x + dx, z: p.z + dz }, k = key(a.x, a.z);
-            if (seen.has(k) ||
-                blocked.has(k) ||
-                Math.abs(a.x) > 22 ||
-                a.z < -10 ||
-                a.z > 22)
+    const q = [[from]], prev = new Map(), cost = new Map([[key(from.x, from.z), 0]]);
+    for (let time = 0; time < q.length; time++) {
+        const bucket = q[time];
+        if (!bucket)
+            continue;
+        for (const p of bucket) {
+            const at = key(p.x, p.z);
+            if (seen.has(at))
                 continue;
-            seen.add(k);
-            prev.set(a, p);
-            q.push(a);
+            seen.add(at);
+            if (goals.some((g) => same(g, p))) {
+                const path = [];
+                for (let a = p; a !== from; a = prev.get(key(a.x, a.z)))
+                    path.push(a);
+                return path.reverse();
+            }
+            for (const [dx, dz] of [
+                [0, 1],
+                [0, -1],
+                [1, 0],
+                [-1, 0],
+            ]) {
+                const a = { x: p.x + dx, z: p.z + dz }, k = key(a.x, a.z);
+                if (Math.abs(a.x) > 22 ||
+                    a.z < -10 ||
+                    a.z > 22 ||
+                    seen.has(k) ||
+                    blocked.has(k))
+                    continue;
+                const arrival = time + (s.tracks[k] === paved ? 3 : 5);
+                if ((cost.get(k) ?? Infinity) <= arrival)
+                    continue;
+                cost.set(k, arrival);
+                prev.set(k, p);
+                (q[arrival] ??= []).push(a);
+            }
         }
     }
     return null;
@@ -169,6 +183,16 @@ function connected(s, p) {
 }
 export function reachable(s, h) {
     return approach(h).some((p) => connected(s, p));
+}
+// Quote and commit the same route. Existing shared sections are free.
+export function road(s, h) {
+    if (!complete(h) || h.kind === "mill")
+        return null;
+    const path = route(s, mill, approach(h));
+    if (!path)
+        return null;
+    const cells = [mill, ...path].filter((a) => s.tracks[key(a.x, a.z)] !== paved);
+    return { path, cells, cost: Math.ceil(cells.length / 3) };
 }
 function position(w) {
     return { x: w.x / 5, z: w.z / 5 };
@@ -205,6 +229,21 @@ function command(s, c) {
     const h = s.sites.find((a) => a.id === c.id);
     if (!h || h.kind === "mill")
         return "Select a structure";
+    if (c.type === "pave") {
+        const quote = road(s, h);
+        if (!quote)
+            return "No route to the mill";
+        if (!quote.cost)
+            return "Road complete";
+        if (s.coins < quote.cost)
+            return "Earn crowns at a market first";
+        s.coins -= quote.cost;
+        for (const a of quote.cells)
+            s.tracks[key(a.x, a.z)] = paved;
+        s.trackVersion++;
+        s.revision++;
+        return "";
+    }
     if (c.type === "remove") {
         for (const w of s.workers)
             if (w.job === h.id) {
@@ -269,10 +308,18 @@ function walk(s, w, goals) {
     }
     const a = w.path[0];
     if (a) {
-        w.x += Math.sign(a.x * 5 - w.x);
-        w.z += Math.sign(a.z * 5 - w.z);
-        if (same(position(w), a))
+        const k = key(a.x, a.z);
+        const speed = s.tracks[k] === paved ? 2 : 1;
+        const move = (d) => Math.sign(d) * Math.min(Math.abs(d), speed);
+        w.x += move(a.x * 5 - w.x);
+        w.z += move(a.z * 5 - w.z);
+        if (same(position(w), a)) {
             w.path.shift();
+            if ((s.tracks[k] ?? 0) < 12) {
+                s.tracks[k] = (s.tracks[k] ?? 0) + 1;
+                s.trackVersion++;
+            }
+        }
     }
     return false;
 }
@@ -366,7 +413,8 @@ export function step(s, c) {
     for (const w of s.workers)
         update(s, w);
     if (s.tick % 200 === 0) {
-        const count = (kind) => s.sites.filter((h) => h.kind === kind && complete(h)).length;
+        const count = (kind) => s.sites.filter((h) => h.kind === kind && complete(h) && reachable(s, h))
+            .length;
         s.grain += count("farm") * 3;
         if (s.grain >= 4 &&
             s.workers.length < Math.min(names.length, 1 + 2 * count("home"))) {
@@ -381,7 +429,22 @@ export function step(s, c) {
 }
 export function restore(raw) {
     const s = JSON.parse(raw);
+    // Pre-road version 2 settlements have no surface history.
+    s.tracks ??= {};
+    s.trackVersion ??= 0;
     if (s.version !== 2 ||
+        typeof s.tracks !== "object" ||
+        Array.isArray(s.tracks) ||
+        !Number.isSafeInteger(s.trackVersion) ||
+        Object.entries(s.tracks).some(([k, v]) => {
+            const x = Number(k) - 64 * Math.round(Number(k) / 64);
+            return (!Number.isSafeInteger(+k) ||
+                Math.abs(x) > 22 ||
+                +k < -662 ||
+                +k > 1430 ||
+                !Number.isInteger(v) ||
+                (v !== paved && (v < 1 || v > 12)));
+        }) ||
         !Array.isArray(s.sites) ||
         !Array.isArray(s.workers) ||
         !Number.isSafeInteger(s.tick) ||

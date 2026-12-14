@@ -92,3 +92,47 @@ console.log(
   assert.ok(s.sites.every(complete));
   console.log("Blocked lots do not starve the rest of the queue");
 }
+import { road, mill, paved } from "./build/sim.js";
+{
+  const s = initial();
+  const pave = () => step(s, { tick: s.tick, type: "pave", id: 2 });
+  const quote = road(s, s.sites[1]);
+  assert.ok(quote.cost);
+  assert.match(pave(), /crowns/);
+  assert.equal(s.trackVersion, 0);
+  s.coins = quote.cost;
+  assert.equal(pave(), "");
+  assert.equal(s.coins, 0);
+  assert.equal(road(s, s.sites[1]).cost, 0);
+  assert.ok(Object.values(s.tracks).every((v) => v === paved));
+  assert.deepEqual(restore(JSON.stringify(s)).tracks, s.tracks);
+  assert.match(pave(), /complete/);
+  const plain = initial();
+  const trip = (world) => {
+    const w = world.workers[0];
+    w.x = quote.path.at(-1).x * 5;
+    w.z = quote.path.at(-1).z * 5;
+    step(world, {
+      tick: world.tick,
+      type: "build",
+      plans: [{ kind: "farm", x: 12, z: 0, vertical: false }],
+    });
+    let ticks = 1;
+    while (w.x !== mill.x * 5 || w.z !== mill.z * 5) {
+      step(world);
+      assert.ok(++ticks < 200);
+    }
+    return ticks;
+  };
+  assert.equal(trip(s), quote.path.length * 3);
+  assert.equal(trip(plain), quote.path.length * 5);
+  assert.ok(Object.keys(plain.tracks).length);
+  const detour = initial();
+  for (let x = 0; x <= 10; x++) detour.tracks[x + 12 * 64] = paved;
+  const path = route(detour, { x: 0, z: 11 }, [{ x: 10, z: 11 }]);
+  assert.equal(path.length, 12);
+  assert.ok(path.some((p) => p.z === 12));
+  console.log(
+    "Road cost, shared paving, saved wear and faster worker detours passed",
+  );
+}
