@@ -1,6 +1,6 @@
 import { cam, canvas, pick, render } from "./engine.js";
 import { landscape, land, moving, animate } from "./art.js";
-import { initial, capacity, guild, priorities, hz, LocalTransport, reason, road, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
+import { initial, capacity, bridgeOpen, guild, priorities, hz, LocalTransport, reason, road, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const key = "oakmoot.v2", origin = { ...cam };
@@ -34,7 +34,9 @@ $("reset").onclick = reset;
 $("vista").onclick = () => {
     clear();
     target = { x: -16, z: -29, dist: 32, pitch: 0.34, yaw: 0.46 };
-    note("The old toll bridge");
+    note(bridgeOpen(s)
+        ? "Toll bridge · open for river trade"
+        : "Toll bridge · no route from the mill");
 };
 let vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
 const kinds = ["home", "farm", "market", "hall", "wall", "gate"];
@@ -108,6 +110,7 @@ $("place").onclick = () => {
     clear();
 };
 for (const type of [
+    "tradeRoute",
     "fitGate",
     "pave",
     "repair",
@@ -377,6 +380,7 @@ function ui(now) {
         cancel: !!mode || !!selected,
         enclose: mode === "wall",
         redraw: !!district,
+        tradeRoute: h?.kind === "market" && complete(h),
         fitGate: actions && h?.kind === "wall",
         rotate: !district && (mode === "wall" || mode === "gate"),
         less: !district && mode === "wall",
@@ -400,6 +404,7 @@ function ui(now) {
     $("place").textContent =
         "Build" + (list.length > 1 ? " × " + list.length : "");
     $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+    $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
     $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
     $("pave").disabled = !quote || s.coins < quote.cost;
     $("remove").textContent =
@@ -492,6 +497,17 @@ function ui(now) {
                 : s.coins < quote.cost
                     ? "Trade grain at the market to pave this route"
                     : "Paved routes cut travel time by 40%";
+    if (h?.kind === "market" && complete(h) && quote) {
+        const carrier = s.workers.find((w) => w.job === h.id);
+        if (carrier?.blocked)
+            $("hint").textContent = "Courier stranded · open a gate to the bridge";
+        else if (h.exporting)
+            $("hint").textContent = bridgeOpen(s)
+                ? "River trade · 2 grain for 7 crowns on return"
+                : "River route cut off · open a gate";
+        else
+            $("hint").textContent = "Local trade · 3 crowns per load · export for 7";
+    }
     if (district && now >= until) {
         const design = ring();
         $("status").textContent = !district.a

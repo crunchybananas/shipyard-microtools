@@ -17,6 +17,8 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
 
+Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
+
 ## Connected districts
 
 Choose **Wall → Enclose** to preview a perimeter around the current settlement. Tap an edge to reposition the gold gate. **Redraw** lets you choose the two opposite corner plots of a smaller or larger district. Select the same plot twice to enclose one lot. Existing shared edges are reused. The confirmation count includes only new sections. If a shared edge already has a gate, you can tap a free edge to add another.

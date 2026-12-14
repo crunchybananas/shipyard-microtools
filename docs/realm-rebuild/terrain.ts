@@ -14,3 +14,12 @@ export const height = (x: number, z: number) => {
   );
   return raw > 0 ? raw * (1 - apron) + Math.min(raw, 0.18) * apron : raw;
 };
+
+// Shared by the planks, courier feet and navigation markers. The two aprons
+// meet the graded banks at z=-10 and z=-32.
+export function deck(z: number) {
+  if (z >= -10) return 0;
+  if (z <= -32) return 0.18;
+  const t = (-10 - z) / 22;
+  return 0.18 * t + 1.18 * Math.sin(t * Math.PI);
+}

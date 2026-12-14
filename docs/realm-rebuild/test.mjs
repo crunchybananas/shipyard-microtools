@@ -235,57 +235,121 @@ import { road, mill, paved } from "./build/sim.js";
   console.log("16-worker guild town ran 30,000 ticks with 150 restorations");
 }
 
-import {enclosure,perimeter,same} from './build/sim.js'
+import { enclosure, perimeter, same } from "./build/sim.js";
 {
- const a={x:-12,z:-6},b={x:12,z:6}
- const s=initial()
- const {plans}=enclosure(s,a,b,{x:-15,z:0})
- assert.equal(plans.length,16)
- assert.equal(plans[0].kind,'gate')
- assert.equal(plans[0].vertical,true)
- assert.equal(plans[0].x,-15)
- assert.deepEqual(perimeter(a,b),perimeter(b,a))
- const order=(type,data)=>assert.equal(step(s,{type,tick:s.tick,...data}),'')
- function finish(){
-  const limit=s.tick+4000
-  while(s.sites.some(h=>!complete(h))){
-   step(s);assert.ok(s.tick<limit,'Construction stalled')
+  const a = { x: -12, z: -6 },
+    b = { x: 12, z: 6 };
+  const s = initial();
+  const { plans } = enclosure(s, a, b, { x: -15, z: 0 });
+  assert.equal(plans.length, 16);
+  assert.equal(plans[0].kind, "gate");
+  assert.equal(plans[0].vertical, true);
+  assert.equal(plans[0].x, -15);
+  assert.deepEqual(perimeter(a, b), perimeter(b, a));
+  const order = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  function finish() {
+    const limit = s.tick + 4000;
+    while (s.sites.some((h) => !complete(h))) {
+      step(s);
+      assert.ok(s.tick < limit, "Construction stalled");
+    }
   }
- }
- order('build',{plans});finish()
- assert.equal(enclosure(s,a,b).plans.length,0)
- const connection=()=>route(s,{x:0,z:2},[{x:0,z:11}])
- assert.ok(connection())
- order('toggle',{id:3})
- assert.equal(connection(),null)
- const wall=s.sites.find(h=>same(h,{x:0,z:9}))
- order('fitGate',{id:wall.id})
- assert.equal(connection(),null)
- const reloaded=restore(JSON.stringify(s))
- finish()
- while(reloaded.tick<s.tick)step(reloaded)
- assert.deepEqual(reloaded,s)
- assert.equal(wall.kind,'gate')
- assert.ok(wall.open)
- assert.ok(connection())
- const next=enclosure(s,{x:-12,z:12},{x:12,z:18},{x:6,z:21})
- assert.equal(next.existing.length,5)
- assert.equal(next.plans.length,9)
- order('build',{plans:next.plans});finish()
- assert.ok(connection())
- order('toggle',{id:wall.id})
- assert.equal(connection(),null)
- console.log('Joined districts reused five sections, saved a gate retrofit and restored blocking')
+  order("build", { plans });
+  finish();
+  assert.equal(enclosure(s, a, b).plans.length, 0);
+  const connection = () => route(s, { x: 0, z: 2 }, [{ x: 0, z: 11 }]);
+  assert.ok(connection());
+  order("toggle", { id: 3 });
+  assert.equal(connection(), null);
+  const wall = s.sites.find((h) => same(h, { x: 0, z: 9 }));
+  order("fitGate", { id: wall.id });
+  assert.equal(connection(), null);
+  const reloaded = restore(JSON.stringify(s));
+  finish();
+  while (reloaded.tick < s.tick) step(reloaded);
+  assert.deepEqual(reloaded, s);
+  assert.equal(wall.kind, "gate");
+  assert.ok(wall.open);
+  assert.ok(connection());
+  const next = enclosure(
+    s,
+    { x: -12, z: 12 },
+    { x: 12, z: 18 },
+    { x: 6, z: 21 },
+  );
+  assert.equal(next.existing.length, 5);
+  assert.equal(next.plans.length, 9);
+  order("build", { plans: next.plans });
+  finish();
+  assert.ok(connection());
+  order("toggle", { id: wall.id });
+  assert.equal(connection(), null);
+  console.log(
+    "Joined districts reused five sections, saved a gate retrofit and restored blocking",
+  );
 }
 {
- let count=0
- for(let x=-18;x<=18;x+=6)for(let z=-6;z<=18;z+=6)
- for(let X=x;X<=18;X+=6)for(let Z=z;Z<=18;Z+=6){
-  const {plans}=enclosure(initial(),{x,z},{x:X,z:Z})
-  assert.equal(plans.length,4+2*((X-x+Z-z)/6))
-  assert.equal(new Set(plans.map(h=>h.x+64*h.z)).size,plans.length)
-  assert.equal(plans.filter(h=>h.kind==='gate').length,1)
-  count++
- }
- console.log(count,'rectangular layouts have unique perimeters')
+  let count = 0;
+  for (let x = -18; x <= 18; x += 6)
+    for (let z = -6; z <= 18; z += 6)
+      for (let X = x; X <= 18; X += 6)
+        for (let Z = z; Z <= 18; Z += 6) {
+          const { plans } = enclosure(initial(), { x, z }, { x: X, z: Z });
+          assert.equal(plans.length, 4 + 2 * ((X - x + Z - z) / 6));
+          assert.equal(
+            new Set(plans.map((h) => h.x + 64 * h.z)).size,
+            plans.length,
+          );
+          assert.equal(plans.filter((h) => h.kind === "gate").length, 1);
+          count++;
+        }
+  console.log(count, "rectangular layouts have unique perimeters");
+}
+
+import { bridgeOpen, toll } from "./build/sim.js";
+{
+  const s = initial();
+  const order = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  function until(done, limit = 3000) {
+    while (!done() && limit-- > 0) step(s);
+    assert.ok(done(), String(done));
+  }
+  order("build", {
+    plans: enclosure(s, { x: -6, z: -6 }, { x: 6, z: 0 }).plans,
+  });
+  until(() => s.sites.every(complete));
+  order("toggle", { id: 3 });
+  assert.equal(bridgeOpen(s), false);
+  order("build", {
+    plans: line({ kind: "market", x: 0, z: 0, vertical: false }, 1),
+  });
+  until(() => s.sites.every(complete));
+  const market = s.sites.at(-1);
+  order("tradeRoute", { id: market.id });
+  for (let i = 0; i < 180; i++) step(s);
+  assert.equal(s.grain, 8);
+  order("toggle", { id: 3 });
+  until(() => s.workers.some((w) => w.phase === "At the tollhouse"));
+  const courier = s.workers.find((w) => w.job === market.id);
+  assert.deepEqual({ x: courier.x / 5, z: courier.z / 5 }, toll);
+  assert.equal(s.grain, 6);
+  order("toggle", { id: 3 });
+  until(() => courier.blocked);
+  assert.equal(courier.payment, 7);
+  assert.equal(s.coins, 0);
+  const copy = restore(JSON.stringify(s));
+  const removed = restore(JSON.stringify(s));
+  step(removed, { type: "remove", tick: removed.tick, id: market.id });
+  for (const world of [copy, removed, s]) {
+    assert.equal(step(world, { type: "toggle", tick: world.tick, id: 3 }), "");
+    for (let i = 0; i < 400; i++) step(world);
+    assert.equal(world.coins, 7);
+  }
+  assert.deepEqual(copy, s);
+  assert.equal(market.output, 7);
+  console.log(
+    "River trader waits for a gate, reloads and delivers payment once even after market removal",
+  );
 }

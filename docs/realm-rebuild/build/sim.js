@@ -10,6 +10,7 @@ export const labels = {
 };
 export const edge = (p) => p.kind === "wall" || p.kind === "gate";
 export const duration = 60;
+export const toll = { x: -16, z: -34 };
 export const mill = { x: -6, z: -4 };
 const names = [
     "Brynne",
@@ -39,6 +40,7 @@ function worker(id, x, z) {
         z: z * 5,
         job: 0,
         cargo: 0,
+        payment: 0,
         phase: "Idle",
         time: 0,
         path: [],
@@ -199,7 +201,7 @@ function search(s, from, goals, seen) {
             ]) {
                 const a = { x: p.x + dx, z: p.z + dz }, k = key(a.x, a.z);
                 if (Math.abs(a.x) > 22 ||
-                    a.z < -10 ||
+                    (a.z < -10 && (a.x !== toll.x || a.z < toll.z)) ||
                     a.z > 22 ||
                     seen.has(k) ||
                     blocked.has(k))
@@ -229,6 +231,9 @@ function connected(s, p) {
         networks.set(s, network);
     }
     return network.seen.has(key(p.x, p.z));
+}
+export function bridgeOpen(s) {
+    return connected(s, toll);
 }
 export function reachable(s, h) {
     return approach(h).some((p) => connected(s, p));
@@ -288,6 +293,12 @@ function command(s, c) {
     const h = s.sites.find((a) => a.id === c.id);
     if (!h || h.kind === "mill")
         return "Select a structure";
+    if (c.type === "tradeRoute") {
+        if (h.kind !== "market" || !complete(h))
+            return "Choose a finished market";
+        h.exporting = !h.exporting;
+        return "";
+    }
     if (c.type === "pave") {
         const quote = road(s, h);
         if (!quote)
@@ -346,7 +357,7 @@ function command(s, c) {
             h.work = 0;
             break;
         case "cross": {
-            const w = s.workers.find((w) => !w.job && !w.cargo && w.phase === "Idle");
+            const w = s.workers.find((w) => !w.job && !w.cargo && !w.payment && w.phase === "Idle");
             if (!w)
                 return "All workers busy";
             if (!route(s, position(w), [offset(h, 0, 1)]) ||
@@ -383,7 +394,7 @@ function walk(s, w, goals) {
         w.z += move(a.z * 5 - w.z);
         if (same(position(w), a)) {
             w.path.shift();
-            if ((s.tracks[k] ?? 0) < 12) {
+            if (a.z >= -10 && (s.tracks[k] ?? 0) < 12) {
                 s.tracks[k] = (s.tracks[k] ?? 0) + 1;
                 s.trackVersion++;
             }
@@ -411,7 +422,10 @@ function service(s, kind) {
         .filter((h) => complete(h) &&
         h.ready <= s.tick &&
         (!kind || h.kind === kind) &&
-        (h.kind === "farm" || (h.kind === "market" && available >= 2)) &&
+        (h.kind === "farm" ||
+            (h.kind === "market" &&
+                available >= 2 &&
+                (!h.exporting || bridgeOpen(s)))) &&
         !claimed(s, h) &&
         reachable(s, h))
         .sort((a, b) => a.ready - b.ready || a.id - b.id)[0];
@@ -434,6 +448,7 @@ function dispatch(s) {
             w.phase !== "Idle" ||
             w.job ||
             w.cargo ||
+            w.payment ||
             !connected(s, position(w)))
             continue;
         const h = w.priority === "Build"
@@ -463,9 +478,11 @@ function update(s, w) {
         ["To the croft", "Collecting grain"].includes(w.phase))
         phase(w, "Idle");
     if (!w.job) {
-        if (w.cargo) {
+        if (w.cargo || w.payment) {
             if (walk(s, w, [mill])) {
                 s.grain += w.cargo;
+                s.coins += w.payment;
+                w.payment = 0;
                 w.cargo = 0;
                 phase(w, "Idle");
             }
@@ -517,7 +534,38 @@ function update(s, w) {
                     phase(w, "Returning");
                     break;
                 }
-                phase(w, "Trading");
+                if (h.exporting && !bridgeOpen(s)) {
+                    w.job = 0;
+                    phase(w, "Returning");
+                }
+                else
+                    phase(w, h.exporting ? "Crossing river" : "Trading");
+            }
+            break;
+        case "Crossing river":
+            // Recall a carrier on the town side of a closed gate. Beyond it, the
+            // worker can still reach the buyer but must wait for a route home.
+            if (w.blocked && connected(s, position(w))) {
+                w.job = 0;
+                phase(w, "Returning");
+            }
+            else if (walk(s, w, [toll]))
+                phase(w, "At the tollhouse");
+            break;
+        case "At the tollhouse":
+            if (++w.time >= 36) {
+                w.cargo = 0;
+                w.payment = 7;
+                phase(w, "Bringing crowns");
+            }
+            break;
+        case "Bringing crowns":
+            if (walk(s, w, approach(h))) {
+                h.output += w.payment;
+                s.coins += w.payment;
+                w.payment = 0;
+                h.ready = s.tick + 100;
+                phase(w, "Idle");
             }
             break;
         case "Trading":
@@ -554,6 +602,8 @@ function update(s, w) {
             if (h.work === duration - 1 && occupied(s, { ...h, hp: 2 })) {
                 for (const a of s.workers)
                     if (!a.job &&
+                        !a.cargo &&
+                        !a.payment &&
                         a.phase === "Idle" &&
                         footprint({ ...h, hp: 2 }).has(key(a.x / 5, a.z / 5))) {
                         a.job = h.id;
@@ -638,6 +688,7 @@ export function restore(raw) {
         throw Error("Unsupported save");
     for (const w of s.workers) {
         w.cargo ??= 0;
+        w.payment ??= 0;
         w.priority ??= "General";
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");

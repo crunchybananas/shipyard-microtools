@@ -1,4 +1,4 @@
-import { height } from "./terrain.js";
+import { height, deck } from "./terrain.js";
 import { Mesh, instances, sub, unit, cross, type V } from "./engine.js";
 import { type State, type Plan, edge, complete, duration } from "./sim.js";
 let data: number[] = [],
@@ -253,48 +253,250 @@ export function landscape() {
       );
   }
   for (let i = herbs + 6; i < data.length; i += 9) data[i] += 3;
-  // The abandoned toll crossing beyond the mill.
-  const stone = 0x857c71,
-    cap = 0xb6a489;
-  for (let i = 0; i <= 40; i++) {
-    const z = -12 - i * 0.5,
-      y = deck(z);
-    box(-16, y - 0.25, z, 3.2, 0.25, 0.51, i % 2 ? oak : 0x995432);
-    for (const x of [-17.4, -14.6]) {
-      if (i % 4 === 0) box(x, -6, z, 0.25, 6.93 + y, 0.25, wood);
-      if (i < 40)
-        beam([x, y + 0.83, z], [x, deck(z - 0.5) + 0.83, z - 0.5], 0.13, wood);
+  // The charter crossing. Each timber follows the camber of the deck.
+  const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
+  const patina = 0x276869,
+    brass = 0xe6ab48;
+  const plank = (x: number, z: number, h: number): V => [x, deck(z) + h, z];
+  for (let i = 0; i < 55; i++) {
+    const z = -10 - i * 0.4;
+    const a = deck(z),
+      b = deck(z - 0.4);
+    beam(
+      [-17.62 - rand() * 0.075, (a + b) / 2 - 0.091, z - 0.2],
+      [-14.38 + rand() * 0.075, (a + b) / 2 - 0.091, z - 0.2],
+      0.18,
+      choose([0x99623a, 0xaf7847, 0xa9764b, 0x865637]),
+      0.395,
+    );
+    for (const side of [-1, 1]) {
+      const x = -16 + 1.41 * side;
+      beam(plank(x, z, -0.24), plank(x, z - 0.4, -0.24), 0.24, dark);
+      for (const h of [0.46, 1.02])
+        beam(plank(x, z, h), plank(x, z - 0.4, h), 0.104, h > 0.6 ? oak : wood);
+      if (i % 5 === 0) {
+        beam(plank(x, z, 0.27), plank(x, z - 2, 0.99), 0.084, wood);
+        beam(plank(x, z, 0.99), plank(x, z - 2, 0.27), 0.084, wood);
+        beam(plank(x, z, -0.18), plank(x, z, 1.16), 0.195, wood);
+        box(x, a + 1.14, z, 0.283, 0.082, 0.283, brass);
+      }
     }
   }
-  function deck(z: number) {
-    return 0.33 + 1.1 * Math.sin((Math.PI * (-12 - z)) / 20);
+  for (const side of [-1, 1]) {
+    const x = -16 + 1.41 * side;
+    beam(plank(x, -32, -0.18), plank(x, -32, 1.16), 0.195, wood);
+    for (const z of [-10, -14, -18, -22, -26, -30]) {
+      const y = deck(z);
+      for (let n = 0; n < 6; n++)
+        box(
+          x,
+          y - 0.44 - n * 0.29,
+          z,
+          0.62 + n * 0.046,
+          0.285,
+          0.77,
+          choose(rock),
+        );
+      for (const k of [-1, 1]) {
+        if (z === -10 && k === 1) continue;
+        beam(plank(x, z, -1.24), plank(x, z + 2 * k, -0.24), 0.172, wood);
+      }
+      beam(plank(x, z, 1.1), plank(x, z, 1.54), 0.105, dark);
+      box(x, y + 1.55, z, 0.24, 0.39, 0.24, 0x1ffb95c);
+      for (const k of [-1, 1])
+        for (const l of [-1, 1])
+          box(x + k * 0.134, y + 1.49, z + l * 0.134, 0.036, 0.51, 0.036, dark);
+      cone(x, y + 1.94, z, 0.32, 0.24, patina, 4, 0.052);
+    }
   }
+  // Curved blocks laid in staggered courses, with tapered base and corbels.
   for (const x of [-21, -11]) {
     const z = -34,
       h = x === -21 ? 9 : 6;
-    cone(x, -1, z, 2.22, h + 1, stone, 10, 1.88);
-    for (let y = 1; y < h; y += 2)
-      cone(x, y, z, 2.28 - y * 0.035, 0.21, cap, 10, 2.26 - y * 0.035);
-    cone(x, h, z, 2, 0.62, cap, 10, 2.32);
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5;
-      box(
-        x + 1.91 * Math.sin(a),
-        h + 0.61,
-        z + 1.91 * Math.cos(a),
-        0.69,
-        0.72,
-        0.69,
-        stone,
+    function course(
+      y: number,
+      r: number,
+      r2: number,
+      depth: number,
+      count: number,
+      shift: number,
+      merlons = false,
+    ) {
+      for (let j = 0; j < count; j++) {
+        if (merlons && j % 2) continue;
+        const a = ((j + shift) * Math.PI * 2) / count + 0.006,
+          b = ((j + 1 + shift) * Math.PI * 2) / count - 0.006;
+        const pt = (ang: number, r: number, y: number): V => [
+          x + Math.sin(ang) * r,
+          y,
+          z + Math.cos(ang) * r,
+        ];
+        const u = pt(a, r, y),
+          v = pt(b, r, y),
+          w = pt(b, r2, y + depth),
+          k = pt(a, r2, y + depth);
+        const shade = choose(rock);
+        quad(u, v, w, k, shade);
+        const r3 = r2 - 0.48;
+        quad(k, w, pt(b, r3, y + depth), pt(a, r3, y + depth), shade);
+        quad(u, k, pt(a, r3, y + depth), pt(a, r3, y), shade);
+        quad(w, v, pt(b, r3, y), pt(b, r3, y + depth), shade);
+        if (merlons)
+          quad(
+            pt(a, r3, y),
+            pt(a, r3, y + depth),
+            pt(b, r3, y + depth),
+            pt(b, r3, y),
+            shade,
+          );
+      }
+    }
+    cone(x, -0.3, z, 2.08, h + 0.42, 0x493e39, 24, 1.795);
+    for (let j = 0; j < 3 * h; j++) {
+      const r = 2.18 - j * 0.013;
+      const ledge = j % 8 === 0 ? 0.088 : 0;
+      course(j / 3, r + ledge, r - 0.012 + ledge, 0.319, 20, (j % 2) * 0.5);
+    }
+    for (let j = 0; j < 12; j++) {
+      const a = (j * Math.PI) / 6;
+      const radial = (r: number, y: number): V => [
+        x + r * Math.sin(a),
+        y,
+        z + r * Math.cos(a),
+      ];
+      beam(radial(1.72, h - 0.88), radial(2.27, h + 0.08), 0.256, choose(rock));
+      if (j % 2 === 1) {
+        const slit = (offset: number, y: number): V => [
+          x + 1.99 * Math.sin(a) + offset * Math.cos(a),
+          y,
+          z + 1.99 * Math.cos(a) - offset * Math.sin(a),
+        ];
+        quad(
+          slit(-0.144, h - 2.61),
+          slit(0.144, h - 2.61),
+          slit(0.144, h - 1.4),
+          slit(-0.144, h - 1.4),
+          0x211e22,
+        );
+        for (const level of [h - 2.61, h - 1.4])
+          beam(slit(-0.26, level), slit(0.26, level), 0.125, 0xc5b59a);
+      }
+    }
+    course(h, 2.19, 2.38, 0.35, 24, 0);
+    course(h + 0.36, 2.39, 2.36, 0.28, 24, 0.5);
+    course(h + 0.65, 2.34, 2.3, 0.68, 24, 0, true);
+    cone(x, h + 0.56, z, 2.1, 0.11, 0x675249, 24, 2.1);
+    if (x === -21) {
+      cone(x, h + 0.62, z, 1.49, 2.01, linen, 16, 1.43);
+      for (let j = 0; j < 16; j++) {
+        const a = (Math.PI * j) / 8;
+        box(
+          x + Math.sin(a) * 1.45,
+          h + 0.67,
+          z + Math.cos(a) * 1.45,
+          0.135,
+          2.03,
+          0.135,
+          wood,
+        );
+        const r = 2.08 * (1 - j / 17) ** 1.26;
+        cone(
+          x,
+          h + 2.55 + 0.24 * j,
+          z,
+          r,
+          0.31,
+          choose([0x224852, 0x295962, 0x305d62]),
+          16,
+          Math.max(0.026, r - 0.206),
+        );
+      }
+      box(x, h + 6.39, z, 0.096, 1.98, 0.096, wood);
+      tri([x, h + 8.36, z], [x + 2.18, h + 7.98, z], [x, h + 7.47, z], red);
+    }
+  }
+  // A covered weighing station at the far end.
+  for (const i of [-1, 1])
+    for (const j of [-1, 1])
+      box(-16 + i * 1.86, 0.11, -35 + j * 0.86, 0.2, 3, 0.2, wood);
+  for (const k of [-1, 1])
+    for (let j = 0; j < 7; j++) {
+      const z = -35 + k * 0.209 * j;
+      beam(
+        [-18.37, 4.24 - j * 0.174, z],
+        [-13.63, 4.24 - j * 0.174, z],
+        0.15,
+        j % 2 ? patina : 0x286364,
+        0.253,
       );
     }
-    for (const dx of [-0.65, 0.65])
-      box(x + dx, h - 2, z + 1.82, 0.24, 1.14, 0.24, dark);
-    if (h === 9) {
-      cone(x, h + 0.5, z, 1.46, 2.15, linen, 10, 1.41);
-      cone(x, h + 2.65, z, 2.02, 4.65, 0x254555, 10);
-      box(x, h + 7, z, 0.11, 1.65, 0.11, wood);
-      tri([x, h + 8.6, z], [x + 2.2, h + 8.08, z], [x, h + 7.78, z], red);
+  for (let j = 0; j < 14; j++)
+    box(-17.5 + j * 0.23, 0.15, -35.55, 0.225, 1.22, 0.16, oak);
+  box(-16, 1.33, -35.52, 3.74, 0.17, 0.71, dark);
+  for (const x of [-17, -15])
+    cone(x, 1.48, -35.53, 0.24, 0.25, brass, 12, 0.19);
+  // Gravel bars with broken rims and ochre rushes on the sheltered banks.
+  for (let i = 0; i < 210; i++) {
+    const x = rand() * 108 - 54;
+    if (Math.abs(x + 16) < 2.25) continue;
+    const z =
+      -24 - 5 * Math.sin(x * 0.12) + (i % 2 ? -1 : 1) * (6.35 + rand() * 1.91);
+    const y = height(x, z);
+    if (y < -1 || y > -0.08) continue;
+    for (let j = 0; j < 6; j++) {
+      const u = x + rand() * 1.45 - 0.72,
+        v = z + rand() * 0.84 - 0.42;
+      const r = (0.3 + rand() * 0.52) / (1 + j * 0.63),
+        tone = choose([0x77695d, 0x61605a, 0x706f6c, 0x988b7d]);
+      const h = height(u, v) - 0.07;
+      const rim: V[] = [],
+        lip: V[] = [];
+      for (let k = 0; k < 7; k++) {
+        const a = k * 0.8976 + 0.32 * j,
+          dx = r * Math.sin(a) * (0.91 + rand() * 0.55),
+          dz = r * Math.cos(a) * (0.64 + rand() * 0.27);
+        rim.push([u + dx, h - r * 0.35, v + dz]);
+        lip.push([
+          u + dx * 0.69 + r * 0.16,
+          h + r * (0.38 + rand() * 0.22),
+          v + dz * 0.74,
+        ]);
+      }
+      for (let k = 0; k < 7; k++) {
+        const n = (k + 1) % 7;
+        quad(rim[k], rim[n], lip[n], lip[k], tone);
+        tri(lip[k], lip[n], [u, h + r * 0.64, v], tone + 0x181a12);
+      }
+    }
+    if (i % 3 === 0) continue;
+    for (let j = 0; j < 42; j++) {
+      const a = j * 2.4,
+        u = x + rand() * 1.6 - 0.8,
+        v = z + rand() * 0.8 - 0.4,
+        h = height(u, v) - 0.11;
+      const dx = Math.cos(a),
+        dz = Math.sin(a),
+        size = 0.46 + rand() * 0.67;
+      const tip: V = [u + dx * 0.24, h + size, v + dz * 0.24];
+      const mid: V = [u + dx * 0.07, h + size * 0.62, v + dz * 0.07];
+      const c = choose([0x797527, 0x949037, 0xafa24b, 0x879239]);
+      const left: V = [mid[0] - dz * 0.037, mid[1], mid[2] + dx * 0.037];
+      const right: V = [mid[0] + dz * 0.037, mid[1], mid[2] - dx * 0.037];
+      quad(
+        [u - dz * 0.03, h, v + dx * 0.03],
+        [u + dz * 0.03, h, v - dx * 0.03],
+        right,
+        left,
+        c,
+      );
+      tri(left, right, tip, c + 0x23221b);
+      if (j % 9 === 0)
+        beam(
+          tip,
+          [tip[0] + dx * 0.04, tip[1] + 0.22, tip[2] + dz * 0.04],
+          0.058,
+          0x75411e,
+        );
     }
   }
   flush(land);
@@ -493,7 +695,8 @@ export function animate(
     const c = Math.cos(angle),
       d = Math.sin(angle);
     const stride = w.path.length ? Math.sin(s.tick * 0.49 + w.id) * 0.51 : 0;
-    const lift = Math.sin(t * 2 + w.id) * 0.008 - Math.abs(stride) * 0.05;
+    const lift =
+      deck(z) + Math.sin(t * 2 + w.id) * 0.008 - Math.abs(stride) * 0.05;
     const at = (u: number, y: number, v: number): V => [
       x + c * u - d * v,
       y + lift,
@@ -525,6 +728,20 @@ export function animate(
             : -i * stride * 0.76,
       );
     }
+    if (w.payment) {
+      const pouch = at(0.18, 0.75, 0.19);
+      cone(...pouch, 0.124, 0.16, oak, 8, 0.11);
+      cone(
+        pouch[0],
+        pouch[1] + 0.16,
+        pouch[2],
+        0.14,
+        0.086,
+        0xffcc60,
+        8,
+        0.048,
+      );
+    }
     if (w.cargo) part("basket", 0, 0, 0);
     if (carry)
       for (let i = 0; i < 3; i++)
@@ -545,8 +762,8 @@ export function animate(
       );
     }
     for (const p of w.path) {
-      cone(p.x, 0.065, p.z, 0.167, 0.035, dark, 8);
-      cone(p.x, 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
+      cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
+      cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
     }
   }
   if (plans.length)
@@ -555,19 +772,39 @@ export function animate(
         box(x, 0.065, z, 0.67, 0.035, 0.055, linen);
         box(x, 0.065, z, 0.055, 0.035, 0.67, linen);
       }
-  // A pair of swallows circling above the far bank.
+  // Banking swallows. Tangent to the flight arc, with a bent wrist and forked tail.
   for (let i = 0; i < 5; i++) {
     const a = t * 0.29 + i * 0.19,
       x = 14 * Math.cos(a),
-      z = -20 + Math.sin(a) * 6,
-      y = 5 + i * 0.49;
-    for (const k of [-1, 1])
-      tri(
-        [x, y, z],
-        [x + k * 0.53, y + 0.24 * Math.sin(7 * t + i), z + 0.13],
-        [x, y, z + 0.17],
-        dark,
-      );
+      z = -20 + Math.sin(a) * 6;
+    const y = 5 + i * 0.49 + 0.37 * Math.sin(a * 3);
+    const heading = Math.atan2(-14 * Math.sin(a), 6 * Math.cos(a));
+    const c = Math.cos(heading),
+      s = Math.sin(heading);
+    const lift =
+      0.19 * Math.sin(t * 7 + i) * Math.max(0, Math.sin(t * 2.34 + i));
+    const p = (u: number, v: number, h: number): V => [
+      x + c * u + s * v,
+      y + h - u * 0.19,
+      z - s * u + c * v,
+    ];
+    const back = p(0, 0.04, 0.064),
+      chest = p(0, 0.06, -0.042),
+      nose = p(0, 0.245, 0.02),
+      tail = p(0, -0.19, 0);
+    for (const k of [-1, 1]) {
+      const shoulder = p(k * 0.064, 0.084, 0),
+        elbow = p(k * 0.24, 0.096, lift * 0.57),
+        tip = p(k * 0.52, -0.103, lift - 0.04),
+        wrist = p(k * 0.24, -0.066, lift * 0.48);
+      tri(back, shoulder, nose, 0x253947);
+      tri(nose, chest, shoulder, 0xc66934);
+      tri(shoulder, back, tail, 0x213345);
+      tri(chest, shoulder, tail, 0xe6d4ac);
+      tri(p(k * 0.04, -0.106, 0), tail, p(k * 0.128, -0.389, 0.024), 0x192c41);
+      quad(shoulder, elbow, wrist, tail, 0x243d54);
+      tri(elbow, wrist, tip, 0x1a2d41);
+    }
   }
   for (const sign of [-1, 1]) {
     const a = sign * 22.45;

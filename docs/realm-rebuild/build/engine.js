@@ -83,9 +83,10 @@ void main(){
  if(mode==1){frag=vec4(1);return;}
  vec3 q=light(P)*.5+.5;
  float sh=1.;
- if(max(abs(q.x-.5),abs(q.y-.5))<.498){
+ float extent=max(abs(q.x-.5),abs(q.y-.5));
+ if(extent<.498){
  q.z-=.00065;
- sh=texture(tex,q);
+ sh=mix(texture(tex,q),1.,smoothstep(.412,.498,extent));
  }
  vec3 albedo=C;
  float grain=noise(P.xz*14.+P.yy*18.);
@@ -114,10 +115,21 @@ void main(){
  }
  vec3 col=albedo*(vec3(.55,.63,.77)+vec3(.78,.59,.31)*max(dot(N,L),0.)*sh);
  if(C.r<0.){
- float wave=sin(P.z*9.+t*1.8+sin(P.x*1.7+t))+sin(P.z*17.-t+P.x*.6);
- col=mix(vec3(.08,.46,.53),mist,pow(1.-abs(d.y),3.));
- float ripple=noise(P.xz*vec2(1.7,13.)+vec2(t*.27,t*.48));
- col+=.023*wave+.43*smoothstep(.79,.95,ripple)*max(wave,0.);
+ // The current bends with the same river bed as terrain.ts.
+ float bend=P.z+24.+5.*sin(P.x*.12);
+ float flow=P.x-t*.64;
+ float bank=8.-abs(bend)-.846/max(.22,min(1.,max(abs(P.x)-22.,abs(P.z-6.)-16.)*.3));
+ float eddy=noise(vec2(flow*.46,bend*1.8));
+ float ripple=noise(vec2(flow*1.63,bend*11.+eddy*3.+t*.33));
+ float depth=smoothstep(-.32,4.7,bank+eddy-.5);
+ vec3 pool=mix(vec3(.39,.68,.54),vec3(.035,.30,.37),depth);
+ float fresnel=pow(1.-abs(d.y),3.);
+ col=mix(pool,mist,fresnel*(.6+.4*eddy));
+ float lace=abs(bank+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
+ col+=vec3(.45,.48,.4)*(1.-smoothstep(.04,.21,lace))*(.33+ripple*.65);
+ col+=.085*(ripple-.5)+.05*(eddy-.5);
+ col*=mix(vec3(.53,.68,.74),vec3(1.),sh);
+ col+=sh*smoothstep(.76,.94,ripple)*(.12+1.65*pow(eddy,3.));
  }
  if(C.r>1.)col=C;
  float fog=1.-exp(-pow(max(length(P-eye)-23.,0.)*.011,1.45));
