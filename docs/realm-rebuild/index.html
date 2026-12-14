@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Realm · Oakmoot Vale</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #172f30;
+      color: #fff6dd;
+      font: 14px system-ui;
+      user-select: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    header,
+    footer,
+    aside,
+    nav {
+      position: fixed;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px;
+      border: 1px solid #f3d19055;
+      background: #13282aef;
+      border-radius: 14px;
+      box-shadow: 0 5px 22px #12212045;
+    }
+    header {
+      left: 18px;
+      top: 18px;
+      padding: 12px 18px;
+      display: block;
+    }
+    small {
+      display: block;
+      text-transform: uppercase;
+      color: #ffd487;
+      letter-spacing: 0.25em;
+      font: bold 10px system-ui;
+    }
+    strong {
+      font: 24px Georgia;
+    }
+    nav {
+      top: 18px;
+      right: 18px;
+    }
+    footer,
+    aside {
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 18px;
+      white-space: nowrap;
+    }
+    aside {
+      bottom: 88px;
+      display: block;
+      padding: 11px 18px;
+      text-align: center;
+      pointer-events: none;
+      line-height: 1.6;
+    }
+    #hint {
+      font-size: 12px;
+      color: #efdbb6;
+    }
+    button {
+      border: 1px solid #fff2cd26;
+      background: #ffffff0c;
+      color: inherit;
+      border-radius: 8px;
+      padding: 12px 15px;
+      cursor: pointer;
+      font: bold 14px system-ui;
+    }
+    button:hover {
+      background: #ffffff24;
+    }
+    button.active,
+    #place {
+      background: #f4c578;
+      color: #203230;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    button[hidden] {
+      display: none;
+    }
+    @media (max-width: 700px) {
+      header {
+        left: 6px;
+        top: 6px;
+        padding: 8px;
+      }
+      strong {
+        font-size: 16px;
+      }
+      nav {
+        right: 6px;
+        top: 6px;
+      }
+      @media (max-width: 440px) {
+        nav {
+          top: 65px;
+          left: 6px;
+          right: auto;
+        }
+      }
+      button {
+        padding: 11px 7px;
+        font-size: 12px;
+      }
+      nav,
+      footer {
+        gap: 3px;
+        padding: 4px;
+      }
+      footer {
+        bottom: 8px;
+        flex-wrap: wrap;
+        width: max-content;
+        max-width: 98vw;
+        justify-content: center;
+      }
+      aside {
+        bottom: 115px;
+        font-size: 12px;
+        max-width: 96vw;
+        white-space: normal;
+        width: max-content;
+      }
+      #hint {
+        font-size: 11px;
+      }
+    }
+  </style>
+  <canvas></canvas>
+  <header><small>Realm</small><strong>Oakmoot Vale</strong></header>
+  <nav>
+    <button id="vista">Bridge</button><button id="sound">Sound off</button
+    ><button id="save">Save</button><button id="load">Load</button
+    ><button id="reset">⌂ View</button>
+  </nav>
+  <aside>
+    <div id="status"></div>
+    <div id="hint"></div>
+  </aside>
+  <footer>
+    <button id="wall">Wall</button><button id="home">Cottage</button
+    ><button id="place">Confirm</button><button id="cancel">Cancel</button
+    ><button id="weather">Storm</button><button id="cross">Cross</button
+    ><button id="repair">Repair</button>
+  </footer>
+  <script type="module" src="build/main.js"></script>
+</html>
