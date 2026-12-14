@@ -79,6 +79,7 @@ void main(){
  vec3 mist=mix(vec3(.81,.85,.84),vec3(1.,.84,.63),glow);
  vec3 sky=mix(mist,vec3(.22,.55,.72),smoothstep(-.05,.72,d.y));
  if(mode==2){frag=vec4(sky+pow(glow,500.),1);return;}
+ if(mode==3){frag=vec4(C,1);return;}
  if(P.y>cutoff)discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
@@ -242,7 +243,7 @@ function uploadPaths(state) {
     lastState = state;
     lastVersion = state.trackVersion;
 }
-export function render(time, meshes, state) {
+export function render(time, meshes, state, guide) {
     uploadPaths(state);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -269,4 +270,11 @@ export function render(time, meshes, state) {
     sky.draw();
     gl.uniform1i(loc("mode"), 0);
     drawAll(meshes);
+    // A selected wall's crossing plan stays legible beneath roofs and arches.
+    if (guide.count) {
+        gl.disable(gl.DEPTH_TEST);
+        gl.uniform1i(loc("mode"), 3);
+        guide.draw();
+        gl.enable(gl.DEPTH_TEST);
+    }
 }

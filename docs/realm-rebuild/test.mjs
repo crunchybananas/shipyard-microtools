@@ -409,3 +409,46 @@ import { bridgeOpen, toll } from "./build/sim.js";
     "Cottage selection and orientation survive replay without shifting subsequent seed draws",
   );
 }
+
+{
+  const s = initial();
+  const order = (type, data) => step(s, { type, ...data, tick: s.tick });
+  const { plans } = enclosure(s, { x: 0, z: 12 }, { x: 0, z: 12 });
+  assert.equal(
+    order("build", {
+      plans: [...plans, { kind: "gate", x: 6, z: 3, vertical: false }],
+    }),
+    "",
+  );
+  for (let i = 0; i < 1400; i++) step(s);
+  assert.ok(s.sites.every(complete));
+  const [stranded, far, near] = s.workers;
+  // An earlier crossing left the first worker inside the sealed district.
+  Object.assign(stranded, { x: 0, z: 70 });
+  Object.assign(far, { x: -20, z: 0 });
+  Object.assign(near, { x: 30, z: 10 });
+  assert.equal(order("toggle", { id: 3 }), "");
+  assert.equal(route(s, { x: 0, z: 14 }, [{ x: 6, z: 4 }]), null);
+  const gate = s.sites.at(-1);
+  assert.equal(order("cross", { id: gate.id }), "");
+  assert.equal(near.job, gate.id);
+  assert.equal(far.job, 0);
+  const resume = restore(JSON.stringify(s));
+  for (let i = 0; i < 14; i++) {
+    step(s);
+    step(resume);
+  }
+  assert.deepEqual(s, resume);
+  assert.deepEqual([near.x, near.z, near.job], [30, 20, 0]);
+  assert.equal(order("cross", { id: gate.id }), "");
+  const returning = restore(JSON.stringify(s));
+  for (let i = 0; i < 14; i++) {
+    step(s);
+    step(returning);
+  }
+  assert.deepEqual(returning, s);
+  assert.deepEqual([near.x, near.z, near.job], [30, 10, 0]);
+  console.log(
+    "Cross picks a reachable worker, takes the nearer approach and reloads in either direction",
+  );
+}

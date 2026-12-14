@@ -1195,6 +1195,35 @@ function storm(h: State["sites"][number], angle: number, t: number) {
 }
 const faces = new Map<number, number>();
 const gates = new Map<number, number>();
+export const guide = new Mesh();
+let lastGuide: { x: number; z: number }[] | null = null;
+function drawPassage(path: NonNullable<typeof lastGuide>) {
+  for (const darkEdge of [true, false]) {
+    const color = darkEdge ? 0x113035 : 0x50ffda;
+    const r = darkEdge ? 0.092 : 0.053;
+    for (let j = 1; j < path.length; j++) {
+      const p = path[j],
+        a = path[j - 1];
+      const along = (f: number, k: number): V => [
+        a.x + (p.x - a.x) * f + (p.z - a.z) * k,
+        0.13,
+        a.z + (p.z - a.z) * f - (p.x - a.x) * k,
+      ];
+      const t = darkEdge ? 0.085 : 0.123;
+      quad(along(t, r), along(t, -r), along(1 - t, -r), along(1 - t, r), color);
+    }
+    for (const p of [path[0], path.at(-1)!]) {
+      const radius = darkEdge ? 0.269 : 0.196;
+      const rim = (i: number): V => [
+        p.x + radius * Math.cos((i * Math.PI) / 8),
+        0.13,
+        p.z + radius * Math.sin((i * Math.PI) / 8),
+      ];
+      for (let i = 0; i < 16; i++)
+        tri([p.x, 0.13, p.z], rim(i), rim(i + 1), color);
+    }
+  }
+}
 export function animate(
   s: State,
   t: number,
@@ -1202,7 +1231,13 @@ export function animate(
   valid: boolean,
   selected: number,
   paving: { x: number; z: number }[],
+  passage: { x: number; z: number }[] | null = null,
 ) {
+  if (lastGuide !== passage) {
+    if (passage) drawPassage(passage);
+    flush(guide);
+    lastGuide = passage;
+  }
   instances.length = 0;
   for (let i = 0; i < 4; i++) {
     const a = t * 0.57 + (i * Math.PI) / 2;

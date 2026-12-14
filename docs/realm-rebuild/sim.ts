@@ -407,15 +407,30 @@ function command(s: State, c: Order) {
       h.work = 0;
       break;
     case "cross": {
-      const w = s.workers.find(
+      const free = s.workers.filter(
         (w) => !w.job && !w.cargo && !w.payment && w.phase === "Idle",
       );
-      if (!w) return "All workers busy";
-      if (
-        !route(s, position(w), [offset(h, 0, 1)]) ||
-        !route(s, offset(h, 0, 1), [offset(h, 0, -1)])
-      )
-        return "No passage · open a gate";
+      if (!free.length) return "All workers busy";
+      const sides = approach(h);
+      if (!route(s, sides[0], [sides[1]])) return "No passage · open a gate";
+      // Sealed districts can strand an otherwise idle worker. Compare actual
+      // walking time to either side, breaking ties in stable crew order.
+      let w: Worker | undefined,
+        best = Infinity;
+      for (const candidate of free) {
+        const path = route(s, position(candidate), sides);
+        if (!path) continue;
+        const ticks = path.reduce(
+          (n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5),
+          0,
+        );
+        if (ticks < best) {
+          w = candidate;
+          best = ticks;
+        }
+        if (!best) break;
+      }
+      if (!w) return "No passage · no idle worker can reach this section";
       w.job = h.id;
       phase(w, "Approaching");
       break;
@@ -690,14 +705,20 @@ function update(s: State, w: Worker) {
         phase(w, "Idle");
         break;
       }
-      if (walk(s, w, [offset(h, 0, 1)])) phase(w, "Crossing");
+      if (walk(s, w, approach(h)))
+        phase(
+          w,
+          same(position(w), offset(h, 0, 1)) ? "Crossing" : "Crossing out",
+        );
       break;
+    case "Crossing out":
     case "Crossing":
       if (w.blocked) {
         phase(w, "Idle");
         break;
       }
-      if (walk(s, w, [offset(h, 0, -1)])) phase(w, "Idle");
+      if (walk(s, w, [offset(h, 0, w.phase === "Crossing" ? -1 : 1)]))
+        phase(w, "Idle");
       break;
   }
 }

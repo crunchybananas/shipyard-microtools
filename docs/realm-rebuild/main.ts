@@ -1,5 +1,5 @@
 import { cam, canvas, pick, render } from "./engine.js";
-import { landscape, land, moving, animate } from "./art.js";
+import { landscape, land, moving, guide, animate } from "./art.js";
 import {
   designs,
   nextSeed,
@@ -13,6 +13,7 @@ import {
   LocalTransport,
   reason,
   road,
+  route,
   reachable,
   restore,
   edge,
@@ -338,6 +339,7 @@ window.onkeydown = (e) => {
   if (e.key.toLowerCase() === "r") rotate();
 };
 let lastQuote: string = "",
+  passage: Point[] | null = null,
   quote: ReturnType<typeof road> = null;
 const roster = document.querySelector<HTMLDialogElement>("#roster")!;
 function refreshRoster() {
@@ -404,6 +406,15 @@ function ui(now: number) {
   const quoteKey = selected + "/" + s.revision;
   if (quoteKey !== lastQuote) {
     quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
+    passage = null;
+    if (h && actions) {
+      const side = (i: number) => ({
+        x: h.x + (h.vertical ? i : 0),
+        z: h.z + (h.vertical ? 0 : i),
+      });
+      const path = route(s, side(1), [side(-1)]);
+      if (path) passage = [side(1), ...path];
+    }
     lastQuote = quoteKey;
   }
   const active = s.workers.filter((w) => w.job);
@@ -500,6 +511,20 @@ function ui(now: number) {
                         .slice(0, 3)
                         .join(" / ")
                     : "Drag to pan · right drag to turn · pinch or scroll to zoom";
+  if (h && actions) {
+    const tester = active.find((w) => w.job === h.id);
+    const path = !passage
+      ? "No passage"
+      : passage.length === 3
+        ? "Direct passage"
+        : passage.length - 1 + " m around";
+    const help = tester
+      ? tester.name + " · " + tester.phase
+      : !passage
+        ? "Open a gate or breach a section"
+        : "Cross sends a free worker";
+    $("hint").textContent = path + " · " + help;
+  }
   if (h && !complete(h) && now >= until) {
     const crew = s.workers.find(
       (w) => w.job === h.id && w.phase !== "Clearing",
@@ -614,7 +639,7 @@ function ui(now: number) {
   if (h?.kind === "hall" && guild(s))
     $("hint").textContent =
       "Crew sets job priorities · " + capacity(s) + " beds available";
-  animate(s, now / 1000, list, !why, selected, quote?.cells ?? []);
+  animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage);
 }
 landscape();
 let last = performance.now(),
@@ -631,7 +656,7 @@ function frame(now: number) {
     for (const k of Object.keys(cam) as (keyof typeof cam)[])
       cam[k] += (target[k] - cam[k]) * 0.105;
   ui(now);
-  render(now / 1000, [land, moving], s);
+  render(now / 1000, [land, moving], s, guide);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
