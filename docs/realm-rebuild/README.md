@@ -17,6 +17,10 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. Timber is replenished automatically. Workers can share a path cell. The mill remains fixed.
 
+## Guildhall
+
+Build one guildhall, connect it to the mill and select **Crew**. Each villager can prefer building, harvesting or trading. They claim matching work before general dispatch and help with other jobs when free. Priorities persist in saves. The guildhall raises the worker limit to sixteen while connected. Cottages still supply the beds. The clock advances with simulation time.
+
 ## Development
 
 From this folder, use Node 25 and run `npm ci`, then `npm test` to compile TypeScript and test replay, parallel construction, gate closures, queued lots and repairs. With the local server running and Chrome installed, run `node settlement.mjs` for the full browser scenario. Add `--film` to record the interface at 1280 × 800. The test overwrites proof files. Run `node roads.mjs` to check market payment and persistent roads with touch input. The previous play.mjs script and palisade.webm are historical first-release artifacts.

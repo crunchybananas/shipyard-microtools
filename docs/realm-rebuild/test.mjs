@@ -175,3 +175,26 @@ import { road, mill, paved } from "./build/sim.js";
     "Grain is delivered before sale, returned on cancellation and preserved mid-haul",
   );
 }
+
+{
+  const s = initial();
+  const assign = () =>
+    step(s, { type: "assign", tick: s.tick, worker: 3, priority: "Build" });
+  assert.match(assign(), /guildhall/);
+  const build = (kind, x, z) =>
+    step(s, {
+      tick: s.tick,
+      type: "build",
+      plans: [{ kind, x, z, vertical: false }],
+    });
+  assert.equal(build("hall", 0, 0), "");
+  for (let i = 0; i < 400; i++) step(s);
+  assert.ok(complete(s.sites.at(-1)));
+  assert.equal(assign(), "");
+  assert.equal(build("home", -12, 6), "");
+  assert.equal(s.workers[2].job, 4);
+  assert.equal(s.workers[0].job, 0);
+  assert.ok(build("hall", 6, 6));
+  assert.equal(restore(JSON.stringify(s)).workers[2].priority, "Build");
+  console.log("Guildhall dispatch and saved worker preferences passed");
+}

@@ -1,5 +1,6 @@
 export const hz = 20;
 export const labels = {
+    hall: "Guildhall",
     home: "Cottage",
     farm: "Croft",
     market: "Market",
@@ -21,11 +22,19 @@ const names = [
     "Juna",
     "Ferra",
     "Cedric",
+    "Wren",
+    "Hestia",
+    "Quillan",
+    "Merek",
+    "Dahlia",
+    "Lilian",
 ];
+export const priorities = ["General", "Build", "Harvest", "Trade"];
 function worker(id, x, z) {
     return {
         id,
         name: names[id - 1],
+        priority: "General",
         x: x * 5,
         z: z * 5,
         job: 0,
@@ -90,6 +99,8 @@ export function reason(s, p) {
         return "Invalid plan";
     if (Math.abs(p.x) > 21 || p.z < -9 || p.z > 21)
         return "Outside the meadow";
+    if (p.kind === "hall" && s.sites.some((h) => h.kind === "hall"))
+        return "A guildhall is already planned";
     if (s.sites.some((h) => same(h, p)))
         return "Plot already reserved";
     return "";
@@ -219,8 +230,18 @@ function phase(w, p) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
+    if (c.type === "assign") {
+        const w = s.workers.find((a) => a.id === c.worker);
+        if (!w || !priorities.includes(c.priority))
+            return "Unknown assignment";
+        if (!guild(s))
+            return "Connect a finished guildhall to the mill";
+        w.priority = c.priority;
+        return "";
+    }
     if (c.type === "build") {
         if (!c.plans.length ||
+            c.plans.filter((p) => p.kind === "hall").length > 1 ||
             c.plans.some((p, i) => reason(s, p) || c.plans.slice(0, i).some((q) => same(q, p))))
             return "Choose vacant plots inside the meadow";
         for (const p of c.plans) {
@@ -326,6 +347,58 @@ function walk(s, w, goals) {
     }
     return false;
 }
+export function guild(s) {
+    return s.sites.find((h) => h.kind === "hall" && complete(h) && reachable(s, h));
+}
+export function capacity(s) {
+    const homes = s.sites.filter((h) => h.kind === "home" && complete(h) && reachable(s, h)).length;
+    return Math.min(guild(s) ? names.length : 10, 1 + 2 * homes);
+}
+function claimed(s, h) {
+    return s.workers.some((a) => a.job === h.id);
+}
+function project(s) {
+    return s.sites.find((h) => !complete(h) && !claimed(s, h) && reachable(s, h));
+}
+function service(s, kind) {
+    const available = s.grain -
+        2 * s.workers.filter((w) => w.phase === "Collecting grain").length;
+    return s.sites
+        .filter((h) => complete(h) &&
+        h.ready <= s.tick &&
+        (!kind || h.kind === kind) &&
+        (h.kind === "farm" || (h.kind === "market" && available >= 2)) &&
+        !claimed(s, h) &&
+        reachable(s, h))
+        .sort((a, b) => a.ready - b.ready || a.id - b.id)[0];
+}
+function take(w, h) {
+    w.job = h.id;
+    phase(w, !complete(h)
+        ? "To the mill"
+        : h.kind === "farm"
+            ? "To the croft"
+            : "Collecting grain");
+}
+// Specialists claim a matching job before general dispatch. Idle specialists
+// help on other tasks, and no assignment interrupts a load already in transit.
+function dispatch(s) {
+    if (!guild(s))
+        return;
+    for (const w of s.workers) {
+        if (w.priority === "General" ||
+            w.phase !== "Idle" ||
+            w.job ||
+            w.cargo ||
+            !connected(s, position(w)))
+            continue;
+        const h = w.priority === "Build"
+            ? project(s)
+            : service(s, w.priority === "Harvest" ? "farm" : "market");
+        if (h)
+            take(w, h);
+    }
+}
 function update(s, w) {
     if (w.phase === "Returning") {
         // A cancelled trip can end between two nodes. Retreat to the nearest node.
@@ -356,27 +429,10 @@ function update(s, w) {
         }
         if (!connected(s, position(w)))
             return;
-        const next = s.sites.find((h) => !complete(h) &&
-            !s.workers.some((a) => a.job === h.id) &&
-            reachable(s, h));
-        if (next) {
-            w.job = next.id;
-            phase(w, "To the mill");
-        }
-        else {
-            // Oldest request wins. A building can reserve only one courier.
-            const requests = s.sites.filter((h) => complete(h) &&
-                h.ready <= s.tick &&
-                (h.kind === "farm" || (h.kind === "market" && s.grain >= 2)) &&
-                !s.workers.some((a) => a.job === h.id) &&
-                reachable(s, h));
-            requests.sort((a, b) => a.ready - b.ready || a.id - b.id);
-            const job = requests[0];
-            if (!job)
-                return;
-            w.job = job.id;
-            phase(w, job.kind === "farm" ? "To the croft" : "Collecting grain");
-        }
+        const next = project(s) ?? service(s);
+        if (!next)
+            return;
+        take(w, next);
     }
     const h = s.sites.find((h) => h.id === w.job);
     switch (w.phase) {
@@ -494,13 +550,11 @@ function update(s, w) {
 export function step(s, c) {
     const error = c ? command(s, c) : "";
     s.tick++;
+    dispatch(s);
     for (const w of s.workers)
         update(s, w);
     if (s.tick % 200 === 0) {
-        const count = (kind) => s.sites.filter((h) => h.kind === kind && complete(h) && reachable(s, h))
-            .length;
-        if (s.grain >= 4 &&
-            s.workers.length < Math.min(names.length, 1 + 2 * count("home"))) {
+        if (s.grain >= 4 && s.workers.length < capacity(s)) {
             s.grain -= 4;
             s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
         }
@@ -533,8 +587,12 @@ export function restore(raw) {
         s.workers.some((w) => !Array.isArray(w.path) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
-    for (const w of s.workers)
+    for (const w of s.workers) {
         w.cargo ??= 0;
+        w.priority ??= "General";
+        if (!priorities.includes(w.priority))
+            throw Error("Unknown priority");
+    }
     for (const h of s.sites) {
         h.ready ??= s.tick;
         h.output ??= 0;

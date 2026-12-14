@@ -319,6 +319,7 @@ await Promise.all(
     "basket",
     "wheat",
     "market",
+    "hall",
   ].map(async (name) => {
     const res = await fetch(
       new URL("../models/" + name + ".bin", import.meta.url),
@@ -396,7 +397,14 @@ export function animate(
         : Math.max(
             0.08,
             (h.work / duration) *
-              { wall: 2.8, home: 5.6, market: 3.4, gate: 5.9, farm: 1.4 }[kind],
+              {
+                hall: 10.9,
+                wall: 2.8,
+                home: 5.6,
+                market: 3.4,
+                gate: 5.9,
+                farm: 1.4,
+              }[kind],
           );
     model(
       kind === "wall" ? "wall" + hp : kind === "home" ? "cottage" : kind,
@@ -405,6 +413,27 @@ export function animate(
       angle,
       limit,
     );
+    if (kind === "hall" && complete(h)) {
+      for (const side of [-1, 1])
+        for (const [period, radius] of [
+          [1200, 0.432],
+          [14400, 0.29],
+        ]) {
+          const a = (2 * Math.PI * s.tick) / period;
+          beam(
+            [x, 6.136, z + side * 0.99],
+            [
+              x + side * radius * Math.sin(a),
+              6.136 + radius * Math.cos(a),
+              z + side * 0.99,
+            ],
+            0.051,
+            0xffda7b,
+          );
+        }
+      const tip: V = [x + 1.38, 10.38, z + Math.sin(t * 2.4) * 0.167];
+      tri([x, 10.56, z], [x, 9.98, z], tip, 0xc63828);
+    }
     if (kind === "farm" && complete(h)) {
       const growth = Math.max(0.09, Math.min(1, 1 - (h.ready - s.tick) / 200));
       instances.push({ mesh: kit.get("wheat")!, x, z, angle, limit, growth });

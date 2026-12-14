@@ -2,6 +2,10 @@ import { cam, canvas, pick, render } from "./engine.js";
 import { landscape, land, moving, animate } from "./art.js";
 import {
   initial,
+  capacity,
+  guild,
+  priorities,
+  type Priority,
   hz,
   LocalTransport,
   reason,
@@ -61,7 +65,7 @@ let vertical = false,
   selected = 0,
   speed = 1,
   remove = 0;
-const kinds = ["home", "farm", "market", "wall", "gate"] as const;
+const kinds = ["home", "farm", "market", "hall", "wall", "gate"] as const;
 const plans = () =>
   mode ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1) : [];
 function clear() {
@@ -124,11 +128,12 @@ function tap(x: number, y: number) {
   }
   clear();
   // Intersect the pointer ray with the roof and footprint at successive heights.
-  for (let level = 7; level >= 0; level -= 0.25) {
+  for (let level = 10.5; level >= 0; level -= 0.25) {
     const point = pick(x, y, level);
     for (const h of s.sites) {
       const high = {
         home: 5,
+        hall: 10.5,
         market: 3.1,
         farm: 1.1,
         gate: 5.3,
@@ -140,7 +145,7 @@ function tap(x: number, y: number) {
         b = Math.abs(point.z - h.z);
       const hit = edge(h)
         ? (h.vertical ? b : a) < 3 && (h.vertical ? a : b) < 0.78
-        : Math.max(a, b) < 2.15;
+        : Math.max(a, b) < (h.kind === "hall" && level > 5 ? 1.1 : 2.15);
       if (hit) {
         selected = h.id;
         return;
@@ -266,7 +271,63 @@ window.onkeydown = (e) => {
 };
 let lastQuote: string = "",
   quote: ReturnType<typeof road> = null;
+const roster = document.querySelector<HTMLDialogElement>("#roster")!;
+function refreshRoster() {
+  const members = $("members");
+  if (!guild(s)) {
+    roster.close();
+    return;
+  }
+  $("capacity").textContent =
+    s.workers.length +
+    " workers · " +
+    capacity(s) +
+    " beds · " +
+    s.sites.filter((h) => !complete(h)).length +
+    " projects";
+  for (const w of s.workers) {
+    let row = document.getElementById("member" + w.id);
+    if (!row) {
+      row = document.createElement("label");
+      row.id = "member" + w.id;
+      const name = document.createElement("div");
+      name.textContent = w.name;
+      name.append(document.createElement("span"));
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", w.name + " priority");
+      for (const priority of priorities)
+        select.add(new Option(priority, priority));
+      select.value = w.priority;
+      select.onchange = () => {
+        if (!bus.pending)
+          bus.send({
+            type: "assign",
+            worker: w.id,
+            priority: select.value as Priority,
+            tick: s.tick,
+          });
+        else select.value = w.priority;
+      };
+      row.append(name, select);
+      members.append(row);
+    }
+    const action = w.blocked
+      ? "Waiting for access"
+      : w.cargo && !w.job
+        ? "Returning grain"
+        : w.phase;
+    const status = row.querySelector("span")!;
+    if (status.textContent !== action) status.textContent = action;
+  }
+}
+$("crew").onclick = () => {
+  if (!guild(s)) return note("Connect the guildhall to the mill");
+  $("members").replaceChildren();
+  refreshRoster();
+  roster.showModal();
+};
 function ui(now: number) {
+  if (roster.open) refreshRoster();
   const list = plans(),
     why = list.map((p) => reason(s, p)).find(Boolean);
   const h = s.sites.find((h) => h.id === selected);
@@ -292,10 +353,12 @@ function ui(now: number) {
     weather: actions && !!h?.hp,
     repair: actions && h!.hp < 2,
     cross: actions,
+    crew: h?.kind === "hall" && complete(h),
     pave: !!quote?.cost,
     remove: !!h && h.kind !== "mill",
   };
   for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
+  $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
   $("place").disabled = !!why || !!bus.pending;
@@ -394,6 +457,12 @@ function ui(now: number) {
         : s.coins < quote.cost
           ? "Trade grain at the market to pave this route"
           : "Paved routes cut travel time by 40%";
+  if (mode === "hall")
+    $("hint").textContent =
+      "Assign crew priorities and raise the worker limit to 16";
+  if (h?.kind === "hall" && guild(s))
+    $("hint").textContent =
+      "Crew sets job priorities · " + capacity(s) + " beds available";
   animate(s, now / 1000, list, !why, selected, quote?.cells ?? []);
 }
 landscape();

@@ -177,6 +177,57 @@
         font-size: 11px;
       }
     }
+    #roster {
+      background: #142d2e;
+      color: #fcf1cf;
+      border: 1px solid #cfaf6e66;
+      border-radius: 16px;
+      width: min(92vw, 460px);
+      padding: 18px;
+      max-height: 80vh;
+    }
+    #roster::backdrop {
+      background: #0c202577;
+    }
+    #roster h2 {
+      margin: 4px 0;
+      font: 26px Georgia;
+    }
+    #roster p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #ecd8aa;
+    }
+    #roster form {
+      float: right;
+    }
+    #roster label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #f7d18236;
+      padding: 7px 0;
+    }
+    #roster label span {
+      font-size: 12px;
+      display: block;
+      color: #e3ceaa;
+      margin-top: 3px;
+    }
+    #roster select {
+      background: #203f40;
+      border-radius: 8px;
+      color: #ffdb95;
+      border: 1px solid #758682;
+      padding: 9px;
+      font-size: 14px;
+    }
+    @media (max-width: 390px) {
+      footer button {
+        padding: 10px 6px;
+        font-size: 11px;
+      }
+    }
   </style>
   <canvas></canvas>
   <header>
@@ -195,13 +246,25 @@
   </aside>
   <footer>
     <button id="home">Cottage</button><button id="farm">Croft</button
-    ><button id="market">Market</button><button id="wall">Wall</button
-    ><button id="gate">Gate</button> <button id="less">−</button
-    ><button id="more">+</button><button id="rotate">Rotate</button>
-    <button id="place">Build</button><button id="cross">Cross</button
-    ><button id="toggle"></button><button id="weather">Storm</button
-    ><button id="repair">Repair</button><button id="pave"></button
+    ><button id="market">Market</button><button id="hall">Guildhall</button
+    ><button id="wall">Wall</button><button id="gate">Gate</button>
+    <button id="less">−</button><button id="more">+</button
+    ><button id="rotate">Rotate</button> <button id="place">Build</button
+    ><button id="cross">Cross</button><button id="toggle"></button
+    ><button id="weather">Storm</button><button id="repair">Repair</button
+    ><button id="crew">Crew</button><button id="pave"></button
     ><button id="remove">Remove</button><button id="cancel">Back</button>
   </footer>
+  <dialog id="roster" aria-labelledby="guildTitle">
+    <form method="dialog"><button>Done</button></form>
+    <small>Oakmoot Guildhall</small>
+    <h2 id="guildTitle">Crew priorities</h2>
+    <p id="capacity"></p>
+    <p>
+      Choose who takes each job first. Workers finish their current trip and
+      help elsewhere when free.
+    </p>
+    <div id="members"></div>
+  </dialog>
   <script type="module" src="build/main.js"></script>
 </html>
