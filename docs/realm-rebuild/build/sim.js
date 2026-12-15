@@ -266,6 +266,38 @@ export function bridgeOpen(s) {
 export function reachable(s, h) {
     return approach(h).some((p) => connected(s, p));
 }
+// Compare the actual network on the two sides of one gate order. A
+// queued wall isn't solid yet. Rebuild this preview on topology or plan
+// changes, but measure worker positions live without flooding the map again.
+export function previewGate(s, h) {
+    if (h.kind !== "gate" || !complete(h) || !h.hp)
+        return;
+    const other = {
+        ...s,
+        sites: s.sites.map((a) => (a === h ? { ...a, open: !h.open } : a)),
+    };
+    const opened = h.open ? s : other, shut = h.open ? other : s;
+    const [a, b] = approach(h);
+    const path = route(shut, a, [b]);
+    const sites = s.sites.filter((p) => p !== h &&
+        p.kind !== "mill" &&
+        (!edge(p) || !complete(p)) &&
+        reachable(opened, p) &&
+        !reachable(shut, p));
+    const bridge = bridgeOpen(opened) && !bridgeOpen(shut);
+    const closed = { ...h, open: false };
+    return {
+        closing: h.open,
+        sites,
+        bridge,
+        detour: path ? [a, ...path] : null,
+        busy: () => h.open && occupied(s, closed),
+        workers: () => s.workers.filter((w) => {
+            const p = { x: Math.round(w.x / 5), z: Math.round(w.z / 5) };
+            return connected(opened, p) && !connected(shut, p);
+        }),
+    };
+}
 // Forecast completed projects without advancing ticks or modifying the town.
 export function forecastTown(s, plans = []) {
     const before = {
@@ -838,6 +870,7 @@ function update(s, w) {
         phase(w, "Idle");
     }
     if (w.blocked &&
+        w.revision === s.revision &&
         (w.phase === "To the stack" ||
             w.phase === "To the mill" ||
             w.phase === "Carrying timber")) {
@@ -845,6 +878,7 @@ function update(s, w) {
         phase(w, "Idle");
     }
     if (w.blocked &&
+        w.revision === s.revision &&
         !w.cargo &&
         [
             "To the quarry",

@@ -853,9 +853,9 @@ function drawStreet({ cells, stops, shared }) {
     disk(head, 0.42, dark);
     disk(head, 0.26, 0xffffd3);
 }
-function drawPassage(path) {
+function drawPassage(path, alt = false) {
     for (const darkEdge of [true, false]) {
-        const color = darkEdge ? 0x113035 : 0x50ffda;
+        const color = darkEdge ? 0x113035 : alt ? 0xffbd49 : 0x50ffda;
         const r = darkEdge ? 0.092 : 0.053;
         for (let j = 1; j < path.length; j++) {
             const p = path[j], a = path[j - 1];
@@ -864,7 +864,7 @@ function drawPassage(path) {
                 0.13,
                 a.z + (p.z - a.z) * f - (p.x - a.x) * k,
             ];
-            const t = darkEdge ? 0.085 : 0.123;
+            const t = (darkEdge ? 0.085 : 0.123) + (alt ? 0.12 : 0);
             quad(along(t, r), along(t, -r), along(1 - t, -r), along(1 - t, r), color);
         }
         for (const p of [path[0], path.at(-1)]) {
@@ -877,6 +877,30 @@ function drawPassage(path) {
             for (let i = 0; i < 16; i++)
                 tri([p.x, 0.13, p.z], rim(i), rim(i + 1), color);
         }
+    }
+}
+let lastGate;
+function drawGateChange(change) {
+    if (change.closing && change.detour)
+        drawPassage(change.detour, true);
+    // Four corners recall a plot boundary, leaving the building visible.
+    for (const site of change.sites) {
+        const r = edge(site) ? 0.73 : 2.32;
+        for (const i of [-1, 1])
+            for (const j of [-1, 1]) {
+                for (const dark of [true, false]) {
+                    const c = dark ? 0x162328 : change.closing ? 0xff7960 : 0x51ffd2;
+                    const width = dark ? 0.146 : 0.083;
+                    const len = r * (dark ? 0.45 : 0.42);
+                    const at = (u, v) => [
+                        site.x + i * (r - u),
+                        0.15,
+                        site.z + j * (r - v),
+                    ];
+                    quad(at(-width, -width), at(len, -width), at(len, width), at(-width, width), c);
+                    quad(at(-width, width), at(width, width), at(width, len), at(-width, len), c);
+                }
+            }
     }
 }
 // Draw the planning guides last. The same ground positions feed pick(), so
@@ -977,7 +1001,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
@@ -985,7 +1009,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         cornerRevision = -1;
         lastWorld = s;
     }
-    if (lastStreet !== street ||
+    if (lastGate !== gateChange ||
+        lastStreet !== street ||
         lastLayout !== cut ||
         lastGuide !== passage ||
         lastTrace !== trace?.draft ||
@@ -998,8 +1023,13 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             drawLayout(s, plans, cut);
         else if (trace)
             drawTrace(trace);
-        else if (passage)
-            drawPassage(passage);
+        else {
+            if (gateChange)
+                drawGateChange(gateChange);
+            if (passage)
+                drawPassage(passage);
+        }
+        lastGate = gateChange;
         lastTrace = trace?.draft;
         editingGates = !!trace?.gates;
         flush(guide);

@@ -212,6 +212,15 @@
       width: max-content;
       max-width: 98vw;
     }
+    #toggle.risk {
+      color: #ffdfc5;
+      border-color: #f28c61;
+      background: #793829;
+    }
+    #hint.access {
+      font-weight: 600;
+      text-wrap: balance;
+    }
     footer .lot {
       width: min(90px, calc((98vw - 52px) / 8));
       padding: 4px 2px 8px;
@@ -439,7 +448,7 @@
       }
     }
     @media (max-height: 500px) {
-      #hint:not(.residents) {
+      #hint:not(.residents, .access) {
         display: none;
       }
       aside {

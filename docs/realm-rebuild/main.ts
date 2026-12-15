@@ -53,6 +53,7 @@ import {
   center,
   enclosure,
   accessLoss,
+  previewGate,
   line,
   labels,
   complete,
@@ -549,6 +550,7 @@ window.onkeydown = (e) => {
   if (e.key.toLowerCase() === "r") rotate();
 };
 let lastQuote: string = "",
+  gateChange: ReturnType<typeof previewGate>,
   passage: Point[] | null = null,
   quote: ReturnType<typeof road> = null;
 const roster = document.querySelector<HTMLDialogElement>("#roster")!;
@@ -742,9 +744,10 @@ function ui(now: number) {
   const h = s.sites.find((h) => h.id === selected);
   const barrier = !!h && edge(h);
   const actions = barrier && complete(h!);
-  const quoteKey = selected + "/" + s.revision;
+  const quoteKey = selected + "/" + s.revision + "/" + s.next;
   if (quoteKey !== lastQuote) {
     quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
+    gateChange = h ? previewGate(s, h) : undefined;
     passage = null;
     if (h && actions) {
       const side = (i: number) => ({
@@ -916,6 +919,8 @@ function ui(now: number) {
                         : navigator.maxTouchPoints
                           ? "Drag to pan · pinch to zoom · slide two fingers to turn"
                           : "Drag to pan · right drag to turn · scroll to zoom";
+  $("hint").classList.remove("access");
+  $("toggle").classList.remove("risk");
   if (h && actions) {
     const tester = active.find((w) => w.job === h.id);
     const path = !passage
@@ -929,6 +934,39 @@ function ui(now: number) {
         ? "Open a gate or breach a section"
         : "Cross sends a free worker";
     $("hint").textContent = path + " · " + help;
+    if (gateChange) {
+      const { closing, sites, bridge, detour } = gateChange;
+      const workers = gateChange.workers();
+      const summary = [
+        workers.length === 1
+          ? workers[0].name
+          : workers.length
+            ? workers.length + " workers"
+            : "",
+        sites.length === 1
+          ? labels[sites[0].kind]
+          : sites.length
+            ? sites.length + " sites"
+            : "",
+        bridge ? "Bridge" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const hint = $("hint");
+      const busy = gateChange.busy();
+      if (busy) hint.textContent = "Wait for the crossing to clear";
+      else if (summary) {
+        hint.textContent = (closing ? "Cuts off " : "Reconnects ") + summary;
+        $("toggle").classList.toggle("risk", closing);
+      } else if (detour && closing)
+        hint.textContent =
+          "Closing adds a detour · " + (detour.length - 1) + " m around";
+      else if (!detour && closing)
+        hint.textContent = "Closing seals this passage";
+      if (tester && now >= until)
+        $("status").textContent += " · " + tester.name;
+      hint.classList.add("access");
+    }
   }
   if (h && !complete(h) && now >= until) {
     const crew = s.workers.find(
@@ -1284,6 +1322,7 @@ function ui(now: number) {
     trace,
     layout ? report?.cut : undefined,
     streetQuote,
+    gateChange,
   );
 }
 const icons = buildingIcons();

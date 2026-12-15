@@ -2492,3 +2492,101 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     { low, peak, extent },
   );
 }
+{
+  const { court } = await import("./gate-access.mjs");
+  const { previewGate } = await import("./build/sim.js");
+  const send = (s, type, data) => step(s, { tick: s.tick, type, ...data });
+  const wait = (s, n) => {
+    while (n-- > 0) step(s);
+  };
+  const district = court();
+  const gate = district.sites[2];
+  const report = previewGate(district, gate);
+  assert.deepEqual(
+    report.workers().map((w) => w.name),
+    ["Ivor", "Petra"],
+  );
+  assert.deepEqual(
+    report.sites.map((h) => h.id),
+    [2],
+  );
+  assert.equal(report.detour, null);
+  assert.equal(report.bridge, false);
+  assert.equal(
+    send(district, "build", {
+      plans: [{ kind: "hall", x: 0, z: 6, vertical: false }],
+    }),
+    "",
+  );
+  assert.deepEqual(
+    previewGate(district, gate).sites.map((h) => h.id),
+    [2, 11],
+  );
+  const two = court(true);
+  const alt = previewGate(two, two.sites[2]);
+  assert.equal(alt.detour.length, 13);
+  assert.deepEqual(alt.sites, []);
+  assert.deepEqual(alt.workers(), []);
+  assert.equal(send(two, "toggle", { id: 3 }), "");
+  assert.deepEqual(
+    route(two, alt.detour[0], [alt.detour.at(-1)]),
+    alt.detour.slice(1),
+  );
+  const millCourt = initial();
+  assert.equal(
+    send(
+      millCourt,
+      "build",
+      enclosure(millCourt, { x: -6, z: -6 }, { x: -6, z: -6 }),
+    ),
+    "",
+  );
+  wait(millCourt, 900);
+  assert.ok(previewGate(millCourt, millCourt.sites[2]).bridge);
+  let clear = 0,
+    blocked = 0,
+    instant = 0,
+    returned = 0;
+  for (let i = 0; i < 150; i++) {
+    const s = restore(JSON.stringify(district));
+    const hint = previewGate(s, s.sites[2]);
+    const busy = hint.busy();
+    const err = send(s, "toggle", { id: 3 });
+    assert.equal(err, busy ? "Wait for the crossing to clear" : "");
+    if (busy) blocked++;
+    else {
+      clear++;
+      const w = s.workers[0];
+      const hauling = w.phase === "Carrying timber" && w.blocked;
+      const shut = restore(JSON.stringify(s));
+      assert.equal(send(s, "toggle", { id: 3 }), "");
+      if (hauling) {
+        instant++;
+        assert.equal(w.job, 11);
+        assert.equal(w.timber, 1);
+        assert.equal(w.blocked, false);
+        assert.equal(w.phase, "Carrying timber");
+      }
+      wait(s, 500);
+      assert.ok(s.sites.every(complete));
+      if (i % 5 === 0) {
+        wait(shut, 250);
+        if (!complete(shut.sites.at(-1)) && shut.sites[0].stock) returned++;
+        assert.equal(send(shut, "toggle", { id: 3 }), "");
+        const replay = restore(JSON.stringify(shut));
+        wait(shut, 580);
+        wait(replay, 580);
+        assert.deepEqual(replay, shut);
+        assert.ok(shut.sites.every(complete));
+        assert.ok(shut.workers.every((w) => !w.timber));
+        assert.equal(shut.sites[0].stock, 0);
+      }
+    }
+    step(district);
+  }
+  assert.ok(clear && blocked && instant && returned);
+  console.log(
+    "Gate previews, detours and closure during construction deliveries",
+    { clear, blocked, instant, returned },
+  );
+}
