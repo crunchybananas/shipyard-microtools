@@ -2363,3 +2363,57 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Four cottage models, four headings, chimney picking and resident clearance passed",
   );
 }
+
+{
+  const { hearths, smokeVertices, houses } = await import("./build/houses.js");
+  const { lamps } = await import("./build/lighting.js");
+  for (let paint = 0; paint < 4; paint++)
+    for (let facing = 0; facing < 4; facing++) {
+      const s = initial();
+      const h = s.sites[1];
+      h.paint = paint;
+      h.facing = facing;
+      const sources = hearths(s);
+      const { flue, pots, height } = houses[paint];
+      assert.equal(sources.length, pots);
+      const vertices = smokeVertices(sources);
+      assert.equal(vertices.length, pots * 24 * 6 * 9);
+      assert.ok(vertices.every(Number.isFinite));
+      for (const [i, p] of sources.entries()) {
+        assert.equal(p.y, height);
+        const a = (facing * Math.PI) / 2,
+          du = (p.x - h.x) * Math.cos(a) + (p.z - h.z) * Math.sin(a),
+          dv = (p.z - h.z) * Math.cos(a) - (p.x - h.x) * Math.sin(a);
+        assert.ok(
+          Math.abs(du - flue[0] - (pots === 1 ? 0 : i === 0 ? -0.145 : 0.145)) <
+            1e-6,
+        );
+        assert.ok(Math.abs(dv - flue[1]) < 1e-6);
+      }
+      assert.deepEqual(hearths(restore(JSON.stringify(s))), sources);
+      assert.equal(step(s, { type: "remove", tick: s.tick, id: h.id }), "");
+      assert.deepEqual(hearths(s), []);
+    }
+  const s = initial();
+  assert.equal(
+    step(s, {
+      type: "build",
+      tick: 0,
+      plans: [{ kind: "home", x: 0, z: 0, paint: 3, vertical: false }],
+    }),
+    "",
+  );
+  while (!complete(s.sites[2]) && s.tick < 400) step(s);
+  assert.ok(complete(s.sites[2]));
+  assert.equal(s.workers.length, 3);
+  assert.equal(hearths(s).length, 2);
+  assert.equal(lamps(s).at(-1).radius, 1.52);
+  const prev = s.revision;
+  while (s.workers.length < 4 && s.tick < 600) step(s);
+  assert.equal(s.revision, prev);
+  assert.equal(hearths(s).length, 3);
+  assert.equal(lamps(s).at(-1).radius, 3.35);
+  console.log(
+    "Resident fires, first arrival, lantern spill and removal in 16 cottage orientations passed",
+  );
+}

@@ -1,3 +1,4 @@
+import { occupied } from "./houses.js";
 import { edge, paved, toll, complete } from "./sim.js";
 import { deck } from "./terrain.js";
 // One game minute per second at normal speed, matching the guild clock.
@@ -24,12 +25,16 @@ export function daylight(tick, look) {
     return { dir: dir.map((v) => v / norm), day, dusk, night };
 }
 let cached;
-let rev = -1, next = -1;
+let population = -1, rev = -1, next = -1;
 let lights = [];
 export function lamps(s) {
-    if (s === cached && s.revision === rev && s.next === next)
+    if (s === cached &&
+        s.revision === rev &&
+        s.next === next &&
+        s.workers.length === population)
         return lights;
     cached = s;
+    population = s.workers.length;
     rev = s.revision;
     next = s.next;
     lights = [];
@@ -75,10 +80,11 @@ export function lamps(s) {
         if (h.kind === "mill")
             put(-0.837, 1.92, 1.949, 3.84);
         if (h.kind === "home") {
+            const radius = occupied(s, h.id) ? 3.35 : 1.52;
             if ((h.paint & 3) === 3)
-                put(0, 2.198, 2.494, 3.35);
+                put(0, 2.198, 2.494, radius);
             else
-                put(0.56, 1.76, 2.014, 3.35);
+                put(0.56, 1.76, 2.014, radius);
         }
         if (h.kind === "market")
             for (const k of [-1, 1])

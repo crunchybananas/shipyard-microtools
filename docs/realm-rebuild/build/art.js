@@ -1,4 +1,4 @@
-import { houses } from "./houses.js";
+import { houses, occupied } from "./houses.js";
 import { panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft } from "./picking.js";
@@ -305,8 +305,8 @@ async function loadModel(name) {
     mesh.upload(vertices);
     kit.set(name, mesh);
 }
-function model(name, x, z, angle = 0, limit = 500) {
-    instances.push({ mesh: kit.get(name), x, z, angle, limit });
+function model(name, x, z, angle = 0, limit = 500, cold = false) {
+    instances.push({ mesh: kit.get(name), x, z, angle, limit, cold });
 }
 export function crewIcons() {
     return dyes.map((_, i) => {
@@ -1176,7 +1176,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 ? "wall" + hp
                 : kind === "home"
                     ? cottages[h.paint & 3]
-                    : kind, x, z, angle, limit);
+                    : kind, x, z, angle, limit, kind === "home" && !occupied(s, h.id));
         if (kind === "market" && complete(h) && h.exporting) {
             model("marketstaff", x, z);
             riverBanner(x - 1.83, z - 0.26, t);

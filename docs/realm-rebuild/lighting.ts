@@ -1,3 +1,4 @@
+import { occupied } from "./houses.js";
 import { edge, paved, toll, complete, type State } from "./sim.js";
 import { deck } from "./terrain.js";
 
@@ -35,12 +36,20 @@ export type Lamp = {
   post?: { x: number; z: number };
 };
 let cached: State | undefined;
-let rev = -1,
+let population = -1,
+  rev = -1,
   next = -1;
 let lights: Lamp[] = [];
 export function lamps(s: State) {
-  if (s === cached && s.revision === rev && s.next === next) return lights;
+  if (
+    s === cached &&
+    s.revision === rev &&
+    s.next === next &&
+    s.workers.length === population
+  )
+    return lights;
   cached = s;
+  population = s.workers.length;
   rev = s.revision;
   next = s.next;
   lights = [];
@@ -88,8 +97,9 @@ export function lamps(s: State) {
     if (h.kind === "wood") put(-0.22, 1.596, 0.915, 2.94);
     if (h.kind === "mill") put(-0.837, 1.92, 1.949, 3.84);
     if (h.kind === "home") {
-      if ((h.paint & 3) === 3) put(0, 2.198, 2.494, 3.35);
-      else put(0.56, 1.76, 2.014, 3.35);
+      const radius = occupied(s, h.id) ? 3.35 : 1.52;
+      if ((h.paint & 3) === 3) put(0, 2.198, 2.494, radius);
+      else put(0.56, 1.76, 2.014, radius);
     }
     if (h.kind === "market")
       for (const k of [-1, 1]) put(k * 1.68, 2.06, 1.48, 3);

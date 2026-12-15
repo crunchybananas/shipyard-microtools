@@ -1,3 +1,4 @@
+import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
 import { edge, paved, type State, type Point } from "./sim.js";
@@ -20,7 +21,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
@@ -138,6 +139,21 @@ void main(){
     C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
   }
  }
+ if(mode==6){
+   // The lower column rises in a narrow thread before the valley breeze
+   // catches it. Sample gusts at emission time so eddies travel upwards.
+   float age=fract(t*.213+c.y+n.z);
+   float born=t-age*4.695;
+   float gust=born*1.3-dot(p.xz,vec2(.27,.153));
+   float h=age*(2.74+age*1.31);
+   float spread=age*age;
+   float drift=spread*(2.27+.55*sin(gust));
+   P=p+vec3(drift+.33*age*sin(gust*2.7+h),h,drift*.43+.4*age*cos(gust*2.1));
+   float size=.155+age*(.61+age*.76);
+   P+=size*(R*n.x+U*n.y);
+   N=vec3(n.xy,age);
+   C=c;
+ }
  vec3 d=P-eye;
  float z=dot(d,F);
  gl_Position=mode==1?vec4(light(P),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
@@ -183,6 +199,19 @@ void main(){
   sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
   sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
   frag=vec4(sky,1);return;
+ }
+ if(mode==6){
+   float age=N.z;
+   vec2 uv=N.xy;
+   vec2 q=uv*1.81+vec2(C.y*14.+C.z*3.,age*2.23);
+   float billow=noise(q)+.48*noise(q*2.8+age*2.)+.19*noise(q*6.);
+   float feather=1.-smoothstep(.03,.95,length(uv)+.47*(.79-billow));
+   float alpha=.35*C.x*feather*smoothstep(0.,.029,age)*(1.-smoothstep(.04,.95,age));
+   alpha*=smoothstep(nearPlane,nearPlane+2.,length(P-eye));
+   vec3 plume=mix(vec3(.46,.5,.63),vec3(.96,.936,.87),day);
+   plume+=dusk*vec3(.23,.095,.014);
+   frag=vec4(plume*(.86+.14*billow),alpha);
+   return;
  }
  if(mode==3){frag=vec4(C,1);return;}
  if(P.y>cutoff)discard;
@@ -329,8 +358,10 @@ void main(){
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
    col+=(max(albedo,vec3(0.))*.87+.23)*vec3(1.27,.66,.197)*intensity;
    col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
-   if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38)
-    col=mix(col,vec3(1.22,.754,.291),lampsOn);
+   if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38){
+    vec3 glass=cold?vec3(.121,.19,.26)+.07*sh:vec3(1.22,.754,.291);
+    col=mix(col,glass,lampsOn);
+   }
  }
  if(C.r>1.)col=C;
  if(mode==4)col=pow(col,vec3(.83))*1.2;
@@ -467,6 +498,30 @@ export class PlantMesh extends Mesh {
     gl.uniform1i(loc("floraKind"), 0);
   }
 }
+const smoke = new Mesh();
+let lastHearths: State | undefined,
+  lastRevisionFire = -1,
+  lastPopulation = -1;
+function drawSmoke(s: State) {
+  if (
+    lastHearths !== s ||
+    lastRevisionFire !== s.revision ||
+    lastPopulation !== s.workers.length
+  ) {
+    lastHearths = s;
+    lastRevisionFire = s.revision;
+    lastPopulation = s.workers.length;
+    smoke.upload(smokeVertices(hearths(s)));
+  }
+  if (!smoke.count) return;
+  gl.uniform1i(loc("mode"), 6);
+  gl.depthMask(false);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+  smoke.draw();
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+}
 const sky = new Mesh();
 sky.upload([
   -1, -1, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0,
@@ -542,6 +597,7 @@ export const instances: {
   reaped?: number;
   preview?: boolean | "gate";
   focus?: boolean;
+  cold?: boolean;
   coat?: [number, number];
 }[] = [];
 function pose(
@@ -591,7 +647,9 @@ function drawAll(meshes: Mesh[], shadow = false) {
       m.focus,
       m.coat,
     );
+    if (m.cold) gl.uniform1i(loc("cold"), 1);
     m.mesh.draw();
+    if (m.cold) gl.uniform1i(loc("cold"), 0);
   }
   pose();
 }
@@ -859,6 +917,7 @@ export function render(
   sky.draw();
   gl.uniform1i(loc("mode"), 0);
   drawAll(meshes);
+  drawSmoke(state);
   // A selected wall's crossing plan stays legible beneath roofs and arches.
   if (guide.count) {
     gl.disable(gl.DEPTH_TEST);

@@ -1,3 +1,5 @@
+import { complete, type State } from "./sim.js";
+
 // Measured in the same local axes as models/houses.py. The ridge and
 // springing line locate the temporary roof trusses during construction.
 export const houses = [
@@ -11,7 +13,7 @@ export const houses = [
   },
   {
     mesh: "loft",
-    height: 6.62,
+    height: 6.59,
     ridge: 5.876,
     eave: 2.609,
     flue: [-0.723, -1.148],
@@ -34,3 +36,47 @@ export const houses = [
     pots: 1,
   },
 ] as const;
+
+// One fire per household, regardless of how many villagers are at work.
+// Derive it from the bed assignments so removing or restoring a house is
+// immediately reflected in the skyline.
+export const occupied = (state: State, id: number) =>
+  state.workers.some((w) => w.home === id);
+export function hearths(state: State) {
+  const sources = [];
+  for (const h of state.sites) {
+    if (h.kind !== "home" || !complete(h) || !occupied(state, h.id)) continue;
+    const { height, flue, pots } = houses[h.paint & 3];
+    const a = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+    for (const offset of pots === 1 ? [0] : [-0.145, 0.145]) {
+      const u = flue[0] + offset,
+        v = flue[1];
+      sources.push({
+        x: h.x + u * Math.cos(a) - v * Math.sin(a),
+        y: height,
+        z: h.z + u * Math.sin(a) + v * Math.cos(a),
+        density: pots === 1 ? 1 : 0.61,
+        phase: (h.id * 0.61803399 + offset) % 1,
+      });
+    }
+  }
+  return sources;
+}
+
+export function smokeVertices(sources: ReturnType<typeof hearths>) {
+  const data: number[] = [];
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  for (const { x, y, z, density, phase } of sources) {
+    for (let i = 0; i < 24; i++)
+      for (const [u, v] of corners)
+        data.push(x, y, z, u, v, i / 24, density, phase, i);
+  }
+  return data;
+}

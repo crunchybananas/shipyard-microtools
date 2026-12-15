@@ -39,7 +39,7 @@ The original sixteen-bar theme alternates plucked strings and a flute melody wit
 
 The clock next to Realm starts at 09:15. A day lasts 24 minutes at 1× speed. Tap the clock to cycle through Day, Dusk, Night and the live clock. A fixed view changes the lighting on this device only. The simulation and guildhall hands keep moving. Returning to live lighting follows the saved tick.
 
-Finished houses, markets, the mill, gates and the guildhall add lamps. Workers carry their own lanterns after dark. Light pools approximate spill across surfaces without checking every wall for occlusion.
+Finished houses, markets, the mill, gates and the guildhall add lamps. An empty cottage has a small porch light. As soon as the first resident moves in, the windows glow, the porch light reaches farther and smoke rises from the chimney. The fire stays lit while residents work. Its presence follows the saved bed assignments. The moving wisps use local animation time and are omitted from river reflections. Workers carry their own lanterns after dark. Light pools approximate spill across surfaces without checking every wall for occlusion.
 
 ## Building progress
 
@@ -82,6 +82,10 @@ Three workers start by the mill. The mill houses one permanent resident and each
 Each design has its own Blender model. Hearth has rounded terracotta shingles and shutters. Slate loft has paired dormers and a projecting bay. Gallery has a covered balcony and a hanging banner. Porch has a thatched roof and flowering trellis. The temporary roof frames follow the pitch of the selected house.
 
 Run `node cottages.mjs --shot` to place the four homes through the building menu, wait for workers to finish them, save, reload and select each one on desktop and emulated touch. Rebuild the models from `models/houses.py` with `blender -b -t 4 -P models/craft.py -- --houses-only`.
+
+[Empty thatched cottage](vacant.jpg) · [After the tenth arrival](occupied.jpg) · [After reload](residents.jpg)
+
+Run `node hearths.mjs --shot` to grow a row of cottages and two crofts to nine residents in the simulation, then watch the tenth arrival in Chrome. The test samples the actual image of the porch windows at night before the arrival, after it and after reloading.
 
 [Villagers on a phone](households.jpg) · [Back at the cottage](doorstep.jpg)
 
