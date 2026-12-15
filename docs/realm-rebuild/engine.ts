@@ -1,6 +1,6 @@
 import { deck } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
-import { paved, type State, type Point } from "./sim.js";
+import { edge, paved, type State, type Point } from "./sim.js";
 import { height } from "./terrain.js";
 export type V = [number, number, number];
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -23,7 +23,8 @@ uniform vec4 watching;
 uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform float growth; uniform float cutoff;uniform bool preview,inFocus;
 uniform highp int mode;
 uniform highp sampler2D paths;
-vec2 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rg;}
+vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
+uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
@@ -46,6 +47,8 @@ shader(
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
+layout(location=3) in vec4 root;
+layout(location=4) in vec4 style;
 out vec3 P,N,C;
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
@@ -77,10 +80,25 @@ void main(){
  }
  P.yz=swing*vec2(P.y-joint.z,P.z)+vec2(joint.z+joint.w,0.);
  P.xz=rot*P.xz+placement.xy;N.yz=swing*N.yz;N.xz=rot*N.xz;C=c;
- // Tufts and flowers retreat as feet compact the soil.
- if(c.r>2.){
-   C.r-=3.;
-   P.y-=smoothstep(.22,.64,surface(P.xz).r)*.43;
+ if(floraKind!=0){
+   mat2 spin=mat2(style.x,style.y,-style.y,style.x);
+   P=root.xyz+p*root.w;
+   P.xz=spin*(p.xz*root.w)+root.xz;
+   N=n;N.xz=spin*n.xz;
+   C=min(vec3(.998),c*style.z*vec3(1.+style.w,1.,1.-style.w*.76));
+   // Wind propagates across the valley in overlapping bands. Roots stay fixed.
+   float wave=sin(dot(root.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
+   if(floraKind==1){
+     vec3 soil=surface(root.xz);
+     float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
+     float h=max(0.,p.y)*root.w;
+     P.xz+=vec2(.93,.32)*wave*h*h*.53;
+     P.y-=cleared*(.19+h);
+     C*=mix(.69,1.09,smoothstep(.01,.214,h));
+   }else{
+     float sway=max(0.,p.y)*max(0.,p.y)*root.w*.013;
+     P.xz+=vec2(.85,.33)*sway*wave;
+   }
  }
  if(growth<1.1){
   P.y=.1+(P.y-.1)*growth;
@@ -156,11 +174,12 @@ void main(){
  if(distance(C,vec3(143.,165.,68.)/255.)<.001){
   float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
   albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
-  vec2 traffic=surface(P.xz);
+  vec3 traffic=surface(P.xz);
   float rough=noise(P.xz*4.)*.19+grain*.08;
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
   vec3 dust=mix(vec3(.56,.38,.21),vec3(.85,.68,.44),grain*.43+noise(P.xz*2.)*.57);
-  albedo=mix(albedo,dust,wear);
+  albedo=mix(albedo,dust,max(wear,smoothstep(.25,.76,traffic.b-rough)*.63));
+  albedo*=1.-.25*smoothstep(.25,.91,traffic.b);
   if(traffic.g>.19){
     vec2 tiles=P.xz*vec2(2.6,4.2);
     tiles.x+=mod(floor(tiles.y),2.)*.5;
@@ -172,6 +191,8 @@ void main(){
     albedo=mix(albedo,stone,smoothstep(.20,.46,traffic.g-rough*.36));
   }
   albedo=mix(vec3(.57,.51,.36),albedo,smoothstep(-.48,-.07,P.y));
+ }else if(floraKind!=0){
+   albedo*=.88+grain*.22;
  }else{
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
   albedo*=.84+grain*.17+wood*.16;
@@ -181,6 +202,10 @@ void main(){
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
  vec3 col=albedo*(ambient+direct*max(dot(N,L),0.)*sh);
+ if(floraKind!=0){
+    float through=pow(max(0.,dot(d,L)),3.);
+    col+=albedo*day*sh*(.065+.25*through);
+ }
  if(C.r<0.){
  // The current bends with the same river bed as terrain.ts.
  float bend=P.z+24.+5.*sin(P.x*.12);
@@ -258,13 +283,48 @@ export class Mesh {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
     this.count = data.length / 9;
   }
-  draw() {
+  protected bind() {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     for (let i = 0; i < 3; i++) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
     }
+  }
+  draw() {
+    this.bind();
     gl.drawArrays(gl.TRIANGLES, 0, this.count);
+  }
+}
+// Each placement costs eight floats regardless of the branching detail.
+export class PlantMesh extends Mesh {
+  private roots = gl.createBuffer();
+  readonly copies: number;
+  constructor(
+    vertices: number[],
+    roots: number[],
+    private ground: boolean,
+  ) {
+    super();
+    this.upload(vertices);
+    this.copies = roots.length / 8;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(roots), gl.STATIC_DRAW);
+  }
+  draw() {
+    this.bind();
+    gl.uniform1i(loc("floraKind"), this.ground ? 1 : 2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
+    for (let i = 3; i <= 4; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 3) * 16);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, this.copies);
+    for (let i = 3; i <= 4; i++) {
+      gl.vertexAttribDivisor(i, 0);
+      gl.disableVertexAttribArray(i);
+    }
+    gl.uniform1i(loc("floraKind"), 0);
   }
 }
 const sky = new Mesh();
@@ -371,23 +431,31 @@ function drawAll(meshes: Mesh[], shadow = false) {
 }
 // One border texel on each side keeps the paths from bleeding onto the hills.
 const pathMap = gl.createTexture(),
-  pixels = new Uint8Array(48 * 36 * 2);
+  pixels = new Uint8Array(48 * 36 * 4);
 gl.activeTexture(gl.TEXTURE1);
 gl.bindTexture(gl.TEXTURE_2D, pathMap);
-gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, 48, 36);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 48, 36);
 for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
   gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 gl.uniform1i(loc("paths"), 1);
 gl.activeTexture(gl.TEXTURE0);
 let lastState: State | undefined,
-  lastVersion = -1;
+  lastVersion = -1,
+  lastRevision = -1,
+  lastSites = -1;
 function uploadPaths(state: State) {
-  if (state === lastState && state.trackVersion === lastVersion) return;
+  if (
+    state === lastState &&
+    state.trackVersion === lastVersion &&
+    lastRevision === state.revision &&
+    state.sites.length === lastSites
+  )
+    return;
   pixels.fill(0);
   for (let z = -10; z <= 22; z++)
     for (let x = -22; x <= 22; x++) {
-      const i = ((z + 11) * 48 + x + 23) * 2;
+      const i = ((z + 11) * 48 + x + 23) * 4;
       const n = state.tracks[x + 64 * z] ?? 0;
       // Retain the village's founding cart track.
       const historic = z === 2 || (x === -6 && z >= -4 && z <= 2);
@@ -397,6 +465,27 @@ function uploadPaths(state: State) {
       );
       pixels[i + 1] = n === paved ? 255 : 0;
     }
+  // Stamp foundations and fence lines, including a half-strength verge.
+  for (const h of state.sites) {
+    for (let j = -3; j <= 3; j++)
+      for (let i = -3; i <= 3; i++) {
+        const x = h.x + i,
+          z = h.z + j;
+        if (x < -22 || x > 22 || z < -10 || z > 22) continue;
+        const radius = edge(h)
+          ? Math.abs(h.vertical ? i : j)
+          : Math.max(Math.abs(i), Math.abs(j));
+        const border = edge(h) ? 1 : 2;
+        const idx = ((z + 11) * 48 + x + 23) * 4 + 2;
+        if (radius <= border)
+          pixels[idx] = Math.max(
+            pixels[idx],
+            radius === border ? (edge(h) ? 0 : 94) : 255,
+          );
+      }
+  }
+  lastSites = state.sites.length;
+  lastRevision = state.revision;
   gl.activeTexture(gl.TEXTURE1);
   gl.texSubImage2D(
     gl.TEXTURE_2D,
@@ -405,7 +494,7 @@ function uploadPaths(state: State) {
     0,
     48,
     36,
-    gl.RG,
+    gl.RGBA,
     gl.UNSIGNED_BYTE,
     pixels,
   );

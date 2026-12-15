@@ -74,6 +74,12 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 - Send a versioned snapshot plus subsequent ordered events on join or reconnect. Compare canonical state hashes at intervals, resync from authority on mismatch and keep presentation local. Cap queues and handle disconnects explicitly.
 - Before claiming support, test two browsers behind separate networks with a real gateway and host, including failed authentication, delayed messages, duplicate sends, disconnection mid-build and replay across a breach and repair.
 
+## Valley vegetation
+
+The local seed in `flora.ts` places firs, maples, birches, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
+
+Run `node valley.mjs` to check the landscape at four camera positions, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. The triangle count for shared templates excludes repeated instances. The test reports both counts separately.
+
 ## Measuring a full town
 
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.

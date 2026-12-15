@@ -1,7 +1,8 @@
+import { planting } from "./flora.js";
 import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { height, deck } from "./terrain.js";
-import { Mesh, portrait, instances, sub, unit, cross, } from "./engine.js";
+import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { edge, reachable, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -58,6 +59,7 @@ function flush(m) {
     data = [];
 }
 export const land = new Mesh(), moving = new Mesh();
+export const flora = [];
 export function landscape() {
     quad([-210, -0.55, -210], [-210, -0.55, 210], [210, -0.55, 210], [210, -0.55, -210], -1);
     const point = (x, z) => [x, height(x, z), z];
@@ -100,81 +102,8 @@ export function landscape() {
                 quad(a[j], a[j + 1], b[j + 1], b[j], c);
             }
     }
-    // Sprays of split needles. Each whorl has its own angle, length and dip.
-    function pine(x, y, z, h) {
-        const shadow = choose([0x153d38, 0x163f3e, 0x244d44, 0x23473b]);
-        cone(x, y - 1, z, h * 0.036, (h * 1.94) / 1.7, wood, 6, 0.018);
-        for (let j = 0; j < 10; j++) {
-            const reach = h * (0.252 - j * 0.021), level = y + h * (0.19 + j * 0.086);
-            const origin = [x, level + 0.09 * h, z];
-            for (let k = 0; k < 8; k++) {
-                const a = (k * Math.PI) / 4 + j * 2.399 + rand() * 0.28, r = reach * (0.64 + rand() * 0.46);
-                const p = (b, f, s) => [
-                    x + Math.sin(a + b) * r * f,
-                    level + r * s,
-                    z + Math.cos(a + b) * r * f,
-                ];
-                const l = p(-0.61, 0.72, -0.12), u = p(0, 0.63, 0.19), v = p(0.61, 0.79, -0.14);
-                const c = shadow + Math.floor(rand() * 9 + j * 1.5) * 0x010202;
-                tri(origin, l, u, c);
-                tri(origin, u, v, c);
-                tri(u, l, p(-0.27, 1.19, -0.19), c + 0x060804);
-                tri(u, p(-0.39, 0.75, -0.08), p(0.04, 1.25, -0.24), c);
-                tri(u, p(0.09, 1.03, -0.16), v, c + 0x060804);
-            }
-        }
-    }
-    function broadleaf(x, y, z, h) {
-        const c = choose([0xc7711a, 0xd58a19, 0xba4e15, 0xb68222, 0x82943e]);
-        const root = [x, y - 1, z], crotch = [x + h * 0.046, y + h * 0.52, z];
-        beam(root, crotch, h * 0.057, wood);
-        for (let j = 0; j < 10; j++) {
-            const a = j * 2.4, r = h * (0.28 - j * 0.023);
-            const end = [
-                x + Math.sin(a) * r,
-                y + h * (0.5 + j * 0.049),
-                z + Math.cos(a) * r,
-            ];
-            beam(crotch, end, h * 0.021, wood);
-            for (let k = 0; k < 28; k++) {
-                const angle = k * 2.4, dist = h * 0.19 * Math.sqrt(rand()), sz = h * (0.045 + rand() * 0.052);
-                const u = end[0] + dist * Math.sin(angle), v = end[1] + rand() * h * 0.17 - dist * 0.39, w = end[2] + dist * Math.cos(angle);
-                const shade = c + (k % 6) * 0x070604;
-                const top = [u, v + sz * 0.87, w];
-                const leaf = (a) => [
-                    u + sz * Math.sin(a),
-                    v + rand() * sz * 0.61,
-                    w + sz * Math.cos(a),
-                ];
-                for (let t = 0; t < 4; t++)
-                    tri(top, leaf(t * 1.57), leaf((t + 1) * 1.57), shade);
-            }
-        }
-    }
-    for (let i = 0; i < 820; i++) {
-        const x = rand() * 118 - 59, z = rand() * 104 - 52, y = height(x, z);
-        if ((Math.abs(x + 16) < (z < -27 ? 9 : 3) && z < -10 && z > -40) ||
-            (Math.abs(x) < 23 && Math.abs(z - 6) < 17) ||
-            y < 0)
-            continue;
-        const h = 2.4 + rand() * 6;
-        if (rand() < 0.21)
-            broadleaf(x, y, z, h * 0.77);
-        else
-            pine(x, y, z, h);
-    }
-    const herbs = data.length;
-    for (let i = 0; i < 13000; i++) {
-        const x = rand() * 48 - 24, z = rand() * 38 - 19, y = height(x, z);
-        if (y < 0)
-            continue;
-        const h = 0.06 + rand() * 0.18;
-        tri([x - 0.06, y, z], [x + 0.06, y, z], [x + 0.07, y + h, z], choose([0x809a31, 0xcbcf54, 0xdadc62, 0x849f38]));
-        if (rand() < 0.045)
-            cone(x, y + h * 0.6, z, 0.078, 0.083, choose([0xfff9cb, 0xff9132, 0xf7e952]), 5, 0.047);
-    }
-    for (let i = herbs + 6; i < data.length; i += 9)
-        data[i] += 3;
+    for (const patch of planting())
+        flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground));
     // The charter crossing. Each timber follows the camber of the deck.
     const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
     const patina = 0x276869, brass = 0xe6ab48;

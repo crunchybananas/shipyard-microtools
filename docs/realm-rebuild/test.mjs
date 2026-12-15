@@ -751,3 +751,48 @@ for (const pace of [0, 0.25, 0.75, 1]) {
 console.log(
   "Checked 1,440 poses for a grounded foot and matching ankle targets",
 );
+
+import { planting, groundAt } from "./build/flora.js";
+{
+  const forest = planting();
+  assert.deepEqual(forest, planting());
+  let templates = 0,
+    placed = 0;
+  for (const { vertices, roots, ground } of forest) {
+    assert.ok(vertices.length && vertices.length % 27 === 0);
+    assert.ok(roots.length && roots.length % 8 === 0);
+    assert.ok(vertices.every(Number.isFinite) && roots.every(Number.isFinite));
+    templates += vertices.length / 27;
+    for (let i = 0; i < vertices.length; i += 9) {
+      assert.ok(
+        Math.abs(
+          1 - Math.hypot(vertices[i + 3], vertices[i + 4], vertices[i + 5]),
+        ) < 1e-5,
+      );
+    }
+    for (let i = 0; i < roots.length; i += 8) {
+      const [x, y, z, size, c, d] = roots.slice(i, i + 6);
+      placed++;
+      assert.equal(y, groundAt(x, z));
+      assert.ok(size > 0 && Math.abs(c * c + d * d - 1) < 1e-5);
+      if (!ground) {
+        assert.ok(
+          Math.abs(x) >= 23 || Math.abs(z - 6) >= 17,
+          "Keep the settlement clear",
+        );
+        assert.ok(
+          z <= -40 || z >= -10 || Math.abs(x + 16) >= (z < -27 ? 9 : 3),
+          "Leave the toll bridge clear",
+        );
+      }
+    }
+  }
+  assert.ok(templates < 20000 && placed > 10000);
+  console.log(
+    "Verified",
+    placed,
+    "deterministic roots with",
+    templates,
+    "source triangles",
+  );
+}

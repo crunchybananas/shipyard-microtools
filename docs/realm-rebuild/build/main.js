@@ -1,7 +1,7 @@
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
-import { buildingIcons, crewIcons, landscape, land, moving, guide, animate, } from "./art.js";
+import { buildingIcons, crewIcons, landscape, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -802,7 +802,7 @@ function frame(now) {
                 (target[k] - cam[k]) *
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     ui(now);
-    render(now / 1000, [land, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
+    render(now / 1000, [land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

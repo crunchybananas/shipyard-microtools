@@ -6,6 +6,7 @@ import {
   crewIcons,
   landscape,
   land,
+  flora,
   moving,
   guide,
   animate,
@@ -859,7 +860,7 @@ function frame(now: number) {
   ui(now);
   render(
     now / 1000,
-    [land, moving],
+    [land, ...flora, moving],
     s,
     guide,
     look,
