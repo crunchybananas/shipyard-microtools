@@ -171,6 +171,16 @@ The first croft and every third one after it host a pair of wood pigeons. Watch 
 
 Rebuild the folded body, flying body and separate feathered wings with `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --dove-only`. Run `node sound.mjs --flight --shot --film` for a 1280 × 720 capture from Chrome. The script loads a town, moves the camera through a harvest, records the WebGL canvas with game audio, checks the stereo levels and compares the saved town with a replay. Run `npm test` to check the perch positions, low flight bounds, saved animation phase and sound timing.
 
+### Showers over the market
+
+[Watch the storm with stereo game sound](squall.webm) · [After the first storm](shower-gate.jpg) · [Lanterns on the wet plaza](shower-plaza.jpg)
+
+**Storm** produces a short shower when the order succeeds. The rain and the light on wet paving use real time and clear after about 6 and 13 seconds respectively. Repeating the command extends the weather. The rain has no pathfinding cost. Reloading preserves structural damage and clears the weather. Reduced motion disables the falling streaks. **Sound on** adds rain on the roofs and thunder.
+
+Run `node sound.mjs --storm --film --shot` for a 1280 × 720 recording from the WebGL canvas and the game’s own stereo mixer. The camera moves through an existing market at dusk, closes a gate, breaches it and watches a worker restore it. The test decodes both channels and checks the resulting gate state. The rain uses a depth-tested particle pass over the town. The reflection on the paving estimates nearby lights from the lamp map. It can miss lamps at grazing angles.
+
+In close views of the plaza a foreground lamp post fades while its glow remains on the street. To read routes around a gate, use **Plan** or **Inspect → Traffic**. Lower the camera and center on the arch for a clear view of the crossing.
+
 ## Changing light
 
 The clock next to Realm starts at 09:15. A day lasts 24 minutes at 1× speed. Tap the clock to cycle through Day, Dusk, Night and the live clock. A fixed view changes the lighting on this device only. The simulation and guildhall hands keep moving. Returning to live lighting follows the saved tick.
@@ -668,6 +678,8 @@ The detailed deck follows the same camber as courier feet. At close zoom the cam
 ## Measuring a full town
 
 Building material tags use one byte per vertex. On load, the renderer shares corners with exactly matching position, normal, colour and finish. This reduced 1,409,586 tagged vertices to 1,025,036. The contact pass skips triangles above its clip plane for upright buildings. Run `node contacts.mjs` to compare the full and filtered maps in a single frame. On the Mini, all 442,368 pixels matched across 308 draw calls in the town fixture.
+
+The later `node benchmark.mjs --night --squares --masonry` pass measured 60 fps for 180 intervals during a storm close-up after breaching the stone wall at 1×. Its 95th percentile was 16.8 ms, with no intervals over 32 ms. The same run measured 60 fps for 360 intervals in the 16-worker town at 6× before the storm. Chrome on the M4 Pro Mini used ANGLE Metal at 1920 × 1080.
 
 Two runs of `node benchmark.mjs --woods --squares --bells` after the material changes measured 60 fps at 1920 × 1080 in Chrome on the M4 Pro Mini. At 6× speed with 16 workers, 40 sites and five bell towers, the 95th percentile across 360 intervals was 16.8 ms and 16.7 ms respectively. Neither sample had an interval above 32 ms. These are short samples on one machine.
 

@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+const storm = process.argv.includes("--storm");
 const flight = process.argv.includes("--flight");
 const film = process.argv.includes("--film");
 const b = await chromium.launch({
@@ -63,11 +64,11 @@ try {
       String(enabled),
     );
   };
-  const tap = async (x, z) => {
+  const tap = async (x, z, y = 0) => {
     const pt = await p.evaluate(
-      async ([x, z]) =>
-        (await import("./build/engine.js")).groundProjector()(x, z),
-      [x, z],
+      async ([x, z, y]) =>
+        (await import("./build/engine.js")).groundProjector()(x, z, y),
+      [x, z, y],
     );
     await p.touchscreen.tap(pt.x, pt.y);
   };
@@ -99,6 +100,18 @@ try {
   await status("Choose a building");
   assert.equal(await p.evaluate(() => !!window.mix), false);
   let town;
+  if (storm) {
+    const { avenueTown } = await import("./avenue-town.mjs");
+    town = avenueTown(true);
+    await p.evaluate(
+      (raw) => (localStorage["oakmoot.v2"] = raw),
+      JSON.stringify(town),
+    );
+    await hit("load");
+    await hit("light");
+    await hit("light");
+    await glide({ x: -5, z: 6, yaw: 0.62, dist: 27, pitch: 0.55 }, 0.03);
+  }
   if (flight) {
     const { avenueTown } = await import("./avenue-town.mjs");
     const { step } = await import("./build/sim.js");
@@ -133,7 +146,52 @@ try {
   await wait(640);
   assert.ok((await level()) > 0.001);
   let ambient;
-  if (flight) {
+  if (storm) {
+    const shot = async (name) => {
+      if (process.argv.includes("--shot"))
+        await p.screenshot({ path: name + ".jpg", quality: 94 });
+    };
+    await glide({ x: -6, z: 3.4, dist: 14, pitch: 0.328, yaw: -0.024 }, 3.6);
+    await tap(-6, 3, 3.8);
+    await hit("toggle");
+    await status("Closed");
+    await wait(790);
+    await hit("weather");
+    await status("Damaged");
+    await glide({ x: -6, z: 3.13, dist: 11.2, pitch: 0.313, yaw: -0.16 }, 1.82);
+    await shot("shower-gate");
+    await hit("weather");
+    await status("Breached");
+    await wait(1190);
+    await hit("cancel");
+    await glide({ x: -6, z: 5.35, dist: 7.7, pitch: 0.162, yaw: -0.362 }, 1.45);
+    await shot("shower-plaza");
+    await hit("music");
+    await checkMusic(false);
+    ambient = await level();
+    await glide({ x: -6, z: 5.47, dist: 7.3, pitch: 0.194, yaw: 0.308 }, 4.7);
+    await glide({ x: -6, z: 3, dist: 15, pitch: 0.435, yaw: 0.157 }, 2.75);
+    await tap(-6, 3, 3.8);
+    await hit("repair");
+    await hit("cancel");
+    await hit("speed");
+    await glide({ x: -6, z: 3, dist: 13, pitch: 0.327, yaw: -0.28 }, 5.06);
+    await wait(890);
+    await hit("save");
+    const after = await p.evaluate(() =>
+      JSON.parse(localStorage["oakmoot.v2"]),
+    );
+    const gate = after.sites.find((h) => h.id === 14);
+    assert.equal(gate.hp, 2);
+    assert.equal(gate.open, false);
+    assert.ok(ambient > 0.002);
+    assert.equal(
+      await p.evaluate(() =>
+        document.querySelector("canvas").getContext("webgl2").getError(),
+      ),
+      0,
+    );
+  } else if (flight) {
     await hit("music");
     ambient = await level();
     const shot = async (name) => {
@@ -333,13 +391,15 @@ try {
   assert.deepEqual(errors, []);
   if (film)
     await writeFile(
-      flight ? "flight.webm" : "vale.webm",
+      storm ? "squall.webm" : flight ? "flight.webm" : "vale.webm",
       Buffer.concat(pieces),
     );
   console.log(
-    flight
-      ? "Stereo flight, harvest, loaded cart and replay passed"
-      : "Stereo audio, gate build and repair, ambience, score and suspend/resume passed",
+    storm
+      ? "Wet plaza, breach, closed repair and stereo playback passed"
+      : flight
+        ? "Stereo flight, harvest, loaded cart and replay passed"
+        : "Stereo audio, gate build and repair, ambience, score and suspend/resume passed",
   );
 } finally {
   await b.close();

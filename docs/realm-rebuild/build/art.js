@@ -17,9 +17,9 @@ import { pennant, lookouts, posts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
 import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
-import { lamps } from "./lighting.js";
+import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
-import { Mesh, cam, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
+import { Mesh, cam, cameraPitch, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -1351,9 +1351,16 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             bend,
             limit: 500,
         });
+    const pitch = cameraPitch();
     for (const light of lamps(s))
-        if (light.post)
+        if (light.post) {
+            const fade = lanternFade(light, cam, pitch, innerWidth / innerHeight);
+            if (fade >= 1)
+                continue;
             model("streetlamp", light.post.x, light.post.z, light.angle);
+            if (fade > 0)
+                instances.at(-1).dissolve = fade;
+        }
         else if (light.hanging && !(light.site && hidden?.has(light.site)))
             instances.push({
                 mesh: kit.get("lantern"),

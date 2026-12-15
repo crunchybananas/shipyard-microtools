@@ -113,9 +113,18 @@ export class TownSounds {
 const rate = 24000,
   tau = 2 * Math.PI;
 type Voice =
-  Cue | "wind" | "water" | "sails" | "bird" | "cricket" | "lute" | "pipe";
+  | Cue
+  | "rain"
+  | "wind"
+  | "water"
+  | "sails"
+  | "bird"
+  | "cricket"
+  | "lute"
+  | "pipe";
 const durations: Record<Voice, number> = {
   wind: 9.7,
+  rain: 6.73,
   water: 7.8,
   sails: 1.39,
   bird: 0.86,
@@ -155,6 +164,21 @@ export function synth(voice: Voice, seed = 9837) {
       Math.sin(a * f) * Math.exp(-decay * t);
     let v = 0;
     switch (voice) {
+      case "rain": {
+        // Broadband wash with individual roof ticks. Vary the resonant
+        // frequency of the last splash rather than repeating one note.
+        if (white > 0.992) {
+          phase = t;
+        }
+        const age = t - phase;
+        const tap =
+          Math.exp(-age * 543) *
+          Math.sin(tau * age * (1350 + 670 * Math.cos(132.7 * phase)));
+        v =
+          (0.27 * (soft - deep) + 0.13 * (white - soft) + 0.32 * tap) *
+          (0.87 + 0.127 * Math.sin(a * 0.66));
+        break;
+      }
       case "wind":
         v =
           (deep * 3.2 + (mid - deep) * 0.44) *
@@ -318,7 +342,8 @@ export function synth(voice: Voice, seed = 9837) {
         v = (mid + 0.28 * white) * Math.sin((Math.PI * t) / length) ** 2;
         break;
     }
-    const fade = voice === "water" || voice === "wind" ? 0.065 : 0.002;
+    const fade =
+      voice === "water" || voice === "wind" || voice === "rain" ? 0.065 : 0.002;
     data[i] = v * clamp(t / fade) * clamp((length - t) / Math.max(0.024, fade));
   }
   return data;
@@ -375,6 +400,7 @@ export class Soundscape {
   private master: GainNode;
   private score: GainNode;
   private river: GainNode;
+  private shower: GainNode;
   private course: StereoPannerNode;
   private echo: DelayNode;
   private events = new TownSounds();
@@ -404,11 +430,23 @@ export class Soundscape {
     reflected.gain.value = 0.183;
     this.echo.connect(filter).connect(reflected).connect(this.master);
     reflected.connect(this.echo);
+    this.shower = c.createGain();
+    this.shower.gain.value = 0;
+    this.shower.connect(this.master);
     this.river = c.createGain();
     this.river.gain.value = 0;
     this.course = c.createStereoPanner();
     this.river.connect(this.course).connect(this.master);
     for (const side of [-1, 1]) {
+      this.play(
+        "rain",
+        0.72,
+        side * 0.83,
+        side === 1 ? 0.832 : 1,
+        0,
+        this.shower,
+        true,
+      );
       this.play(
         "wind",
         0.067,
@@ -525,7 +563,7 @@ export class Soundscape {
     this.musicAt =
       Math.max(now, this.musicAt) + pulse * 6 + (this.bar === 0 ? 35 : 0);
   }
-  update(s: State, cam: Listener, t: number, look: number) {
+  update(s: State, cam: Listener, t: number, look: number, rain = 0) {
     if (!this.running) return;
     const now = this.context.currentTime;
     for (const event of this.events.read(s)) {
@@ -553,6 +591,7 @@ export class Soundscape {
     }
     if (now - this.updated < 0.048) return;
     this.updated = now;
+    this.shower.gain.setTargetAtTime(0.135 * rain, now, 0.108);
     const water = riverSource(cam);
     this.course.pan.setTargetAtTime(water.pan, now, 0.162);
     this.river.gain.setTargetAtTime(0.147 * water.gain, now, 0.19);

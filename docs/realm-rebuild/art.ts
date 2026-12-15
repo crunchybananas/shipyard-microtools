@@ -38,11 +38,12 @@ import {
   strideLength,
 } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
-import { lamps } from "./lighting.js";
+import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
 import {
   Mesh,
   cam,
+  cameraPitch,
   PlantMesh,
   setWoodland,
   portrait,
@@ -1747,10 +1748,14 @@ export function animate(
       bend,
       limit: 500,
     });
+  const pitch = cameraPitch();
   for (const light of lamps(s))
-    if (light.post)
+    if (light.post) {
+      const fade = lanternFade(light, cam, pitch, innerWidth / innerHeight);
+      if (fade >= 1) continue;
       model("streetlamp", light.post.x, light.post.z, light.angle);
-    else if (light.hanging && !(light.site && hidden?.has(light.site)))
+      if (fade > 0) instances.at(-1)!.dissolve = fade;
+    } else if (light.hanging && !(light.site && hidden?.has(light.site)))
       instances.push({
         mesh: kit.get("lantern")!,
         x: light.x,

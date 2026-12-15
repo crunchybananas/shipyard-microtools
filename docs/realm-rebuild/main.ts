@@ -1,3 +1,4 @@
+import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
 import { townView } from "./overview.js";
 import { Harvest, harvest, harvestWait } from "./harvest-watch.js";
@@ -144,6 +145,7 @@ import {
   otherGate,
 } from "./sim.js";
 const $ = (id: string) => document.getElementById(id) as HTMLButtonElement;
+let squall = new Squall();
 let s = initial(),
   bus = new LocalTransport(),
   mode: Kind | undefined,
@@ -1185,6 +1187,7 @@ function openWorld(next: typeof s) {
   clearSaved();
   beforeLoad = s;
   s = next;
+  squall = new Squall();
   hoists.observe(s, performance.now());
   if (roster.open) roster.close();
   lastQuote = "";
@@ -3433,9 +3436,15 @@ function ui(now: number) {
   );
   if (freeView.hidden.size) screened = freeView.hidden;
   // The close-up frames the person inside the arch. Keep the path ink on the wide view.
-  const closeTour = lesson?.around && h?.open && cam.pitch < 0.46;
+  const clearArch =
+    (lesson?.around && h?.open && cam.pitch < 0.46) ||
+    (barrier &&
+      !traffic &&
+      cam.pitch < 0.52 &&
+      cam.dist < 18 &&
+      Math.hypot(cam.x - h.x, cam.z - h.z) < 3.6);
   if (
-    !closeTour &&
+    !clearArch &&
     h &&
     (traffic || (actions && active.some((w) => w.job === h.id)))
   )
@@ -3470,11 +3479,11 @@ function ui(now: number) {
     now / 1000,
     list,
     !why,
-    closeTour || visiting || (priorView && h?.kind === "mill") ? 0 : selected,
+    clearArch || visiting || (priorView && h?.kind === "mill") ? 0 : selected,
     lesson || visiting || (priorView && h?.kind === "mill")
       ? []
       : (quote?.cells ?? []),
-    closeTour ? null : passage,
+    clearArch ? null : passage,
     daylight(s.tick, look).day < 0.72,
     people,
     traffic
@@ -3486,7 +3495,7 @@ function ui(now: number) {
     trace,
     layout ? report?.cut : undefined,
     streetQuote,
-    closeTour ? undefined : gateChange,
+    clearArch ? undefined : gateChange,
     screened,
     free ? freeView.opacity : undefined,
     !!trip || traffic,
@@ -3608,7 +3617,9 @@ function frame(now: number) {
         : speed) * elapsed;
   last = now;
   while (acc >= 1000 / hz) {
+    const storm = bus.pending?.type === "weather";
     const error = bus.advance(s);
+    if (storm && !error) squall.strike(now / 1000);
     hoists.observe(s, now);
     if (showing?.trip instanceof Harvest && !showing.finished)
       showing.trip.observe(s);
@@ -3685,7 +3696,8 @@ function frame(now: number) {
                   : 0.0067),
           ));
   const draft = ui(now);
-  audio?.update(s, cam, now / 1000, look);
+  const weather = squall.sample(now / 1000);
+  audio?.update(s, cam, now / 1000, look, weather.rain);
   render(
     now / 1000,
     [hills, land, ...flora, moving],
@@ -3704,6 +3716,7 @@ function frame(now: number) {
     screened,
     screened === freeView.hidden,
     layout ? planLanes : undefined,
+    weather,
   );
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);

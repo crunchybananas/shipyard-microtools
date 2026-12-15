@@ -151,3 +151,27 @@ function streets(s, lights) {
         }
     }
 }
+// A close orbit can pass behind the hook of a street lantern. Keep
+// the pool of light on the stones while the post clears the subject.
+export function lanternFade(light, cam, pitch, aspect) {
+    if (!light.post || cam.dist >= 24 || pitch > 1.03)
+        return 0;
+    const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    const smooth = (v) => {
+        const t = Math.max(0, Math.min(1, v));
+        return t * t * (3 - 2 * t);
+    };
+    const toward = (p) => (p.x - cam.x) * s + (p.z - cam.z) * c;
+    const near = Math.max(toward(light), toward(light.post));
+    const r = Math.cos(pitch) * cam.dist - near;
+    if (near <= 0.37 || r < -0.9)
+        return 0;
+    const across = (p) => (p.x - cam.x) * c - (p.z - cam.z) * s;
+    const a = across(light), b = across(light.post);
+    const dx = a * b < 0 ? 0 : Math.min(Math.abs(a), Math.abs(b));
+    const margin = 0.28 + Math.max(0, r) * Math.min(0.237, 0.19 * aspect);
+    return (smooth((near - 0.37) / 1.57) *
+        smooth((margin + 0.56 - dx) / 0.55) *
+        smooth((24 - cam.dist) / 9) *
+        smooth((1.03 - pitch) / 0.42));
+}

@@ -1,3 +1,4 @@
+import { drops, damp, type Shower } from "./squall.js";
 import { survey, clearance, type Survey } from "./survey.js";
 import { foundations } from "./mesh.js";
 import { finish } from "./surfaces.js";
@@ -71,6 +72,7 @@ vec4 road(vec2 p){
 vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
+uniform vec2 shower;
 uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
@@ -105,6 +107,7 @@ uniform ivec2 sprigs;
 out vec2 twigUV;
 const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),vec2(1.,0.),vec2(0.,0.));
 void main(){
+ ${drops}
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
  finishID=material;
@@ -252,6 +255,11 @@ float noise(vec2 p){
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 void main(){
+ if(mode==8){
+   float taper=(1.-abs(2.*N.x-1.))*(1.-N.y*.87);
+   frag=vec4(C,N.z*taper*shower.x);
+   return;
+ }
  if(mode==7){
    if(P.y>cutoff) discard;
    frag=vec4(1.-smoothstep(.032,1.17,max(P.y,0.)),0.,0.,1.);
@@ -276,6 +284,8 @@ void main(){
   float speck=hash(floor(stars));
   sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
   sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
+  vec3 overcast=mix(vec3(.124,.174,.292),vec3(.473,.574,.69),day)*(.68+.51*cloud);
+  sky=mix(sky,overcast,shower.x*.89);
   frag=vec4(sky,1);return;
  }
  if(mode==6){
@@ -672,9 +682,14 @@ void main(){
    occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
  // Soft bounce in the shade keeps the tracked villager's dyes readable.
  if(mode==0&&subject==1)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
+ if(mode!=4){
+   ambient=mix(ambient,mix(vec3(.22,.292,.44),vec3(.568,.662,.768),day),shower.x*.74);
+   direct*=1.-.82*shower.x;
+ }
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
+ ${damp}
  if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
     col+=albedo*day*sh*(.065+.25*through);
@@ -723,7 +738,7 @@ void main(){
      lamp=vec2(max(.78*exp(-.26*dot(dock,dock)),.67*exp(-.33*dot(throat,throat))),.93);
    }
    float h=P.y-lamp.g*5.1;
-   float intensity=lamp.r*lampsOn/(1.+h*h*.139);
+   float intensity=lamp.r*lampsOn*(1.-.236*shower.x)/(1.+h*h*.139);
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
    col+=(max(albedo,vec3(0.))*.87+.23)*vec3(1.27,.66,.197)*intensity;
    col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
@@ -747,6 +762,10 @@ void main(){
  float overhead=smoothstep(.23,.66,-F.y)*max(eye.y-26.,0.)/max(.56,-F.y);
  float fog=1.-exp(-pow(max(length(P-eye)-23.-overhead,0.)*.0091,1.45));
  vec3 haze=mix(mist,vec3(.52,.686,.81),day*(1.-dusk)*.43*smoothstep(27.,82.,length(P-eye))*(1.-smoothstep(.4,.8,d.y)));
+ if(mode!=4){
+   haze=mix(haze,mix(vec3(.163,.212,.334),vec3(.549,.664,.748),day),shower.x);
+   fog=mix(fog,1.,shower.x*.47*smoothstep(7.,71.,length(P-eye)-overhead));
+ }
  frag=vec4(mix(col,haze,fog),1);
 }`,
 );
@@ -1481,6 +1500,8 @@ export function portrait(
   instances.length = 0;
   return canvas.toDataURL();
 }
+const rainArray = gl.createVertexArray();
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 export function render(
   time: number,
   meshes: Mesh[],
@@ -1493,7 +1514,10 @@ export function render(
   hidden?: ReadonlySet<number>,
   freeOrbit = false,
   preview?: Survey,
+  shower?: Shower,
 ) {
+  const rain = shower?.rain ?? 0;
+  gl.uniform2f(loc("shower"), rain, shower?.wet ?? 0);
   if (watch)
     gl.uniform4f(
       loc("watching"),
@@ -1594,6 +1618,17 @@ export function render(
   gl.uniform1i(loc("mode"), 0);
   drawAll(meshes);
   drawSmoke(state, hidden);
+  if (rain > 0 && !still.matches) {
+    gl.uniform1i(loc("mode"), 8);
+    gl.bindVertexArray(rainArray);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 19440);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
   // A selected wall's crossing plan stays legible beneath roofs and arches.
   if (guide.count && (!hidden || freeOrbit)) {
     gl.disable(gl.DEPTH_TEST);

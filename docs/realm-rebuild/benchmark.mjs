@@ -245,6 +245,9 @@ async function measureTown({ woods, night, streets, squares, masonry, bells }) {
   const brokenCoping = masonry ? await record() : null;
   if (masonry) await action("weather");
   const breach = await record();
+  await action("inspect");
+  await sleep(730);
+  await measure("squall", 180);
   click("load");
   click("map");
   await sleep(160);

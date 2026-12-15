@@ -1,3 +1,4 @@
+import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
 import { townView } from "./overview.js";
 import { Harvest, harvest, harvestWait } from "./harvest-watch.js";
@@ -29,6 +30,7 @@ import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerR
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
+let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 const hoists = new Hoists($("hoists"));
@@ -1011,6 +1013,7 @@ function openWorld(next) {
     clearSaved();
     beforeLoad = s;
     s = next;
+    squall = new Squall();
     hoists.observe(s, performance.now());
     if (roster.open)
         roster.close();
@@ -3120,8 +3123,13 @@ function ui(now) {
     if (freeView.hidden.size)
         screened = freeView.hidden;
     // The close-up frames the person inside the arch. Keep the path ink on the wide view.
-    const closeTour = lesson?.around && h?.open && cam.pitch < 0.46;
-    if (!closeTour &&
+    const clearArch = (lesson?.around && h?.open && cam.pitch < 0.46) ||
+        (barrier &&
+            !traffic &&
+            cam.pitch < 0.52 &&
+            cam.dist < 18 &&
+            Math.hypot(cam.x - h.x, cam.z - h.z) < 3.6);
+    if (!clearArch &&
         h &&
         (traffic || (actions && active.some((w) => w.job === h.id))))
         journeys.draw(s, h, aroundSection ?? [], people, project, pins, !traffic, reportFlow.preferred, labelTop);
@@ -3141,13 +3149,13 @@ function ui(now) {
         complete(h) &&
         cam.dist < 20 &&
         Math.hypot(cam.x - h.x, cam.z - h.z) < 2;
-    animate(s, now / 1000, list, !why, closeTour || visiting || (priorView && h?.kind === "mill") ? 0 : selected, lesson || visiting || (priorView && h?.kind === "mill")
+    animate(s, now / 1000, list, !why, clearArch || visiting || (priorView && h?.kind === "mill") ? 0 : selected, lesson || visiting || (priorView && h?.kind === "mill")
         ? []
-        : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic
+        : (quote?.cells ?? []), clearArch ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic
         ? (journeys.worker?.id ?? 0)
         : showing?.finished || raising?.finished
             ? 0
-            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, clearArch ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
@@ -3255,7 +3263,10 @@ function frame(now) {
                 : speed) * elapsed;
     last = now;
     while (acc >= 1000 / hz) {
+        const storm = bus.pending?.type === "weather";
         const error = bus.advance(s);
+        if (storm && !error)
+            squall.strike(now / 1000);
         hoists.observe(s, now);
         if (showing?.trip instanceof Harvest && !showing.finished)
             showing.trip.observe(s);
@@ -3329,14 +3340,15 @@ function frame(now) {
                                     ? 0.018
                                     : 0.0067)));
     const draft = ui(now);
-    audio?.update(s, cam, now / 1000, look);
+    const weather = squall.sample(now / 1000);
+    audio?.update(s, cam, now / 1000, look, weather.rain);
     render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, traffic && journeys.worker
         ? people[journeys.worker.id - 1]
         : follow && !showing?.finished
             ? people[s.workers.findIndex((w) => w.id === follow)]
             : cargoTick !== undefined && s.tick - cargoTick < 1250
                 ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-                : undefined, draft, screened, screened === freeView.hidden, layout ? planLanes : undefined);
+                : undefined, draft, screened, screened === freeView.hidden, layout ? planLanes : undefined, weather);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

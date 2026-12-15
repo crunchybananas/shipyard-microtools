@@ -1894,6 +1894,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   );
   for (const voice of [
     "wind",
+    "rain",
     "water",
     "sails",
     "wings",
@@ -7238,5 +7239,45 @@ await import("./sightlines.mjs");
     "Falling panels, through-gate worker picks and settled clearance passed",
     minimum,
     lane,
+  );
+}
+
+{
+  const { Squall } = await import("./build/squall.js");
+  const run = new Squall(),
+    dry = { rain: 0, wet: 0 };
+  assert.deepEqual(run.sample(0), dry);
+  run.strike(0);
+  assert.deepEqual(run.sample(0), dry);
+  assert.deepEqual(run.sample(1.62), { rain: 1, wet: 1 });
+  assert.equal(run.sample(6.2).rain, 0);
+  assert.ok(run.sample(7).wet > 0);
+  const before = run.sample(8);
+  run.strike(8);
+  assert.deepEqual(run.sample(8), before);
+  const intense = run.sample(8.456);
+  run.strike(8.456);
+  assert.deepEqual(run.sample(8.456), intense);
+  assert.deepEqual(run.sample(22), dry);
+  assert.deepEqual(new Squall().sample(9), dry);
+  console.log(
+    "Dry start, repeated storm, clearing sky, drying ground and reload passed",
+  );
+}
+
+{
+  const { lanternFade, lamps } = await import("./build/lighting.js");
+  const { avenueTown } = await import("./avenue-town.mjs");
+  const s = avenueTown(true);
+  const lamp = lamps(s).find((l) => l.post?.z === 8.5);
+  const cam = { x: -6, z: 5.35, dist: 7.7, yaw: -0.362 };
+  for (const aspect of [390 / 844, 1280 / 720]) {
+    assert.equal(lanternFade(lamp, cam, 0.162, aspect), 1);
+    assert.equal(lanternFade(lamp, cam, 1.1, aspect), 0);
+    assert.equal(lanternFade(lamp, { ...cam, dist: 29 }, 0.2, aspect), 0);
+    assert.equal(lanternFade(lamp, { ...cam, yaw: Math.PI }, 0.2, aspect), 0);
+  }
+  console.log(
+    "Foreground lamp clears the plaza at street level and returns in Plan",
   );
 }
