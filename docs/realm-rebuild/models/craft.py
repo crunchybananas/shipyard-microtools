@@ -68,7 +68,7 @@ def bake(name,bevel=.022):
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
- if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
+ if '--wood-only' in sys.argv and name not in ('wood','bundle','grove','grove1','grove2','framesaw'): return
  if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
  obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
@@ -440,9 +440,54 @@ for j in range(5):
   board(-1.24+k*.29,.15+j*.119,-.36+random.uniform(-.13,.13),.265,.108,1.6,tint(0xd89550,random.uniform(.75,1.18)))
 for z in [-.56,.21]:
  board(-.92,.07,z,1.19,.1,.18,dark)
-roof(-.87,2.11,-.32,1,1.11,2.66,0x986145)
+# Bent cedar rafters and overlapping, scallop-ended shakes. Split the edge
+# shingles to break the courses without stepping beyond the barge boards.
+for side in [-1,1]:
+ def tilepoint(t,z,h=0):
+  return (-.87+side*(1.019*t+h*.77),3.411-1.393*t+.258*t**3+h*.67,z)
+ beam(tilepoint(0,-.295),tilepoint(.6,-.295),.106,2.627,dark)
+ beam(tilepoint(.6,-.295),tilepoint(1,-.295),.093,2.653,dark)
+ for j in range(8):
+  for i in range(-1,10):
+   a=i+.5*(j%2)
+   low=-1.626+.266*max(a,0)
+   high=-1.626+.266*min(10,a+1)
+   if high-low<.06:continue
+   t=j/8
+   end=t+.153+random.uniform(-.009,.009)
+   mid=(low+high)*.5
+   r=(high-low)*.49
+   c=tint(0xb8572e,random.uniform(.74,1.22))
+   # Point order respects the normal on each pitch.
+   outline=[(t,-1),(end-.041,-1),(end-.008,-.68),(end,.03),(end-.01,.68),(end-.04,1),(t,1)]
+   if side>0:outline.reverse()
+   sweep([[tilepoint(u,mid+k*r,.044+h+(u-t)*.31) for u,k in outline] for h in [0,.029]],c)
+ for end in [-1.643,1.06]:
+  cord([tilepoint(j/5,end,.082) for j in range(6)],.118,dark)
+  cord([tilepoint(j/5,end+.059,.101) for j in range(6)],.037,0xedbe74)
+  if end<0:beam((-.87,2.336,end),tilepoint(.526,end),.083,.088,oak)
+ board(-.87+side*1.02,2.133,-.292,.128,.126,2.836,wood)
+for i in range(12):
+ z=-1.729+i*.238
+ sweep([[(-.87+sin(a)*.123,3.461+cos(a)*.123,b) for a in [-1.72,-1.13,-.46,0,.46,1.13,1.72]] for b in [z,z+.269]],tint(0x296065,random.uniform(.89,1.07)))
+# Carved rising sun over the timber guild sign.
+for j in range(-6,7):
+ x=-.87+j*.112
+ board(x,2.277,.724,.109,1.149-.147*abs(j),.076,tint(0x275459,random.uniform(.83,1.17)))
+for j in range(9):
+ a=pi*j/8
+ beam((-.87+.215*cos(a),2.341+.215*sin(a),.789),(-.87+.384*cos(a),2.341+.384*sin(a),.789),.043,.043,gold)
+oval(-.87,2.349,.777,.195,.183,.035,0xffc551,12)
 for i in [-1,1]:
- beam((-.87+i*.86,2.44,1.065),(-.87-i*.21,3.61,1.065),.093,.081,cream)
+ cord([(-.87+i*u,y,1.085) for u,y in [(.69,2.624),(.34,3.018),(-.137,3.665),(-.231,3.786),(-.341,3.816)]],.092,cream)
+ oval(-.87+i*.34,3.804,1.087,.073,.068,.061,gold)
+# Rope, pins and a plank rack on the west wall.
+for i in range(3):
+ pts=[(-1.662-i*.018,1.344+(.372+i*.021)*cos(a*pi/10),-.63+(.257+i*.018)*sin(a*pi/10)) for a in range(21)]
+ cord(pts,.036,0xe3a953)
+beam((-1.573,1.768,-.63),(-1.811,1.786,-.63),.085,.071,iron)
+for i in range(4):
+ beam((-1.797,.071,.07+i*.101),(-1.657,1.63-i*.207,.18+i*.11),.068,.097,tint(0xe3b468,1-i*.077))
 for x in [-1.14,-.62]:board(x,1.96,.83,.036,.45,.035,iron)
 board(-.88,1.74,.83,.96,.41,.09,0x225759)
 for i in range(3):
@@ -462,9 +507,26 @@ for z in [.61,1.39]:
  for x in [.211,1.64]:
   board(x,.08,z,.1,.87,.102,oak)
   board(x,.72,z,.11,.14,.114,iron)
-for x,z in [(.72,-1.35),(1.46,-.91),(.92,-.36)]:
- lathe(x,.028,z,[(0,.29),(.21,.18),(.39,.165)],wood,9)
- lathe(x,.415,z,[(0,.156),(.013,.153)],ash,9)
+# The stems emerge from the same knotted stools each year.
+for x,z in [(.89,-1.48),(1.32,-.894),(.96,-.292)]:
+ for j in range(7):
+  a=2*pi*j/7+random.random()*.3
+  u,v=sin(a),cos(a)
+  beam((x+.083*u,.307,z+.083*v),(x+.346*u,.024,z+.346*v),.094,.093,tint(wood,random.uniform(.81,1.21)))
+ lathe(x,.015,z,[(0,.224),(.087,.192),(.225,.127),(.332,.149)],wood,11)
+ for i in range(3):
+  a=i*pi*2/3
+  u,v=x+.094*cos(a),z+.094*sin(a)
+  lathe(u,.242,v,[(0,.071),(.169,.081)],ash,7)
+  lathe(u,.41,v,[(0,.061),(.009,.06)],cream,7)
+# Extend the sign trim with brass pegs and true log ends.
+for y in [1.759,2.131]:board(-.88,y,.885,1.001,.026,.027,0xdaa344)
+for i in range(3):
+ for j in range(3-i):
+  oval(-1.027+.15*j+.075*i,1.839+i*.109,.927,.063,.061,.029,0xe7b265,8)
+for k in [-1,1]:
+ board(-.88+k*.472,1.765,.882,.036,.371,.032,0xdaa344)
+ for j in [1.81,2.093]:oval(-.88+k*.472,j,.91,.027,.027,.019,cream,7)
 bake('wood',.01)
 
 start()
@@ -473,31 +535,63 @@ for i in range(3):
  a,b=.18+random.uniform(-.1,.067),1.8+random.uniform(-.06,.08)
  def pole(f,t,r,c):
   sweep([[(x+r*cos(j*pi/5),y+r*sin(j*pi/5),z) for j in range(10)] for z in [f,t]],c)
- pole(a,b,.131,tint(wood,1+i*.12))
+ pole(a,b,.129,tint(wood,1+i*.12))
+ for j in range(7):
+  t=j*2*pi/7+i*.36
+  def rind(z,q):return (x+sin(q)*.128,y+cos(q)*.128,z)
+  cord([rind(a+.017,t),rind(.962,t+.131),rind(b-.02,t-.113)],.009,tint(0x936039,random.uniform(.74,1.11)))
  for sign,end in [(-1,a),(1,b)]:
   for k,c in enumerate([0xe5b477,0xa05c2d,0xf5c580,0xc38345]):
    pole(end+sign*.01*k,end+sign*.01*(k+1),.111-k*.026,c)
- for z in [.57,1.31]:pole(z,z+.049,.143,0xcd9a58)
+ for z in [.57,1.31]:
+  for j in range(3):pole(z+j*.022,z+j*.022+.021,.143,[0xd3a05a,0xe7b873,0xb98144][j])
 bake('bundle',.002)
 
-start()
-# Multi-stem hazels, with small asymmetric leaf sprays in graduating tones.
-for x,z,h in [(.72,-1.35,4.91),(1.46,-.91,3.6),(.92,-.36,2.71)]:
- for i in range(4):
-  a=i*pi*.5+random.random()*.4
-  X=x+.46*sin(a); Z=z+.45*cos(a)
-  Y=h*random.uniform(.72,1)
-  beam((x,.12,z),(X,Y,Z),.083,.093,ash)
-  for j in range(7):
-   f=j/7
-   d=a+j*2.4
-   y=Y*(.53+.45*f)
-   u=X+sin(d)*.41*(1-f);v=Z+cos(d)*.4*(1-f)
-   beam((x+(X-x)*y/Y,y-.16,z+(Z-z)*y/Y),(u,y,v),.042,.037,wood)
-   r=.49-f*.17
-   c=tint([0x547239,0x648937,0x94a533,0xabbb41][j//2],random.uniform(.84,1.15))
-   sweep([[(u+sin(d+k*pi*.4)*b*r,y+e*r+random.uniform(-.081,.081),v+cos(d+k*pi*.4)*b*r) for k in range(5)] for e,b in [(-.54,.54),(0,1),(.65,.59),(1.22,.14)]],c)
-bake('grove',0)
+# Three independent hazel stools. The billowing crowns are hundreds of
+# folded leaf blades on branching sprays, rooted at each local origin.
+for tree,(height,leaf) in enumerate([(4.76,0x8ea731),(3.726,0x558536),(2.871,0xb3b739)]):
+ start()
+ random.seed(723+tree)
+ def blade(a,base,girth,length,rise,c):
+  x,y,z=base
+  def pt(f,w,h):
+   return (x+length*f*sin(a)+girth*w*cos(a),y+h*girth+rise*f,z+length*f*cos(a)-girth*w*sin(a))
+  root=pt(0,0,0);tip=pt(1,0,-.199)
+  spine=pt(.46,0,.3)
+  for s in [-1,1]:
+   side=pt(.42,s,-.12)
+   k=len(vs)
+   vs.extend([root,side,tip,spine])
+   face([k,k+1,k+3],tint(c,1+.066*s))
+   face([k+1,k+2,k+3],tint(c,1+.114*s))
+ for i in range(3):
+  a=i*pi*2/3
+  reach=random.uniform(.19,.346)
+  Y=height*[1,.831,.746][(i+tree)%3]
+  def trunk(f):
+   return (.094*cos(a)+reach*sin(a)*f+.086*sin(f*7)*f,.372+(Y-.372)*f,.094*sin(a)+reach*cos(a)*f+.06*sin(f*6+a)*f)
+  sweep([[(x+.068*(1-.94*f)*sin(k*2*pi/7),y,z+.068*(1-.94*f)*cos(k*2*pi/7)) for k in range(7)] for f in [0,.145,.36,.622,.87,1] for x,y,z in [trunk(f)]],tint(0x947350,.9+.126*i))
+  for j in range(9):
+   f=.274+j*.081
+   u,y,v=trunk(f)
+   az=a+j*2.399+random.random()*.21
+   length=(.395+.12*sin(j*pi/7))*(1-f*.64)
+   for fork in [-1,1]:
+    d=az+fork*.343
+    mid=(u+sin(az)*length*.46,y+.131,v+cos(az)*length*.46)
+    sprig=(u+sin(d)*length,y+.263+random.random()*.183,v+cos(d)*length)
+    if fork==1:beam((u,y,v),mid,.032,.033,0x765439)
+    beam(mid,sprig,.017,.018,0x886344)
+    color=tint(leaf,random.uniform(.72,1.15)*(.63+f*.53))
+    for n in range(5):
+     t=.31+.171*n
+     startpoint=tuple(k+t*(b-k) for k,b in zip(mid,sprig))
+     for sign in [-1,1]:
+      phi=d+sign*random.uniform(.56,1.73)
+      blade(phi,startpoint,random.uniform(.049,.104),random.uniform(.168,.313),random.uniform(-.124,.179),tint(color,random.uniform(.78,1.26)))
+    blade(d,sprig,.089,.314,.152,tint(color,1.168))
+ bake('grove'+(str(tree) if tree else ''),0)
+
 
 # Valley limestone. The break follows mortar joints. Separate courses let
 # the renderer dislodge whole stones without clipping triangles in half.
@@ -1434,3 +1528,19 @@ lathe(x,2.338,0,[(0,.052),(.031,.056),(.055,.026),(.17,.023)],bronze,8)
 # Extend only the long shaft so the pendant clears tall workers.
 vs=[(x,y+.385 if y>1.1 else y,z) for x,y,z in vs]
 bake("streetlamp",.002)
+
+# Sawyer's bent ash frame, tensioning cord and brass pins. Local origin
+# is the right grip and +Z points along the work stroke.
+start()
+for z,sign in [(0,-1),(.636,1)]:
+    cord([(0,-.092,z),(0,.081,z+.021*sign),(0,.198,z-.014*sign),(0,.259,z-.026*sign)],.035,oak)
+    for y,d in [(-.061,0),(.123,.008)]:
+        oval(.002,y,z+d*sign,.025,.018,.018,gold,7)
+beam((0,.117,-.027),(0,.117,.663),.033,.039,0xc98542)
+beam((0,.245,.026),(0,.245,.61),.011,.01,cream)
+beam((0,.235,.307),(0,.126,.375),.013,.015,oak)
+beam((0,-.061,0),(0,-.061,.636),.011,.041,0xced7d4)
+for i in range(26):
+    z=.018+.023*i
+    petal((.006,-.079,z),(.006,-.093,z+.014),(.006,-.079,z+.022),iron)
+bake("framesaw",.002)

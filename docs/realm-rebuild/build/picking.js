@@ -1,3 +1,4 @@
+import { coppice } from "./coppice.js";
 import { lookouts } from "./trace.js";
 import { complete, duration, edge } from "./sim.js";
 // Intersect a ray with either a rectangular prism or an upright cylinder.
@@ -70,6 +71,9 @@ export function structure(s, ray, time = 0) {
         const w = edge(h) ? (h.vertical ? 0.78 : 3) : 2.15;
         const depth = edge(h) ? (h.vertical ? 3 : 0.78) : 2.15;
         let t = hit(ray, h.x, h.z, 0, h.kind === "hall" ? Math.min(top, 5) : top, w, depth);
+        if (h.kind === "wood" && complete(h))
+            for (const tree of coppice(s, h).trees)
+                t = Math.min(t, hit(ray, tree.x, tree.z, 0.36, 0.372 + (tree.height - 0.372) * tree.growth, 0.76 * Math.sqrt(tree.growth)));
         if (h.kind === "mill")
             t = Math.min(t, sails(ray, h.x, h.z, time), hit(ray, h.x, h.z, 6, 7.12, 1.38), hit(ray, h.x, h.z, 7.12, 8.35, 0.54));
         if (h.kind === "hall" && top > 5)

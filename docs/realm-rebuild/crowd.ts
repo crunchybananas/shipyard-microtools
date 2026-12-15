@@ -1,3 +1,4 @@
+import { sawyer } from "./coppice.js";
 import {
   harvestTicks,
   toll,
@@ -74,7 +75,7 @@ export function standing(s: State) {
     .filter((w) => w.phase === "Waiting for scales")
     .sort((a, b) => b.time - a.time || a.id - b.id);
   for (const w of s.workers) {
-    const bed = reaping(s, w);
+    const bed = reaping(s, w) ?? sawyer(s, w);
     if (bed) {
       placed.push({ x: bed.x, z: bed.z });
       continue;

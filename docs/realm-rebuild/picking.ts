@@ -1,3 +1,4 @@
+import { coppice } from "./coppice.js";
 import { lookouts } from "./trace.js";
 import { complete, duration, edge, type State } from "./sim.js";
 
@@ -104,6 +105,19 @@ export function structure(s: State, ray: Ray, time = 0) {
       w,
       depth,
     );
+    if (h.kind === "wood" && complete(h))
+      for (const tree of coppice(s, h).trees)
+        t = Math.min(
+          t,
+          hit(
+            ray,
+            tree.x,
+            tree.z,
+            0.36,
+            0.372 + (tree.height - 0.372) * tree.growth,
+            0.76 * Math.sqrt(tree.growth),
+          ),
+        );
     if (h.kind === "mill")
       t = Math.min(
         t,

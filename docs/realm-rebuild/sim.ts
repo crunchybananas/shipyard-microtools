@@ -1,4 +1,5 @@
 export const hz = 20;
+export const regrowTicks = 480;
 export const harvestTicks = 64;
 export const ripenTicks = 200;
 export const arrivalTicks = 200;
@@ -238,6 +239,13 @@ const offset = (h: Plan, a: number, b: number) => ({
   x: h.x + (h.vertical ? b : a),
   z: h.z + (h.vertical ? a : b),
 });
+export function yardPoint(
+  h: Point & { vertical: boolean },
+  u: number,
+  v: number,
+) {
+  return h.vertical ? { x: h.x - v, z: h.z + u } : { x: h.x + u, z: h.z + v };
+}
 function footprint(h: Site) {
   const cells = new Set<number>();
   if (edge(h)) {
@@ -1026,13 +1034,13 @@ function update(s: State, w: Worker) {
       }
       break;
     case "To the grove":
-      if (walk(s, w, approach(h))) phase(w, "Cutting poles");
+      if (walk(s, w, [yardPoint(h, 2, -1)])) phase(w, "Cutting poles");
       break;
     case "Cutting poles":
       if (++w.time >= 50) {
         h.stock += 3;
         h.output += 3;
-        h.ready = s.tick + 480;
+        h.ready = s.tick + regrowTicks;
         phase(w, "Idle");
       }
       break;

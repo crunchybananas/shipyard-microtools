@@ -902,15 +902,19 @@ function ui(now) {
                 "Woodyard · " +
                     h.stock +
                     "/4 bundles · " +
-                    (held
-                        ? held + " reserved"
-                        : courier
-                            ? courier.phase
-                            : h.stock > 1
-                                ? "Stocked"
-                                : remaining > 0
-                                    ? "Regrows in " + remaining + "s"
-                                    : "Ready to cut");
+                    (courier?.phase === "Cutting poles"
+                        ? "Binding " +
+                            Math.min(3, 1 + Math.floor(Math.max(0, courier.time - 1) / 14)) +
+                            "/3"
+                        : held
+                            ? held + " reserved"
+                            : courier
+                                ? courier.phase
+                                : h.stock > 1
+                                    ? "Stocked"
+                                    : remaining > 0
+                                        ? "Regrows in " + remaining + "s"
+                                        : "Ready to cut");
         }
         if (h.kind === "farm") {
             const remaining = Math.ceil((h.ready - s.tick) / hz);

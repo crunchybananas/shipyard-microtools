@@ -95,7 +95,9 @@ Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and o
 
 Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers grain, timber and stone. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
 
-![Cut timber ready for three crews](woodyard.jpg)
+The sawyer walks to the grove side of the shed. The three hazels are cut in sequence. Their tied bundles appear on the rack as the worker moves between the stools. All three enter usable inventory together at the end of the 50-tick job. The pathfinder holds the worker at the entrance during these short steps. The saved job timer restores the worker’s position and partly cleared grove. A canceled harvest yields nothing. The crowns regrow from the remaining stumps. Rebuild the shed, bundles, trees and frame saw with `blender -b -t 4 -P models/craft.py -- --wood-only`.
+
+[Working the grove](sawyer.jpg) · [Regrown yard and stocked rack](woodyard.jpg)
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
@@ -210,7 +212,7 @@ With the server on port 8743, Chrome installed and dependencies available, run `
 
 [Dusk](dusk.jpg) · [Night](night.jpg) · [Gameplay recording](settlement.webm) · [Phone view](phone.jpg) · [Paved roads](roads.jpg) · [Opening view](opening.jpg) · [Villagers](villagers.jpg) · [Construction](jobs.jpg) · [Town plan](plan.jpg) · [Town](town.jpg) · [Street view](crew.jpg)
 
-Run `node wood.mjs` to build a yard, reload its stock and use three bundles to build a wall in Chrome. Add `--shot` to record the yard.
+Run `node wood.mjs` to build a yard in Chrome, reload mid-cut, reload the stocked yard and supply three wall segments. Add `--shot` to capture the harvest and wait for regrowth before ordering the wall. This allows a second harvest as the builders empty the rack.
 
 Run `node palette.mjs` with the local server running to test six touch layouts and recovery from a failed model request. Add `--shot` to update the phone screenshot.
 

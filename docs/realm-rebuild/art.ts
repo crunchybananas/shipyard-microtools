@@ -1,3 +1,4 @@
+import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft } from "./picking.js";
 import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
@@ -509,6 +510,9 @@ const models = [
   "crest2",
   "crest3",
   "grove",
+  "grove1",
+  "framesaw",
+  "grove2",
   "bundle",
   "basket",
   "span",
@@ -632,7 +636,7 @@ export function buildingIcons() {
   const home = icon("cottage0", 8.25, 2.45);
   for (let i = 0; i < 4; i++) model("wheat", 0, 0, (i * Math.PI) / 2);
   const farm = icon("farm", 6.6, 0.52);
-  model("grove", 0, 0);
+  for (const tree of stools) model(tree.name, tree.x, tree.z);
   model("bundle", 0, 0);
   const wood = icon("wood", 8.1, 2.25);
   instances.push({
@@ -1753,16 +1757,41 @@ export function animate(
       });
     }
     if (kind === "wood" && complete(h)) {
-      const growth = Math.max(0.18, 1 - (0.82 * (h.ready - s.tick)) / 480);
-      instances.push({
-        mesh: kit.get("grove")!,
-        x,
-        z,
-        angle,
-        limit,
-        growth: Math.min(1, growth),
-      });
-      for (let j = 0; j < h.stock; j++)
+      const yard = coppice(s, h, subtick);
+      for (const tree of yard.trees)
+        if (tree.growth > 0.001)
+          instances.push({
+            mesh: kit.get(tree.name)!,
+            x: tree.x,
+            z: tree.z,
+            angle,
+            limit,
+            growth: tree.growth,
+          });
+      const cutting = s.workers.find(
+        (w) => w.job === h.id && w.phase === "Cutting poles",
+      );
+      if (cutting)
+        for (let j = 0; j < 3; j++) {
+          const tree = yard.trees[j];
+          // Falling leaves follow the simulation clock, including after a reload.
+          for (let i = 0; i < 18; i++) {
+            const f = (cutting.time + subtick - 9 - 14 * j - (i % 5)) / 15;
+            if (f <= 0 || f >= 1) continue;
+            const a = i * 2.4 + j + f * 2;
+            const x = tree.x + Math.sin(a) * (0.11 + 0.51 * f),
+              z = tree.z + Math.cos(a) * (0.18 + 0.69 * f);
+            const y = (1 - f * f) * (1.075 + 0.33 * (i % 5));
+            const r = 0.069 * (1 - f ** 4);
+            tri(
+              [x + r, y, z],
+              [x - r, y + r * Math.sin(a * 4), z],
+              [x, y - r, z + r * 1.83],
+              [0x86962a, 0xbbbe41, 0x668138][i % 3],
+            );
+          }
+        }
+      for (let j = 0; j < yard.stock; j++)
         model(
           "bundle",
           x + Math.cos(angle) * j * 0.32,
@@ -1840,6 +1869,15 @@ export function animate(
           });
         }
       }
+      if (p.kind === "wood")
+        for (const tree of stools)
+          instances.push({
+            mesh: kit.get(tree.name)!,
+            ...yardPoint(p, tree.x, tree.z),
+            angle,
+            limit: 500,
+            preview: true,
+          });
       if (p.kind === "farm")
         for (let i = 0; i < 4; i++)
           instances.push({
@@ -1924,6 +1962,7 @@ export function animate(
           : s.sites.find((h) => h.id === (w.source || w.job)));
     const last = faces.get(w.id) ?? 0;
     const target =
+      sawyer(s, w, subtick)?.angle ??
       reap?.angle ??
       (goal
         ? Math.atan2(
@@ -1987,8 +2026,10 @@ export function animate(
     const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
     const gathered = reap?.cut.every((value) => value === 1);
     const push = carry || w.cargo || w.stone || gathered;
-    const sa = -0.81 + 0.44 * stroke,
-      ea = -0.62 + 0.17 * stroke;
+    const sawing = w.phase === "Cutting poles";
+    const draw = Math.sin(((w.time + subtick) * Math.PI * 2) / 7);
+    const sa = sawing ? -0.46 + 0.49 * draw : -0.81 + 0.44 * stroke,
+      ea = sawing ? -1.19 - 0.68 * draw : -0.62 + 0.17 * stroke;
     for (const i of [-1, 1]) {
       const leg = i === 1 ? pose.right : pose.left;
       part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
@@ -2045,11 +2086,11 @@ export function animate(
         -0.212 * Math.sin(sa) - 0.178 * Math.sin(a) + 0.036 * Math.cos(a);
       const [mx, my, mz] = at(0.282, y, v);
       instances.push({
-        mesh: kit.get("mallet")!,
+        mesh: kit.get(sawing ? "framesaw" : "mallet")!,
         x: mx,
         z: mz,
-        angle,
-        swing: a,
+        angle: sawing ? angle + 0.47 : angle,
+        swing: sawing ? 0.035 * draw : a,
         lift: my,
         limit: 500,
         focus: w.id === follow,

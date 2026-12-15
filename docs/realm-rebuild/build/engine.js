@@ -124,9 +124,16 @@ void main(){
    C=mix(C,vec3(.73,.48,.19),max(cut,1.-smoothstep(.015,.17,age)));
    C*=mix(.62,1.11,smoothstep(.03,.64,h));
  }else if(growth.x<1.1){
-  P.y=.1+(P.y-.1)*growth.x;
-  P.x+=.046*sin(t*2.5+P.x*1.4+P.z)*P.y;
-  C=mix(vec3(.33,.52,.136),C,smoothstep(.63,1.,growth.x));
+  float age=growth.x;
+  float h=(p.y-.372)*age;
+  P.y=.372+h;
+  P.xz=placement.xy+(P.xz-placement.xy)*sqrt(age);
+  float breeze=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
+  P.xz+=vec2(.87,.36)*breeze*h*h*.006;
+  if(c.g>c.r*.96){
+    C=mix(vec3(.64,.721,.155),C,smoothstep(.03,.84,age));
+    C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
+  }
  }
  vec3 d=P-eye;
  float z=dot(d,F);

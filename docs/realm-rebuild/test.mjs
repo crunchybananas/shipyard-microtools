@@ -1983,3 +1983,87 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Streetlight alignment, clearance, work site exclusion, removal and reload passed",
   );
 }
+{
+  const { stools, yardPoint, sawyer, coppice } =
+    await import("./build/coppice.js");
+  const { structure } = await import("./build/picking.js");
+  const { regrowTicks } = await import("./build/sim.js");
+  for (const vertical of [false, true]) {
+    let s = initial();
+    assert.equal(
+      step(s, {
+        type: "build",
+        tick: s.tick,
+        plans: [{ kind: "wood", x: 0, z: 0, vertical }],
+      }),
+      "",
+    );
+    const cutting = (s) => s.workers.find((w) => w.phase === "Cutting poles");
+    while (s.tick < 320 && !cutting(s)) step(s);
+    const reference = structuredClone(s);
+    let prior;
+    for (let t = 0; t < 50; t++) {
+      const w = cutting(s);
+      const h = s.sites[2],
+        tree = coppice(s, h);
+      assert.equal(w.time, t);
+      const { x, z } = sawyer(s, w);
+      assert.ok(Math.max(Math.abs(x), Math.abs(z)) <= 2);
+      if (prior) assert.ok(Math.hypot(prior.x - x, prior.z - z) < 0.19);
+      prior = { x, z };
+      const entrance = yardPoint(h, 2, -1);
+      assert.deepEqual({ x: w.x / 5, z: w.z / 5 }, entrance);
+      if (t === 0) {
+        assert.deepEqual(prior, entrance);
+        const c = tree.trees[0];
+        const ray = { eye: [c.x, 4.33, c.z + 4], d: [0, 0, -1] };
+        assert.equal(structure(s, ray), h.id);
+      }
+      if (t === 49) {
+        const { x, z } = sawyer(s, w, 1);
+        assert.deepEqual({ x, z }, entrance);
+      }
+      assert.equal(
+        tree.stock,
+        Number(t >= 15) + Number(t >= 29) + Number(t >= 43),
+      );
+      assert.equal(h.stock, 0);
+      assert.equal(h.output, 0);
+      assert.equal(tree.trees.length, stools.length);
+      const restored = restore(JSON.stringify(s));
+      assert.deepEqual(coppice(restored, restored.sites[2]), tree);
+      assert.deepEqual(sawyer(restored, cutting(restored)), sawyer(s, w));
+      const cancelled = structuredClone(restored);
+      assert.equal(
+        step(cancelled, { type: "remove", id: h.id, tick: s.tick }),
+        "",
+      );
+      assert.ok(cancelled.workers.every((a) => !a.timber && !a.source));
+      assert.equal(cancelled.sites[0].stock, 0);
+      assert.ok(!cutting(cancelled));
+      s = restored;
+      step(s);
+      step(reference);
+    }
+    assert.deepEqual(s, reference);
+    assert.equal(s.sites[2].stock, 3);
+    assert.equal(s.sites[2].output, 3);
+    assert.equal(s.sites[2].ready - s.tick, regrowTicks);
+    const c = coppice(s, s.sites[2]).trees[0];
+    assert.equal(structure(s, { eye: [c.x, 4.33, c.z + 4], d: [0, 0, -1] }), 0);
+    let growth = 0;
+    for (let j = 0; j <= regrowTicks; j++) {
+      const tree = coppice(s, s.sites[2]);
+      assert.ok(tree.trees[0].growth > growth);
+      growth = tree.trees[0].growth;
+      step(s);
+      step(reference);
+      if (j % 7 === 0) s = restore(JSON.stringify(s));
+    }
+    assert.equal(growth, 1);
+    assert.deepEqual(s, reference);
+  }
+  console.log(
+    "Three hazels, two yard orientations, 100 saves and cancellations, crown selection and regrowth passed",
+  );
+}
