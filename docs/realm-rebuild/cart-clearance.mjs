@@ -3,9 +3,14 @@ import { step } from "./build/sim.js";
 import { steer, reaping, standing, Crowd, room } from "./build/crowd.js";
 import { Wheels, pullAngle } from "./build/cart.js";
 import assert from "node:assert/strict";
-const s = plazaTown(true);
-for (const h of s.sites.filter((h) => h.kind === "farm"))
-  assert.equal(step(s, { type: "cart", tick: s.tick, id: h.id }), "");
+import { avenueTown } from "./avenue-town.mjs";
+const avenue = process.argv.includes("--avenue");
+const s = avenue ? avenueTown(true) : plazaTown(true);
+if (!avenue)
+  for (const h of s.sites.filter((h) => h.kind === "farm"))
+    assert.equal(step(s, { type: "cart", tick: s.tick, id: h.id }), "");
+const plain = { ...s, tracks: {} };
+const control = process.argv.includes("--control");
 const wheels = new Wheels(),
   crowd = new Crowd();
 const angles = new Map();
@@ -60,9 +65,10 @@ function measure(points, counts) {
 }
 for (let i = 0; i < 5000; i++) {
   step(s);
+  plain.tick = s.tick;
   measure(standing(s), goals);
   for (let j = 0; j < 3; j++)
-    measure(crowd.update(s, 1000 / 60, j / 3), animated);
+    measure(crowd.update(control ? plain : s, 1000 / 60, j / 3), animated);
 }
 console.log({ goals, animated });
 

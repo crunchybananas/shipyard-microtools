@@ -37,9 +37,15 @@ Run `node history.mjs --shot` to close a gate, damage and breach it, reload, reo
 
 ## Laying out streets
 
+[Through the market gate](avenue.webm) · [Phone preview](avenue-plan.jpg) · [Paved plaza](avenue.jpg)
+
+Turn on **Wide** in Streets to widen the whole drawing. The crew leaves room for planned buildings and slides the edges sideways where possible. Copper dots mark stretches that stay narrow. Switch back before committing to compare prices. Each three new square metres cost one crown, rounded up. Each new mosaic costs one extra crown. Already paved cells count towards the width for free.
+
+A three-wide road gains stone kerbs and gutters. People and cart drivers keep right on clear stretches and merge near turns and the plaza. This affects their visible movement. Gate clearance and routes still use the simulation grid. Run `node avenue-play.mjs --shot --film` against the local server to plan seven stops on desktop and three touch sizes, undo, compare quotes, buy the avenue and check the saved town against replay. Run `node cart-clearance.mjs --avenue` and repeat with `--control` to compare 5,000 ticks with the same routes and the visual passing offsets disabled in the control.
+
 The old cart road curves from the toll bridge to the cottage. It is part of the landscape. Workers can cross it freely and only purchased cobbles speed up travel. Soil and grass share a 512 × 256 map generated at startup. Paired ruts have sloped edges, broken gravel and a strip of grass that wears down with foot traffic. Use `node roads.mjs --shot` to capture the approach, develop the settlement with touch controls and check that purchased roads and wear survive reload.
 
-With the curved road, `node benchmark.mjs --night --squares --masonry` measured 60 fps over 360 frames at 1920 × 1080 in Chrome on the M4 Pro Mini. At 6× speed the town had 16 workers, 40 structures, 18 courtyards, 350 m of paving and 16 street lights. The 95th percentile frame took 16.7 ms. This is a local browser sample.
+With the wide street update, `node benchmark.mjs --night --squares --masonry` measured 60 fps over 360 frames at 1920 × 1080 in Chrome on the M4 Pro Mini. At 6× speed the town had 16 workers, 40 structures, 18 courtyards, 350 m of paving and 16 street lights. The 95th percentile frame took 16.8 ms and two frames exceeded 32 ms. This is a local browser sample.
 
 [Desktop plan](streets-1280.jpg) · [Phone plan](streets-390.jpg)
 

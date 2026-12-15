@@ -1,3 +1,4 @@
+import { kerbs } from "./avenue.js";
 import { RutMap } from "./ruts.js";
 import { bakeRoad, roadWidth, roadHeight, spacing } from "./cartroad.js";
 import { plotRays, revealPlots } from "./flora.js";
@@ -366,6 +367,25 @@ void main(){
     stone*=.876+.226*noise(P.xz*26.);
     stone=mix(stone,grout,joint);
     stone=mix(vec3(.49,.448,.378),stone,nearSetts);
+    // A pale dressed kerb and inset slate gutter follow exposed edges
+    // of a broad street. A cross street interrupts the trim automatically.
+    ivec2 curbPos=clamp(ivec2(floor(P.xz+.5))+ivec2(23,11),ivec2(0),ivec2(47,35));
+    vec2 code=texelFetch(paths,curbPos,0).rg;
+    int edges=255-int(code.r*255.+.5);
+    if(code.g>.99&&edges>0){
+      vec2 local=fract(P.xz+.5)-.5;
+      float ex=min((edges&1)!=0?.5-local.x:1.,(edges&2)!=0?.5+local.x:1.);
+      float ez=min((edges&4)!=0?.5-local.y:1.,(edges&8)!=0?.5+local.y:1.);
+      float edge=min(ex,ez)+.024*(grain-.5);
+      float along=ex<ez?P.z:P.x;
+      float aa=clamp(length(P-eye)*.001,.005,.05);
+      float seam=abs(fract(along*2.+.019*grain)-.5)*.5;
+      vec3 limestone=mix(vec3(.75,.61,.41),vec3(.95,.83,.61),hash(vec2(floor(along*2.+.5),.7)));
+      vec3 trim=mix(limestone,vec3(.185,.236,.232),smoothstep(.18-aa,.18+aa,edge));
+      trim=mix(trim,vec3(.89,.555,.193),1.-smoothstep(.013-aa,.013+aa,abs(edge-.232)));
+      trim=mix(grout,trim,smoothstep(.01-aa,.01+aa,min(seam,edge)));
+      stone=mix(stone,trim*(.83+.24*grain),1.-smoothstep(.29-aa,.29+aa,edge));
+    }
     // Insets in the courtyard paving. A folded octant gives the eight
     // points of each compass rose; the two bands meet at mitred corners.
     vec2 origin=floor((P.xz+3.)/6.)*6.;
@@ -916,7 +936,14 @@ function uploadPaths(state) {
         for (let x = -22; x <= 22; x++) {
             const i = ((z + 11) * 48 + x + 23) * 4;
             const n = state.tracks[x + 64 * z] ?? 0;
-            pixels[i] = n ? Math.min(255, 62 + Math.sqrt(n) * 56) : 0;
+            // A paved metre has saturated wear. Its low four bits describe
+            // the four exposed edges, sampled without interpolation below.
+            pixels[i] =
+                n === paved
+                    ? 255 - kerbs(state, x + 64 * z)
+                    : n
+                        ? Math.min(255, 62 + Math.sqrt(n) * 56)
+                        : 0;
             pixels[i + 1] = n === paved ? 255 : 0;
         }
     // Stamp foundations and fence lines, including a half-strength verge.

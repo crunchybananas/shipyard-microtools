@@ -47,7 +47,7 @@ try {
     await hit("streets");
     await p.getByText("Streets · start", { exact: false }).waitFor();
     await tap({ x: -6, z: 3 });
-    await p.getByText("No passage", { exact: false }).waitFor();
+    await p.locator("#status").filter({ hasText: "No passage" }).waitFor();
     for (const point of pins) await tap(point);
     await p
       .locator("#place")

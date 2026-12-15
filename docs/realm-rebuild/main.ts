@@ -233,7 +233,13 @@ const kinds = [
   "wall",
   "gate",
 ] as const;
-let plazaBrush = false;
+let plazaBrush = false,
+  wide = false;
+$("wide").onclick = () => {
+  until = 0;
+  wide = !wide;
+  streetQuote = undefined;
+};
 $("plaza").onclick = () => {
   until = 0;
   plazaBrush = !plazaBrush;
@@ -390,6 +396,7 @@ function clear() {
   district = undefined;
   touched = false;
   plazaBrush = false;
+  wide = false;
   street = undefined;
   streetQuote = undefined;
   endFill();
@@ -485,7 +492,14 @@ $("place").onclick = () => {
     const { revision, next } = streetQuote;
     if (s.revision !== revision || s.next !== next)
       return note("Town changed · review your street");
-    bus.send({ type: "street", pins: street, revision, next, tick: s.tick });
+    bus.send({
+      type: "street",
+      pins: street,
+      wide,
+      revision,
+      next,
+      tick: s.tick,
+    });
     clear();
     return;
   }
@@ -533,7 +547,7 @@ function tap(x: number, y: number) {
       ? { x: center(p.x), z: center(p.z), plaza: true }
       : { x: Math.round(p.x), z: Math.round(p.z) };
     const pins = [...street, pin];
-    const q = streetPlan(s, pins);
+    const q = streetPlan(s, pins, wide);
     if (q.error) return note(q.error);
     plazaBrush = false;
     street = pins;
@@ -1301,6 +1315,7 @@ function ui(now: number) {
   const visible = {
     place: !!mode || !!street,
     plaza: !!street,
+    wide: !!street,
     streets: !!h && !barrier && complete(h),
     cancel: !!street || !!mode || !!selected || !!follow,
     next: !!follow,
@@ -1409,7 +1424,7 @@ function ui(now: number) {
     "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
   if (street) {
     if (streetQuote?.revision !== s.revision || streetQuote.next !== s.next)
-      streetQuote = streetPlan(s, street);
+      streetQuote = streetPlan(s, street, wide);
     const q = streetQuote;
     $("place").disabled =
       !!q.error || !q.cost || s.coins < q.cost || !!bus.pending;
@@ -1996,6 +2011,7 @@ function ui(now: number) {
   }
   if (street && streetQuote) {
     const { cells, cost, shared, error, plazas } = streetQuote;
+    $("wide").setAttribute("aria-pressed", String(wide));
     $("plaza").setAttribute("aria-pressed", String(plazaBrush));
     if (now >= until)
       $("status").textContent =
@@ -2003,14 +2019,18 @@ function ui(now: number) {
         (plazaBrush
           ? "Tap an empty plot for a plaza"
           : !street.length
-            ? "Streets · start at the mill"
+            ? wide
+              ? "Wide street · start at the mill"
+              : "Streets · start at the mill"
             : (plazas.length
                 ? plazas.length +
                   (plazas.length === 1 ? " plaza · " : " plazas · ")
                 : "") +
               cells.length +
-              " m new" +
-              (shared.length ? " · " + shared.length + " m paved" : "") +
+              (wide ? " m² new" : " m new") +
+              (shared.length
+                ? " · " + shared.length + (wide ? " m² paved" : " m paved")
+                : "") +
               " · " +
               cost +
               (cost === 1 ? " crown" : " crowns"));
@@ -2019,12 +2039,18 @@ function ui(now: number) {
       : plazaBrush
         ? "21 m of paving · 1 extra crown for mosaic"
         : !street.length
-          ? "Tap buildings or ground · 1 crown per 3 m"
+          ? wide
+            ? "Up to 3 m across · 1 crown per 3 m²"
+            : "Tap buildings or ground · 1 crown per 3 m"
           : s.coins < cost
             ? "Earn " +
               (cost - s.coins) +
               " more at a market · Undo shortens the route"
-            : "Tap the line to branch · gold is new · mint is free";
+            : wide
+              ? streetQuote.narrow.length
+                ? "Copper dots mark narrow spots · mint is already paved"
+                : "3 m across · gold is new · mint is free"
+              : "Tap the line to branch · gold is new · mint is free";
   }
   $("anchor").hidden = !corner;
   if (corner) {

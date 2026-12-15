@@ -1,3 +1,4 @@
+import { passing } from "./avenue.js";
 import { shaftReach, pullAngle } from "./cart.js";
 import { avoidPanels, opening } from "./gate.js";
 import { sawyer } from "./coppice.js";
@@ -131,6 +132,11 @@ export function standing(s: State, previous?: Point[]) {
     );
     let x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39),
       z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
+    const offset = passing(s, w);
+    if (offset && room(s, offset.x, offset.z)) {
+      x = offset.x;
+      z = offset.z;
+    }
     // Stand back from the new wall face to give the mallet and the
     // delivery bundle room. Do not back through a neighboring boundary.
     if (w.phase === "Building" || w.phase === "Delivering") {

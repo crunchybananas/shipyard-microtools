@@ -5072,3 +5072,128 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
 }
 
 await import("./sightlines.mjs");
+
+{
+  const { avenueTown, avenue } = await import("./avenue-town.mjs");
+  const { streetPlan, paved, trackAt, mill } = await import("./build/sim.js");
+  const { kerbs, passing } = await import("./build/avenue.js");
+  const s = avenueTown();
+  const normal = streetPlan(s, avenue),
+    wide = streetPlan(s, avenue, true);
+  assert.deepEqual(wide.stops, normal.stops);
+  assert.deepEqual(
+    [
+      normal.cost,
+      wide.cost,
+      wide.cells.length,
+      wide.extra.length,
+      wide.narrow.length,
+    ],
+    [13, 22, 63, 28, 0],
+  );
+  const order = (s, wide = true, pins = avenue) => ({
+    type: "street",
+    tick: s.tick,
+    pins,
+    wide,
+    revision: s.revision,
+    next: s.next,
+  });
+  const copy = (s) => restore(JSON.stringify(s));
+  for (const bad of [null, "true", {}, 1]) {
+    const sample = copy(s);
+    assert.match(step(sample, order(sample, bad)), /width/);
+    assert.equal(sample.coins, s.coins);
+  }
+  const poor = copy(s);
+  poor.coins = 21;
+  assert.match(step(poor, order(poor)), /crowns/);
+  assert.deepEqual(poor.plazas, []);
+  const tight = copy(s);
+  const stale = order(tight);
+  assert.equal(
+    step(tight, {
+      type: "build",
+      tick: tight.tick,
+      plans: [
+        { kind: "home", x: -6, z: 0, vertical: false },
+        { kind: "wall", x: -9, z: 0, vertical: true },
+      ],
+    }),
+    "",
+  );
+  const lanes = streetPlan(tight, [{ x: -8, z: 2 }, ...avenue], true);
+  assert.equal(lanes.error, "");
+  assert.deepEqual(
+    lanes.narrow.map((p) => p.z),
+    [-1, 0, 1],
+  );
+  assert.ok(
+    lanes.cells.every(
+      (p) =>
+        !(Math.abs(p.x + 6) <= 1 && Math.abs(p.z) <= 1) &&
+        !(p.x === -9 && Math.abs(p.z) <= 3),
+    ),
+  );
+  assert.match(step(tight, { ...stale, tick: tight.tick }), /changed/);
+  const plain = copy(s);
+  assert.equal(step(plain, order(plain, false)), "");
+  const pins = avenue.map(({ x, z }) => ({ x, z }));
+  const upgrade = streetPlan(plain, pins, true);
+  assert.equal(upgrade.shared.length, 35);
+  assert.equal(upgrade.cost, 10);
+  assert.equal(step(plain, order(plain, true, pins)), "");
+  const old = s.coins;
+  assert.equal(step(s, order(s)), "");
+  assert.equal(s.coins, old - wide.cost);
+  for (const { x, z } of wide.cells) {
+    assert.equal(trackAt(s, x, z), paved);
+    assert.equal(trackAt(plain, x, z), paved);
+  }
+  assert.equal(streetPlan(s, pins, true).cost, 0);
+  for (let x = -7; x <= -5; x++) assert.equal(trackAt(s, x, 3), paved);
+  assert.equal(kerbs(s, -7), 2);
+  assert.equal(kerbs(s, -5), 1);
+  assert.equal(kerbs(s, -6), 0);
+  const pass = (dir) =>
+    passing(s, {
+      x: -30,
+      z: 0,
+      path: [
+        { x: -6, z: dir },
+        { x: -6, z: dir * 2 },
+      ],
+    });
+  assert.ok(pass(1).x < -6 && pass(-1).x > -6);
+  const off = streetPlan(
+    avenueTown(),
+    [
+      { x: -7, z: 3 },
+      { x: -7, z: 8 },
+    ],
+    true,
+  );
+  assert.equal(off.cells.filter((p) => p.z === 3).length, 3);
+  const gate = s.sites.find((h) => h.kind === "gate");
+  const send = (type) =>
+    assert.equal(step(s, { type, tick: s.tick, id: gate.id }), "");
+  send("closeWhenClear");
+  for (let i = 0; i < 200 && gate.open; i++) step(s);
+  assert.equal(gate.open, false);
+  const destination = [{ x: -6, z: 6 }];
+  const crosses = () =>
+    route(s, mill, destination)?.some((p) => p.z === 3 && p.x === -6);
+  assert.ok(!crosses());
+  send("weather");
+  send("weather");
+  assert.ok(crosses());
+  const replay = copy(s);
+  for (let i = 0; i < 5000; i++) {
+    step(s);
+    step(replay);
+  }
+  assert.deepEqual(s, replay);
+  console.log(
+    "Wide market avenue, shared shoulders, narrow forecast, gate closure and breach replay passed",
+  );
+}

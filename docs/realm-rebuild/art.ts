@@ -1083,14 +1083,29 @@ function disk(p: { x: number; z: number }, r: number, color: number) {
 
 type StreetGuide = ReturnType<typeof import("./sim.js").streetPlan>;
 let lastStreet: StreetGuide | undefined;
-function drawStreet({ cells, stops, shared, plazas }: StreetGuide) {
+function drawStreet({
+  cells,
+  stops,
+  shared,
+  plazas,
+  extra,
+  narrow,
+}: StreetGuide) {
+  const margins = new Set(extra);
   const dark = 0x103335;
   const filled = new Set([...cells, ...shared].map((p) => p.x + 64 * p.z));
   for (const outline of [true, false]) {
     for (const points of [cells, shared]) {
       const color = outline ? dark : points === cells ? 0xffc445 : 0x55ffcf;
-      const r = outline ? 0.28 : 0.17;
-      for (const { x, z } of points) {
+      for (const p of points) {
+        const { x, z } = p;
+        const r = margins.has(p)
+          ? outline
+            ? 0.445
+            : 0.363
+          : outline
+            ? 0.28
+            : 0.17;
         const k = x + z * 64;
         const at = (dx: number, dz: number): V => [x + dx, 0, z + dz];
         const end = outline ? 0.59 : 0.5;
@@ -1102,6 +1117,10 @@ function drawStreet({ cells, stops, shared, plazas }: StreetGuide) {
         quad(at(-r, c), at(r, c), at(r, d), at(-r, d), color);
       }
     }
+  }
+  for (const p of narrow) {
+    disk(p, 0.39, dark);
+    disk(p, 0.289, 0xff734a);
   }
   for (const p of plazas)
     for (const thick of [true, false]) {

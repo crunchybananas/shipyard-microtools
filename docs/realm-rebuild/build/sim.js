@@ -546,7 +546,11 @@ export function activePlazas(s) {
 }
 // Draw successive legs against the finished district. Returning to an
 // earlier point starts a branch there, without buying a shortcut back.
-export function streetPlan(s, pins) {
+export function streetPlan(s, pins, wide = false) {
+    // Route the original pins first. Shoulders must not turn a later stop
+    // into a junction, change the route being reviewed or charge twice.
+    const spans = new Map();
+    const narrow = new Map();
     const town = forecastTown(s);
     town.tracks = { ...s.tracks };
     const plazas = [];
@@ -560,7 +564,9 @@ export function streetPlan(s, pins) {
             cells.push(p);
         }
     }
-    if (!Array.isArray(pins) || pins.length > 48)
+    if (typeof wide !== "boolean")
+        error = "Choose a valid street width";
+    else if (!Array.isArray(pins) || pins.length > 48)
         error = "Limit of 48 street stops";
     else
         for (const p of pins) {
@@ -615,8 +621,16 @@ export function streetPlan(s, pins) {
                     leg = search(town, start, [end], new Set(), undefined, end) ?? leg;
                 }
                 add(start);
-                for (const point of leg)
+                let previous = start;
+                for (const point of leg) {
                     add(point);
+                    if (wide) {
+                        const dx = Math.abs(point.z - previous.z), dz = Math.abs(point.x - previous.x);
+                        for (const p of [previous, point])
+                            spans.set(key(p.x, p.z) * 2 + dx, { p, dx, dz });
+                    }
+                    previous = point;
+                }
             }
             if (p.plaza) {
                 plazas.push({ x: p.x, z: p.z });
@@ -625,11 +639,42 @@ export function streetPlan(s, pins) {
             }
             stops.push(end);
         }
+    const extra = [];
+    if (wide && !error && spans.size) {
+        const blocked = new Set();
+        for (const h of town.sites)
+            for (const k of footprint(h))
+                blocked.add(k);
+        function shoulder(x, z) {
+            const k = key(x, z);
+            if (Math.abs(x) > 22 || z < -10 || z > 22 || blocked.has(k))
+                return false;
+            if (!network.has(k)) {
+                const p = { x, z };
+                extra.push(p);
+                add(p);
+            }
+            return true;
+        }
+        for (const { p, dx, dz } of spans.values()) {
+            const side = (n) => shoulder(p.x + n * dx, p.z + n * dz);
+            const left = side(-1), right = side(1);
+            if (left && right)
+                continue;
+            // A gate approached off centre still has three walkable cells.
+            // Shift the cross section only along a contiguous open shoulder.
+            if ((left && side(-2)) || (right && side(2)))
+                continue;
+            narrow.set(key(p.x, p.z), p);
+        }
+    }
     const shared = Array.from(network.values()).filter((p) => s.tracks[key(p.x, p.z)] === paved);
     return {
         stops,
         shared,
         cells,
+        extra,
+        narrow: [...narrow.values()],
         plazas,
         error,
         cost: Math.ceil(cells.length / 3) + plazas.length,
@@ -742,7 +787,7 @@ function command(s, c) {
     if (c.type === "street") {
         if (c.revision !== s.revision || c.next !== s.next)
             return "Town changed · review your street";
-        const quote = streetPlan(s, c.pins);
+        const quote = streetPlan(s, c.pins, c.wide);
         const error = quote.error || buyRoad(s, quote);
         if (!error) {
             s.plazas.push(...quote.plazas);
