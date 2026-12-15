@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--market-only' in sys.argv and not name.startswith('market'):return
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
@@ -168,30 +169,7 @@ for hp in [1,2]:
    for i in range(6):board(.13+i*.31,y+.04,side*.19,.065,.065,.052,gold)
   if hp==2:beam((.11,.48,side*.105),(1.77,2.66,side*.105),.14,.09,dark)
  bake('leaf'+str(hp),.01)
-start()
-for side in [-1,1]:
- for z in [-1.1,1.1]:
-  board(side*1.68,0,z,.14,2.91,.14,wood)
-  beam((side*1.68,1.98,z),(side*.92,2.83,z),.12,.12,oak)
- board(0,2.69,side*1.1,4.17,.15,.14,dark)
-for j in range(13):
- x=(j-6)*.33;c=cream if j%2 else 0xa82f20
- for k in range(7):
-  def awning(i):return (x,3.26-.47*(i/7)**.62+.13*sin(i*.99),-1.54+i*.48)
-  beam(awning(k),awning(k+1),.33,.058,c)
- board(x,2.48,1.82,.33,.38,.07,c)
- lathe(x,2.36,1.82,[(0,.033),(.12,.103)],gold,6)
-board(0,0,1,3.95,.91,.81,wood)
-for i in range(17):board((i-8)*.23,.04,1.42,.22,.85,.1,tint(oak,random.uniform(.7,1.12)))
-for i in range(5):
- x=(i-2)*.77
- for j in [-1,1]:
-  board(x,.92,1+j*.38,.77,.17,.055,ash)
-  board(x+j*.37,.92,1,.068,.17,.77,ash)
- for a in range(12):
-  lathe(x+random.uniform(-.29,.29),1.07,1+random.uniform(-.24,.24),[(0,.09),(.11,.12),(.21,.056)],[red,gold,moss,0x683556,0xe8c166][i],7)
-barrel(-1.8,0,-.39);barrel(-1.16,0,-.88);barrel(1.83,0,-.29)
-bake('market',.012)
+
 start()
 for j in [-1,1]:
  for i in range(-2,3):
@@ -1020,3 +998,122 @@ lathe(0,1.949,0,[(0,.238),(.041,.247),(.061,.231)],gold,8)
 lathe(0,2.001,0,[(0,.278),(.064,.198),(.129,.109),(.202,.047)],0x246468,8)
 oval(0,2.225,0,.046,.061,.046,gold,8)
 bake("lampstand",.004)
+
+# The open trading booth. The ridge is held up by two turned masts.
+start()
+madder, linen, braid = 0xad3026, 0xffebc7, 0xe5aa4b
+jade=0x225350
+for side in [-1,1]:
+    x=side*1.83
+    lathe(x,0,-.26,[(0,.132),(.18,.13),(.26,.088),(3.15,.079),(3.34,.128),(3.46,.122),(3.54,.081),(3.95,.062)],wood,10)
+    lathe(x,3.84,-.26,[(0,.1),(.056,.11),(.1,.059),(.19,.118),(.25,.114),(.41,.008)],braid,10)
+    for z in [-1.23,1.07]:
+        board(x,0,z,.142,2.83,.144,wood)
+        for y in [.13,.28,2.12,2.56]:
+            board(x,y,z,.183,.064,.18,braid if y>2 else iron)
+        beam((x,2.12,z),(x-side*.57,2.79,z),.113,.115,oak)
+        beam((x,1.97,z),(x,2.79,-.26),.099,.091,wood)
+        beam((x,2.81,z),(x,3.69,-.26),.124,.118,dark)
+        beam((x,2.37,z),(x,2.81,z+math.copysign(.529,z)),.097,.091,oak)
+    beam((x,2.71,-1.73),(x,2.71,1.65),.124,.12,oak)
+    beam((side*1.686,2.19,1.48),(side*1.686,2.74,1.48),.036,.036,iron)
+    board(0,2.715,side*1.54-.04,4.24,.126,.108,wood)
+cord([(i*.36,3.494+.25*(i/6)**2,-.26) for i in range(-6,7)],.103,wood)
+
+# A continuous double-sided canvas, tensioned between finials. Bias-cut
+# scallops follow the folds at both eaves, finished in a saffron binding.
+def canvas(u,t,sign):
+    x=(u-6.5)*.336
+    y=3.842-.25*(1-(x/2.185)**2)*(1-t)-.89*t-.21*sin(pi*t)+.044*cos(2*pi*u)*(.25+t*.75)
+    return x,y,-.26+sign*t*(1.91 if sign>0 else 1.46)
+def strip(rows,c):
+    first=len(vs)
+    for a,b in rows:vs.extend([a,b])
+    for j in range(first,len(vs)-2,2):
+        q=[j,j+1,j+3,j+2]
+        face(q if sign>0 else q[::-1],c)
+for sign in [-1,1]:
+    for i in range(13):
+        c=madder if i%2==0 else linen
+        for k in range(5):
+            strip([(canvas(i+r/8,k/5,sign),canvas(i+r/8,(k+1)/5,sign)) for r in range(9)],c)
+        hem=[];trim=[]
+        for j in range(9):
+            x,y,z=canvas(i+j/8,1,sign)
+            drop=.18+.235*sin(pi*j/8)**.65
+            hem.append(((x,y,z),(x,y-drop+.042,z+.057*sign)))
+            trim.append((hem[-1][1],(x,y-drop,z+.062*sign)))
+        strip(hem,c);strip(trim,braid)
+        x,y,z=trim[4][1]
+        lathe(x,y-.124,z,[(0,.041),(.09,.021),(.112,.035),(.132,.014)],braid,6)
+    for u in [0,13]:
+        cord([canvas(u,i/6,sign) for i in range(7)],.046,braid)
+
+# Raised decking, fitted cabinet with a glazed pottery shelf, sacks and kegs.
+for i in range(12):
+    board((i-5.5)*.31,.01,0,.303,.113,3.05,tint(ash,random.uniform(.81,1.08)))
+for i in range(14):
+    board((i-6.5)*.258,.1,-1.247,.251,1.04,.102,tint(oak,random.uniform(.77,1.21)))
+for y in [.29,1.07,1.769]:
+    board(0,y,-1.158,3.72,.094,.491,wood)
+for i in range(8):
+    x=(i-3.5)*.421
+    h=1.164
+    ceramic=[0xad552f,0x257169,0x345678,0xf0b55b][i%4]
+    lathe(x,h,-1.165,[(0,.104),(.086,.163),(.244,.17),(.294,.158),(.367,.086),(.436,.071),(.458,.099),(.49,.098)],ceramic,10)
+    lathe(x,h+.221,-1.165,[(0,.174),(.057,.17)],linen,10)
+    lathe(x,h+.49,-1.165,[(0,.064),(.066,.074)],wood,8)
+for side in [-1,1]:
+    for y in [.31,.59,.87]:
+        board(side*1.816,y,-.752,.127,.239,.913,oak)
+    barrel(side*1.514,.126,-.484)
+    sack(side*1.1,.123,-.546,0xc89358)
+    sack(side*.53,.123,-.627,0xc8a575)
+    for y in [.206,.69]:
+        board(0,y,-1.321,3.718,.128,.126,dark)
+    beam((side*.026,.246,-1.344),(side*1.767,1.051,-1.344),.108,.082,wood)
+# Painted diamond motifs and a brass rail on the counter.
+board(0,.106,1.088,3.71,.738,.722,wood)
+for i in range(20):
+    board((i-9.5)*.193,.13,1.494,.187,.636,.082,tint(jade,random.uniform(.84,1.21)))
+for y in [.117,.724]:
+    board(0,y,1.526,3.96,.104,.104,oak)
+    board(0,y+.029,1.582,3.96,.036,.013,braid)
+board(0,.821,1.1,4.054,.119,1.021,ash)
+for i in range(5):
+    x=(i-2)*.78
+    for side in [-1,1]:
+        for sy in [-1,1]:
+            beam((x+side*.295,.472,1.566),(x,.472+sy*.241,1.566),.042,.025,braid)
+        board(x+side*.385,.113,1.56,.072,.692,.094,wood)
+    oval(x,.471,1.566,.061,.082,.038,braid,7)
+    for side in [-1,1]:
+        board(x,.94,1.09+side*.398,.759,.14 if side>0 else .281,.044,oak)
+        board(x+side*.365,.94,1.09,.042,.185,.76,ash)
+    board(x,.949,1.092,.722,.086,.759,dark)
+    for j in range(3):
+        for k in range(3):
+            xx=x+(j-1)*.223+random.uniform(-.017,.017)
+            z=1.359-k*.249+random.uniform(-.013,.013)
+            y=1.107+k*.066+random.uniform(0,.022)
+            if i==4:
+                if k:continue
+                oval(xx,y+.025,1.066,.106,.134,.328,0xcc7229,8)
+                for b in range(3):beam((xx-.041,y+.145,.87+.153*b),(xx+.038,y+.145,.933+.153*b),.023,.026,cream)
+            elif i==2:
+                lathe(xx,y-.112,z,[(0,.052),(.119,.127),(.201,.11),(.284,.046)],tint(0x99ad41,random.uniform(.82,1.18)),8)
+                beam((xx,y+.146,z),(xx+.031,y+.229,z),.016,.018,wood)
+            else:
+                c=tint([0xde3d23,0xf5a02a,0,0x743963][i],random.uniform(.79,1.18))
+                oval(xx,y,z,.116,.119,.117,c,7)
+                beam((xx,y+.1,z),(xx-.022,y+.162,z),.019,.02,wood)
+                beam((xx-.016,y+.13,z),(xx+.078,y+.165,z+.034),.043,.026,moss)
+bake("market",0)
+
+# A removable staff slotted into the ferrule when the market exports.
+start()
+lathe(-1.83,4.101,-.26,[(0,.042),(1.683,.033)],wood,10)
+for y in [4.575,4.69,5.493,5.616]:
+    lathe(-1.83,y,-.26,[(0,.064),(.04,.061)],braid,10)
+lathe(-1.83,5.75,-.26,[(0,.064),(.063,.099),(.11,.092),(.2,.039),(.248,.014)],braid,10)
+bake("marketstaff",.003)

@@ -59,7 +59,7 @@ export function structure(s: State, ray: Ray) {
     const high = {
       home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
       hall: 10.5,
-      market: 3.1,
+      market: 3.84,
       wood: 3.55,
       quarry: 4.58,
       farm: 1.1,
@@ -81,6 +81,8 @@ export function structure(s: State, ray: Ray) {
     );
     if (h.kind === "hall" && top > 5)
       t = Math.min(t, hit(ray, h.x, h.z, 5, top, 1.1, 1.1));
+    if (h.kind === "market" && h.exporting)
+      t = Math.min(t, hit(ray, h.x - 0.96, h.z - 0.26, 4.11, 6.01, 0.96, 0.31));
     if (t < distance) {
       distance = t;
       selected = h.id;

@@ -59,6 +59,12 @@ Build a **Yard** near future projects. A harvester cuts three bundles from the g
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
+A blue pennant with two woven waves flies above the market while exports are enabled. Tap the cloth or the stall to change trading mode. The pennant records the selected policy even if a gate has blocked the route. The trading booth has a scalloped canopy, glazed jars, fitted timber counter, produce bins and lamps.
+
+[Market in daylight](market.jpg) · [Market at dusk](market-dusk.jpg)
+
+Run `node market.mjs --shot` to switch a local market to export, restore it, photograph both lighting conditions and select the pennant by touch to return to local trade. Use `blender -b -t 4 -P models/craft.py -- --market-only` to rebuild the booth and staff.
+
 The clerk weighs one load at a time. The next courier waits one metre from the counter. The oldest waiting load goes first, with worker ID breaking ties. During the 36-tick exchange the basket moves onto the counter and the balance tilts. Removing a market before payment sends the grain back to the mill. Removing it after payment sends the purse back instead. Both the queue and the exchange timer survive a save. Outbound and returning couriers take opposite sides of the bridge visually. They share a single navigation path.
 
 ## Quarry and masonry

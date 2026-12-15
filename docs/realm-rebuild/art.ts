@@ -575,6 +575,7 @@ const models = [
   "purse",
   "wheat",
   "market",
+  "marketstaff",
   "hall",
 ];
 // Avoid flooding a small static server with simultaneous mesh requests.
@@ -697,13 +698,53 @@ export function buildingIcons() {
     limit: 500,
   });
   const quarry = icon("quarry", 8.3, 2.2);
-  const market = icon("market", 6.78, 1.54);
+  const market = icon("market", 7.15, 1.99);
   const hall = icon("hall", 12.85, 4.82);
   const wall = icon("wall2", 6.77, 1.29);
   model("leaf2", -1.89, 0, 0.28);
   model("leaf2", 1.89, 0, Math.PI - 0.28);
   const gate = icon("gate", 8.07, 2.74);
   return { home, wood, quarry, farm, market, hall, wall, gate };
+}
+// Tapered and forked river pennant. The stripes bend with the weave.
+function riverBanner(x: number, z: number, t: number) {
+  const colors = [
+    0xf7b64a,
+    0x1b5473,
+    linen,
+    0x177477,
+    linen,
+    0x1b5473,
+    0xf7b64a,
+  ];
+  function row(u: number) {
+    const ripple = 0.071 * Math.sin(u * 4 * Math.PI);
+    return [
+      0,
+      0.059,
+      0.34 + ripple,
+      0.427 + ripple,
+      0.585 + ripple,
+      0.672 + ripple,
+      0.94,
+      1,
+    ].map((v): V => {
+      const reach = u * (1.82 - 0.52 * (1 - Math.abs(v * 2 - 1)) * u ** 4);
+      const wind = reach * 5.4 - t * 4 + x * 0.3 + v * 0.38;
+      return [
+        x + reach,
+        5.565 - 0.91 * v - 0.178 * u + 0.06 * u * Math.sin(wind * 0.64),
+        z + u * (0.195 * Math.sin(wind) + 0.089 * Math.cos(0.5 * wind)),
+      ];
+    });
+  }
+  let a = row(0);
+  for (let i = 1; i <= 16; i++) {
+    const b = row(i / 16);
+    for (let k = 0; k < colors.length; k++)
+      quad(a[k], a[k + 1], b[k + 1], b[k], colors[k]);
+    a = b;
+  }
 }
 function outline(p: Plan, c: number) {
   const a = edge(p) && p.vertical ? 0.38 : 2.94,
@@ -1622,7 +1663,7 @@ export function animate(
                 hall: 10.9,
                 wall: 2.8,
                 home: 2.8 + 3.14 * [1, 1.25, 1.1, 0.89][h.paint & 3],
-                market: 3.4,
+                market: 4.28,
                 gate: 5.9,
                 wood: 3.85,
                 quarry: 4.63,
@@ -1653,6 +1694,10 @@ export function animate(
         angle,
         limit,
       );
+    if (kind === "market" && complete(h) && h.exporting) {
+      model("marketstaff", x, z);
+      riverBanner(x - 1.83, z - 0.26, t);
+    }
     if (kind === "hall" && complete(h)) {
       for (const side of [-1, 1])
         for (const [period, radius] of [
