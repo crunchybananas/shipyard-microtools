@@ -19,6 +19,7 @@ import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
 import {
   Mesh,
+  cam,
   PlantMesh,
   portrait,
   instances,
@@ -1038,6 +1039,7 @@ for (let count = 1; count <= 3; count++) {
   kit.set("mallet", mallet);
 }
 const faces = new Map<number, number>();
+export const facingYaw = (id: number) => -(faces.get(id) ?? 0);
 const walks = new Map<
   number,
   { x: number; z: number; cycle: number; pace: number }
@@ -1826,7 +1828,16 @@ export function animate(
         );
       const y = deck(z) + 2.06 + Math.sin(3 * t) * 0.046;
       for (const i of [-1, 1])
-        beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
+        beam(
+          [x, y, z],
+          [
+            x + i * 0.13 * Math.cos(cam.yaw),
+            y + 0.17,
+            z - i * 0.13 * Math.sin(cam.yaw),
+          ],
+          0.067,
+          0x1ffce59,
+        );
     }
     const baking = w.phase === "Baking";
     const bakeTime = w.time + subtick;

@@ -4387,3 +4387,57 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Gate inspection and two-way haulage after repeated reloads passed",
   );
 }
+
+{
+  // Compare visibility before applying the shader's close cutaway. Measure
+  // the old steady orbit and new street view with the same six bearings.
+  const { standing } = await import("./build/crowd.js");
+  const { streetView, sceneTarget } = await import("./build/picking.js");
+  const { morning } = await import("./crossroads.mjs");
+  const { orbitLevel, deck, orbitPitch } = await import("./build/terrain.js");
+  const s = morning();
+  for (const dist of [6.8, 8.6]) {
+    let old = 0,
+      blocked = 0,
+      n = 0;
+    for (let k = 0; k < 6; k++) {
+      const people = standing(s);
+      for (const [i, p] of people.entries()) {
+        const yaw = (k * Math.PI) / 3;
+        const view = streetView(s, people, i, yaw, dist, 0);
+        assert.ok(Math.abs(view.yaw - yaw) <= Math.PI + 1e-10);
+        const obscured = (yaw, pitch) => {
+          const level = orbitLevel(p.x, p.z, dist);
+          const a = orbitPitch(p.x, p.z, yaw, pitch, dist, level);
+          const eye = [
+            p.x + dist * Math.cos(a) * Math.sin(yaw),
+            level + dist * Math.sin(a),
+            p.z + dist * Math.cos(a) * Math.cos(yaw),
+          ];
+          return (
+            sceneTarget(
+              s,
+              {
+                eye,
+                d: [p.x - eye[0], deck(p.z) + 1.35 - eye[1], p.z - eye[2]],
+              },
+              0,
+              [p],
+            ).worker === -1
+          );
+        };
+        n++;
+        if (obscured(yaw, 0.42)) old++;
+        if (obscured(view.yaw, view.pitch)) blocked++;
+      }
+      for (let j = 0; j < 30; j++) step(s);
+    }
+    assert.ok(blocked <= old * 0.3);
+    console.log("Follow views with obstructed faces before cutaway", {
+      dist,
+      n,
+      old,
+      blocked,
+    });
+  }
+}

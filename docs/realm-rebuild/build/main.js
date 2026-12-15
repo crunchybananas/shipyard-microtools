@@ -3,12 +3,12 @@ import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js"
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget, cutaway } from "./picking.js";
+import { sceneTarget, cutaway, streetView } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
-import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
+import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -757,12 +757,12 @@ function track(id) {
         return;
     follow = id;
     tracking = true;
+    const dist = innerWidth < innerHeight ? 8.6 : 6.8;
     target = {
         x: p.x,
         z: p.z,
-        dist: innerWidth < innerHeight ? 8.6 : 6.8,
-        yaw: cam.yaw,
-        pitch: 0.42,
+        dist,
+        ...streetView(s, people, i, cam.yaw, dist, facingYaw(id)),
     };
 }
 function visit(id) {
@@ -1258,7 +1258,9 @@ function ui(now) {
             ? tester.name + " · " + tester.phase
             : !passage
                 ? "Open a gate or breach a section"
-                : "Cross sends a free worker";
+                : passage.length > 3
+                    ? "Cross uses the detour"
+                    : "Cross sends a free worker";
         $("hint").textContent = path + " · " + help;
         if (gateChange) {
             const { closing, sites, bridge, detour } = gateChange;
@@ -1737,6 +1739,12 @@ function ui(now) {
         }
         else if (target)
             target.dist = Math.max(14.4, (8.6 * innerHeight) / innerWidth, (7.95 * innerHeight) / available);
+    }
+    else if (follow && tracking) {
+        // Leave space for feet and the selection ring above the action bar.
+        const shift = innerHeight < 480 ? 0.114 : 0.055;
+        frameSection(innerHeight *
+            (0.5 - shift * Math.min(1, Math.max(0, (15 - cam.dist) / 6))));
     }
     else
         frameSection(innerHeight / 2);

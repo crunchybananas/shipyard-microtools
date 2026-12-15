@@ -1,6 +1,6 @@
 import { plotRays, revealPlots } from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
-import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
+import { deck, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
 import { edge, paved, square, } from "./sim.js";
 import { orbitPitch } from "./terrain.js";
@@ -222,14 +222,26 @@ void main(){
  if(mode==5&&(P.y<-.549||C.r<0.))discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
- // Reveal just the sightline to a tracked worker. Keep a faint stipple to
- // preserve context when the camera looks through a gatehouse or a roof.
- if(mode==0&&watching.w>.5&&!inFocus&&P.y>watching.y-.82&&C.r<=1.){
+ // Give the entire tracked figure a clear window, from boots to headwear.
+ // Only the rim is stippled. Elongate it along the projected vertical axis.
+ if(mode==0&&watching.w>.5&&!inFocus&&P.y>watching.y-.40){
+   // The chevron is the one unlit object that should stay in the window.
+   bool chevron=C.r>1. && P.y>watching.y+1. && distance(P.xz,watching.xz)<.21;
    vec3 aim=watching.xyz-eye;
    float dist=dot(d,aim);
-   if(dist>length(P-eye)+.035){
-     float gap=length(aim-dist*d);
-     if(gap<1.47 && hash(floor(gl_FragCoord.xy))>.026+.974*smoothstep(.77,1.47,gap))discard;
+   if(!chevron && dist+1.02>length(P-eye)){
+     vec3 offset=aim-dist*d;
+     vec3 up=vec3(0.,1.,0.)-d*d.y;
+     float shift=clamp(dot(up,offset)/max(.001,dot(up,up)),-.99,.79);
+     float gap=length(offset-up*shift);
+     // Nearby eaves can occupy most of the frame on a narrow street.
+     // Taper the cut towards the subject to keep the doorway and its posts.
+     float proximity=smoothstep(.15,4.,dot(P-watching.xyz,-F));
+     float clear=.86+1.04*proximity*(1.-smoothstep(9.,16.,dist));
+     // A boot is farther from a high eye than the crown. Test depth
+     // against the matching part of the body.
+     if(dist-shift*d.y+.035>length(P-eye) && (gap<clear ||
+       (gap<clear+.28 && hash(floor(gl_FragCoord.xy))>smoothstep(clear,clear+.28,gap))))discard;
    }
  }
  vec3 q=light(P)*.5+.5;
@@ -401,6 +413,8 @@ void main(){
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
  if(mode!=4 && C.r>=0. && floraKind==0 && !isGround)
    occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
+ // Soft bounce in the shade keeps the tracked villager's dyes readable.
+ if(mode==0&&inFocus)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
@@ -671,9 +685,7 @@ sky.upload([
 ]);
 export const cam = { x: 0, z: 0, yaw: 0.22, pitch: 0.343, dist: 22 };
 function focusLevel() {
-    return (1.85 -
-        Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191)) +
-        focusHeight(cam.x, cam.z, cam.dist));
+    return orbitLevel(cam.x, cam.z, cam.dist);
 }
 export function cameraPitch(focus = focusLevel()) {
     return orbitPitch(cam.x, cam.z, cam.yaw, cam.pitch, cam.dist, focus);

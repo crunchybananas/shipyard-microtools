@@ -10,7 +10,7 @@ import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
-import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
+import { Mesh, cam, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, bakeTicks, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -777,6 +777,7 @@ for (let count = 1; count <= 3; count++) {
     kit.set("mallet", mallet);
 }
 const faces = new Map();
+export const facingYaw = (id) => -(faces.get(id) ?? 0);
 const walks = new Map();
 let lastWorld;
 export const guide = new Mesh();
@@ -1431,7 +1432,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 quad(p(j, 0.41), p(j, 0.478), p(j + 1, 0.478), p(j + 1, 0.41), 0x1ffce59);
             const y = deck(z) + 2.06 + Math.sin(3 * t) * 0.046;
             for (const i of [-1, 1])
-                beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
+                beam([x, y, z], [
+                    x + i * 0.13 * Math.cos(cam.yaw),
+                    y + 0.17,
+                    z - i * 0.13 * Math.sin(cam.yaw),
+                ], 0.067, 0x1ffce59);
         }
         const baking = w.phase === "Baking";
         const bakeTime = w.time + subtick;

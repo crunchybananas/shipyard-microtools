@@ -267,6 +267,12 @@ Run `node districts.mjs` to build all 420 possible rectangular enclosures and wa
 
 Select a project to see the route of its assigned worker. Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
 
+Follow chooses a view along the street using nearby buildings, the worker’s heading and up to twelve cells of the current route. The heading stays fixed until you orbit or select a worker again. The camera can still pass behind a building when the worker rounds a corner. A cutaway clears the immediate sight line while leaving low plants and the ground visible.
+
+[Follow Sibyl through the west gate](delivery-lane.webm) · [At the market](delivery-lane.jpg)
+
+Run `node streetview.mjs` to verify the crossing against replay, camera stability, manual orbit and room above the controls in Chrome. Add `--film --shot` to capture the delivery only. The sight-line test in `npm test` compares six starting bearings at two distances using a fixed reference facing. It checks the face against selectable geometry before the shader clears the view. It does not measure visibility through every animation frame.
+
 Scroll or pinch closer while following to see a villager carry a load. Orbit with right-drag or two fingers. A partial cutaway keeps most of the tracked figure visible behind structures. Each of the sixteen villagers has a modeled face and hair or headwear. Look for Rowen’s glasses, Sibyl’s wildflower circlet and Wren’s tied beard. Three shared tunics carry individual dyes. The loader joins each head to its tunic before uploading the mesh, so the portrait and the moving figure use the same geometry.
 
 [All sixteen villagers](villagers.png) come from the in-game roster. Run `node villagers.mjs --shot` to collect the portraits, follow everyone, then check that each portrait is unchanged after saving and reloading in the phone layout.

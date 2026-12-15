@@ -10,7 +10,7 @@ import {
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport, type Brush } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget, cutaway } from "./picking.js";
+import { sceneTarget, cutaway, streetView } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
@@ -27,6 +27,7 @@ import {
 import {
   buildingIcons,
   crewIcons,
+  facingYaw,
   landscape,
   hills,
   land,
@@ -847,12 +848,12 @@ function track(id: number) {
   if (!p) return;
   follow = id;
   tracking = true;
+  const dist = innerWidth < innerHeight ? 8.6 : 6.8;
   target = {
     x: p.x,
     z: p.z,
-    dist: innerWidth < innerHeight ? 8.6 : 6.8,
-    yaw: cam.yaw,
-    pitch: 0.42,
+    dist,
+    ...streetView(s, people, i, cam.yaw, dist, facingYaw(id)),
   };
 }
 function visit(id: number) {
@@ -1367,7 +1368,9 @@ function ui(now: number) {
       ? tester.name + " · " + tester.phase
       : !passage
         ? "Open a gate or breach a section"
-        : "Cross sends a free worker";
+        : passage.length > 3
+          ? "Cross uses the detour"
+          : "Cross sends a free worker";
     $("hint").textContent = path + " · " + help;
     if (gateChange) {
       const { closing, sites, bridge, detour } = gateChange;
@@ -1867,6 +1870,13 @@ function ui(now: number) {
         (8.6 * innerHeight) / innerWidth,
         (7.95 * innerHeight) / available,
       );
+  } else if (follow && tracking) {
+    // Leave space for feet and the selection ring above the action bar.
+    const shift = innerHeight < 480 ? 0.114 : 0.055;
+    frameSection(
+      innerHeight *
+        (0.5 - shift * Math.min(1, Math.max(0, (15 - cam.dist) / 6))),
+    );
   } else frameSection(innerHeight / 2);
   if (traffic && h) {
     screened = new Set();

@@ -1,4 +1,4 @@
-import { deck } from "./terrain.js";
+import { deck, orbitLevel, orbitPitch } from "./terrain.js";
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
@@ -54,6 +54,126 @@ function hit(
     }
   }
   return near <= far ? near : Infinity;
+}
+
+// Choose a street view once when Follow starts. Aim down open lanes where
+// possible. A camera which turns at every corner would fight manual orbit.
+export function streetView(
+  s: State,
+  people: readonly { x: number; z: number }[],
+  index: number,
+  yaw: number,
+  dist: number,
+  face: number,
+) {
+  const p = people[index],
+    w = s.workers[index];
+  const upcoming = w.path
+    .slice(0, 12)
+    .filter((_, i) => i % 3 === 2 || i === w.path.length - 1);
+  const plots = s.sites.filter(
+    (h) => (h.work || h.repair) && Math.hypot(h.x - p.x, h.z - p.z) < dist + 16,
+  );
+  const height = orbitLevel(p.x, p.z, dist);
+  const top = {
+    mill: 8.6,
+    home: 5.9,
+    hall: 9,
+    farm: 1.25,
+    wood: 4.2,
+    quarry: 4.2,
+    market: 4.8,
+    gate: 5.9,
+    wall: 3.1,
+  };
+  const options: { yaw: number; pitch: number; tilt: number; cost: number }[] =
+    [];
+  const viewCost = (x: number, z: number, alpha: number, pitch: number) => {
+    const u = Math.sin(alpha),
+      v = Math.cos(alpha),
+      range = dist * Math.cos(pitch);
+    const eye = [x + range * u, height + dist * Math.sin(pitch), z + range * v];
+    let penalty = 0;
+    for (const y of [0.56, 1.43]) {
+      const ray = { eye, d: [x - eye[0], deck(z) + y - eye[1], z - eye[2]] };
+      for (const h of plots) {
+        const wall = edge(h);
+        const r = wall ? 3.14 : h.kind === "home" ? 1.99 : 2.12;
+        const side = h.kind === "gate" ? 0.89 : 0.54;
+        const high = top[h.kind] * (h.repair ? 1 : h.work / duration);
+        const t = hit(
+          ray,
+          h.x,
+          h.z,
+          0,
+          high,
+          wall && h.vertical ? side : r,
+          wall && !h.vertical ? side : r,
+        );
+        if (t >= 0.947) continue;
+        // Sight lines below the gallery may pass through folded doors and gaps.
+        if (wall && (!h.hp || (h.kind === "gate" && h.open))) {
+          const d = h.vertical ? 2 : 0;
+          if (
+            Math.abs(eye[d] + ray.d[d] * t - (h.vertical ? h.z : h.x)) < 1.18 &&
+            eye[1] + ray.d[1] * t < 2.39
+          )
+            continue;
+        }
+        penalty += 1 + (1 - t) * 0.21;
+      }
+      for (const q of people)
+        if (
+          q !== p &&
+          hit(ray, q.x, q.z, deck(q.z), deck(q.z) + 1.65, 0.33) < 0.94
+        )
+          penalty += 0.35;
+    }
+    return penalty;
+  };
+  const headings = [
+    yaw,
+    face - 0.33,
+    face + 0.33,
+    ...Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12),
+  ];
+  for (const a of headings) {
+    const delta = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw));
+    for (const pitch of [0.29, 0.42, 0.71]) {
+      const tilt = orbitPitch(p.x, p.z, a, pitch, dist, height);
+      const cost =
+        viewCost(p.x, p.z, a, tilt) +
+        upcoming.reduce(
+          (sum, q, k) => sum + viewCost(q.x, q.z, a, tilt) * (0.41 - 0.06 * k),
+          0,
+        ) +
+        0.14 * Math.abs(delta) +
+        0.34 * (1 - Math.cos(face - a)) +
+        Math.abs(pitch - 0.37) * 1.48;
+      options.push({ yaw: yaw + delta, pitch, tilt, cost });
+    }
+  }
+  // Check the best candidates against detailed roof profiles. A villager
+  // at the doorstep can otherwise be hidden by the upper gallery alone.
+  options.sort((a, b) => a.cost - b.cost);
+  let chosen = options[0];
+  for (const view of options.slice(0, 6)) {
+    const reach = dist * Math.cos(view.tilt);
+    const eye = [
+      p.x + Math.sin(view.yaw) * reach,
+      height + dist * Math.sin(view.tilt),
+      p.z + Math.cos(view.yaw) * reach,
+    ];
+    const ray = {
+      eye,
+      d: [p.x - eye[0], deck(p.z) + 1.35 - eye[1], p.z - eye[2]],
+    };
+    if (sceneTarget(s, ray, 0, [p]).worker === 0) {
+      chosen = view;
+      break;
+    }
+  }
+  return { yaw: chosen.yaw, pitch: chosen.pitch };
 }
 
 // The striped fabric hides only what it actually covers. Keep the market's

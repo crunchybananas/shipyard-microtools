@@ -370,6 +370,13 @@ export function riverWindow(
 
 // Follow the deck during close orbits. Ease back to the high valley view as
 // the camera pulls away, including the Bridge control's wide establishing view.
+export function orbitLevel(x: number, z: number, dist: number) {
+  return (
+    1.85 -
+    Math.min(0.86, Math.max(0, (9 - dist) * 0.191)) +
+    focusHeight(x, z, dist)
+  );
+}
 export function focusHeight(x: number, z: number, dist: number) {
   const relief = groundAt(x, z);
   const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25));
