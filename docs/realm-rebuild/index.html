@@ -254,7 +254,7 @@
       width: max-content;
       max-width: 98vw;
     }
-    #toggle.risk {
+    #toggle.risk, .gateActions .risk {
       color: #ffdfc5;
       border-color: #f28c61;
       background: #793829;
@@ -885,6 +885,35 @@
       color: #e7d6b4;
       border: none;
     }
+    #ledgerTabs button { min-width:0; padding:4px; font-size:13px }
+    #passages { margin-top:10px; display:grid; gap:10px; }
+    .atlas {position:relative; aspect-ratio:50/38; background:#0a2020; border-radius:10px}
+    .atlas svg {display:block;width:100%;height:100%; opacity:.75}
+    .atlas .gateMark { position:absolute; translate:-50% -50%; padding:0;
+      width:clamp(22px,6vw,32px);height:clamp(22px,6vw,32px);min-width:0; min-height:0;
+      border-radius:50%; background:#123b38; color:#7fffe0; border:1px solid currentColor;
+      font: bold 17px/1 system-ui; box-shadow:0 1px 4px #0009 }
+    .gateMark[data-state=Closed] {color:#ffd582;background:#624423}
+    .gateMark[data-state=Breached] {color:#ffab94;background:#782f29}
+    .gateMark[aria-pressed=true] {outline:2px solid #fff1c3; outline-offset:2px;z-index:1}
+    .gateDetail {display:grid; gap:6px; grid-template-columns:minmax(0,1fr); align-content:center}
+    #roster .gateDetail select {width:100%;max-width:none; font-size:14px; height:38px}
+    .gateDetail strong {color:#ffdc93; font-size:15px}
+    .gateDetail .effect {font-size:13px; color:#c4e7d6}
+    .gateDetail .warning {color:#ffa88d}
+    .gateActions {display:flex;gap:7px}
+    .gateActions button {flex:1;min-height:40px;padding:3px 5px}
+    @media(max-width:365px){
+      #ledgerTabs button{font-size:11px;padding:2px}
+      #roster:has(#passages) {padding:12px}
+      #roster:has(#passages) h2 {font-size:21px}
+    }
+    @media(max-height:490px) and (min-width:480px){
+      #passages {grid-template-columns:1fr 1fr;gap:13px;align-items:center}
+      #roster:has(#passages) #members {max-height:none}
+      #roster:has(#passages) h2 {margin:4px 0 10px}
+      .gateActions button {font-size:12px}
+    }
     #ledgerTabs [aria-pressed="true"] {
       background: #34544d;
       color: #ffda90;
@@ -1440,6 +1469,7 @@
     <div id="ledgerTabs">
       <button id="villagersTab">Villagers</button>
       <button id="projectsTab">Projects</button>
+      <button id="gatesTab">Gates</button>
       <button id="savesTab">Saves</button>
     </div>
     <div id="arrivalPlan" hidden>
@@ -1465,7 +1495,7 @@
           ["houses", "trace", "coppice", "quarry"],
           ["lighting", "layout", "projects", "flora"],
           ["clocktower", "engine", "crowd", "picking"],
-          ["trade-watch","avenue","traffic"],
+          ["trade-watch","avenue","traffic","gate-map"],
         ])
           await Promise.all(
             group.map((name) => import("./build/" + name + ".js")),

@@ -379,6 +379,14 @@ Closing an outline adds a gate if there isn't one already. Tap a section to swit
 
 Choose **Wall → Enclose** to preview a perimeter around the current settlement. Tap an edge to reposition the gold gate. **Redraw** lets you choose the two opposite corner plots of a smaller or larger district. Select the same plot twice to enclose one lot. Existing shared edges are reused. The confirmation count includes only new sections. If a shared edge already has a gate, you can tap a free edge to add another.
 
+To check every entrance, tap the worker count and choose **Gates**. Pick a marker or use the list, ordered north to south then west to east. White dots track workers, diamonds show open gates, bars mark closed ones and a cross shows a breach. The mint line previews a bypass. Tapping a marker only selects it. **Inspect** brings the camera down to the passage, where Storm, Repair and Traffic work as usual.
+
+In the Gates panel, **Close** waits for people and carts to clear the threshold. Choose **Keep open** to cancel a waiting order. A closure that would disconnect workers, sites or the bridge asks for **Confirm close**. Changing the selection cancels confirmation. The forecast assumes other queued closures finish first. Workers can still move while a closure waits.
+
+[Gate map](gate-map.jpg) · [Closing the last route](gate-map-risk.jpg) · [Restored breach](gate-map-gap.jpg)
+
+With the server running, `node gate-map.mjs --shot` tests the three gates of a 16-worker town on desktop and three emulated touch layouts. It checks marker selection, canceling and confirming a risky closure, reopening, breaching, reloading and ordering repairs. Desktop also waits for the repair and compares the town with a replay from the saved order.
+
 Select a gate to preview how it changes access to the mill. Gold dashes show a detour available after closing. Coral brackets mark sites that would lose access, and mint brackets mark sites that would regain it when opened. The hint counts affected workers at their current positions and flags a cut-off bridge. A worker in the threshold must clear it before the doors can close. A warning still lets you choose to seal a district. Unfinished projects count as sites, and planned walls start blocking only when complete.
 
 When a worker takes the order, their name and dotted path show the actual approach and crossing. The label disappears once the trip ends. The two sides stay connected by a turquoise guide until you change the selection. Gold marks the worker's path on a detour and mint marks a direct crossing.

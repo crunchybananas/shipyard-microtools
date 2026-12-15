@@ -1,3 +1,4 @@
+import { gateMap } from "./gate-map.js";
 import { PassageReport, bypass } from "./flow.js";
 import { freightPose, ease as approachEase } from "./freight.js";
 import { crewReport } from "./crew.js";
@@ -639,6 +640,8 @@ for (const type of [
             id: selected,
             tick: s.tick,
         });
+        if (type === "weather")
+            $("weather").disabled = true;
         if (type === "remove")
             clear();
     };
@@ -1192,6 +1195,7 @@ $("trail").onclick = () => {
 $("visit").onclick = () => visit(follow);
 $("refocus").onclick = () => track(follow, true);
 $("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id, true);
+let updateGates;
 let jobsTab = false, savesTab = false;
 let updateWork;
 function inspectSite(h) {
@@ -1219,6 +1223,8 @@ $("crewAccess").onclick = () => {
     showAccess(dest);
 };
 function openPanel(projects, focus = 0) {
+    updateGates = undefined;
+    $("gatesTab").setAttribute("aria-pressed", "false");
     jobsTab = projects;
     savesTab = false;
     $("savesTab").setAttribute("aria-pressed", "false");
@@ -1247,6 +1253,10 @@ $("growth").onclick = () => {
 let rosterTick = -1;
 function refreshRoster() {
     rosterTick = s.tick;
+    if (updateGates) {
+        updateGates(!!bus.pending);
+        return;
+    }
     if (savesTab) {
         for (const button of $("members").querySelectorAll("button"))
             button.disabled = !!bus.pending;
@@ -1401,7 +1411,32 @@ $("stores").onclick =
             () => openPanel(false);
 $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
+$("gatesTab").onclick = () => {
+    jobsTab = savesTab = false;
+    for (const id of ["villagersTab", "projectsTab", "savesTab", "gatesTab"])
+        $(id).setAttribute("aria-pressed", String(id === "gatesTab"));
+    $("guildTitle").textContent = "Gates & breaches";
+    $("crewPlace").textContent = "Oakmoot Vale";
+    $("capacity").textContent =
+        "Tap a marker or choose an entrance from the list.";
+    $("crewAccess").hidden =
+        $("helpCrew").hidden =
+            $("arrivalPlan").hidden =
+                true;
+    updateGates = gateMap($("members"), s, selected, (h) => {
+        inspectSite(h);
+        priorView = { ...cam };
+        watchSection();
+    }, (id, type) => {
+        if (!bus.pending)
+            bus.send({ type, id, tick: s.tick });
+    });
+    refreshRoster();
+    roster.scrollTop = 0;
+};
 $("savesTab").onclick = () => {
+    updateGates = undefined;
+    $("gatesTab").setAttribute("aria-pressed", "false");
     savesTab = true;
     $("crewAccess").hidden = true;
     $("helpCrew").hidden = false;
@@ -1701,6 +1736,7 @@ function ui(now) {
         : h?.open
             ? "Close gate"
             : "Open gate";
+    $("weather").disabled = !!bus.pending;
     $("toggle").disabled = !!bus.pending;
     $("cross").disabled = !passage || !!bus.pending;
     $("cross").textContent = !passage
