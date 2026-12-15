@@ -20,21 +20,32 @@ export function panels(center, yaw, open) {
     }
     return parts;
 }
-export class Swing {
-    amount;
-    last;
-    constructor(open, seconds) {
-        this.amount = Number(open);
-        this.last = seconds;
-    }
-    at(open, seconds) {
-        const step = Math.max(0, (seconds - this.last) / 0.32);
-        this.amount = open
-            ? Math.min(1, this.amount + step)
-            : Math.max(0, this.amount - step);
-        this.last = seconds;
-        return this.amount * this.amount * (3 - 2 * this.amount);
-    }
+// The simulation owns the hinge position. Reversing an order changes
+// direction without restarting the doors, even across a page reload.
+export const swingTicks = 7;
+export function opening(gate, subtick = 0) {
+    if (gate.swing === undefined)
+        return Number(gate.open);
+    const k = Math.max(0, Math.min(1, (gate.swing + (gate.open ? subtick : -subtick)) / swingTicks));
+    return k * k * (3 - 2 * k);
+}
+// Move the rendered shoulders outside the folding panels while a worker
+// waits. The two leaves fold towards local +z. Use the worker's simulation
+// side, since a smoothed pose may still trail the last step at high speed.
+export function avoidPanels(gate, amount, point, side) {
+    const u = gate.vertical ? point.z - gate.z : point.x - gate.x;
+    const v = gate.vertical ? gate.x - point.x : point.z - gate.z;
+    if (Math.abs(u) > 2.34 || Math.abs(v) > 1.26)
+        return;
+    const a = amount * Math.PI * 0.5;
+    const c = Math.cos(a);
+    const front = 0.34 + span * Math.sin(a) + 0.178 * c - 0.094 * (1 - c);
+    const positive = gate.vertical ? side.x < gate.x : side.z > gate.z;
+    const depth = positive ? Math.max(front, v) : Math.min(-0.542, v);
+    if (gate.vertical)
+        point.x = gate.x - depth;
+    else
+        point.z = gate.z + depth;
 }
 // Two rings shed their facing stones into the shoulders of the lane.
 // Only the settled pose is visible on load. The path stays clear down the middle.

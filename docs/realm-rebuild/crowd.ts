@@ -1,3 +1,4 @@
+import { avoidPanels, opening } from "./gate.js";
 import { sawyer } from "./coppice.js";
 import {
   harvestTicks,
@@ -132,7 +133,7 @@ export class Crowd {
   private tick = -1;
   private poses: Point[] = [];
   private goals: Point[] = [];
-  update(s: State, elapsed: number) {
+  update(s: State, elapsed: number, subtick = 0) {
     if (s !== this.world || s.tick !== this.tick) {
       this.goals = standing(s);
       if (this.world !== s) this.poses = [];
@@ -149,6 +150,14 @@ export class Crowd {
       p.x += (to.x - p.x) * k;
       p.z += (to.z - p.z) * k;
     });
+    for (const gate of s.sites) {
+      if (gate.swing === undefined) continue;
+      const amount = opening(gate, subtick);
+      this.poses.forEach((p, i) => {
+        const w = s.workers[i];
+        avoidPanels(gate, amount, p, { x: w.x / 5, z: w.z / 5 });
+      });
+    }
     return this.poses;
   }
 }

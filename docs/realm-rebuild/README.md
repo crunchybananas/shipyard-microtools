@@ -219,6 +219,14 @@ Choose **Wall → Enclose** to preview a perimeter around the current settlement
 
 Select a gate to preview how it changes access to the mill. Gold dashes show a detour available after closing. Coral brackets mark sites that would lose access, and mint brackets mark sites that would regain it when opened. The hint counts affected workers at their current positions and flags a cut-off bridge. A worker in the threshold must clear it before the doors can close. A warning still lets you choose to seal a district. Unfinished projects count as sites, and planned walls start blocking only when complete.
 
+For a timed crossing, select an open gate, choose **Cross**, then **Close gate**. The gate lets the assigned worker through and waits for anyone already in the threshold. New arrivals wait outside. Choose **Keep open** to cancel. The same close button works during regular deliveries. The warning counts workers at their current positions, which can change as they walk. A breach cancels a pending closure.
+
+[Waiting for Ivor on a phone](closing-phone.jpg) · [Closed behind the last worker](last-through.jpg)
+
+A swing lasts seven simulation ticks. Workers can plan a route immediately but wait at the entrance until both panels finish opening. The save includes any queued closure and the hinge position. Reversing direction starts from the current angle. The `closeWhenClear` command queues a safe closure and `keepOpen` withdraws it. The original `toggle` command still rejects an immediate closure over occupied ground for compatibility with earlier replays.
+
+Run `node closing.mjs --shot` to cancel a queued order, reload during a crossing, check which side Ivor reached and repeat at 6× on desktop and three phone layouts. The simulation tests exercise both gate orientations and sample the clearance against the actual folded planks, hinges and handles.
+
 When someone is cut off, the worker count turns orange. Tap it, follow a worker marked **Cut off from mill**, then choose **Find route**. You can also select a disconnected building or project. Select the mill or an exporting market to check a cut-off bridge.
 
 [Two gates on the route to Ivor](mill-access.jpg)

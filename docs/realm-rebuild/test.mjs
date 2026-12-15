@@ -2093,7 +2093,8 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 // Sample the actual baked planks and handles, including damaged panels.
 {
   const { readFileSync } = await import("node:fs");
-  const { panels, span, offset, Swing } = await import("./build/gate.js");
+  const { panels, span, offset, opening, swingTicks } =
+    await import("./build/gate.js");
   const { structure } = await import("./build/picking.js");
   const meshes = {};
   for (const name of ["leaf1", "leaf2", "return1", "return2"]) {
@@ -2158,13 +2159,16 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   );
   assert.ok(reach < 0.98 && meeting > 0 && openRadius > 1.39);
   for (const hz of [30, 60, 90, 120]) {
-    const swing = new Swing(false, 0);
-    for (let i = 1; i <= hz; i++) {
-      const k = Math.min(1, i / hz / 0.32);
-      assert.ok(Math.abs(swing.at(true, i / hz) - k * k * (3 - 2 * k)) < 1e-8);
+    for (let i = 0; i <= hz; i++) {
+      const step = (i * 20) / hz,
+        k = Math.min(1, step / swingTicks);
+      const swing = Math.floor(step),
+        fraction = step - swing;
+      const a = opening({ open: true, swing }, fraction);
+      const b = opening({ open: false, swing: swingTicks - swing }, fraction);
+      assert.ok(Math.abs(a - k * k * (3 - 2 * k)) < 1e-8);
+      assert.ok(Math.abs(a + b - 1) < 1e-8);
     }
-    assert.ok(swing.at(false, 1.08) < 1);
-    assert.equal(swing.at(true, 1.25), 1);
   }
   for (const vertical of [true, false]) {
     const s = initial();
@@ -3477,5 +3481,300 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   assert.equal(sceneTarget(s, bridge, 0, [{ x: -16, z: -21 }]).worker, 0);
   console.log(
     "Picked nearest villager on the bridge, in front of masonry and beyond a breach",
+  );
+}
+
+{
+  const { court, supplies } = await import("./gate-access.mjs");
+  const { gateCrew, previewGate, linkedWalls, wallTargets } =
+    await import("./build/sim.js");
+  const send = (s, type, id = 3) => step(s, { type, id, tick: s.tick });
+  const copy = (s) => restore(JSON.stringify(s));
+  const finish = (s) => {
+    let ticks = 0;
+    while (s.sites[2].open) {
+      assert.ok(s.sites[2].closing);
+      const backup = copy(s);
+      step(s);
+      step(backup);
+      assert.deepEqual(s, backup);
+      assert.ok(++ticks < 240);
+    }
+    assert.equal(s.sites[2].closing, undefined);
+    assert.equal(gateCrew(s, s.sites[2]).length, 0);
+    assert.equal(previewGate(s, s.sites[2]).busy(), false);
+    return ticks;
+  };
+  const a = court();
+  assert.equal(send(a, "cross"), "");
+  assert.equal(send(a, "closeWhenClear"), "");
+  assert.ok(a.sites[2].closing);
+  assert.ok(send(a, "cross"));
+  assert.ok(
+    !wallTargets(a, linkedWalls(a, 3), "Stone").some((h) => h.id === 3),
+  );
+  const cancel = copy(a),
+    broken = copy(a),
+    remove = copy(a);
+  assert.equal(send(cancel, "keepOpen"), "");
+  for (let i = 0; i < 120; i++) step(cancel);
+  assert.equal(cancel.sites[2].open, true);
+  assert.ok(!cancel.sites[2].closing);
+  assert.equal(send(broken, "weather"), "");
+  assert.ok(copy(broken).sites[2].closing);
+  assert.equal(send(broken, "weather"), "");
+  assert.equal(copy(broken).sites[2].closing, undefined);
+  assert.equal(send(remove, "remove"), "");
+  assert.ok(!copy(remove).sites.some((h) => h.id === 3));
+  for (const patch of [
+    { closing: "yes" },
+    { hp: 0 },
+    { open: false },
+    { kind: "wall" },
+  ]) {
+    const bad = copy(a);
+    Object.assign(bad.sites[2], patch);
+    assert.throws(() => copy(bad));
+  }
+  const crossed = finish(a);
+  assert.equal(a.workers[1].z, 50);
+  const behind = supplies();
+  let loads = 0,
+    timings = 0,
+    longest = 0;
+  for (let i = 0; i < 680; i++) {
+    if (previewGate(behind, behind.sites[2]).busy()) {
+      const s = copy(behind),
+        gate = s.sites[2];
+      const crew = gateCrew(s, gate);
+      loads += crew.filter((w) => w.timber || w.stone).length;
+      const arrivals = s.workers.filter((w) => !crew.includes(w));
+      assert.equal(send(s, "closeWhenClear"), "");
+      longest = Math.max(longest, finish(s));
+      assert.ok(
+        arrivals.every(
+          (w) =>
+            Math.abs(w.z / 5 - gate.z) >= 1 || Math.abs(w.x / 5 - gate.x) >= 2,
+        ),
+      );
+      assert.equal(send(s, "toggle"), "");
+      for (let j = 0; j < 90; j++) step(s);
+      assert.deepEqual(copy(s), s);
+      timings++;
+    }
+    step(behind);
+  }
+  assert.ok(loads > 0 && timings > 10);
+  for (const vertical of [false, true]) {
+    const t = initial();
+    const plan = {
+      x: vertical ? 3 : 0,
+      z: vertical ? 0 : 3,
+      vertical,
+      kind: "gate",
+    };
+    step(t, { tick: 0, type: "build", plans: [plan] });
+    for (let j = 0; j < 500; j++) step(t);
+    for (const [i, w] of t.workers.entries()) {
+      w.x = 5 * (plan.x + (vertical ? 0 : i - 1));
+      w.z = 5 * (plan.z + (vertical ? i - 1 : 0));
+      w.phase = "Idle";
+      w.time = 0;
+      w.path = [];
+    }
+    assert.equal(send(t, "closeWhenClear"), "");
+    assert.equal(t.workers.filter((w) => w.phase === "Clearing").length, 3);
+    finish(t);
+  }
+  console.log(
+    "Close after crossing, cancel, storm, demolition, three idle occupants and loaded traffic",
+    { crossed, loads, timings, longest },
+  );
+}
+
+{
+  const { readFileSync } = await import("node:fs");
+  const { panels, opening, avoidPanels, swingTicks } =
+    await import("./build/gate.js");
+  const mesh = {};
+  for (const n of ["leaf", "return"]) {
+    const pts = new Map();
+    for (const hp of [1, 2]) {
+      const b = readFileSync(
+        new URL("./models/" + n + hp + ".bin", import.meta.url),
+      );
+      for (let i = 0; i < b.length; i += 12) {
+        const x = b.readInt16LE(i) / 2048,
+          z = b.readInt16LE(i + 4) / 2048;
+        pts.set(x + ":" + z, [x, z]);
+      }
+    }
+    mesh[n] = [...pts.values()];
+  }
+  let gap = 10,
+    taps = 0;
+  for (const vertical of [false, true]) {
+    const gate = { x: vertical ? 3 : 0, z: vertical ? 0 : 3, vertical };
+    const spot = (u, v) => ({
+      x: gate.x + (vertical ? -v : u),
+      z: gate.z + (vertical ? u : v),
+    });
+    for (let i = 0; i <= 150; i++) {
+      const amount = i / 150;
+      const doors = panels(gate, vertical ? Math.PI / 2 : 0, amount);
+      let low = 0,
+        high = 0;
+      for (const { name, angle, x, z } of doors) {
+        for (const [u, v] of mesh[name]) {
+          const depth = vertical
+            ? gate.x - (x + Math.cos(angle) * u - Math.sin(angle) * v)
+            : z + Math.sin(angle) * u + Math.cos(angle) * v - gate.z;
+          low = Math.min(low, depth);
+          high = Math.max(high, depth);
+        }
+      }
+      for (const side of [-1, 1]) {
+        const render = spot(1, side * 0.2);
+        avoidPanels(gate, amount, render, spot(1, side));
+        const depth = vertical ? gate.x - render.x : render.z - gate.z;
+        gap = Math.min(gap, side > 0 ? depth - high : low - depth);
+        taps++;
+      }
+    }
+    const town = initial();
+    step(town, {
+      type: "build",
+      tick: town.tick,
+      plans: [{ ...gate, kind: "gate" }],
+    });
+    for (let j = 0; j < 500; j++) step(town);
+    const toggle = (s) => step(s, { type: "toggle", id: 3, tick: s.tick });
+    const h = town.sites[2];
+    assert.equal(toggle(town), "");
+    for (let k = 1; k < swingTicks; k++) {
+      assert.equal(h.swing, swingTicks - k);
+      const back = restore(JSON.stringify(town));
+      assert.equal(opening(back.sites[2]), opening(h));
+      assert.equal(toggle(back), "");
+      assert.equal(
+        opening(back.sites[2]),
+        opening({ open: true, swing: h.swing + 1 }),
+      );
+      step(town);
+    }
+    assert.equal(h.swing, undefined);
+    assert.equal(toggle(town), "");
+    for (let j = 1; j < swingTicks; j++) {
+      assert.equal(h.swing, j);
+      assert.deepEqual(restore(JSON.stringify(town)), town);
+      step(town);
+    }
+    assert.equal(opening(h), 1);
+  }
+  console.log(
+    "Folding gate, shoulder clearance, mid-swing restore and reversal",
+    gap,
+    taps,
+  );
+  assert.ok(gap >= 0.313);
+}
+
+{
+  const { nested } = await import("./gate-access.mjs");
+  const town = nested();
+  const door = town.sites.find((h) => h.kind === "gate" && h.z === 3);
+  const issue = (type) => step(town, { type, tick: town.tick, id: door.id });
+  assert.equal(issue("toggle"), "");
+  for (let j = 0; j < 12; j++) step(town);
+  const w = town.workers[0];
+  Object.assign(w, {
+    phase: "Returning timber",
+    job: 0,
+    home: 0,
+    timber: 1,
+    path: [],
+    x: 5 * door.x,
+    z: 5 * door.z,
+    blocked: false,
+  });
+  step(town);
+  assert.ok(w.blocked);
+  assert.equal(issue("closeWhenClear"), "");
+  for (let j = 0; j < 55; j++) {
+    step(town);
+    assert.deepEqual(restore(JSON.stringify(town)), town);
+  }
+  assert.ok(w.blocked);
+  assert.equal(w.timber, 1);
+  assert.equal(door.open, false);
+  assert.ok(Math.abs(w.z / 5 - door.z) >= 1);
+  const before = town.sites[0].stock;
+  const saved = restore(JSON.stringify(town));
+  const outer = town.sites.find((h) => h.kind === "gate" && h.id !== door.id);
+  for (const world of [town, saved]) {
+    assert.equal(
+      step(world, { type: "toggle", id: outer.id, tick: world.tick }),
+      "",
+    );
+    for (let j = 0; j < 310; j++) step(world);
+  }
+  assert.deepEqual(town, saved);
+  assert.equal(town.sites[0].stock, before + 1);
+  assert.equal(w.timber, 0);
+  assert.equal(door.open, false);
+  console.log(
+    "Stranded timber load held clear of the inner gate and returned through the outer gate",
+  );
+}
+
+{
+  const { court } = await import("./gate-access.mjs");
+  const { opening, swingTicks } = await import("./build/gate.js");
+  const { Crowd } = await import("./build/crowd.js");
+  const town = court();
+  const send = (s, type) => step(s, { tick: s.tick, type, id: 3 });
+  assert.equal(send(town, "cross"), "");
+  assert.equal(send(town, "closeWhenClear"), "");
+  while (town.sites[2].open) {
+    assert.ok(town.tick < 1600);
+    step(town);
+  }
+  for (let j = 0; j < 15; j++) step(town);
+  const w = town.workers[1];
+  assert.equal(w.z, 50);
+  for (const rate of [1, 3, 6]) {
+    for (const fps of [24, 30, 60, 90]) {
+      const s = restore(JSON.stringify(town));
+      const crowd = new Crowd();
+      const h = s.sites[2];
+      crowd.update(s, 0);
+      let tick = 0,
+        passed = false;
+      for (let frame = 1; frame <= fps * 2; frame++) {
+        const now = (frame * rate * 20) / fps;
+        while (tick < Math.floor(now)) {
+          if (tick === 0) assert.equal(send(s, "toggle"), "");
+          else if (tick === 1) assert.equal(send(s, "cross"), "");
+          else if (tick === 2) assert.equal(send(s, "closeWhenClear"), "");
+          else step(s);
+          tick++;
+          if (h.open && tick < swingTicks) assert.equal(s.workers[1].z, 50);
+          if (s.workers[1].z === 45) {
+            assert.equal(opening(h), 1);
+            passed = true;
+          }
+        }
+        const pose = crowd.update(s, 1000 / fps, now - tick)[1];
+        if (opening(h, now - tick) < 1)
+          assert.ok(Math.abs(pose.z - h.z) > 0.525);
+      }
+      assert.ok(passed);
+      assert.equal(s.workers[1].z, 40);
+      assert.equal(h.open, false);
+      assert.equal(opening(h), 0);
+    }
+  }
+  console.log(
+    "Ivor waited for both panels, crossed and triggered closure at 1x/3x/6x and 24–90 frames per second",
   );
 }

@@ -1,3 +1,4 @@
+import { avoidPanels, opening } from "./gate.js";
 import { sawyer } from "./coppice.js";
 import { harvestTicks, toll, complete, residence, edge, } from "./sim.js";
 // Keep rendering offsets out of path costs, gate occupancy and snapshots.
@@ -113,7 +114,7 @@ export class Crowd {
     tick = -1;
     poses = [];
     goals = [];
-    update(s, elapsed) {
+    update(s, elapsed, subtick = 0) {
         if (s !== this.world || s.tick !== this.tick) {
             this.goals = standing(s);
             if (this.world !== s)
@@ -131,6 +132,15 @@ export class Crowd {
             p.x += (to.x - p.x) * k;
             p.z += (to.z - p.z) * k;
         });
+        for (const gate of s.sites) {
+            if (gate.swing === undefined)
+                continue;
+            const amount = opening(gate, subtick);
+            this.poses.forEach((p, i) => {
+                const w = s.workers[i];
+                avoidPanels(gate, amount, p, { x: w.x / 5, z: w.z / 5 });
+            });
+        }
         return this.poses;
     }
 }

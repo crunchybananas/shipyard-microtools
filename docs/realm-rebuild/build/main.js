@@ -8,7 +8,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, line, labels, complete, snap, } from "./sim.js";
+import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -300,7 +300,12 @@ for (const type of [
             remove = selected;
             return;
         }
-        bus.send({ type, id: selected, tick: s.tick });
+        const gate = type === "toggle" ? s.sites.find((h) => h.id === selected) : undefined;
+        bus.send({
+            type: gate?.closing ? "keepOpen" : gate?.open ? "closeWhenClear" : type,
+            id: selected,
+            tick: s.tick,
+        });
         if (type === "remove")
             clear();
     };
@@ -961,9 +966,9 @@ function ui(now) {
         more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
         weather: actions && !!h?.hp,
-        repair: actions && !h.request && h.hp < strength(h),
-        masonry: actions && !h.request && !h.masonry && stoneTrade,
-        cross: actions,
+        repair: actions && !h.closing && !h.request && h.hp < strength(h),
+        masonry: actions && !h.closing && !h.request && !h.masonry && stoneTrade,
+        cross: actions && !h.closing,
         access: !!lostDestination(),
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
@@ -999,7 +1004,12 @@ function ui(now) {
             !!q.error || !q.cost || s.coins < q.cost || !!bus.pending;
         $("place").textContent = "Pave · " + q.cost;
     }
-    $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+    $("toggle").textContent = h?.closing
+        ? "Keep open"
+        : h?.open
+            ? "Close gate"
+            : "Open gate";
+    $("toggle").disabled = !!bus.pending;
     $("reserveGrain").textContent = s.reserveGrain
         ? "End reserve"
         : "Reserve " + arrivalGrain + " grain";
@@ -1123,9 +1133,16 @@ function ui(now) {
                 .filter(Boolean)
                 .join(" · ");
             const hint = $("hint");
-            const busy = gateChange.busy();
-            if (busy)
-                hint.textContent = "Wait for the crossing to clear";
+            const through = closing ? gateCrew(s, h) : [];
+            const who = through.length > 1 ? through.length + " workers" : through[0]?.name;
+            if (h.closing) {
+                hint.textContent =
+                    "Closing after " +
+                        who +
+                        (summary
+                            ? " · Cuts off " + summary
+                            : " · Waiting for the passage to clear");
+            }
             else if (summary) {
                 hint.textContent = (closing ? "Cuts off " : "Reconnects ") + summary;
                 $("toggle").classList.toggle("risk", closing);
@@ -1135,7 +1152,12 @@ function ui(now) {
                     "Closing adds a detour · " + (detour.length - 1) + " m around";
             else if (!detour && closing)
                 hint.textContent = "Closing seals this passage";
-            if (tester && now >= until)
+            if (now >= until && closing && through.length) {
+                $("status").textContent += h.closing
+                    ? " · Closing queued"
+                    : " · Closes after " + who;
+            }
+            else if (tester && now >= until)
                 $("status").textContent += " · " + tester.name;
             hint.classList.add("access");
         }
@@ -1608,7 +1630,7 @@ function frame(now) {
             note(error);
         acc -= 1000 / hz;
     }
-    people = crowd.update(s, elapsed);
+    people = crowd.update(s, elapsed, (acc * hz) / 1000);
     if (follow && tracking) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         if (target) {

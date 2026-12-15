@@ -1,6 +1,6 @@
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
-import { fallenArch, panels, Swing } from "./gate.js";
+import { fallenArch, panels, opening } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft, marketMesh, wallMesh } from "./picking.js";
 import { pennant, lookouts, posts, closed, } from "./trace.js";
@@ -869,7 +869,6 @@ for (let count = 1; count <= 3; count++) {
 const faces = new Map();
 const walks = new Map();
 let lastWorld;
-const gates = new Map();
 export const guide = new Mesh();
 let lastGuide = null;
 function disk(p, r, color) {
@@ -1063,7 +1062,6 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
-        gates.clear();
         cornerRevision = -1;
         lastWorld = s;
     }
@@ -1415,10 +1413,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             }
         }
         if (kind === "gate" && hp) {
-            let swing = gates.get(h.id);
-            if (!swing)
-                gates.set(h.id, (swing = new Swing(h.open, t)));
-            for (const p of panels(h, angle, swing.at(h.open, t)))
+            for (const p of panels(h, angle, opening(h, subtick)))
                 model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
         }
     }

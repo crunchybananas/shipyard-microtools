@@ -1,3 +1,4 @@
+import { swingTicks } from "./gate.js";
 export const hz = 20;
 export const regrowTicks = 480;
 export const harvestTicks = 64;
@@ -638,7 +639,7 @@ function command(s, c) {
             plan.steps.some((h, i) => c.ids[i] !== h.id))
             return "Access changed · review the route";
         for (const gate of plan.steps)
-            gate.open = true;
+            moveDoors(gate, true);
         s.revision++;
         return "";
     }
@@ -765,9 +766,26 @@ function command(s, c) {
     }
     if (!edge(h) || !complete(h))
         return "Finish construction first";
-    if (h.request && !["weather", "toggle", "cross"].includes(c.type))
+    if (h.request &&
+        !["weather", "toggle", "cross", "closeWhenClear", "keepOpen"].includes(c.type))
         return "Already queued · use Wall crew";
+    if (h.closing && !["keepOpen", "weather"].includes(c.type))
+        return "Gate waiting to close";
     switch (c.type) {
+        case "keepOpen":
+            if (!h.closing)
+                return "No pending closure";
+            delete h.closing;
+            return "";
+        case "closeWhenClear":
+            if (h.kind !== "gate" || !h.open || !h.hp)
+                return "Select an open gate";
+            if (gateCrew(s, h).length) {
+                h.closing = true;
+                return "";
+            }
+            moveDoors(h, false);
+            break;
         case "masonry":
             if (h.masonry)
                 return "Already built in stone";
@@ -793,12 +811,16 @@ function command(s, c) {
                 return "Repair this gate first";
             if (h.open && occupied(s, { ...h, open: false }))
                 return "Wait for the crossing to clear";
-            h.open = !h.open;
+            moveDoors(h, !h.open);
             break;
         case "weather":
             if (!h.hp)
                 return "Already breached";
             h.hp--;
+            if (!h.hp) {
+                delete h.closing;
+                delete h.swing;
+            }
             break;
         case "repair":
             if (h.hp === strength(h))
@@ -852,6 +874,63 @@ function command(s, c) {
     s.revision++;
     return "";
 }
+function moveDoors(h, open) {
+    h.swing ??= h.open ? swingTicks : 0;
+    h.open = open;
+}
+function advanceDoors(s) {
+    for (const h of s.sites)
+        if (h.swing !== undefined) {
+            h.swing += h.open ? 1 : -1;
+            if (h.open ? h.swing >= swingTicks : h.swing <= 0)
+                delete h.swing;
+        }
+}
+// A closing order leaves the passage physically open. Stop new traffic
+// at the threshold while the last steps and any ordered Cross finish.
+function inLane(h, x, z) {
+    const u = Math.abs(x - h.x), v = Math.abs(z - h.z);
+    return h.vertical ? u < 1 && v < 2 : v < 1 && u < 2;
+}
+export function gateCrew(s, h) {
+    return s.workers.filter((w) => w.job === h.id || inLane(h, w.x / 5, w.z / 5));
+}
+function settleGates(s) {
+    for (const h of s.sites) {
+        if (!h.closing)
+            continue;
+        const crew = gateCrew(s, h);
+        if (!crew.length) {
+            delete h.closing;
+            moveDoors(h, false);
+            s.revision++;
+            continue;
+        }
+        // A cancelled order can leave an idle villager in the doorway.
+        // Walk to a safe side, preserving all active loads and destinations.
+        for (const w of crew) {
+            if (w.blocked && inLane(h, w.x / 5, w.z / 5) && !(w.x % 5 || w.z % 5)) {
+                // A second closure can strand a load here. Move one cell onto
+                // the apron without discarding its job, cargo or return phase.
+                const p = position(w);
+                const exits = [1, -1].map((side) => offset({ ...p, vertical: h.vertical }, 0, side));
+                w.path = [exits.find((a) => connected(s, a)) ?? exits[0]];
+                w.revision = s.revision;
+                w.blocked = false;
+            }
+            if (!w.job &&
+                !w.timber &&
+                !w.stone &&
+                !w.payment &&
+                !w.cargo &&
+                w.phase === "Idle" &&
+                !(w.x % 5 || w.z % 5)) {
+                w.job = h.id;
+                phase(w, "Clearing");
+            }
+        }
+    }
+}
 function walk(s, w, goals) {
     const p = position(w);
     if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
@@ -868,6 +947,14 @@ function walk(s, w, goals) {
     }
     const a = w.path[0];
     if (a) {
+        if (!(w.x % 5 || w.z % 5)) {
+            for (const h of s.sites)
+                if (((h.open && h.swing !== undefined) ||
+                    (h.closing && h.id !== w.job)) &&
+                    inLane(h, a.x, a.z) &&
+                    !inLane(h, p.x, p.z))
+                    return false;
+        }
         const k = key(a.x, a.z);
         const speed = s.tracks[k] === paved ? 2 : 1;
         const move = (d) => Math.sign(d) * Math.min(Math.abs(d), speed);
@@ -955,7 +1042,7 @@ function homeward(s, w) {
         phase(w, "At home");
 }
 function claimed(s, h) {
-    return s.workers.some((a) => a.job === h.id);
+    return !!h.closing || s.workers.some((a) => a.job === h.id);
 }
 // Never rearrange sites or interrupt a trip. A marked job keeps its
 // place while cut off and leaves other reachable projects free to start.
@@ -1449,10 +1536,12 @@ export function step(s, c) {
     const revision = s.revision;
     const error = c ? command(s, c) : "";
     s.tick++;
+    advanceDoors(s);
     dispatch(s);
     admitCourier(s);
     for (const w of s.workers)
         update(s, w);
+    settleGates(s);
     if (revision !== s.revision)
         house(s);
     if (s.tick % arrivalTicks === 0) {
@@ -1599,6 +1688,17 @@ export function restore(raw) {
             !count(h.work) ||
             h.work > duration)
             throw Error("Invalid site");
+        if (h.closing !== undefined &&
+            (h.closing !== true ||
+                h.kind !== "gate" ||
+                !complete(h) ||
+                !h.hp ||
+                !h.open ||
+                !gateCrew(s, h).length))
+            throw Error("Invalid closing gate");
+        if (h.swing !== undefined &&
+            (h.kind !== "gate" || !h.hp || !count(h.swing) || h.swing > swingTicks))
+            throw Error("Invalid gate swing");
         ids.add(h.id);
         plots.add(cell);
         if (h.schedule !== undefined &&
