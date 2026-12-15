@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--mill-only' in sys.argv and not name.startswith('mill'):return
  if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
  if '--market-only' in sys.argv and not name.startswith('market'):return
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
@@ -185,37 +186,6 @@ for j in range(44):
  a=j*2.3999;r=.194*math.sqrt(j/44)
  lathe(r*sin(a),1.036-.25*r,.41+r*cos(a),[(0,.034),(.044,.013)],random.choice([0xeac572,0xdf9d39,0xf5da88]),5)
 bake('basket',.003)
-# The grain mill is a battered limewashed tower with a boarded cap and gallery.
-start()
-lathe(0,0,0,[(0,1.82),(.5,1.76),(4.9,1.18),(5.3,1.21)],0xf5d9a2,24)
-for j in range(3):
- for i in range(22):
-  a=(i+.5*(j%2))*pi/11
-  x,z=sin(a)*1.67,cos(a)*1.67
-  beam((x-.236*cos(a),.12+.235*j,z+.236*sin(a)),(x+.236*cos(a),.12+.235*j,z-.236*sin(a)),.22,.34,tint(0x958170,random.uniform(.8,1.1)))
-for k in range(14):
- a=k*2*pi/14
- def radial(r,y):return (r*sin(a),y,r*cos(a))
- beam(radial(1.76,.64),radial(1.24,4.96),.114,.11,wood)
- beam(radial(1.54,2.02),radial(2.04,2.79),.118,.116,dark)
- beam(radial(2.03,2.8),radial(2.03,3.5),.085,.095,wood)
- beam(radial(2.03,3.49),(2.03*sin(a+pi/7),3.49,2.03*cos(a+pi/7)),.09,.095,dark)
-for y,r in [(.62,1.8),(2.76,2.19),(3.01,1.51),(4.91,1.45),(5.18,1.5)]:
- lathe(0,0,0,[(y,r),(y+.155,r-.01)],wood,28)
-for j in range(8):
- r=1.78-j*.19
- lathe(0,5.22+j*.21,0,[(0,r),(.09,r-.08),(.245,r-.27)],tint(slate,1+j*.031),20)
-lathe(0,6.8,0,[(0,.26),(.24,.12),(.28,.18),(.55,.025)],gold)
-board(0,0,1.76,1.17,2.18,.21,dark)
-for j in range(-4,5):board(j*.118,.06,1.91,.115,2.03-.018*j*j,.11,tint(oak,random.uniform(.74,1.15)))
-for y in [.34,1.32]:board(-.23,y,1.98,.52,.115,.091,iron)
-for k in [-1,1]:board(k*.61,0,1.88,.17,2.22,.22,wood)
-window(0,3.31,-1.36)
-barrel(-1.21,0,1.65);barrel(-1.79,0,1.03)
-for j in range(4):
- for i in range(4-j):
-  beam((1.6,.18+.29*j,(i-.5*(3-j))*.32+1.24),(2.4,.18+.29*j,(i-.5*(3-j))*.32+1.24),.274,.275,oak)
-bake('mill',.013)
 # Villagers. Coordinates in meters, local +Z looks forward.
 def form(profile,c,steps=14):
  sweep([[(x+w*sin(2*pi*j/steps),y,z+d*cos(2*pi*j/steps)) for j in range(steps)] for y,x,z,w,d in profile],c)
@@ -1205,3 +1175,222 @@ for row in range(5):
                 petal(center,stalk(t+.256,spread*1.71),stalk(t+.075,spread,.012),0xffdd8c)
             a+=.348
 bake("wheat",0)
+
+# Oakmoot mill. The service apron and lamp face +Z, directly onto the mill cell.
+start()
+pine=0x27535a
+copper=0xc58643
+straw=0xffc55a
+ivory=0xf7dbab
+mortar=0x73675a
+def wrap(a,b,y,r,w,d,c):
+    beam(facet(a,r,y),facet(b,r,y),w,d,c)
+def horizontal(x,y,z,profile,c,n=14):
+    sweep([[(x+r*cos(i*2*pi/n),y+r*sin(i*2*pi/n),z+h) for i in range(n)] for h,r in profile],c)
+def facade(a,r,y,width,h,d,c):
+    beam(facet(a,r,y,-width/2),facet(a,r,y,width/2),h,d,c)
+# Five staggered courses and a broad projecting water table.
+band(-.1,1.374,1.563,mortar,28)
+for j in range(5):
+    for k in range(24):
+        a=(k+.5*(j%2))*pi/12
+        voussoir(a,.257,j*.251,.242,1.779-.026*j+random.uniform(-.016,.016),.21,
+                 random.choice([0x9a8876,0x9e8f81,0xbca387,0x948170,0xaf9881,0xa39586]))
+band(1.237,.094,1.726,0xd2b591,32)
+band(1.329,.068,1.684,0xa08162,32)
+lathe(0,1.374,0,[(0,1.594),(1.655,1.33),(1.801,1.303)],ivory,32)
+lathe(0,2.902,0,[(0,1.378),(.36,1.36),(2.433,1.19)],0xf5d7a2,24)
+for k in range(12):
+    a=(k+.5)*pi/6
+    beam(facet(a,1.604,1.329),facet(a,1.375,2.896),.111,.116,wood)
+    beam(facet(a,1.369,3.017),facet(a,1.215,5.25),.137,.118,dark)
+    if k not in [0,11]:
+        beam(facet(a,1.541,1.816),facet(a,1.873,2.774),.117,.133,wood)
+        beam(facet(a,1.392,2.738),facet(a,1.998,2.738),.14,.156,oak)
+    beam(facet(a,1.254,4.91),facet(a,1.702,5.411),.129,.116,wood)
+    if k%3:
+        beam(facet(a,1.271,4.828),facet(a+pi/6,1.343,3.311),.097,.093,wood)
+    else:
+        beam(facet(a,1.343,3.311),facet(a+pi/6,1.271,4.828),.097,.093,wood)
+for k in range(6):
+    a=k*pi/3
+    # Framed pairs of lights above the gallery.
+    facade(a,1.326,4.25,.692,.958,.143,dark)
+    for side in [-1,1]:
+        for j in range(3):
+            beam(facet(a,1.413,3.968+j*.281,side*.039),facet(a,1.413,3.968+j*.281,side*.266),.229,.044,0xffbb58)
+        beam(facet(a,1.388,3.752,side*.327),facet(a,1.388,4.669,side*.327),.067,.084,wood)
+    for y in [3.719,4.715]:
+        facade(a,1.362,y,.816,.088,.276,oak)
+    facade(a,1.344,4.804,.884,.091,.336,pine)
+    if k:
+        facade(a,1.531,1.968,.484,.753,.129,dark)
+        for i in range(3):
+            facade(a,1.606,1.714+.234*i,.379,.186,.033,0xffbd56)
+        facade(a,1.57,1.544,.635,.118,.236,oak)
+# Planked gallery, balusters and diagonal struts.
+band(2.822,.123,1.965,dark,32)
+for k in range(40):
+    a=2*pi*k/40
+    b=a+pi/20
+    voussoir(a,.151,2.93,.078,1.994,.766,tint(0xa36438,random.uniform(.73,1.2)))
+    if k%2==0:
+        a1=a+pi/10
+        wrap(a,a1,2.885,1.968,.069,.088,copper)
+        wrap(a,a1,3.712,1.952,.089,.111,wood)
+        wrap(a,a1,3.632,1.949,.031,.063,copper)
+        beam(facet(a,1.949,2.955),facet(a1,1.949,3.669),.042,.046,pine)
+        beam(facet(a1,1.947,2.955),facet(a,1.947,3.669),.042,.046,pine)
+        x,_,z=facet(a,1.941,3)
+        lathe(x,2.904,z,[(0,.065),(.209,.065),(.278,.044),(.67,.041),(.708,.068),(.857,.068)],wood,7)
+        lathe(x,3.76,z,[(0,.069),(.039,.068),(.092,.008)],straw,7)
+for y,r,h,col in [(3.03,1.403,.121,oak),(3.21,1.391,.074,wood),(4.944,1.296,.095,wood),
+                  (5.116,1.363,.14,dark),(5.227,1.481,.076,copper),(5.303,1.544,.095,pine)]:
+    band(y,h,r,col,28)
+
+# Bell-shaped cap. Staggered scalloped slate courses following the flared eave.
+def millRoof(t):
+    return 1.824*(1-t)**.674*(1-.128*sin(pi*t*1.58))+.068
+lathe(0,5.36,0,[(i*.171,millRoof(i/12)-.057) for i in range(13)],pine,36)
+for row in range(12):
+    n=[34,34,32,32,30,28,28,26,24,22,18,14][row]
+    t=row/12
+    for i in range(n):
+        a=(i+row*.5)*2*pi/n
+        def tile(k,u):
+            return facet(a+u*2*pi/n,millRoof(k)+.032*(1-(k-t)*10),
+                         5.36+k*2.052-(.063*(1-abs(u)*2) if k==t else 0))
+        color=tint(random.choice([0x31576b,0x315f72,0x285864,0x254961]),random.uniform(.81,1.12))
+        nextT=min(.996,t+.089)
+        for u in [-.491,0]:
+            stripface(tile(t,u),tile(t,u+.491),tile(nextT,u+.491),tile(nextT,u),color)
+            low=Vector((0,.047,0))
+            stripface(tile(t,u),Vector(tile(t,u))-low,Vector(tile(t,u+.491))-low,tile(t,u+.491),tint(color,.76))
+# Leading edges and ribs, pierced brass crown with oak-leaf vane.
+for i in range(8):
+    a=i*pi/4
+    cord([facet(a,millRoof(j/24)+.047,5.36+2.052*j/24) for j in range(25)],.05,0x1f434e)
+band(5.258,.083,1.888,wood,40)
+band(5.335,.044,1.933,copper,40)
+lathe(0,7.241,0,[(0,.542),(.087,.47),(.265,.208),(.31,.226),(.37,.121),(.888,.032)],gold,16)
+oval(0,7.877,0,.129,.141,.129,straw)
+beam((-.521,8.119,0),(.643,8.119,0),.049,.057,copper)
+for d in [-1,1]:
+    beam((.591,8.119,0),(.419,8.119+d*.123,0),.047,.056,gold)
+    for j in range(3):
+        beam((-.255-.123*j,8.119,0),(-.379-.123*j,8.119+d*.156,0),.09,.057,gold)
+lathe(0,8.097,0,[(0,.076),(.137,.059),(.25,.013)],gold,10)
+# Projecting timber windshaft under a pitched eyebrow.
+for side in [-1,1]:
+    board(side*.424,4.978,1.589,.194,.898,.772,dark)
+    beam((side*.69,5.691,1.639),(0,6.159,1.639),.147,1.179,pine)
+    beam((side*.704,5.676,2.231),(0,6.161,2.231),.084,.068,gold)
+    beam((side*.471,5.101,1.319),(side*.471,5.492,1.913),.105,.099,wood)
+board(0,5.16,1.615,.97,.764,.669,wood)
+horizontal(0,5.548,1.635,[(0,.323),(.227,.336),(.46,.219),(.628,.193)],iron,20)
+# Entry with stone springers, a fanlight, oak planks, bronze hinges and pull.
+board(0,.043,1.703,1.172,1.633,.253,dark)
+horizontal(0,1.653,1.592,[(0,.614),(.227,.614)],dark,28)
+horizontal(0,1.678,1.806,[(0,.47),(.035,.47)],0xffc65b,24)
+for k in range(9):
+    a=k*pi/8
+    beam((0,1.659,1.863),(.523*cos(a),1.659+.523*sin(a),1.863),.036,.047,wood)
+for j in range(-4,5):
+    board(j*.116,.027,1.847,.111,1.616,.072,tint(0x2d6266,random.uniform(.73,1.26)))
+for side in [-1,1]:
+    board(side*.581,0,1.806,.144,1.72,.211,wood)
+    for k in range(5):
+        limestone(side*.719,k*.325,1.622,.231,.317,.385,0xc7ad86)
+    for j in range(3):
+        y=.247+.597*j
+        board(side*.382,y,1.891,.291,.074,.067,iron)
+        for k in range(2):
+            horizontal(side*(.312+.122*k),y+.038,1.926,[(0,.024),(.013,.02)],gold,7)
+board(0,1.612,1.864,1.278,.12,.122,wood)
+for i in range(13):
+    a=pi*(i+.5)/13
+    def archStone(d,r,z):return (r*cos(a+d),1.632+r*sin(a+d),z)
+    sweep([[archStone(d,r,z) for d,r in [(-.115,.581),(-.115,.803),(.115,.803),(.115,.581)]] for z in [1.478,1.863]],
+          0xe0c598 if i==6 else tint(0xbd9a75,random.uniform(.81,1.19)))
+for i in range(12):
+    a=i*pi/6
+    beam((.296+.083*sin(a),.856+.098*cos(a),1.962),(.296+.083*sin(a+pi/6),.856+.098*cos(a+pi/6),1.962),.029,.028,gold)
+horizontal(.296,.959,1.874,[(0,.057),(.113,.046)],copper,10)
+beam((-.837,2.268,1.284),(-.837,2.268,1.949),.044,.045,iron)
+# Barrel and split logs beside the door. Grain and stone are separate meshes.
+barrel(-1.281,0,1.288)
+for j in range(3):
+    for i in range(3-j):
+        x=-1.428+(i-.5*(2-j))*.235
+        z=-1.676+random.uniform(-.041,.043)
+        horizontal(x,.136+j*.196,z,[(0,.116),(.857,.115)],wood,9)
+        horizontal(x,.136+j*.196,z-.009,[(0,.082),(.884,.085)],0xce9654,9)
+for j in range(10):
+    a=.321+j*.117
+    voussoir(a,.112,.027,.119,2.165,.488,tint(oak,random.uniform(.79,1.16)))
+    wrap(a-.058,a+.058,.088,2.161,.069,.035,wood)
+    if j%3==0:
+        x,_,z=facet(a,2.156,0)
+        lathe(x,0,z,[(0,.045),(.193,.045),(.243,.027)],wood,6)
+bake("mill",0)
+
+# Sailcloth follows a cambered spar. Iron clamps, edging, reef points and
+# the leading lath remain visible from both sides of the wheel.
+start()
+horizontal(0,0,-.141,[(0,.229),(.119,.391),(.289,.405),(.379,.278)],wood,16)
+horizontal(0,0,.011,[(0,.412),(.072,.417)],iron,16)
+horizontal(0,0,.21,[(0,.315),(.049,.305),(.109,.174)],gold,16)
+horizontal(0,0,.32,[(0,.165),(.029,.165),(.097,.122)],pine,8)
+for k in range(4):
+    def sail(radius,u,z):
+        a=k*pi/2
+        return (radius*cos(a)-u*sin(a),radius*sin(a)+u*cos(a),z)
+    def panel(s,v):
+        return sail(.766+2.407*s,(.359+.417*s)*v,.046+.115*v+.09*sin(v*pi)*sin(s*pi))
+    beam(sail(.196,0,0),sail(3.262,0,0),.121,.148,dark)
+    for r in [.412,.501,.64,3.121]:
+        beam(sail(r,0,0),sail(r+.053,0,0),.165,.176,copper if r==.501 else iron)
+    for j in range(12):
+        s=j/11
+        beam(sail(.766+2.407*s,-.121,-.018),sail(.766+2.407*s,.432+.414*s,.088),.052,.063,oak)
+    for i in range(11):
+        for j in range(6):
+            a=i/11;b=(i+1)/11;c=j/6;d=(j+1)/6
+            col=0xac3822 if i in (1,9) else 0xe8a145 if i in (0,10) else tint(ivory,1-(i%2)*.061)
+            stripface(panel(a,c),panel(b,c),panel(b,d),panel(a,d),col)
+        for v in [.28,.995]:
+            def seam(t):
+                x,y,z=panel(t,v)
+                return (x,y,z+.013)
+            beam(seam(i/11),seam((i+1)/11),.018 if v<.5 else .039,.025,0xc79660 if v<.5 else dark)
+        beam(panel(a,1),sail(.766+2.407*a,.432+.414*a,.088),.021,.025,dark)
+    beam(sail(.415,.041,.011),panel(0,1),.036,.034,ash)
+    for r in [.253,.667]:
+        x,y,z=sail(r,0,.237 if r<.3 else .072)
+        horizontal(x,y,z,[(0,.043),(.049,.031)],gold,8)
+# Runtime yaw turns local +X into the windshaft axis.
+vs[:]=[(z,y,-x) for x,y,z in vs]
+bake("millsails",0)
+start()
+form([(0,0,0,.169,.166),(.08,0,0,.218,.196),(.279,.012,0,.216,.204),
+      (.427,.016,.028,.139,.126),(.469,0,.034,.066,.064),(.549,-.009,.046,.115,.102)],0xce9c5e,12)
+for y,r,c in [(.156,.224,0x834637),(.212,.224,0x934b32),(.429,.142,wood)]:
+    lathe(.008,y,.011,[(0,r),(.026,r-.008)],c,12)
+# Crimped cloth gathered around a short knotted cord.
+sweep([[(-.009+r*(1+.19*cos(6*a))*sin(a),y+.029*sin(3*a)*k,.046+r*cos(a)) for a in [j*pi/10 for j in range(20)]]
+       for y,r,k in [(.473,.063,0),(.566,.121,1),(.559,.095,1),(.496,.046,0)]],0xe4b878)
+for j in range(3):
+    lathe(0,.448+j*.014,.036,[(0,.102-j*.006),(.014,.099-j*.006)],0x875228,14)
+for d in [-1,1]:
+    cord([(.01,.464,.128),(.083*d,.487,.151),(.119*d,.454,.172),(.015,.454,.137),(.074*d,.354,.218)],.016,0xe3ac5d)
+bake("millgrain",.002)
+
+# Royal blue ties mark the two sacks held back for new arrivals.
+start()
+lathe(.008,.137,.011,[(0,.229),(.119,.226)],0x1c6070,14)
+for y in [.139,.231]:
+    lathe(.008,y,.011,[(0,.231),(.022,.232)],0xffc456,14)
+for d in [-1,1]:
+    beam((.008,.217,.237),(.008+.079*d,.061,.264),.039,.023,0x236e85)
+oval(.008,.208,.247,.045,.053,.025,0xeebb4c,8)
+bake("milltie",0)

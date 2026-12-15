@@ -1641,3 +1641,91 @@ import { reaping } from "./build/crowd.js";
     "Four field entrances, four beds, 256 mid-harvest restores and cancellations passed",
   );
 }
+
+import { saleGrain, arrivalGrain } from "./build/sim.js";
+import { shaft } from "./build/picking.js";
+{
+  const s = initial();
+  const at = (a, time) =>
+    structure(
+      s,
+      {
+        eye: [-6 + 3.055 * Math.cos(a), shaft.height + 3.055 * Math.sin(a), -2],
+        d: [0, 0, -1],
+      },
+      time,
+    );
+  for (let i = 0; i < 120; i++) {
+    const a = (2 * Math.PI * i) / 120;
+    assert.equal(at(a, a / shaft.speed), 1);
+  }
+  assert.equal(at(0, Math.PI / 4 / shaft.speed), 0);
+  assert.equal(at(Math.PI / 2, Math.PI / 4 / shaft.speed), 0);
+  console.log(
+    "120 mill sail angles and open spaces between the tips selected correctly",
+  );
+}
+{
+  const old = initial();
+  delete old.reserveGrain;
+  let s = restore(JSON.stringify(old));
+  assert.equal(s.reserveGrain, false);
+  for (const value of [1, null, "false"]) {
+    assert.throws(() => restore(JSON.stringify({ ...s, reserveGrain: value })));
+  }
+  const send = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const wait = (n) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+  assert.ok(step(s, { type: "reserveGrain", tick: s.tick, id: 2 }));
+  send("reserveGrain", { id: 1 });
+  send("build", {
+    plans: [-12, -6, 0].map((x) => ({
+      kind: "market",
+      x,
+      z: 6,
+      vertical: false,
+    })),
+  });
+  wait(950);
+  assert.equal(s.grain, 4);
+  assert.equal(s.coins, 6);
+  assert.equal(saleGrain(s), 0);
+  s = restore(JSON.stringify(s));
+  assert.equal(s.reserveGrain, true);
+  const noBeds = restore(JSON.stringify(s));
+  send("build", { plans: [{ kind: "home", x: 12, z: 0, vertical: false }] });
+  wait(700);
+  assert.equal(s.workers.length, 4);
+  assert.equal(s.grain, 0);
+  assert.equal(s.coins, 6);
+  s = noBeds;
+  send("reserveGrain", { id: 1 });
+  wait(600);
+  assert.equal(s.grain, 0);
+  assert.equal(s.coins, 12);
+  // Start from three staffed markets, move the crew off the pickup point.
+  for (let delay = 0; delay < 60; delay++) {
+    const town = restore(JSON.stringify(s));
+    town.grain = arrivalGrain;
+    town.workers.forEach((w, i) => {
+      w.x = 5 * (i + 1);
+      w.z = 5 * 2;
+    });
+    for (let i = 0; i < delay; i++) step(town);
+    const free = town.grain;
+    assert.equal(
+      step(town, { type: "reserveGrain", id: 1, tick: town.tick }),
+      "",
+    );
+    const reloaded = restore(JSON.stringify(town));
+    for (let i = 0; i < 420; i++) step(reloaded);
+    assert.equal(reloaded.grain, free);
+    assert.equal(reloaded.coins, 12 + (3 * (arrivalGrain - free)) / 2);
+    assert.ok(reloaded.workers.every((w) => !w.job && !w.cargo));
+  }
+  console.log(
+    "Grain reserve protects arrivals, survives reload and respects 60 courier pickup timings",
+  );
+}

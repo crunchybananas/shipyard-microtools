@@ -82,7 +82,7 @@ export function lamps(s: State) {
     if (h.kind === "gate")
       for (const k of [-1, 1])
         for (const j of [-1, 1]) put(k * 2.03, 2.29, j * 0.74, 2.56, j < 0);
-    if (h.kind === "mill") put(-0.59, 1.92, 2.25, 3.84);
+    if (h.kind === "mill") put(-0.837, 1.92, 1.949, 3.84);
     if (h.kind === "home") put(0.56, 1.76, 2.12, 3.35);
     if (h.kind === "market")
       for (const k of [-1, 1]) put(k * 1.68, 2.06, 1.48, 3);

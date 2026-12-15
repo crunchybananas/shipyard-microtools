@@ -1,6 +1,8 @@
 export const hz = 20;
 export const harvestTicks = 64;
 export const ripenTicks = 200;
+export const arrivalTicks = 200;
+export const arrivalGrain = 4;
 export type Point = { x: number; z: number };
 export const labels = {
   hall: "Guildhall",
@@ -109,6 +111,7 @@ export function initial(seed = 935) {
     next: 3,
     revision: 0,
     grain: 8,
+    reserveGrain: false,
     stone: 0,
     coins: 0,
     tracks: {} as Record<number, number>,
@@ -122,6 +125,7 @@ export function initial(seed = 935) {
 }
 export type State = ReturnType<typeof initial>;
 export type Action =
+  | "reserveGrain"
   | "tradeRoute"
   | "masonry"
   | "fitGate"
@@ -410,6 +414,11 @@ function command(s: State, c: Order) {
     return "";
   }
   const h = s.sites.find((a) => a.id === c.id);
+  if (c.type === "reserveGrain") {
+    if (h?.kind !== "mill") return "Choose the mill";
+    s.reserveGrain = !s.reserveGrain;
+    return "";
+  }
   if (!h || h.kind === "mill") return "Select a structure";
   if (c.type === "schedule") {
     if (!schedules.includes(c.schedule)) return "Unknown work order";
@@ -586,6 +595,11 @@ function project(s: State, onlyNext = false) {
   }
   return normal;
 }
+// Check again at pickup. An arrival or a policy change may spend or
+// protect stock after a courier has already started walking to the mill.
+export function saleGrain(s: State) {
+  return Math.max(0, s.grain - (s.reserveGrain ? arrivalGrain : 0));
+}
 function service(s: State, kind?: Kind) {
   const quarryRoom =
     s.stone +
@@ -596,7 +610,7 @@ function service(s: State, kind?: Kind) {
       ).length <
     stoneTarget;
   const available =
-    s.grain -
+    saleGrain(s) -
     2 * s.workers.filter((w) => w.phase === "Collecting grain").length;
   return s.sites
     .filter(
@@ -850,7 +864,7 @@ function update(s: State, w: Worker) {
       break;
     case "Harvesting":
       if (++w.time >= harvestTicks) {
-        h.ready = s.tick + 200;
+        h.ready = s.tick + ripenTicks;
         w.cargo = 3;
         phase(w, "Hauling grain");
       }
@@ -865,7 +879,7 @@ function update(s: State, w: Worker) {
       break;
     case "Collecting grain":
       if (walk(s, w, [mill])) {
-        if (s.grain < 2) {
+        if (saleGrain(s) < 2) {
           phase(w, "Idle");
           break;
         }
@@ -1035,9 +1049,9 @@ export function step(s: State, c?: Order) {
   dispatch(s);
   admitCourier(s);
   for (const w of s.workers) update(s, w);
-  if (s.tick % 200 === 0) {
-    if (s.grain >= 4 && s.workers.length < capacity(s)) {
-      s.grain -= 4;
+  if (s.tick % arrivalTicks === 0) {
+    if (s.grain >= arrivalGrain && s.workers.length < capacity(s)) {
+      s.grain -= arrivalGrain;
       s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
     }
   }
@@ -1047,10 +1061,14 @@ export function restore(raw: string): State {
   const s: State = JSON.parse(raw);
   // Pre-road version 2 settlements have no surface history.
   s.stone ??= 0;
+  if (s.reserveGrain === undefined) s.reserveGrain = false;
   s.tracks ??= {};
   s.trackVersion ??= 0;
   if (
     s.version !== 2 ||
+    typeof s.reserveGrain !== "boolean" ||
+    !Number.isSafeInteger(s.grain) ||
+    s.grain < 0 ||
     !Number.isSafeInteger(s.stone) ||
     s.stone < 0 ||
     typeof s.tracks !== "object" ||

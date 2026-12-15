@@ -1,3 +1,4 @@
+import { shaft } from "./picking.js";
 import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
@@ -538,6 +539,9 @@ const models = [
   "person1",
   "person2",
   "mill",
+  "millsails",
+  "millgrain",
+  "milltie",
   "cottage",
   "gate",
   "leaf1",
@@ -1611,32 +1615,33 @@ export function animate(
         lift: light.y,
         limit: 500,
       });
-  for (let i = 0; i < 4; i++) {
-    const a = t * 0.57 + (i * Math.PI) / 2;
-    const p = (r: number, k = 0): V => [
-      -6 + r * Math.cos(a) - k * Math.sin(a),
-      4.45 + r * Math.sin(a) + k * Math.cos(a),
-      -3.63,
-    ];
-    beam(p(0), p(3.36), 0.13, wood);
-    quad(p(0.94), p(3.27), p(3.27, 0.64), p(0.94, 0.35), linen);
-    beam(p(0.94), p(0.94, 0.35), 0.066, oak);
-    beam(p(0.88, 0.34), p(3.34, 0.66), 0.058, wood);
-    for (let k = 0; k <= 10; k++) {
-      const r = 0.94 + k * 0.233;
-      const a = p(r, -0.12),
-        b = p(r, 0.43 + k * 0.03);
-      a[2] += 0.031;
-      b[2] += 0.031;
-      beam(a, b, 0.039, wood);
-    }
-  }
-  box(-6, 4.22, -3.63, 0.46, 0.46, 1.94, dark);
   for (const h of s.sites) {
     const { x, z, kind, hp } = h;
     if (h.id === selected) outline(h, 0x1ffda77);
     if (kind === "mill") {
       model("mill", x, z);
+      instances.push({
+        mesh: kit.get("millsails")!,
+        x,
+        z: z + shaft.reach,
+        angle: Math.PI / 2,
+        lift: shaft.height,
+        swing: t * shaft.speed,
+        limit: 500,
+      });
+      for (let i = 0; i < Math.min(4, Math.ceil(s.grain / 2)); i++) {
+        const a = 0.511 + i * 0.242;
+        const sack = {
+          x: x + Math.sin(a) * 1.927,
+          z: z + Math.cos(a) * 1.927,
+          angle: -a,
+          lift: 0.146,
+          limit: 500,
+        };
+        instances.push({ ...sack, mesh: kit.get("millgrain")! });
+        if (s.reserveGrain && i < 2)
+          instances.push({ ...sack, mesh: kit.get("milltie")! });
+      }
       for (let i = 0; i < Math.min(s.stone, 8); i++)
         instances.push({
           mesh: kit.get("stockstone")!,

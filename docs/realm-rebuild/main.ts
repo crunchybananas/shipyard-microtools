@@ -27,6 +27,9 @@ import {
   nextSeed,
   initial,
   capacity,
+  arrivalGrain,
+  arrivalTicks,
+  saleGrain,
   bridgeOpen,
   guild,
   strength,
@@ -312,6 +315,7 @@ $("place").onclick = () => {
   clear();
 };
 for (const type of [
+  "reserveGrain",
   "tradeRoute",
   "fitGate",
   "masonry",
@@ -376,7 +380,7 @@ function tap(x: number, y: number) {
       }
     }
   }
-  selected = structure(s, pointerRay(x, y));
+  selected = structure(s, pointerRay(x, y), last / 1000);
 }
 $("save").onclick = () => {
   try {
@@ -712,6 +716,7 @@ function ui(now: number) {
     gates: !!trace && !closed(trace.draft),
     enclose: mode === "wall" && !trace,
     redraw: !!district,
+    reserveGrain: h?.kind === "mill",
     tradeRoute: h?.kind === "market" && complete(h),
     fitGate: actions && h?.kind === "wall",
     design: mode === "home",
@@ -751,6 +756,10 @@ function ui(now: number) {
   $("place").textContent =
     "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
   $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
+  $("reserveGrain").textContent = s.reserveGrain
+    ? "End reserve"
+    : "Reserve " + arrivalGrain + " grain";
+  $("reserveGrain").disabled = !!bus.pending;
   $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
   $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
   $("pave").disabled = !quote || s.coins < quote.cost;
@@ -885,6 +894,22 @@ function ui(now: number) {
   if (h && complete(h) && now >= until) {
     const courier = s.workers.find((w) => w.job === h.id);
     if (h.masonry) $("status").textContent += " · " + h.hp + "/3";
+    if (h.kind === "mill") {
+      const beds = capacity(s);
+      const wait = Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz);
+      const forecast =
+        s.workers.length >= beds
+          ? "No free beds"
+          : s.grain < arrivalGrain
+            ? arrivalGrain - s.grain + " more grain needed"
+            : "Next arrival in " + wait + "s";
+      $("status").textContent =
+        "Mill · " + s.grain + " grain · " + saleGrain(s) + " for trade";
+      $("hint").textContent =
+        forecast +
+        " · " +
+        (s.reserveGrain ? "Saving 4 for arrivals" : "4 grain per new worker");
+    }
     if (h.kind === "quarry") {
       const remaining = Math.ceil((h.ready - s.tick) / hz);
       $("status").textContent =
@@ -937,7 +962,9 @@ function ui(now: number) {
           ? courier.name + " · " + courier.phase
           : s.grain < 2
             ? "Awaiting grain"
-            : "Open") +
+            : saleGrain(s) < 2
+              ? "Mill reserve"
+              : "Open") +
         " · " +
         h.output +
         " crowns earned";

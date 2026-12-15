@@ -33,7 +33,26 @@ function hit({ eye, d }, x, z, base, top, w, depth) {
     }
     return near <= far ? near : Infinity;
 }
-export function structure(s, ray) {
+export const shaft = { height: 5.548, reach: 2.139, speed: 0.57 };
+// Rotate the ray into the mill's frame so the gaps between sails stay open.
+function sails(ray, x, z, time) {
+    const a = shaft.speed * time;
+    const c = Math.cos(a), s = Math.sin(a);
+    const u = ray.eye[0] - x, v = ray.eye[1] - shaft.height;
+    const { d } = ray;
+    const local = {
+        eye: [c * u + s * v, c * v - s * u, ray.eye[2] - z - shaft.reach],
+        d: [c * d[0] + s * d[1], c * d[1] - s * d[0], d[2]],
+    };
+    let nearest = hit(local, 0, 0.08, -0.42, 0.42, 0.42, 0.34);
+    for (let i = 0; i < 4; i++) {
+        nearest = Math.min(nearest, hit(local, 1.66, 0, -0.11, 0.11, 1.61, 0.091), hit(local, 1.35, 0.091, 0.055, 0.58, 0.603, 0.138), hit(local, 2.58, 0.091, 0.055, 0.803, 0.647, 0.148));
+        for (const p of [local.eye, local.d])
+            [p[0], p[1]] = [p[1], -p[0]];
+    }
+    return nearest;
+}
+export function structure(s, ray, time = 0) {
     let distance = Infinity, selected = 0;
     for (const h of s.sites) {
         const high = {
@@ -45,12 +64,14 @@ export function structure(s, ray) {
             farm: 1.1,
             gate: 5.3,
             wall: h.masonry ? 3.6 : 2.4,
-            mill: 6.5,
+            mill: 5.79,
         }[h.kind];
         const top = high * (h.repair ? 1 : h.work / duration) + 0.25;
         const w = edge(h) ? (h.vertical ? 0.78 : 3) : 2.15;
         const depth = edge(h) ? (h.vertical ? 3 : 0.78) : 2.15;
         let t = hit(ray, h.x, h.z, 0, h.kind === "hall" ? Math.min(top, 5) : top, w, depth);
+        if (h.kind === "mill")
+            t = Math.min(t, sails(ray, h.x, h.z, time), hit(ray, h.x, h.z, 6, 7.12, 1.38), hit(ray, h.x, h.z, 7.12, 8.35, 0.54));
         if (h.kind === "hall" && top > 5)
             t = Math.min(t, hit(ray, h.x, h.z, 5, top, 1.1, 1.1));
         if (h.kind === "market" && h.exporting)

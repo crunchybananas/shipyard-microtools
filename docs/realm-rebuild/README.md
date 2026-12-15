@@ -53,6 +53,18 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
+### Grain at the mill
+
+Select the mill or one of its moving sails and choose **Reserve 4 grain** to keep one new worker’s share off the market. The mill reports how much can be sold and whether a new villager has a bed. Arrivals are checked every ten simulation seconds. **End reserve** frees the stock for sale. The reserve persists through saves and applies to local and river sales. Older version 2 saves start with the reserve off.
+
+The curved shelf beside the door has room for four sacks. Each stands for up to two grain. Blue ties mark the protected sacks. The count in the header includes grain beyond this display. A courier who already picked up a load can finish the trip. A courier who reaches the mill after the reserve changes leaves the grain there if a sale would dip into the reserve.
+
+[Windmill](mill.jpg) · [Lanterns at dusk](mill-sunset.jpg) · [Reserved sacks](stores.jpg) · [Phone view](mill-phone.jpg)
+
+Use `node mill.mjs --shot` to select the mill on the opening screen with mouse and touch, restore the reserve and release it. Use `blender -b -t 4 -P models/craft.py -- --mill-only` to bake the tower, sail assembly, sack and tie.
+
+### Fields and timber
+
 Each **Croft** has four raised beds, woven hazel corners and crossing paths. Wheat grows from stubble through green shoots to gold. The harvester enters at the approach cell, works the near and far beds down one side, turns and collects the other two beds before leaving with a basket. The pass takes 64 ticks (3.2 seconds at 1×). The worker's position in the field and the visible cut come from the saved job timer. For pathfinding the worker stays at the approach during this animation. Removing a croft before pickup yields no grain.
 
 [Harvesting in the croft](croft.jpg) · [First delivery](harvest.webm)
