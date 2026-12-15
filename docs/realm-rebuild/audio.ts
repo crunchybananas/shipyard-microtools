@@ -67,8 +67,10 @@ export class TownSounds {
             Math.floor((work + 5) / 12) > Math.floor((prev.work + 5) / 12)
           )
             cue = "mallet";
-        } else if (open !== prev.open && h.kind === "gate") cue = "latch";
-        else if (output > prev.output) {
+        } else if (open !== prev.open && h.kind === "gate") {
+          cue = "latch";
+          if (h.belfry && !h.masonry) events.push({ cue: "bell", x, z });
+        } else if (output > prev.output) {
           if (h.kind === "market") cue = "trade";
           if (h.kind === "farm") cue = "harvest";
           if (h.kind === "quarry") cue = "pick";

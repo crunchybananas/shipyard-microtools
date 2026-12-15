@@ -161,6 +161,7 @@ $("vista").onclick = () => {
         ? "Toll bridge · open for river trade"
         : "Toll bridge · no route from the mill");
 };
+let bellGate = false;
 let paint = 0, facing = 0, vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
 const kinds = [
     "home",
@@ -342,9 +343,11 @@ const plans = () => layout
             ? (ring()?.plans ?? [])
             : mode === "home" || mode === "market"
                 ? [{ ...snap(lot, mode), paint, facing }]
-                : mode
-                    ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-                    : [];
+                : mode === "gate" && bellGate
+                    ? [{ ...snap(lot, mode, vertical), belfry: true }]
+                    : mode
+                        ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                        : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !edge(h))
@@ -421,6 +424,7 @@ for (const kind of kinds)
         }
         clear();
         mode = kind;
+        bellGate = false;
         facing = 0;
         paint = nextSeed(s.seed) >>> 30;
         vertical = false;
@@ -437,6 +441,10 @@ for (const kind of kinds)
                 }
     };
 $("design").onclick = () => {
+    if (mode === "gate") {
+        bellGate = !bellGate;
+        return;
+    }
     paint = (paint + 1) % designs.length;
 };
 function rotate() {
@@ -1373,7 +1381,7 @@ function ui(now) {
         tradeRoute: h?.kind === "market" && complete(h),
         wallCrew: barrier && (actions || !!h?.repair),
         fitGate: actions && !h?.request && h?.kind === "wall",
-        design: !editGates && (mode === "home" || mode === "market"),
+        design: !editGates && (mode === "home" || mode === "market" || mode === "gate"),
         rotate: !editGates &&
             !trace &&
             !district &&
@@ -1446,9 +1454,13 @@ function ui(now) {
     $("enclose").textContent = district ? "Line" : "Enclose";
     $("design").textContent = layout
         ? "Style"
-        : mode === "market"
-            ? "Cloth · " + canopies[paint]
-            : "Design · " + designs[paint];
+        : mode === "gate"
+            ? bellGate
+                ? "Design · Bell"
+                : "Design · Oak"
+            : mode === "market"
+                ? "Cloth · " + canopies[paint]
+                : "Design · " + designs[paint];
     $("place").disabled =
         filling ||
             !list.length ||
@@ -1517,7 +1529,7 @@ function ui(now) {
                 ? why || labels[mode] + " · tap to position"
                 : h
                     ? (h.masonry ? "Stone " : "") +
-                        labels[h.kind] +
+                        (h.belfry && !h.masonry ? "Bell gate" : labels[h.kind]) +
                         " · " +
                         (!complete(h)
                             ? Math.floor((h.work / 60) * 100) + "% built"
@@ -2206,7 +2218,7 @@ function ui(now) {
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
     return list;
 }
-const { styles, stalls, ...icons } = buildingIcons();
+const { styles, stalls, belfry, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
     const key = layout && cam.pitch > 1
@@ -2247,14 +2259,18 @@ function drawPins() {
         }
         const kind = lot.kind === "home" || lot.kind === "market"
             ? lot.kind + lot.paint
-            : lot.kind;
+            : lot.belfry
+                ? "belfry"
+                : lot.kind;
         if (img.dataset.kind !== kind) {
             img.src =
                 lot.kind === "home"
                     ? styles[lot.paint ?? 0]
                     : lot.kind === "market"
                         ? stalls[lot.paint ?? 0]
-                        : icons[lot.kind];
+                        : lot.belfry
+                            ? belfry
+                            : icons[lot.kind];
             img.dataset.kind = kind;
         }
         img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)

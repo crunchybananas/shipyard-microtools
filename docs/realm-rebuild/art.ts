@@ -3,9 +3,9 @@ import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
-import { fallenArch, panels, opening } from "./gate.js";
+import { gateAxle, bellTilt, fallenArch, panels, opening } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
-import { shaft, marketMesh, wallMesh } from "./picking.js";
+import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
 import {
   pennant,
   lookouts,
@@ -347,6 +347,8 @@ const models = [
   "milltie",
   ...cottages,
   "gate",
+  "belfry",
+  "gatebell",
   "leaf1",
   "leaf2",
   "return1",
@@ -452,6 +454,7 @@ async function loadModel(name: string) {
   if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
     throw Error("Incomplete triangle data for " + name);
   }
+  if (name === "belfry" || name === "gatebell") bellMesh(name, bytes);
   if (booths.includes(name)) marketMesh(bytes, booths.indexOf(name));
   if (name.startsWith("ashlar")) wallMesh(Number(name.slice(-1)), bytes);
   for (let i = 0; i < bytes.byteLength; i += 12) {
@@ -584,7 +587,21 @@ export function buildingIcons() {
   for (const p of panels({ x: 0, z: 0 }, 0, 0.17))
     model(p.name + "2", p.x, p.z, p.angle);
   const gate = icon("gate", 8.94, 3.02);
-  return { styles, stalls, home, wood, quarry, farm, market, hall, wall, gate };
+  model("gatebell", 0, 0);
+  const belfry = icon("belfry", 12.7, 4.38);
+  return {
+    styles,
+    stalls,
+    belfry,
+    home,
+    wood,
+    quarry,
+    farm,
+    market,
+    hall,
+    wall,
+    gate,
+  };
 }
 // Tapered and forked river pennant. The stripes bend with the weave.
 function riverBanner(x: number, z: number, t: number, angle: number) {
@@ -1562,7 +1579,7 @@ export function animate(
                 wall: 2.8,
                 home: houses[h.paint & 3].height,
                 market: [4.28, 5.64, 4.28, 5.25][h.paint],
-                gate: 6.34,
+                gate: h.belfry ? 9.42 : 6.34,
                 wood: 3.85,
                 quarry: 4.72,
                 farm: 0.68,
@@ -1588,7 +1605,9 @@ export function animate(
               ? cottages[h.paint & 3]
               : kind === "market"
                 ? booths[h.paint]
-                : kind,
+                : h.belfry
+                  ? "belfry"
+                  : kind,
         x,
         z,
         angle,
@@ -1849,6 +1868,17 @@ export function animate(
         });
       }
     }
+    if (h.belfry && !h.masonry) {
+      instances.push({
+        mesh: kit.get("gatebell")!,
+        x,
+        z,
+        angle,
+        limit,
+        swing: bellTilt(opening(h, subtick)),
+        pivot: gateAxle,
+      });
+    }
     if (kind === "gate" && hp) {
       for (const p of panels(h, angle, opening(h, subtick)))
         model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
@@ -1875,7 +1905,9 @@ export function animate(
               ? cottages[p.paint ?? 0]
               : p.kind === "market"
                 ? booths[p.paint ?? 0]
-                : p.kind,
+                : p.belfry
+                  ? "belfry"
+                  : p.kind,
         )!,
         x: p.x,
         z: p.z,
@@ -1883,6 +1915,15 @@ export function animate(
         limit: 500,
         preview: p.kind === "gate" ? "gate" : true,
       });
+      if (p.belfry)
+        instances.push({
+          mesh: kit.get("gatebell")!,
+          x: p.x,
+          z: p.z,
+          angle,
+          limit: 500,
+          preview: "gate",
+        });
       if (p.kind === "gate")
         for (const door of panels(p, angle, 1))
           instances.push({

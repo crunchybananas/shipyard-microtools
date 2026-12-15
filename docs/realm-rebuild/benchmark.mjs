@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown({ night, streets, squares, masonry }) {
+async function measureTown({ night, streets, squares, masonry, bells }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -65,7 +65,18 @@ async function measureTown({ night, streets, squares, masonry }) {
   }
   build(plans.map(([kind, x, z]) => ({ kind, x, z, vertical: false })));
   advance(10000);
-  build(enclosure(town, { x: -18, z: -6 }, { x: 18, z: 12 }).plans);
+  const rim = enclosure(town, { x: -18, z: -6 }, { x: 18, z: 12 }).plans;
+  if (bells) {
+    if (masonry) throw Error("Stone replaces timber bell towers");
+    for (const h of rim)
+      if (
+        h.kind === "gate" ||
+        (h.vertical && h.z === 6) ||
+        (h.z === -9 && Math.abs(h.x) === 12)
+      )
+        Object.assign(h, { kind: "gate", belfry: true });
+  }
+  build(rim);
   // Workers may start at different cottages. Sample actual concurrent
   // construction rather than a fixed delay after the job order.
   for (let ticks = 0; ticks < 600; ticks++) {
@@ -132,6 +143,23 @@ async function measureTown({ night, streets, squares, masonry }) {
     result.paved = Object.values(town.tracks).filter((v) => v === paved).length;
     if (!result.streetLights || result.paved < 100)
       throw Error("No paved district");
+  }
+  if (bells) {
+    const towers = town.sites.filter((h) => h.belfry);
+    result.bells = towers.length;
+    if (result.bells !== 5) throw Error("Missing bell towers");
+    for (const h of towers)
+      if (h.z !== 15) {
+        const error = step(town, {
+          type: "closeWhenClear",
+          tick: town.tick,
+          id: h.id,
+        });
+        if (error) throw Error(error);
+      }
+    advance(100);
+    if (towers.some((h) => h.open !== (h.z === 15)))
+      throw Error("Gate not clear");
   }
   if (masonry) {
     const { edge, linkedWalls, wallTargets } = await import("./build/sim.js");
@@ -253,6 +281,7 @@ try {
     await p.evaluate(measureTown, {
       night,
       masonry: process.argv.includes("--masonry"),
+      bells: process.argv.includes("--bells"),
       squares: process.argv.includes("--squares"),
       streets: process.argv.includes("--streets"),
     }),

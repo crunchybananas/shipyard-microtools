@@ -29,6 +29,10 @@ export function opening(gate, subtick = 0) {
     const k = Math.max(0, Math.min(1, (gate.swing + (gate.open ? subtick : -subtick)) / swingTicks));
     return k * k * (3 - 2 * k);
 }
+// The gate rope lifts the bronze bell as the doors fold. Use the same
+// hinge fraction so reversal and reload preserve the angle.
+export const gateAxle = 6.79;
+export const bellTilt = (amount) => 0.46 * Math.sin(Math.PI * amount);
 // Move the rendered shoulders outside the folding panels while a worker
 // waits. The two leaves fold towards local +z. Use the worker's simulation
 // side, since a smoothed pose may still trail the last step at high speed.

@@ -5352,3 +5352,71 @@ await import("./sightlines.mjs");
     samples,
   );
 }
+
+{
+  const { bellMesh, structure } = await import("./build/picking.js");
+  const { opening, gateAxle, bellTilt } = await import("./build/gate.js");
+  const { readFileSync } = await import("node:fs");
+  for (const name of ["gatebell", "belfry"]) {
+    const data = readFileSync(
+      new URL("./models/" + name + ".bin", import.meta.url),
+    );
+    const bytes = new DataView(data.buffer, data.byteOffset, data.length);
+    bellMesh(name, bytes);
+    assert.equal(data.length % 36, 0);
+    if (name === "gatebell") {
+      for (let j = 0; j <= 32; j++) {
+        const tilt = bellTilt(j / 32);
+        for (let k = 0; k < data.length; k += 12) {
+          const y = bytes.getInt16(k + 2, true) / 2048 - gateAxle,
+            z = bytes.getInt16(k + 4, true) / 2048;
+          const bottom = gateAxle + y * Math.cos(tilt) - z * Math.sin(tilt);
+          assert.ok(bottom > 5.756 && bottom < 6.96);
+        }
+      }
+    }
+  }
+  for (const vertical of [true, false]) {
+    const s = initial();
+    const p = {
+      kind: "gate",
+      vertical,
+      x: vertical ? 3 : 0,
+      z: vertical ? 6 : 9,
+      belfry: true,
+    };
+    assert.equal(step(s, { type: "build", tick: s.tick, plans: [p] }), "");
+    while (s.tick < 750) step(s);
+    const h = s.sites[2];
+    assert.ok(h.belfry && complete(h));
+    for (const y of [6.25, 7.68, 8.25, 9.05]) {
+      const ray = {
+        eye: [p.x + (vertical ? 4 : 0), y, p.z + (vertical ? 0 : 4)],
+        d: vertical ? [-1, 0, 0] : [0, 0, -1],
+      };
+      assert.equal(structure(s, ray), h.id);
+    }
+    const miss = { eye: [p.x + 1.65, 8.3, p.z + 4], d: [0, 0, -1] };
+    assert.notEqual(structure(s, miss), h.id);
+    const sound = new TownSounds();
+    assert.deepEqual(sound.read(s), []);
+    assert.equal(step(s, { type: "toggle", id: h.id, tick: s.tick }), "");
+    assert.deepEqual(
+      sound.read(s).map((a) => a.cue),
+      ["bell", "latch"],
+    );
+    const saved = restore(JSON.stringify(s));
+    assert.deepEqual(sound.read(saved), []);
+    for (let tick = 0; tick < 12; tick++) {
+      assert.equal(bellTilt(opening(saved.sites[2])), bellTilt(opening(h)));
+      step(s);
+      step(saved);
+    }
+    assert.deepEqual(s, saved);
+    saved.sites[1].belfry = true;
+    assert.throws(() => restore(JSON.stringify(saved)));
+  }
+  console.log(
+    "Bell gate swing, restored sound cues, both spires and clear sky picking passed",
+  );
+}

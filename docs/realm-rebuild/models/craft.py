@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--belfry-only' in sys.argv and name not in ('belfry','gatebell'):return
  if '--canvas-only' in sys.argv and name not in ('market1','market2','market3'):return
  if '--hoist-only' in sys.argv and name!='millhoist':return
  if "--cart-only" in sys.argv and not name.startswith("cart"):return
@@ -100,7 +101,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('belfry','gatebell','gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with output_mesh(name,len(m.loop_triangles)) as out:
@@ -1426,6 +1427,9 @@ for side in [-1,1]:
             beam((x,4.306,z),(x*1.47,3.645,z),.118,.095,wood)
     board(0,4.356,side*1.07,5.931,.155,.167,dark)
 
+# Save the mortised timber gallery before fitting either roof.
+gateGallery = vs.copy(),fs.copy(),colors.copy(),palette.copy()
+
 # Each blue slate has a clipped tail, muted weathering and eased eaves.
 def blueTile(at,i,j,n):
     u=i/n
@@ -1484,6 +1488,10 @@ for side in [-1,1]:
     lathe(0,5.979,z,[(0,.093),(.156,.082),(.196,.052),(.294,.023)],gold,9)
     oval(0,6.066,z,.079,.117,.069,0xb9682e,9)
 bake("gate",.005)
+if '--belfry-only' in sys.argv or not any(a.endswith("-only") for a in sys.argv):
+    vs,fs,colors,palette=gateGallery
+    exec((root/"belfry.py").read_text())
+del gateGallery
 
 
 # Four folding panels share two pivots on each side of the lane.

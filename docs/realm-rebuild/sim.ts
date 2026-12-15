@@ -35,6 +35,7 @@ export type Plan = Point & {
   kind: Kind;
   vertical: boolean;
   paint?: number;
+  belfry?: true;
   facing?: number;
 };
 export type Site = Plan & {
@@ -130,6 +131,7 @@ function site(id: number, p: Plan, paint = 0, work = duration): Site {
     z: p.z,
     kind: p.kind,
     vertical: p.vertical,
+    ...(p.belfry ? { belfry: true as const } : {}),
     ...(p.facing === undefined ? {} : { facing: p.facing }),
     id,
     paint,
@@ -277,6 +279,7 @@ export function reason(s: State, p: Plan) {
     !Object.hasOwn(labels, p.kind) ||
     p.kind === "mill" ||
     typeof p.vertical !== "boolean" ||
+    (p.belfry !== undefined && (p.kind !== "gate" || p.belfry !== true)) ||
     (p.paint !== undefined && p.kind !== "home" && p.kind !== "market") ||
     (p.facing !== undefined && p.kind !== "home" && p.kind !== "market") ||
     [p.paint, p.facing].some(
@@ -2366,6 +2369,7 @@ export function restore(raw: string): State {
       typeof h.vertical !== "boolean" ||
       typeof h.open !== "boolean" ||
       typeof h.repair !== "boolean" ||
+      (h.belfry !== undefined && (h.kind !== "gate" || h.belfry !== true)) ||
       !count(h.paint) ||
       h.paint > 3 ||
       (h.facing !== undefined && (!count(h.facing) || h.facing > 3)) ||

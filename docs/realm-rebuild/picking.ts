@@ -182,6 +182,10 @@ const stalls: DataView[] = [];
 export function marketMesh(data: DataView, style = 0) {
   stalls[style] = data;
 }
+const belfry: Partial<Record<"belfry" | "gatebell", DataView>> = {};
+export function bellMesh(name: "belfry" | "gatebell", data: DataView) {
+  belfry[name] = data;
+}
 const courses: DataView[] = [];
 export function wallMesh(level: number, bytes: DataView) {
   courses[level] = bytes;
@@ -335,7 +339,7 @@ export function foreground(
       market: h.bakery ? 5.67 : [4.4, 5.72, 4.4, 5.34][h.paint],
       wood: 4.46,
       quarry: 4.64,
-      gate: h.masonry ? 5.32 : 6.21,
+      gate: h.masonry ? 5.32 : h.belfry ? 9.38 : 6.21,
       wall: h.masonry ? 3.76 : 2.68,
     }[h.kind];
     const cap = high * (h.repair ? 1 : h.work / duration);
@@ -450,7 +454,7 @@ export function sceneTarget(
       wood: 3.55,
       quarry: 4.7,
       farm: 1.1,
-      gate: h.masonry ? 5.3 : 6.09,
+      gate: h.masonry ? 5.3 : h.belfry ? 9.15 : 6.09,
       wall: h.masonry ? 3.6 : 2.4,
       mill: 5.79,
     }[h.kind];
@@ -597,12 +601,31 @@ export function sceneTarget(
               h.vertical ? d : w,
               h.vertical ? w : d,
             );
-      t = Math.min(
-        t,
-        gallery(3.38, 4.65, 2.98, 1.11),
-        gallery(4.65, 5.72, 2.11, 0.77),
-        gallery(3.22, 6.28, 0.721, 1.379),
-      );
+      if (h.belfry) {
+        const outer = gallery(3.21, 9.42, 3.1, 1.5);
+        if (complete(h) && belfry.belfry && belfry.gatebell) {
+          if (Number.isFinite(outer)) {
+            const local = localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0);
+            t = triangles(
+              local,
+              belfry.gatebell,
+              triangles(local, belfry.belfry, t),
+            );
+          }
+        } else
+          t = Math.min(
+            t,
+            gallery(3.21, 5.57, 3, 1.3),
+            gallery(5.57, 7.46, 0.91, 0.91),
+            gallery(7.46, 9.4, 0.56, 0.56),
+          );
+      } else
+        t = Math.min(
+          t,
+          gallery(3.38, 4.65, 2.98, 1.11),
+          gallery(4.65, 5.72, 2.11, 0.77),
+          gallery(3.22, 6.28, 0.721, 1.379),
+        );
     }
     if (h.kind === "wood" && complete(h))
       for (const tree of coppice(s, h).trees)

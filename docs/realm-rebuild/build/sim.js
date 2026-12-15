@@ -88,6 +88,7 @@ function site(id, p, paint = 0, work = duration) {
         z: p.z,
         kind: p.kind,
         vertical: p.vertical,
+        ...(p.belfry ? { belfry: true } : {}),
         ...(p.facing === undefined ? {} : { facing: p.facing }),
         id,
         paint,
@@ -180,6 +181,7 @@ export function reason(s, p) {
     if (!Object.hasOwn(labels, p.kind) ||
         p.kind === "mill" ||
         typeof p.vertical !== "boolean" ||
+        (p.belfry !== undefined && (p.kind !== "gate" || p.belfry !== true)) ||
         (p.paint !== undefined && p.kind !== "home" && p.kind !== "market") ||
         (p.facing !== undefined && p.kind !== "home" && p.kind !== "market") ||
         [p.paint, p.facing].some((n) => n !== undefined && (!Number.isInteger(n) || n < 0 || n > 3)) ||
@@ -2181,6 +2183,7 @@ export function restore(raw) {
             typeof h.vertical !== "boolean" ||
             typeof h.open !== "boolean" ||
             typeof h.repair !== "boolean" ||
+            (h.belfry !== undefined && (h.kind !== "gate" || h.belfry !== true)) ||
             !count(h.paint) ||
             h.paint > 3 ||
             (h.facing !== undefined && (!count(h.facing) || h.facing > 3)) ||

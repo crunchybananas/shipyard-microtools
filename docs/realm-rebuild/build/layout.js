@@ -83,7 +83,9 @@ export class Layout {
     plans(s) {
         const rim = this.boundary(s)?.plans ?? [];
         return [
-            ...rim.filter((p) => p.kind === "gate"),
+            ...rim
+                .filter((p) => p.kind === "gate")
+                .map((p, i) => (i % 2 ? { ...p, belfry: true } : p)),
             ...this.draft.lots,
             ...rim.filter((p) => p.kind === "wall"),
         ];

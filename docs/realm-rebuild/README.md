@@ -309,7 +309,15 @@ Run `node circuit.mjs --shot --film` with the local server running. The test bui
 
 [Closed gallery](gatehouse.jpg) · [Folded panels](folded.jpg) · [First storm](split-door.jpg) · [Breach after reload](breach-door.jpg)
 
-The timber entrance has a half-timbered gallery, lanterns and an acorn shield on each face. Tap the roof, shield or doorway to control it. The oak doors fold into four panels to leave the neighboring lots clear. The animation runs for 0.32 seconds of real time. Access changes on the simulation tick accepting the order. Loading a snapshot sets the doors directly to the saved position. A solid section keeps its outer masonry piers through both stages of damage.
+[Bell gate in play](belfry.webm) · [The paired roofs](belfry.jpg) · [After dark](belfry-night.jpg)
+
+Choose **Gate → Design** to switch between Oak and Bell. Oak has a slate roof and an acorn shield. Bell has a green copper spire, a bronze bell and a sun medallion. District layouts alternate the two designs when you add entrances. Older saves still use Oak. Either design can be upgraded to the same stone gatehouse, which replaces the timber gallery and bell.
+
+The bell tilts with the hinges. With sound enabled, a gate change rings it once. Reloading a moving gate restores the pose without replaying the chime. Run `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --belfry-only` to recreate both new meshes. Use `node bell-gate.mjs --film --shot` for the placement and spire selection checks. The recording starts with manual placement via the browser controls and then loads a simulation-built district for the paired view.
+
+In Chrome on the M4 Pro Mini, `node benchmark.mjs --night --squares --bells` averaged 60 fps over 360 frames at 1920 × 1080. The 6× scene contained 40 structures, 16 workers, five bell gates and 14 lights. The 95th percentile frame took 16.7 ms and no frame exceeded 32 ms.
+
+Both timber entrances have a half-timbered gallery and lanterns. Tap the roof, shield or doorway to control it. The oak doors fold into four panels to leave the neighboring lots clear. The animation takes seven simulation ticks, or 0.35 seconds at 1×. Access changes on the simulation tick accepting the order. Loading a snapshot sets the doors directly to the saved position. A solid section keeps its outer masonry piers through both stages of damage.
 
 `node gatehouse.mjs --shot` opens and closes the gate with touch and mouse, applies both storms, reloads the breach and waits for worker repair in Chrome. It checks the route across the threshold at each step. `npm test` samples the actual panel meshes at 181 positions in each damage state. The panels reach 0.855 m from the wall plane and leave a 2.956 m clear lane when fully folded. The test checks panel clearance separately from worker pathfinding. Use `blender -b -t 4 -P models/craft.py -- --court-only` to bake the palisade, gallery and doors.
 
