@@ -462,7 +462,15 @@ export function previewGate(s, h) {
         detour: path ? [a, ...path] : null,
         busy: () => h.open && occupied(s, closed),
         workers: () => s.workers.filter((w) => {
-            const p = { x: Math.round(w.x / 5), z: Math.round(w.z / 5) };
+            let p = { x: Math.round(w.x / 5), z: Math.round(w.z / 5) };
+            // The gate cannot close under a worker. Test their exit rather
+            // than asking whether a cell inside the closed door is walkable.
+            if (h.open && inLane(h, w.x / 5, w.z / 5)) {
+                const exit = w.path.find((q) => !inLane(h, q.x, q.z));
+                if (!exit)
+                    return (!connected(shut, a) && !connected(shut, b) && connected(opened, p));
+                p = exit;
+            }
             return connected(opened, p) && !connected(shut, p);
         }),
     };

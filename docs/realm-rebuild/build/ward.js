@@ -37,3 +37,20 @@ export function ward(s, market) {
     const buildings = s.sites.filter((h) => inside.has(key(h.x, h.z)));
     return { lots, rim: [...rim], enclosed, buildings };
 }
+// A divider belongs to two distinct enclosed districts only when the
+// flood from each side finds the same section on its perimeter.
+export function adjoining(s, h) {
+    if (h.kind !== "gate")
+        return;
+    const areas = [];
+    for (const side of [-3, 3]) {
+        const x = h.x + (h.vertical ? side : 0), z = h.z + (h.vertical ? 0 : side);
+        if (Math.abs(x) > 18 || z < -6 || z > 18)
+            return;
+        const area = ward(s, { x, z });
+        if (!area.enclosed || !area.rim.includes(h))
+            return;
+        areas.push(area);
+    }
+    return areas.flatMap((a) => a.lots);
+}

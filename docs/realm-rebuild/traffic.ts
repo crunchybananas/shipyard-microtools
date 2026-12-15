@@ -47,7 +47,10 @@ export function gatePins(
   selected: Site | undefined,
   exits: Site[],
   project: Projection,
+  labelTop = 0,
 ) {
+  const small = labelTop > 0 && innerHeight <= 500;
+  layer.classList.toggle("compact", small);
   const tags: Labels = [];
   if (selected)
     for (const h of [selected, ...exits]) {
@@ -61,12 +64,22 @@ export function gatePins(
         p.y > innerHeight
       )
         continue;
-      const x = Math.max(48, Math.min(innerWidth - 48, p.x));
+      const half = small ? 12 : 43;
+      let x = Math.max(half + 5, Math.min(innerWidth - half - 5, p.x));
       const lane = project(h.x, h.z, 0.12);
       let y = Math.min(p.y - 20, lane.y - lane.scale * 1.36 - 24);
       const collides = () =>
-        tags.some(([u, v]) => Math.abs(u - x) < 94 && Math.abs(v - y) < 32);
-      if (collides()) y -= 34;
+        tags.some(
+          ([u, v]) => Math.abs(u - x) < half * 2 + 8 && Math.abs(v - y) < 32,
+        );
+      if (small) {
+        y = Math.max(labelTop, p.y - 13);
+        if (collides()) x += p.x < innerWidth / 2 ? -32 : 32;
+        if (x < half || x > innerWidth - half) {
+          x = Math.max(half + 5, Math.min(innerWidth - half - 5, p.x));
+          y += 33;
+        }
+      } else if (collides()) y -= 34;
       if (y < 14 || collides()) continue;
       let tag = layer.children[tags.length] as HTMLElement;
       if (!tag) {
@@ -99,7 +112,11 @@ export function gatePins(
       }
       tag.toggleAttribute("data-focus", h === selected);
       tag.style.transform =
-        "translate(" + Math.round(x - 43) + "px," + Math.round(y - 12) + "px)";
+        "translate(" +
+        Math.round(x - half) +
+        "px," +
+        Math.round(y - 12) +
+        "px)";
     }
   while (layer.childElementCount > tags.length) layer.lastChild!.remove();
   return tags;
@@ -152,6 +169,7 @@ export class Traffic {
     reserved: Labels = [],
     dispatchOnly = false,
     preferred: readonly number[] = [],
+    labelTop = 0,
   ) {
     if (this.world !== s || gate.id !== this.selected) this.clear();
     this.world = s;
@@ -229,6 +247,17 @@ export class Traffic {
         reserved.some(([u, v]) => Math.abs(x - u) < 80 && Math.abs(y - v) < 28)
       )
         y -= 23;
+      if (labelTop && y < labelTop) {
+        y = Math.max(labelTop, p.y + 24);
+        while (
+          reserved.some(
+            ([u, v]) =>
+              Math.abs(x - u) < (innerHeight <= 500 ? 49 : 80) &&
+              Math.abs(y - v) < 28,
+          )
+        )
+          y += 28;
+      }
       const main = i === this.lead;
       if (main) tags.push([x, y]);
       const opacity = Math.min(1, (until + 1 - s.tick) / 14);

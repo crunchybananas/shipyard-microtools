@@ -1,5 +1,5 @@
 import type { Annex } from "./annex.js";
-import { ward } from "./ward.js";
+import { adjoining, ward } from "./ward.js";
 import { CharterBook } from "./charter.js";
 import { Lesson, starter, approachPlans } from "./lesson.js";
 import { gateMap } from "./gate-map.js";
@@ -623,11 +623,16 @@ $("traffic").onclick = () => {
 function watchSection() {
   const h = s.sites.find((h) => h.id === selected);
   if (!h || !priorView) return;
-  const yaw = (h.vertical ? -Math.PI / 2 : 0) - (traffic ? 0.04 : 0.17);
+  const shared = adjoining(s, h),
+    both = traffic && shared;
+  const yaw = both
+    ? -0.04
+    : (h.vertical ? -Math.PI / 2 : 0) +
+      (traffic ? -0.04 : shared ? 0.12 : -0.17);
   target = {
     x: h.x,
     z: h.z,
-    pitch: traffic ? 1.14 : 0.34,
+    pitch: both ? 1.07 : traffic ? 1.14 : shared ? 0.52 : 0.34,
     yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
     dist: Math.max(14.4, (8.6 * innerHeight) / innerWidth),
   };
@@ -1143,6 +1148,7 @@ window.onkeydown = (e) => {
   if (e.key.toLowerCase() === "m") overview();
   if (e.key.toLowerCase() === "r") rotate();
 };
+let wards: Point[] | undefined;
 let lastQuote: string = "",
   gateChange: ReturnType<typeof previewGate>,
   exits: Site[] = [],
@@ -1155,7 +1161,14 @@ const charterBook = new CharterBook(
   () => !!bus.pending,
   (type, id) => bus.send({ type, id, tick: s.tick }),
   (h, market) => {
+    const previous = { ...cam };
     inspectSite(h);
+    if (adjoining(s, h)) {
+      priorView = previous;
+      traffic = true;
+      watchSection();
+      return;
+    }
     if (edge(h) && target) {
       const area = ward(s, market);
       const outside = area.lots.some((a) =>
@@ -1907,6 +1920,7 @@ function ui(now: number) {
   const actions = barrier && complete(h!);
   const quoteKey = selected + "/" + s.revision + "/" + s.next;
   if (quoteKey !== lastQuote) {
+    wards = h ? adjoining(s, h) : undefined;
     court = h ? square(s, h) : null;
     quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
     gateChange = h ? previewGate(s, h) : undefined;
@@ -2908,6 +2922,7 @@ function ui(now: number) {
     $("hint").textContent = "Only empty plots · Undo removes the fill";
   }
   drawPins();
+  let labelTop = 0;
   if (priorView && h) {
     const top = Math.max(
       ...["header", "nav"].map(
@@ -2916,12 +2931,22 @@ function ui(now: number) {
     );
     const bottom = $("controls").getBoundingClientRect().top;
     const available = Math.max(70, bottom - top);
+    if (traffic && wards) labelTop = top + 17;
     const factor = traffic ? 1 : Math.min(1, Math.max(0, (31 - cam.dist) / 6));
     const y =
       top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
     frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
     if (traffic && target) {
-      const around = [h, ...(aroundSection ?? [])];
+      const around = [h, ...(wards ?? []), ...(aroundSection ?? [])];
+      const rotated = h.vertical && !wards;
+      if (
+        wards &&
+        now >= until &&
+        h.open &&
+        !h.closing &&
+        !gateCrew(s, h).length
+      )
+        $("status").textContent = "Shared gate #" + h.id + " · Open";
       const bounds = (k: "x" | "z") => {
         const coords = around.map((p) => p[k]);
         const low = Math.min(...coords),
@@ -2938,15 +2963,15 @@ function ui(now: number) {
           1.05 *
             innerHeight *
             Math.max(
-              ((h.vertical ? dz : dx) + 9) / innerWidth,
-              ((h.vertical ? dx : dz) + 8.5) / available,
+              ((rotated ? dz : dx) + 9) / innerWidth,
+              ((rotated ? dx : dz) + 8.5) / available,
             ) +
             2,
         ),
       );
     } else if (target)
       target.dist = Math.max(
-        14.4,
+        wards ? 11 : 14.4,
         (8.6 * innerHeight) / innerWidth,
         (7.95 * innerHeight) / available,
       );
@@ -3020,6 +3045,7 @@ function ui(now: number) {
       : undefined,
     exits,
     project,
+    labelTop,
   );
   screened =
     traffic && h
@@ -3071,6 +3097,7 @@ function ui(now: number) {
       pins,
       !traffic,
       reportFlow.preferred,
+      labelTop,
     );
   else journeys.clear();
   if (traffic) {
@@ -3178,7 +3205,7 @@ function drawPins() {
           ? "blocked"
           : lot.kind;
     const size = Math.min(
-      47,
+      annex && !editGates && lot !== gate ? 35 : 47,
       Math.max(
         editGates ? 17 : 13,
         scale * (editGates ? 3.95 : lot.kind === "gate" ? 2.55 : 3.75),

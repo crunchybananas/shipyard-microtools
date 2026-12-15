@@ -187,13 +187,15 @@ Three workers start by the mill. The mill houses one permanent resident and each
 
 ### Growing a second ward
 
-[Compare roads](ward-choice.jpg) · [Edit the extension](ward-plan.jpg) · [Visit the shared gate](ward-built.jpg) · [Watch the expansion](annex.webm)
+[Compare roads](ward-choice.jpg) · [Edit the extension](ward-plan.jpg) · [See both wards in service](ward-traffic.jpg) · [Visit the shared gate](ward-built.jpg) · [Watch the expansion](annex.webm)
 
 Open **Charter** at a market inside a finished enclosure and choose **Next ward**. The planner tries rectangular groups of four to nine free plots facing a shared border. It skips occupied squares, streets through a building footprint and plans that would cut access. If there is no room, keep building by hand. The valley has 35 building plots and supports up to 16 workers.
 
 Choose a direction to see the proposed buildings, beds, additional worker capacity and timber trips. Mint marks a crossing into the existing ward. Gold marks a new outer entrance. Each road estimate assumes the other way into the new ward is shut. Paving is separate and shared paving is counted only once when bought. Actual routes can change as the town grows.
 
 **Edit plan** opens the usual lot editor. Choose **Gate** and tap the mint marker to cancel fitting an existing wall, or tap another finished wall beside a new plot to move the link. **Undo** restores the previous choice. **Build** commits the new lots, perimeter and optional conversion together. The wall keeps its number and blocks movement until the crew finishes the opening. Saving during the conversion preserves the work.
+
+At a market, choose **Charter** and select the shared gate row to frame both wards and the route between them. You can also select the shared gate on the ground and use **Inspect → Traffic**. Use **Follow** to ride with the named worker, **Back** to return to both wards and **Close-up** to inspect the arch. A queued closure lets anyone under the arch finish crossing. The cutoff warning checks their expected exit.
 
 Run `node annex.mjs --shot --film` with the local server running. It starts from a developed market quarter, compares two directions, changes and restores the crossing, builds, reloads and checks the result against fixed-tick replay. The deterministic suite also closes the link, checks both quoted routes against real paths and earns both charter bonuses.
 

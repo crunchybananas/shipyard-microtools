@@ -2,7 +2,7 @@ import type { State, Point, Site } from "./sim.js";
 // Flood adjoining lots, treating *every* ordered section as a boundary.
 // This retains the outline during repairs and building. A missing section
 // leaks to the map edge. The edge of the playable meadow is never a wall.
-export function ward(s: State, market: Site) {
+export function ward(s: State, market: Point) {
   const key = (x: number, z: number) => x + 64 * z;
   const walls = new Map(
     s.sites
@@ -36,4 +36,20 @@ export function ward(s: State, market: Site) {
   }
   const buildings = s.sites.filter((h) => inside.has(key(h.x, h.z)));
   return { lots, rim: [...rim], enclosed, buildings };
+}
+
+// A divider belongs to two distinct enclosed districts only when the
+// flood from each side finds the same section on its perimeter.
+export function adjoining(s: State, h: Site) {
+  if (h.kind !== "gate") return;
+  const areas = [];
+  for (const side of [-3, 3]) {
+    const x = h.x + (h.vertical ? side : 0),
+      z = h.z + (h.vertical ? 0 : side);
+    if (Math.abs(x) > 18 || z < -6 || z > 18) return;
+    const area = ward(s, { x, z });
+    if (!area.enclosed || !area.rim.includes(h)) return;
+    areas.push(area);
+  }
+  return areas.flatMap((a) => a.lots);
 }

@@ -6626,6 +6626,26 @@ await import("./sightlines.mjs");
   assert.equal(s.workers.length, 15);
   assert.ok(s.sites.every(complete));
   assert.ok(a.shared.open);
+  const { adjoining } = await import("./build/ward.js");
+  const { previewGate } = await import("./build/sim.js");
+  assert.equal(adjoining(s, a.shared).length, 18);
+  assert.equal(
+    adjoining(
+      s,
+      s.sites.find((h) => h.id === 3),
+    ),
+    undefined,
+  );
+  const crossing = restore(JSON.stringify(s));
+  const h = crossing.sites.find((h) => h.id === a.shared.id);
+  const change = previewGate(crossing, h);
+  let busy = 0;
+  for (let i = 0; i < 360; i++) {
+    step(crossing);
+    if (change.busy()) busy++;
+    assert.deepEqual(change.workers(), []);
+  }
+  assert.ok(busy);
   const east = s.sites.find((h) => h.x === 6 && h.z === 6);
   const quote = () => charterReport(s, east).street;
   assert.deepEqual(quote(), a.linkRoad);

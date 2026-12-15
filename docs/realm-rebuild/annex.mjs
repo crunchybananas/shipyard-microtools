@@ -121,15 +121,42 @@ try {
       while (started.tick < end.tick) step(started);
       assert.deepEqual(started, end);
       assert.equal(premium(end, market(end)), 1);
-      if (desktop){
-        await hit("milestone")
-        await p.selectOption("#charterMarkets","24")
-        await check("charterGate","#14")
-        await wait(1260)
-        await hit("charterGate")
-        await p.waitForTimeout(1680)
-        await shot("ward-built")
-        await wait(1950)
+      {
+        await hit("milestone");
+        await p.selectOption("#charterMarkets", "24");
+        await check("charterGate", "#14");
+        await wait(1260);
+        await hit("charterGate");
+        await p.waitForTimeout(1680);
+        await check("traffic", "Close-up");
+        await check("ride", "Follow");
+        assert.equal(await p.locator("#gatePins span").count(), 3);
+        const bounds = await p.evaluate(() =>
+          Array.from(document.querySelectorAll("#gatePins span"), (e) => {
+            const r = e.getBoundingClientRect();
+            return [r.left, r.top, r.right, r.bottom];
+          }),
+        );
+        for (const [x, y, right, bottom] of bounds)
+          assert.ok(
+            x >= 0 && right <= width && y >= 0 && bottom <= height,
+            JSON.stringify(bounds),
+          );
+        await hit("speed");
+        await check("speed", "1×");
+        await check("ride", "Follow");
+        if (desktop) await shot("ward-traffic");
+        await wait(3300);
+        await check("ride", "Follow");
+        await hit("ride");
+        await p.waitForTimeout(1370);
+        await wait(1230);
+        await hit("cancel");
+        await check("traffic", "Close-up");
+        await hit("traffic");
+        await check("traffic", "Traffic");
+        await p.waitForTimeout(1560);
+        if (desktop) await shot("ward-built");
       }
       await wait(950);
       assert.deepEqual(errors, []);
