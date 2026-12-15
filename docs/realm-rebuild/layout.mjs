@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 const b = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"] });
 try {
   for (const [width, height] of [
+    [568, 320],
     [1280, 800],
     [390, 844],
     [320, 568],
-    [568, 320],
   ]) {
     const p = await b.newPage({ viewport: { width, height }, hasTouch: true });
     const errors = [];
@@ -55,6 +55,75 @@ try {
     ]) {
       await tap(x, z);
       await hit("undo");
+    }
+    if (process.argv.includes("--fill")) {
+      await hit("hall");
+      await tap(0, 0);
+      await hit("market");
+      await tap(0, 6);
+      await hit("farm");
+      await hit("fill");
+      await tap(-12, 6);
+      await tap(12, 6);
+      await status("6 plots");
+      await hit("home");
+      await hit("fill");
+      await tap(-18, -6);
+      await status("opposite");
+      assert.ok(await p.isDisabled("#place"));
+      await hit("undo");
+      await status("first corner");
+      assert.ok(await p.isHidden("#anchor"));
+      await tap(-18, -6);
+      await tap(18, 18);
+      await status("33 plots");
+      await hit("undo");
+      await status("6 plots");
+      await hit("fill");
+      await tap(18, 18);
+      await tap(-18, -6);
+      await status("33 plots");
+      await hit("boundary");
+      await status("23 walls");
+      if (!desktop) {
+        const variants = await p
+          .locator("#lotPins img.home")
+          .evaluateAll((imgs) => new Set(imgs.map((i) => i.src)).size);
+        assert.equal(variants, 4);
+      }
+      if (process.argv.includes("--shot") && width === 390) {
+        await p.waitForTimeout(350);
+        await p.screenshot({ path: "fill-phone.jpg", quality: 93 });
+      }
+      assert.equal((await saved()).sites.length, 2);
+      await hit("place");
+      await status("projects");
+      const town = await saved();
+      assert.equal(town.sites.length, 59);
+      assert.equal(town.sites.filter((h) => h.kind === "farm").length, 4);
+      assert.equal(town.sites.filter((h) => h.kind === "home").length, 28);
+      assert.equal(town.sites[2].kind, "gate");
+      const plans = (s) =>
+        s.sites.map(({ x, z, kind, paint, facing }) => ({
+          x,
+          z,
+          kind,
+          paint,
+          facing,
+        }));
+      await p.reload();
+      await ready();
+      await hit("load");
+      await status("restored");
+      assert.deepEqual(plans(await saved()), plans(town));
+      assert.deepEqual(errors, []);
+      console.log(
+        "Two fills, undo, enclosure, 57 orders and restore passed",
+        width,
+        height,
+      );
+      await p.close();
+      continue;
     }
     await tap(6, 0);
     await status("reserved");

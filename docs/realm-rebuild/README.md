@@ -67,13 +67,17 @@ Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching
 
 Choose a building, then **Layout**. Tap empty plots and switch between buildings to sketch a mixed district. Tap a planned building again with the same design and orientation to erase it, or with another selection to replace it. **Undo** reverses one edit. Zoom out overhead to see matching building icons. Tilt or zoom in to inspect each model.
 
+Select **Cottage** or **Croft** in Layout, choose **Fill** beside the plot count, then tap opposite corners. A single row or column works too. The area fills only empty lots. A cottage fill mixes all four designs, avoiding repeated neighbors where possible. Doors favor paved streets and gates, then the nearest planned or existing market or guildhall. Without a gathering place they face toward the meadow center. Fill decides the orientation when you place the cottages, so lay out the market first. You can still replace individual designs and rotate them with the regular cottage tool.
+
+**Stop** leaves the draft intact. **Undo** clears the first corner or reverses a completed fill as a single edit. To sketch the whole town, place a guildhall and market, fill a row with crofts, then fill the meadow with cottages. [See the 57-project phone preview](fill-phone.jpg).
+
 **Enclose** surrounds the planned plots with a rectangle. Tap an unbuilt edge to move the gold entrance. A shared gate can serve two adjoining blocks. An extra entrance on a free side can restore access if the shared gate is shut. Red marks show orders that would be unreachable after construction. Existing sections stay in place. For other shapes, use **Wall → Trace** separately.
 
 **Build** submits the whole order, beginning with a new gate if needed. The crew can work several jobs at once. Save after submitting to retain work in progress. Unsubmitted edits are local to the planner and disappear on exit or reload.
 
 [Desktop plan](layout.jpg) · [Phone plan](layout-phone.jpg) · [Finished district](district.jpg)
 
-Run `node layout.mjs --shot` with the server running. It commissions 20 projects with mouse and touch, then checks the completed desktop district after reloading midway. The deterministic suite also fills all 33 open plots with a 24-section perimeter and compares 80 restores against continuous play.
+Run `node layout.mjs --fill --shot` to exercise the two fills and reload the 57-project order at four viewport sizes. Run `node layout.mjs --shot` with the server running for the smaller district. It commissions 20 projects with mouse and touch, then checks the completed desktop district after reloading midway. The deterministic suite also fills all 33 open plots with a 24-section perimeter and compares 80 restores against continuous play.
 
 ## Ordering construction
 

@@ -137,7 +137,7 @@ function overview() {
       ) + (layout ? 7 : 16);
     const bottom = layout
       ? innerHeight <= 500
-        ? 146
+        ? 161
         : innerWidth <= 420
           ? 192
           : 216
@@ -206,6 +206,17 @@ let trace: Trace | undefined;
 let layout: Layout | undefined;
 let layoutKey = "",
   report: ReturnType<typeof layoutReport> | undefined;
+let filling = false,
+  corner: Point | undefined;
+function endFill() {
+  filling = false;
+  corner = undefined;
+}
+$("fill").onclick = () => {
+  until = 0;
+  filling = !filling;
+  corner = undefined;
+};
 let touched = false;
 const palette = document.querySelector("footer")!;
 $("layout").onclick = () => {
@@ -242,6 +253,10 @@ $("undo").onclick = () => {
   street?.pop();
   streetQuote = undefined;
   trace?.undo();
+  if (corner) {
+    corner = undefined;
+    return;
+  }
   layout?.undo();
 };
 let district: { a?: Point; b?: Point; entrance?: Point } | undefined;
@@ -299,6 +314,7 @@ function clear() {
   touched = false;
   street = undefined;
   streetQuote = undefined;
+  endFill();
   layout = undefined;
   layoutKey = "";
   report = undefined;
@@ -312,6 +328,7 @@ function clear() {
 for (const kind of kinds)
   $(kind).onclick = () => {
     if (layout) {
+      endFill();
       if (kind !== "wall" && kind !== "gate") mode = kind;
       until = 0;
       return;
@@ -335,7 +352,7 @@ $("design").onclick = () => {
   paint = (paint + 1) % designs.length;
 };
 function rotate() {
-  if (trace || district) return;
+  if (trace || district || filling) return;
   if (mode === "home") facing = (facing + 1) % 4;
   else if (
     mode === "gate" ||
@@ -371,7 +388,7 @@ $("place").onclick = () => {
     return;
   }
   const list = plans();
-  if (district && !district.b) return;
+  if (filling || (district && !district.b)) return;
   if (!list.length || list.some((p) => reason(s, p)) || bus.pending) return;
   bus.send({ type: "build", plans: list, tick: s.tick });
   clear();
@@ -419,6 +436,22 @@ function tap(x: number, y: number) {
   if (mode) {
     const point = pick(x, y);
     if (layout) {
+      if (filling && (mode === "home" || mode === "farm")) {
+        const p = snap(point, mode);
+        if (Math.abs(p.x) > 18 || p.z < -6 || p.z > 18)
+          return note("Tap a corner inside the meadow");
+        if (!corner) {
+          corner = p;
+          return;
+        }
+        const why = layout.fill(s, corner, p, mode, paint);
+        if (why) {
+          note(why);
+          return;
+        }
+        endFill();
+        return;
+      }
       const why = layout.tap(s, point, mode as Brush, paint, facing, vertical);
       if (why) note(why);
       return;
@@ -1084,6 +1117,7 @@ function ui(now: number) {
     undo: !!street || !!trace || !!layout,
     layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
     boundary: !!layout,
+    fill: !!layout && (mode === "home" || mode === "farm"),
     gates: !!trace && !closed(trace.draft),
     enclose: mode === "wall" && !trace,
     redraw: !!district,
@@ -1121,8 +1155,22 @@ function ui(now: number) {
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
   $("trace").textContent = trace ? "Line" : "Trace";
-  $("undo").disabled = !(street?.length || trace?.canUndo || layout?.canUndo);
-  $("boundary").disabled = !layout?.draft.lots.length;
+  $("fill").setAttribute("aria-pressed", String(filling));
+  $("fill").textContent = filling ? "Stop" : "Fill";
+  $("fill").title = filling
+    ? "Cancel area selection"
+    : mode === "home"
+      ? "Fill empty plots with mixed cottages"
+      : "Fill empty plots with crofts";
+  $("rotate").disabled = filling;
+  $("design").disabled = filling;
+  $("undo").disabled = !(
+    corner ||
+    street?.length ||
+    trace?.canUndo ||
+    layout?.canUndo
+  );
+  $("boundary").disabled = filling || !layout?.draft.lots.length;
   $("boundary").setAttribute("aria-pressed", String(!!layout?.draft.enclosed));
   $("boundary").textContent = layout?.draft.enclosed ? "No wall" : "Enclose";
   $("gates").disabled = !trace?.draft.sections.length;
@@ -1131,7 +1179,11 @@ function ui(now: number) {
   $("enclose").textContent = district ? "Line" : "Enclose";
   $("design").textContent = layout ? "Style" : "Design · " + designs[paint];
   $("place").disabled =
-    !list.length || !!why || !!bus.pending || !!(district && !district.b);
+    filling ||
+    !list.length ||
+    !!why ||
+    !!bus.pending ||
+    !!(district && !district.b);
   $("place").textContent =
     "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
   if (street) {
@@ -1691,6 +1743,25 @@ function ui(now: number) {
             " more at a market · Undo shortens the route"
           : "Tap the line to branch · gold is new · mint is free";
   }
+  $("anchor").hidden = !corner;
+  if (corner) {
+    const { x, y, scale } = groundProjector()(corner.x, corner.z);
+    $("anchor").hidden = scale <= 0;
+    Object.assign($("anchor").style, {
+      left: x + "px",
+      top: y + "px",
+      width: scale * 5.6 + "px",
+      height: scale * 5.6 + "px",
+    });
+  }
+  if (filling) {
+    if (now >= until)
+      $("status").textContent =
+        (mode === "farm" ? "Crofts" : "Mixed cottages") +
+        " · " +
+        (corner ? "Tap opposite corner" : "Tap first corner");
+    $("hint").textContent = "Only empty plots · Undo removes the fill";
+  }
   drawPins();
   animate(
     s,
@@ -1711,7 +1782,7 @@ function ui(now: number) {
   );
   return list;
 }
-const icons = buildingIcons();
+const { styles, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
   const key =
@@ -1747,9 +1818,10 @@ function drawPins() {
       img.alt = "";
       layer.append(img);
     }
-    if (img.dataset.kind !== lot.kind) {
-      img.src = icons[lot.kind];
-      img.dataset.kind = lot.kind;
+    const kind = lot.kind === "home" ? "home" + lot.paint : lot.kind;
+    if (img.dataset.kind !== kind) {
+      img.src = lot.kind === "home" ? styles[lot.paint ?? 0] : icons[lot.kind];
+      img.dataset.kind = kind;
     }
     img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
       ? "blocked"

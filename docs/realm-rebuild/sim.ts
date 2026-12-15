@@ -287,6 +287,7 @@ function approach(h: Site) {
   return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
 }
 export const paved = 255;
+export const trackAt = (s: State, x: number, z: number) => s.tracks[key(x, z)];
 // A small integer-weight Dijkstra search. Buckets are FIFO within each
 // arrival tick so ties retain a stable direction order across browsers.
 function search(s: State, from: Point, goals: Point[], seen: Set<number>) {

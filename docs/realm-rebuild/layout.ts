@@ -1,5 +1,7 @@
 import {
   edge,
+  paved,
+  trackAt,
   enclosure,
   forecastTown,
   reachable,
@@ -53,6 +55,87 @@ export class Layout {
       ...this.draft.lots,
       ...rim.filter((p) => p.kind === "wall"),
     ];
+  }
+  // Resolve the batch to ordinary plans before it enters the command log.
+  // Scan in map order so selecting the same corners backwards is identical.
+  fill(s: State, a: Point, b: Point, kind: "home" | "farm", style: number) {
+    const inside = (p: Point) => Math.abs(p.x) <= 18 && p.z >= -6 && p.z <= 18;
+    const first = snap(a, kind),
+      last = snap(b, kind);
+    if (!inside(first) || !inside(last))
+      return "Pick two corners inside the meadow";
+    const lots = this.draft.lots.slice();
+    const existing = [...s.sites, ...lots];
+    const centers = existing.filter(
+      (p) => p.kind === "hall" || p.kind === "market",
+    );
+    if (!centers.length)
+      centers.push({ x: 0, z: 6, kind: "market", vertical: false });
+    const streets = [
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+      [1, 0],
+    ];
+    for (
+      let z = Math.min(first.z, last.z);
+      z <= Math.max(first.z, last.z);
+      z += 6
+    )
+      for (
+        let x = Math.min(first.x, last.x);
+        x <= Math.max(first.x, last.x);
+        x += 6
+      ) {
+        const p = snap({ x, z }, kind);
+        if (reason(s, p) || lots.some((l) => same(l, p))) continue;
+        if (kind === "home") {
+          const adjacent = [...s.sites, ...lots].filter(
+            (h) =>
+              h.kind === "home" && Math.abs(x - h.x) + Math.abs(z - h.z) === 6,
+          );
+          const row = z / 6 + 1,
+            col = x / 6 + 3;
+          const preferred =
+            (style +
+              col +
+              2 * row +
+              Math.floor(col / 3) +
+              Math.floor(row / 2)) %
+            4;
+          const choices = [0, 1, 3, 2].map((d) => (preferred + d) % 4);
+          p.paint =
+            choices.find((id) => !adjacent.some((h) => h.paint === id)) ??
+            preferred;
+          let best = -Infinity;
+          for (const [i, [u, v]] of streets.entries()) {
+            const ax = x + u * 3,
+              az = z + v * 3;
+            const side = existing.find((h) => h.x === ax && h.z === az);
+            const dist = Math.min(
+              ...centers.map((h) => (ax - h.x) ** 2 + (az - h.z) ** 2),
+            );
+            let score =
+              -dist +
+              (side?.kind === "wall"
+                ? -5000
+                : side?.kind === "gate"
+                  ? 2500
+                  : 0);
+            for (let t = -2; t <= 2; t++)
+              if (trackAt(s, ax + v * t, az + u * t) === paved) score += 500;
+            if (score > best) {
+              best = score;
+              p.facing = i;
+            }
+          }
+        }
+        lots.push(p);
+      }
+    if (lots.length === this.draft.lots.length)
+      return "No empty plots in that area";
+    this.revise({ ...this.draft, lots });
+    return "";
   }
   tap(
     s: State,

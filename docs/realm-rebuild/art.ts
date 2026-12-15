@@ -523,7 +523,8 @@ export function buildingIcons() {
     model(name, 0, 0);
     return portrait(d, height);
   }
-  const home = icon(cottages[0], 8.25, 2.45);
+  const styles = cottages.map((name) => icon(name, 8.25, 2.45));
+  const home = styles[0];
   for (let i = 0; i < 4; i++) model("wheat", 0, 0, (i * Math.PI) / 2);
   const farm = icon("farm", 6.6, 0.52);
   for (const tree of stools) model(tree.name, tree.x, tree.z);
@@ -541,7 +542,7 @@ export function buildingIcons() {
   for (const p of panels({ x: 0, z: 0 }, 0, 0.17))
     model(p.name + "2", p.x, p.z, p.angle);
   const gate = icon("gate", 8.94, 3.02);
-  return { home, wood, quarry, farm, market, hall, wall, gate };
+  return { styles, home, wood, quarry, farm, market, hall, wall, gate };
 }
 // Tapered and forked river pennant. The stripes bend with the weave.
 function riverBanner(x: number, z: number, t: number) {

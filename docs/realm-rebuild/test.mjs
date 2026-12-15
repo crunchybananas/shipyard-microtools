@@ -3948,3 +3948,84 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   assert.deepEqual([...fades], [0, 255, 255]);
   console.log("144 orbits, draft and placed sight lines matched", hidden);
 }
+
+{
+  const s = initial();
+  let count = 0;
+  for (let x = -18; x <= 18; x += 6)
+    for (let z = -6; z <= 18; z += 6)
+      for (let u = x; u <= 18; u += 6)
+        for (let v = z; v <= 18; v += 6) {
+          const a = { x, z },
+            b = { x: u, z: v };
+          const one = new Layout(),
+            two = new Layout();
+          const seeded = s.seed;
+          const style = count++ % 4;
+          const msg = one.fill(s, a, b, "home", style);
+          assert.equal(msg, two.fill(s, b, a, "home", style));
+          assert.deepEqual(one.draft, two.draft);
+          const lots = one.draft.lots;
+          assert.equal(
+            lots.length,
+            ((u - x) / 6 + 1) * ((v - z) / 6 + 1) -
+              s.sites.filter(
+                (h) => h.x >= x && h.x <= u && h.z >= z && h.z <= v,
+              ).length,
+          );
+          assert.equal(!!msg, !lots.length);
+          for (const p of lots) {
+            assert.ok(
+              p.paint >= 0 && p.paint <= 3 && p.facing >= 0 && p.facing <= 3,
+            );
+            for (const q of [...s.sites, ...lots])
+              if (
+                q.kind === "home" &&
+                Math.abs(q.x - p.x) + Math.abs(q.z - p.z) === 6
+              )
+                assert.notEqual(p.paint, q.paint);
+          }
+          assert.equal(s.seed, seeded);
+          one.undo();
+          assert.ok(!one.draft.lots.length && !one.canUndo);
+        }
+  assert.equal(count, 420);
+  const l = new Layout(),
+    start = { x: -18, z: -6 },
+    end = { x: 18, z: 18 };
+  assert.ok(l.fill(s, start, { x: 24, z: 6 }, "home", 0));
+  assert.equal(l.tap(s, { x: 0, z: 6 }, "market", 0, 0), "");
+  const before = l.draft;
+  assert.equal(l.fill(s, { x: -12, z: 6 }, { x: 12, z: 6 }, "farm", 0), "");
+  const food = l.draft;
+  assert.equal(food.lots.length, 5);
+  assert.equal(l.fill(s, start, end, "home", 0), "");
+  assert.equal(l.draft.lots.length, 33);
+  assert.ok(l.fill(s, end, start, "farm", 0));
+  l.undo();
+  assert.equal(l.draft, food);
+  l.undo();
+  assert.equal(l.draft, before);
+  const plot = { x: -12, z: 6 };
+  const facing = () => {
+    assert.equal(l.fill(s, plot, plot, "home", 0), "");
+    const f = l.draft.lots.at(-1).facing;
+    l.undo();
+    return f;
+  };
+  assert.equal(facing(), 3);
+  for (let i = -2; i <= 2; i++) s.tracks[-12 + i + 64 * 9] = 255;
+  assert.equal(facing(), 0);
+  assert.equal(
+    step(s, {
+      tick: 0,
+      type: "build",
+      plans: line({ kind: "wall", x: -12, z: 9, vertical: false }, 1),
+    }),
+    "",
+  );
+  assert.equal(facing(), 3);
+  console.log(
+    "420 cottage fills in both directions, neighboring styles, mixed lots, pavement and wall frontage passed",
+  );
+}
