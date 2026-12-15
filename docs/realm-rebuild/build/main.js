@@ -1,3 +1,4 @@
+import { Lesson, starter, approachPlans } from "./lesson.js";
 import { gateMap } from "./gate-map.js";
 import { PassageReport, bypass } from "./flow.js";
 import { freightPose, ease as approachEase } from "./freight.js";
@@ -275,10 +276,33 @@ function gateBrush(on) {
         yaw: 0,
     });
 }
+let lesson;
+$("tour").onclick = () => {
+    if (bus.pending)
+        return;
+    const h = starter(s);
+    if (!h && s.next !== 3)
+        return;
+    clear();
+    lesson = new Lesson();
+    if (h) {
+        selected = h.id;
+        lesson.placed = true;
+    }
+    else
+        mode = "gate";
+    target = {
+        x: -6,
+        z: 2.5,
+        pitch: 0.78,
+        yaw: 0.09,
+        dist: Math.max(21, (23 * innerHeight) / innerWidth, innerHeight < 480 ? 29 : 0),
+    };
+};
 let founding;
 let foundingView;
 $("found").onclick = () => {
-    if (s.next !== 3 || bus.pending)
+    if ((s.next !== 3 && !starter(s)?.open) || bus.pending)
         return;
     clear();
     mode = "market";
@@ -286,7 +310,7 @@ $("found").onclick = () => {
     paint = 2;
     vertical = false;
     layout = new Layout();
-    layout.marketQuarter();
+    layout.marketQuarter(!!starter(s));
     founding = layout.draft;
     foundingView = { ...cam };
     overview();
@@ -384,21 +408,23 @@ $("enclose").onclick = () => {
 $("redraw").onclick = () => {
     district = {};
 };
-const plans = () => layout
-    ? layout.plans(s)
-    : trace
-        ? commission(trace.draft)
-        : district
-            ? (ring()?.plans ?? [])
-            : mode === "home" || mode === "market"
-                ? [{ ...snap(lot, mode), paint, facing }]
-                : mode === "farm" && crop
-                    ? [{ ...snap(lot, mode), crop }]
-                    : mode === "gate" && bellGate
-                        ? [{ ...snap(lot, mode, vertical), belfry: true }]
-                        : mode
-                            ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-                            : [];
+const plans = () => lesson && !lesson.placed
+    ? approachPlans
+    : layout
+        ? layout.plans(s)
+        : trace
+            ? commission(trace.draft)
+            : district
+                ? (ring()?.plans ?? [])
+                : mode === "home" || mode === "market"
+                    ? [{ ...snap(lot, mode), paint, facing }]
+                    : mode === "farm" && crop
+                        ? [{ ...snap(lot, mode), crop }]
+                        : mode === "gate" && bellGate
+                            ? [{ ...snap(lot, mode, vertical), belfry: true }]
+                            : mode
+                                ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                                : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !edge(h))
@@ -432,6 +458,7 @@ function watchSection() {
     };
 }
 function clear() {
+    lesson = undefined;
     stopShow();
     if (follow || priorView || cargoTick !== undefined || bridgeView)
         target = undefined;
@@ -564,6 +591,10 @@ $("ride").onclick = () => {
     returnGate = entry;
 };
 $("speed").onclick = () => {
+    if (slowChoice && lesson) {
+        lesson.resumeSpeed = true;
+        return;
+    }
     if (slowChoice && trip) {
         trip.resumeSpeed = true;
         return;
@@ -601,6 +632,12 @@ $("place").onclick = () => {
         return;
     const tour = founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
     bus.send({ type: "build", plans: list, tick: s.tick });
+    if (lesson) {
+        lesson.placed = true;
+        mode = undefined;
+        selected = s.next;
+        return;
+    }
     clear();
     if (tour) {
         target = {
@@ -641,12 +678,22 @@ for (const type of [
             id: selected,
             tick: s.tick,
         });
+        if (gate && !gate.open && lesson?.around)
+            target = {
+                x: -6,
+                z: 2.2,
+                pitch: 0.235,
+                yaw: -0.04,
+                dist: Math.max(8.8, (4.6 * innerHeight) / innerWidth),
+            };
         if (type === "weather")
             $("weather").disabled = true;
         if (type === "remove")
             clear();
     };
 function tap(x, y) {
+    if (lesson)
+        return;
     until = 0;
     if (street) {
         const p = pick(x, y);
@@ -1660,7 +1707,7 @@ function ui(now) {
     for (const k of kinds) {
         $(k).hidden = layout
             ? k === "wall" || (k === "gate" && !layout.draft.enclosed)
-            : !!street || !!mode || !!selected || !!follow;
+            : !!lesson || !!street || !!mode || !!selected || !!follow;
         if (layout)
             $(k).setAttribute("aria-pressed", String(editGates ? k === "gate" : mode === k));
         else
@@ -1686,12 +1733,19 @@ function ui(now) {
                 "Send this load through the other gate. Both gates stay open.";
         }
     }
-    const slow = !!(trip && alternative && !trip.resumeSpeed);
+    const direct = lesson?.around &&
+        h?.open &&
+        active.some((w) => w.job === h.id && w.phase.startsWith("Crossing"));
+    const slow = !!((trip && alternative && !trip.resumeSpeed) ||
+        (direct && !lesson?.resumeSpeed));
     if (slow !== slowChoice) {
         slowChoice = slow;
         $("speed").textContent = slow ? "¼×" : speed + "×";
         $("speed").title = slow ? "Resume normal pace" : "Change speed";
     }
+    const gateStart = starter(s);
+    const availableStart = !bus.pending && !street && !mode && !selected && !follow;
+    const cue = lesson?.update(s, (passage?.length ?? 1) - 1);
     const visible = {
         divert: !!alternative,
         trail: !!follow && !showing,
@@ -1699,7 +1753,8 @@ function ui(now) {
             !mode &&
             !follow &&
             (queuedSale !== undefined || (h ? localStall(h) : firstMarket(s))),
-        found: s.next === 3 && !bus.pending && !street && !mode && !selected && !follow,
+        found: (s.next === 3 || gateStart?.open) && availableStart,
+        tour: (s.next === 3 || !!gateStart) && availableStart,
         place: !!mode || !!street,
         plaza: !!street,
         loop: !!street?.length && !street.at(-1)?.loop && !plazaBrush,
@@ -1778,6 +1833,9 @@ function ui(now) {
             ? "Back to gate"
             : "Back";
     $("traffic").textContent = traffic ? "Close-up" : "Traffic";
+    if (cue)
+        for (const key of Object.keys(visible))
+            visible[key] = key === "cancel" || key === cue.action;
     for (const [id, v] of Object.entries(visible))
         $(id).hidden = !v;
     $("masonry").disabled = !s.stone || !!bus.pending;
@@ -2453,8 +2511,9 @@ function ui(now) {
         facing === 1 &&
         paint === 2) {
         $("status").textContent = "Market quarter · 8 plots · 1 gate";
-        $("hint").textContent =
-            "3 crofts · 2 cottages · 2 markets · yard · 11 walls";
+        $("hint").textContent = gateStart
+            ? "8 plots · 9 new walls · keep the mill gate"
+            : "3 crofts · 2 cottages · 2 markets · yard · 11 walls";
     }
     if (street && streetQuote) {
         const { cells, cost, shared, error, plazas } = streetQuote;
@@ -2576,6 +2635,15 @@ function ui(now) {
     }
     else
         frameSection(innerHeight / 2);
+    if (cue) {
+        $("cancel").textContent = cue.action === "found" ? "Done" : "Exit tour";
+        if (now >= until)
+            $("status").textContent = cue.status;
+        $("hint").textContent = cue.hint;
+        flow.hidden = true;
+        if (cue.action === "place")
+            $("place").textContent = "Build gate & walls";
+    }
     const project = groundProjector();
     routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
     if (trip && cam.pitch > 1) {
@@ -2611,7 +2679,11 @@ function ui(now) {
             : undefined);
     if (freeView.hidden.size)
         screened = freeView.hidden;
-    if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
+    // The close-up frames the person inside the arch. Keep the path ink on the wide view.
+    const closeTour = lesson?.around && h?.open && cam.pitch < 0.46;
+    if (!closeTour &&
+        h &&
+        (traffic || (actions && active.some((w) => w.job === h.id))))
         journeys.draw(s, h, aroundSection ?? [], people, project, pins, !traffic, reportFlow.preferred);
     else
         journeys.clear();
@@ -2622,7 +2694,7 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+    animate(s, now / 1000, list, !why, closeTour ? 0 : selected, lesson ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
@@ -2714,12 +2786,17 @@ const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.min(250, now - last);
-    acc += (slowChoice && trip && !trip.resumeSpeed ? 0.25 : speed) * elapsed;
+    acc +=
+        (slowChoice &&
+            ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
+            ? 0.25
+            : speed) * elapsed;
     last = now;
     while (acc >= 1000 / hz) {
         const error = bus.advance(s);
         if (error)
             note(error);
+        lesson?.observe(s);
         acc -= 1000 / hz;
     }
     people = crowd.update(s, elapsed, (acc * hz) / 1000);

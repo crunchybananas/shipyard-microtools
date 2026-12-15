@@ -6289,3 +6289,59 @@ await import("./sightlines.mjs");
     "Workplace choice, mid-delivery transfer, replacement, dismissal, disconnected cover, removal and replay passed",
   );
 }
+
+{
+  const { Lesson, starter, approachPlans } = await import("./build/lesson.js");
+  const { Layout } = await import("./build/layout.js");
+  const s = initial(),
+    guide = new Lesson();
+  const send = (type, params = { id: 3 }) => {
+    assert.equal(step(s, { type, tick: s.tick, ...params }), "");
+    guide.observe(s);
+  };
+  const until = (action) => {
+    for (let i = 0; i < 600; i++) {
+      if (guide.update(s, 22).action === action) return;
+      step(s);
+      guide.observe(s);
+    }
+    assert.fail(JSON.stringify(guide.update(s, 22)));
+  };
+  assert.equal(guide.update(s, 0).action, "place");
+  send("build", { plans: approachPlans });
+  guide.placed = true;
+  until("toggle");
+  send("closeWhenClear");
+  until("cross");
+  const test = restore(JSON.stringify(s));
+  assert.equal(starter(test).open, false);
+  const distance = () => route(s, { x: -6, z: 2 }, [{ x: -6, z: 4 }]).length;
+  assert.equal(distance(), 22);
+  send("cross");
+  until("toggle");
+  assert.ok(guide.around);
+  send("toggle");
+  until("cross");
+  assert.equal(distance(), 2);
+  send("cross");
+  until("found");
+  assert.ok(guide.through);
+  const l = new Layout();
+  l.marketQuarter(true);
+  const extra = l.plans(s);
+  assert.equal(extra.length, 17);
+  assert.equal(extra.filter((h) => h.kind === "gate").length, 0);
+  assert.equal(l.toggleGate(s, { x: 3, z: 12 }), "");
+  assert.equal(l.plans(s).filter((h) => h.kind === "gate").length, 1);
+  l.undo();
+  assert.deepEqual(l.plans(s), extra);
+  send("build", { plans: extra });
+  assert.equal(starter(s), undefined);
+  for (let i = 0; i < 2400; i++) step(s);
+  assert.ok(s.sites.every(complete));
+  assert.equal(s.workers.length, 7);
+  assert.ok(s.coins > 0);
+  console.log(
+    "Gate tour, 22 m detour, 2 m crossing and shared market entrance passed",
+  );
+}

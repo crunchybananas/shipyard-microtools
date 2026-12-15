@@ -17,6 +17,16 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes a manual snapshot on this browser origin. Refresh, then **Load** to open it. Tap the worker count and choose **Saves** to return to an earlier version.
 
+## Try the mill gate
+
+[Watch the tour and town grow](lesson.webm) · [Closed route](lesson-detour.jpg) · [Through the arch](lesson-open.jpg)
+
+Choose **Gate tour** on a fresh meadow. **Build gate & walls** commits three ordinary projects. You can exit before building to discard the preview or leave later to keep the work. When the crew finishes, **Close gate → Send around** shows the worker taking the 22 m bypass. **Open gate → Send through** brings the camera down to the arch for the 2 m crossing at quarter speed. Tap the speed control to resume normal speed early.
+
+Choose **Town plan → Build 17** to complete the district around that entrance. Adding more gates is optional. Save and reload keep your structures, gate state and workers. The guide itself resets. If the three sections are still your only additions and intact, choose **Gate tour** again to practice. **Town plan** is available with the starter gate open.
+
+Run `node lesson.mjs --shot --film` with the server running for the desktop recording, three emulated touch sizes, a closed-gate reload, settlement construction and replay comparisons.
+
 ## Founding a market district
 
 [Watch the founding crew build](quarter.webm) · [Phone plan](quarter-plan.jpg) · [Finished quarter](quarter.jpg)

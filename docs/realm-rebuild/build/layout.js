@@ -19,10 +19,10 @@ export class Layout {
     }
     // These are ordinary draft lots. Keep the plot just inside the mill gate
     // empty so a public plaza and a three-wide approach fit later.
-    marketQuarter() {
+    marketQuarter(reuseGate = false) {
         this.revise({
             enclosed: true,
-            entrances: [{ x: -6, z: 3 }],
+            entrances: reuseGate ? undefined : [{ x: -6, z: 3 }],
             lots: [
                 { kind: "home", x: 0, z: 12, facing: 1, paint: 2, vertical: false },
                 { kind: "farm", crop: 1, x: -6, z: 12, vertical: false },
