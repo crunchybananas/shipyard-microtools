@@ -226,9 +226,13 @@ Run `node cottages.mjs --shot` to place the four homes through the building menu
 
 Run `node hearths.mjs --shot` to grow a row of cottages and two crofts to nine residents in the simulation, then watch the tenth arrival in Chrome. The test samples the actual image of the porch windows at night before the arrival, after it and after reloading.
 
-[Villagers on a phone](households.jpg) · [Back at the cottage](doorstep.jpg)
+[Villagers on a phone](households.jpg) · [Back at the cottage](doorstep.jpg) · [Rear wash line](linen.jpg) · [Front door on a small phone](linen-door.jpg)
 
 Tap the worker count, then the address under a name to visit that home. **Follow** watches the worker instead. While following, **Home** goes to the same address. Select a cottage to see both residents and bed occupancy. Brynne lives at the mill. Ivor and Petra share the first cottage. New arrivals take empty beds in connected cottages.
+
+Each occupied cottage has a **Back lane** view. One tunic hangs under the rear eaves for each resident, in that worker’s coat color. The portraits change sides with the view. Choose a portrait to follow its owner on the job, or **Front door** to turn around. A centered house visit hides the planning marks until you move the camera. Select the building again to see its paving estimate.
+
+The cloth and its carved supports come from `models/linen.py`. Rebuild the two assets with `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --linen-only`. The renderer uses the same household assignments as the hearths, so no additional save fields are needed. The tests compare the moving hems to the tallest hat mesh and exercise portraits after a reload.
 
 After six to eight quiet seconds villagers start home. They use real paths, wear trails and stop at their own doorway. Housemates turn towards one another and chat. A work order takes precedence as soon as they reach the next whole metre. Gate closure can delay that walk or isolate someone already home. Addresses survive disconnection. Removing a cottage frees its residents to take other available beds. Those without one still work and the roster reports **Needs a bed**. Older version 2 saves allocate beds on their first load.
 

@@ -243,6 +243,16 @@
         18px Georgia,
         serif;
     }
+    #household:not([hidden]) {display:flex;gap:6px;justify-content:center;margin-top:6px;pointer-events:auto}
+    #household button{display:flex;align-items:center;gap:4px;font-size:12px;padding:2px 7px}
+    #household button[hidden]{display:none}
+    #household img{width:32px;height:34px;object-fit:contain}
+    #household #laneView{color:var(--brass)}
+    @media(max-width:380px){#household button{font-size:11px;padding-inline:4px}#household:not([hidden]){gap:3px}}
+    @media(max-height:500px){aside:has(#household:not([hidden])){display:grid;grid-template-columns:auto auto;align-items:center;column-gap:8px}
+    #household:not([hidden]){grid-column:2;grid-row:1/3;margin:0}
+    #household button{font-size:0;padding:3px;gap:0;min-width:40px;justify-content:center}
+    #household #laneView{font-size:11px}}
     #hint {
       font-size: 12px;
       line-height: 1.4;
@@ -1431,6 +1441,11 @@
     <aside>
       <div id="status"></div>
       <div id="hint"></div>
+      <div id="household" hidden>
+        <button id="resident0" hidden><img alt=""/>Follow</button>
+        <button id="resident1" hidden><img alt=""/>Follow</button>
+        <button id="laneView">Back lane</button>
+      </div>
       <div id="flowReport" hidden></div>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>

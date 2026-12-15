@@ -1,3 +1,4 @@
+import { occupied } from "./houses.js";
 import { adjoining, ward } from "./ward.js";
 import { CharterBook } from "./charter.js";
 import { Lesson, starter, approachPlans } from "./lesson.js";
@@ -478,7 +479,27 @@ function watchSection() {
         dist: Math.max(14.4, (8.6 * innerHeight) / innerWidth),
     };
 }
+let rearView = false;
+$("laneView").onclick = () => {
+    const h = s.sites.find((h) => h.id === selected);
+    if (!h || h.kind !== "home" || !complete(h))
+        return;
+    rearView = !rearView;
+    const a = (-(h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+    const yaw = a + (rearView ? Math.PI + 0.28 : -0.22);
+    const d = rearView ? -1.25 : 1.47;
+    const available = innerHeight - $("controls").getBoundingClientRect().height - 80;
+    target = {
+        x: h.x + d * Math.sin(a),
+        z: h.z + d * Math.cos(a),
+        yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+        pitch: rearView ? 0.31 : 0.44,
+        dist: Math.max(rearView ? 6.4 : 8.1, (4.95 * innerHeight) / innerWidth, (3.3 * innerHeight) / Math.max(97, available)),
+    };
+    until = 0;
+};
 function clear() {
+    rearView = false;
     lesson = undefined;
     stopShow();
     if (follow || priorView || cargoTick !== undefined || bridgeView)
@@ -2335,6 +2356,9 @@ function ui(now) {
                     ? "Trade grain at the market to pave this route"
                     : "Paved routes cut travel time by 40%";
     $("hint").classList.toggle("residents", h?.kind === "home" && complete(h));
+    $("household").hidden = !(h?.kind === "home" &&
+        complete(h) &&
+        occupied(s, h.id));
     if (h?.kind === "home" && complete(h)) {
         const residents = s.workers.filter((w) => w.home === h.id);
         if (now >= until)
@@ -2344,6 +2368,24 @@ function ui(now) {
                     " · " +
                     residents.length +
                     "/2 beds";
+        if (rearView)
+            residents.reverse();
+        for (const i of [0, 1]) {
+            const w = residents[i], btn = $("resident" + i);
+            btn.hidden = !w;
+            if (!w || btn.dataset.worker === String(w.id))
+                continue;
+            btn.dataset.worker = String(w.id);
+            btn.title = "Follow " + w.name;
+            btn.setAttribute("aria-label", btn.title);
+            btn.querySelector("img").src = portraits[w.id - 1];
+            btn.style.borderBottom =
+                "3px solid #" + dyes[w.id - 1].toString(16).padStart(6, "0");
+            btn.onclick = () => track(w.id);
+        }
+        const lane = rearView ? "Front door" : "Back lane";
+        if ($("laneView").textContent !== lane)
+            $("laneView").textContent = lane;
         const household = residents.map((w) => w.name).join(" & ") || "Vacant";
         $("hint").textContent =
             household +
@@ -2760,6 +2802,11 @@ function ui(now) {
         frameSection(innerHeight *
             (0.5 - shift * Math.min(1, Math.max(0, (15 - cam.dist) / 6))));
     }
+    else if (h?.kind === "home" && target && complete(h)) {
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        frameSection(top + (bottom - top) * (rearView ? 0.585 : 0.467));
+    }
     else
         frameSection(innerHeight / 2);
     if (cue) {
@@ -2821,7 +2868,14 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, closeTour ? 0 : selected, lesson ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+    // A centered cottage visit already identifies the selected household.
+    // Keep the gold lot boundary and paving dots in the free planning view.
+    const visiting = target &&
+        h?.kind === "home" &&
+        complete(h) &&
+        cam.dist < 20 &&
+        Math.hypot(cam.x - h.x, cam.z - h.z) < 2;
+    animate(s, now / 1000, list, !why, closeTour || visiting ? 0 : selected, lesson || visiting ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.

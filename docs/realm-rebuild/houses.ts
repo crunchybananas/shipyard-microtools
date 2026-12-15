@@ -42,6 +42,33 @@ export const houses = [
 // immediately reflected in the skyline.
 export const occupied = (state: State, id: number) =>
   state.workers.some((w) => w.home === id);
+// The rear line hangs from the eaves. Use the same resident order as
+// doorstep(), so a worker keeps their side when viewed from the front.
+export function washLine(
+  state: State,
+  h: State["sites"][number],
+  time: number,
+) {
+  if (h.kind !== "home" || !complete(h)) return [];
+  const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return state.workers
+    .filter((w) => w.home === h.id)
+    .map((w, i) => {
+      const x = i ? 1.055 : -1.055,
+        z = -1.907;
+      const gust = time * 2.08 + h.x * 0.54 + h.z * 0.17 + i * 0.59;
+      return {
+        id: w.id,
+        x: h.x + c * x - s * z,
+        z: h.z + s * x + c * z,
+        lift: 2.416,
+        angle: angle + Math.PI,
+        swing: -0.074 - 0.064 * Math.sin(gust) - 0.027 * Math.sin(gust * 2.4),
+      };
+    });
+}
 export function hearths(state: State, hidden?: ReadonlySet<number>) {
   const sources = [];
   for (const h of state.sites) {

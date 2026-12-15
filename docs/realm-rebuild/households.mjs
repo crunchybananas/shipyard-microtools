@@ -80,6 +80,33 @@ try {
       await p.waitForTimeout(1200);
       await p.screenshot({ path: "doorstep.jpg", quality: 94 });
     }
+    await hit("laneView");
+    await p.waitForTimeout(1210);
+    await p.locator("#hint").filter({ hasText: "Petra & Ivor" }).waitFor();
+    assert.equal(
+      await p.getAttribute("#resident0", "aria-label"),
+      "Follow Petra",
+    );
+    for (const sel of ["#resident0", "#resident1", "#laneView"]) {
+      const rect = await p.locator(sel).boundingBox();
+      assert.ok(
+        rect.x >= 0 &&
+          rect.y >= 0 &&
+          rect.x + rect.width <= width &&
+          rect.y + rect.height <= height,
+      );
+    }
+    if (width === 1240 && process.argv.includes("--shot"))
+      await p.screenshot({ path: "linen.jpg", quality: 94 });
+    await hit("resident0");
+    await status("Petra · At home");
+    await hit("visit");
+    await hit("laneView");
+    await hit("laneView");
+    await p.locator("#hint").filter({ hasText: "Ivor & Petra" }).waitFor();
+    await p.waitForTimeout(1240);
+    if (width === 320 && process.argv.includes("--shot"))
+      await p.screenshot({ path: "linen-door.jpg", quality: 94 });
     await hit("remove");
     await hit("remove");
     await ready();

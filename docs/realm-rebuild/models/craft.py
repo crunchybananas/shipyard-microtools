@@ -79,6 +79,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--linen-only' in sys.argv and not name.startswith('linen'):return
  if '--charter-only' in sys.argv and name not in ('charterseal','charterstaff'):return
  if "--hay-only" in sys.argv and name not in ("stooks","corncrib","cribstraw","strawstand","bankherbs"):return
  if "--grains-only" in sys.argv and name not in ("millet","oats","barley"):return
@@ -1587,6 +1588,9 @@ for hp in [1,2]:
 full=not any(arg.endswith("-only") for arg in sys.argv)
 if full or "--depot-only" in sys.argv or "--oven-only" in sys.argv or "--tower-only" in sys.argv or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
     path=root/"joinery.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+if full or "--linen-only" in sys.argv:
+    path=root/"linen.py"
     exec(compile(path.read_text(), str(path), "exec"))
 if full or "--houses-only" in sys.argv or "--oven-only" in sys.argv:
     path=root/"houses.py"

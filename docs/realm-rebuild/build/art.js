@@ -9,7 +9,7 @@ import { Wheels, pullAngle, sling } from "./cart.js";
 import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
-import { houses, occupied } from "./houses.js";
+import { houses, occupied, washLine } from "./houses.js";
 import { gateAxle, bellTilt, fallenArch, panels, opening } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
@@ -265,6 +265,8 @@ const models = [
     "millhoist",
     "milltie",
     ...cottages,
+    "linenrail",
+    "linenshirt",
     "gate",
     "belfry",
     "gatebell",
@@ -423,6 +425,22 @@ async function loadModel(name) {
         const arm = new Mesh();
         arm.upload(mirror);
         kit.set("mirror", arm);
+    }
+    if (name === "linenshirt") {
+        for (const [j, dye] of dyes.entries()) {
+            const cloth = vertices.slice();
+            for (let k = 6; k < cloth.length; k += 9) {
+                if (cloth[k + 1] || cloth[k + 2])
+                    continue;
+                const shade = cloth[k] / 170;
+                for (let i = 0; i < 3; i++)
+                    cloth[k + i] = Math.min(1, ((dye >> (16 - i * 8)) & 255) * shade);
+            }
+            const mesh = new Mesh();
+            mesh.upload(cloth);
+            kit.set("linen" + (j + 1), mesh);
+        }
+        return;
     }
     if (name.startsWith("person")) {
         clothes[Number(name.slice(6))] = vertices;
@@ -1426,6 +1444,13 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                                 : kind, x, z, angle, h.bakery === "building" && h.work > 0
                 ? (h.work / duration) * 5.66
                 : limit, kind === "home" && !occupied(s, h.id));
+        if (kind === "home" && complete(h)) {
+            const hanging = washLine(s, h, t);
+            if (hanging.length)
+                model("linenrail", x, z, angle);
+            for (const { id, ...pose } of hanging)
+                instances.push({ ...pose, mesh: kit.get("linen" + id), limit: 500 });
+        }
         if (h.bakery === "ready") {
             const baking = s.workers.some((w) => w.job === h.id && w.phase === "Baking");
             const at = (u, y, v) => [

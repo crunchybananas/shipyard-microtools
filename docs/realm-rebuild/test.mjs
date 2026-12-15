@@ -6667,3 +6667,52 @@ await import("./sightlines.mjs");
     "Two wards, atomic gate fit, alternate road quotes, replay and 15 residents passed",
   );
 }
+
+{
+  const { washLine } = await import("./build/houses.js");
+  const mesh = (name) =>
+    readMesh(new URL("./models/" + name + ".bin", import.meta.url));
+  const shirt = mesh("linenshirt");
+  let high = 0;
+  for (let i = 0; i < 16; i++) {
+    const b = mesh("face" + i);
+    for (let j = 0; j < b.length; j += 12)
+      high = Math.max(high, b.readInt16LE(j + 2) / 2048);
+  }
+  const s = initial(),
+    h = s.sites[1];
+  let low = 10;
+  for (let facing = 0; facing < 4; facing++) {
+    h.facing = facing;
+    const line = washLine(s, h, 0);
+    assert.deepEqual(
+      line.map((g) => g.id),
+      [2, 3],
+    );
+    assert.deepEqual(washLine(restore(JSON.stringify(s)), h, 0), line);
+    for (let i = 0; i < 60; i++) {
+      for (const g of washLine(s, h, i / 7)) {
+        const a = Math.cos(g.swing),
+          b = Math.sin(g.swing);
+        for (let j = 0; j < shirt.length; j += 12) {
+          const y = shirt.readInt16LE(j + 2) / 2048,
+            z = shirt.readInt16LE(j + 4) / 2048;
+          low = Math.min(low, g.lift + y * a - z * b);
+          assert.ok(1.907 + y * b + z * a > 1.73);
+        }
+      }
+    }
+  }
+  assert.ok(low - high > 0.09);
+  s.workers[1].home = 0;
+  assert.deepEqual(
+    washLine(s, h, 3).map((g) => g.id),
+    [3],
+  );
+  s.workers[2].home = 0;
+  assert.deepEqual(washLine(s, h, 3), []);
+  console.log(
+    "Wash line occupancy, four rotations, restoration and hat clearance",
+    low - high,
+  );
+}
