@@ -141,6 +141,7 @@ export type Action =
 export const schedules = ["Normal", "Next", "Hold"] as const;
 export type Schedule = (typeof schedules)[number];
 export type Order = (
+  | { type: "reconnect"; target: Destination; ids: number[] }
   | { type: "walls"; id: number; action: WallAction; ids: number[] }
   | { type: "schedule"; id: number; schedule: Schedule }
   | { type: "street"; pins: Point[]; revision: number; next: number }
@@ -336,6 +337,93 @@ export function bridgeOpen(s: State) {
 }
 export function reachable(s: State, h: Site) {
   return approach(h).some((p) => connected(s, p));
+}
+export type Destination =
+  { worker: number } | { site: number } | { bridge: true };
+const nearestCell = (w: Worker) => ({
+  x: Math.round(w.x / 5),
+  z: Math.round(w.z / 5),
+});
+export function isolated(s: State, w: Worker) {
+  return !connected(s, nearestCell(w));
+}
+function destinations(s: State, target: Destination): Point[] {
+  if ("worker" in target) {
+    const w = s.workers.find((w) => w.id === target.worker);
+    return w ? [nearestCell(w)] : [];
+  }
+  if ("site" in target) {
+    const h = s.sites.find((h) => h.id === target.site);
+    return h ? approach(h) : [];
+  }
+  return target.bridge ? [toll] : [];
+}
+
+// Each open area is a node. A closed gate connects the areas on its two sides.
+// Prefer an existing passage, then the fewest conversions and gate openings.
+// A preview never changes collision, worker assignments or the saved route.
+export function accessPlan(s: State, target: Destination) {
+  const goals = destinations(s, target);
+  if (!goals.length || goals.some((p) => connected(s, p))) return;
+  const zones = new Map<number, number>();
+  let count = 0;
+  function zone(p: Point) {
+    const cell = key(p.x, p.z);
+    if (!zones.has(cell)) {
+      const area = new Set<number>();
+      search(s, p, [], area);
+      count++;
+      for (const k of area) zones.set(k, count);
+    }
+    return zones.get(cell)!;
+  }
+  const start = zone(mill);
+  const ends = new Set(goals.map(zone));
+  const doors = s.sites
+    .filter(
+      (h) =>
+        edge(h) &&
+        complete(h) &&
+        h.hp &&
+        !h.open &&
+        (h.kind === "gate" || (!h.request && !claimed(s, h))),
+    )
+    .map((h) => ({ h, a: zone(approach(h)[0]), b: zone(approach(h)[1]) }))
+    .filter(({ a, b }) => a !== b);
+  const frontier = [{ at: start, weight: 0, steps: [] as Site[] }];
+  const done = new Set<number>();
+  while (frontier.length) {
+    frontier.sort((a, b) => a.weight - b.weight);
+    const { at, weight, steps } = frontier.shift()!;
+    if (done.has(at)) continue;
+    done.add(at);
+    if (ends.has(at)) {
+      const changed = new Set(steps.map((h) => h.id));
+      const preview = {
+        ...s,
+        sites: s.sites.map((h) =>
+          changed.has(h.id) ? { ...h, kind: "gate" as const, open: true } : h,
+        ),
+      };
+      const path = route(preview, mill, goals);
+      if (!path) return;
+      return {
+        steps,
+        path: [mill, ...path],
+        conversion: steps.find((h) => h.kind === "wall"),
+      };
+    }
+    for (const { h, a, b } of doors) {
+      if (a !== at && b !== at) continue;
+      const to = a === at ? b : a;
+      if (!done.has(to))
+        frontier.push({
+          at: to,
+          weight: weight + (h.kind === "wall" ? doors.length + 1 : 1),
+          steps: [...steps, h],
+        });
+    }
+  }
 }
 // Compare the actual network on the two sides of one gate order. A
 // queued wall isn't solid yet. Rebuild this preview on topology or plan
@@ -592,6 +680,21 @@ function beginWork(s: State, h: Site, stone: boolean) {
 }
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
+  if (c.type === "reconnect") {
+    if (!c.target || typeof c.target !== "object") return "Select a route";
+    const plan = accessPlan(s, c.target);
+    if (
+      !plan ||
+      plan.conversion ||
+      !Array.isArray(c.ids) ||
+      plan.steps.length !== c.ids.length ||
+      plan.steps.some((h, i) => c.ids[i] !== h.id)
+    )
+      return "Access changed · review the route";
+    for (const gate of plan.steps) gate.open = true;
+    s.revision++;
+    return "";
+  }
   if (c.type === "street") {
     if (c.revision !== s.revision || c.next !== s.next)
       return "Town changed · review your street";

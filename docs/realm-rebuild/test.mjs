@@ -2978,3 +2978,166 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     report,
   );
 }
+
+{
+  const { nested, strandedCrew } = await import("./gate-access.mjs");
+  const { isolated, accessPlan, bridgeOpen, mill, enclosure } =
+    await import("./build/sim.js");
+  const cmd = (s, type, data) => step(s, { type, tick: s.tick, ...data });
+  const tick = (s, n) => {
+    while (n-- > 0) step(s);
+  };
+  const clone = (s) => restore(JSON.stringify(s));
+  const reopen = (s, target, ids) => cmd(s, "reconnect", { target, ids });
+  const target = { worker: 2 };
+  for (const second of [true, false]) {
+    const district = nested(second);
+    const saved = JSON.stringify(district);
+    assert.equal(
+      district.workers.filter((w) => isolated(district, w)).length,
+      2,
+    );
+    assert.equal(accessPlan(district, { worker: 1 }), undefined);
+    const { steps, path } = accessPlan(district, target);
+    const ids = steps.map((h) => h.id);
+    assert.deepEqual(ids, [3, 15]);
+    assert.equal(JSON.stringify(district), saved);
+    assert.deepEqual(accessPlan(district, { site: 2 }).steps, steps);
+    for (const bad of [[], [3], [15, 3], [3, 3], [3, 15, 4], undefined]) {
+      assert.ok(reopen(district, target, bad));
+      assert.ok(steps.every((h) => !h.open));
+    }
+    const replay = clone(district);
+    assert.equal(reopen(district, target, ids), "");
+    assert.equal(reopen(replay, target, ids), "");
+    assert.ok(district.workers.every((w) => !isolated(district, w)));
+    assert.deepEqual(route(district, mill, [path.at(-1)]), path.slice(1));
+    assert.equal(district.sites.filter((h) => h.open).length, 2);
+    tick(district, 100);
+    tick(replay, 100);
+    assert.deepEqual(district, replay);
+  }
+  const gap = nested();
+  const id = 15;
+  assert.equal(cmd(gap, "remove", { id }), "");
+  assert.equal(
+    cmd(gap, "build", {
+      plans: [{ kind: "wall", vertical: false, x: 6, z: 3 }],
+    }),
+    "",
+  );
+  assert.equal(cmd(gap, "toggle", { id: 3 }), "");
+  tick(gap, 900);
+  const first = accessPlan(gap, { site: 2 });
+  assert.equal(first.conversion.kind, "wall");
+  assert.ok(
+    reopen(
+      gap,
+      { site: 2 },
+      first.steps.map((h) => h.id),
+    ),
+  );
+  assert.equal(cmd(gap, "fitGate", { id: first.conversion.id }), "");
+  tick(gap, 900);
+  assert.equal(accessPlan(gap, { site: 2 }), undefined);
+  const town = initial();
+  assert.equal(
+    cmd(town, "build", enclosure(town, { x: -6, z: -6 }, { x: 6, z: 0 })),
+    "",
+  );
+  tick(town, 1500);
+  assert.equal(cmd(town, "toggle", { id: 3 }), "");
+  assert.ok(!bridgeOpen(town));
+  assert.equal(reopen(town, { bridge: true }, [3]), "");
+  assert.ok(bridgeOpen(town));
+  let cargo = strandedCrew();
+  assert.ok(cargo.workers.every((w) => isolated(cargo, w) && w.blocked));
+  const expected = cargo.sites.map((h) => h.output);
+  const before = cargo.stone;
+  const grain = cargo.workers.find((w) => w.cargo).cargo;
+  assert.equal(cargo.workers.filter((w) => w.stone).length, 2);
+  assert.equal(grain, 3);
+  const next = clone(cargo);
+  for (const world of [cargo, next]) {
+    assert.equal(reopen(world, target, [3]), "");
+    assert.ok(world.workers.every((w) => !w.blocked && !isolated(world, w)));
+  }
+  for (let i = 0; i < 235; i++) {
+    step(cargo);
+    step(next);
+    cargo = clone(cargo);
+    assert.deepEqual(next, cargo);
+  }
+  for (let i = 0; i < cargo.sites.length; i++) {
+    const h = cargo.sites[i];
+    assert.equal(
+      h.output,
+      expected[i] + (h.kind === "quarry" ? 1 : h.kind === "farm" ? grain : 0),
+    );
+  }
+  assert.equal(cargo.stone, before + 2);
+  console.log(
+    "Nested gate recovery, spare exit, conversion, bridge, three stranded loads and 235 consecutive reloads passed",
+  );
+}
+
+{
+  const { perimeter, accessPlan, reachable } = await import("./build/sim.js");
+  const base = initial(),
+    plans = [];
+  const doorways = [
+    [0, -3],
+    [-3, 6],
+    [3, 0],
+    [0, 3],
+    [6, 3],
+    [3, 6],
+  ];
+  for (const x of [0, 6])
+    for (const z of [0, 6])
+      for (const p of perimeter({ x, z }, { x, z })) {
+        if (plans.some((q) => q.x === p.x && q.z === p.z)) continue;
+        if (doorways.some(([u, v]) => u === p.x && v === p.z)) p.kind = "gate";
+        plans.push(p);
+      }
+  assert.equal(step(base, { type: "build", plans, tick: 0 }), "");
+  for (let i = 0; i < 2000; i++) step(base);
+  assert.ok(base.sites.every(complete));
+  const doorIds = base.sites.filter((h) => h.kind === "gate").map((h) => h.id);
+  assert.equal(doorIds.length, 6);
+  const states = Array.from({ length: 64 }, (_, mask) => {
+    const s = restore(JSON.stringify(base));
+    for (let i = 0; i < doorIds.length; i++)
+      if (!(mask & (1 << i)))
+        assert.equal(
+          step(s, { type: "toggle", id: doorIds[i], tick: s.tick }),
+          "",
+        );
+    return { s, mask, connected: reachable(s, s.sites[1]) };
+  });
+  for (const { s, mask, connected } of states) {
+    const plan = accessPlan(s, { site: 2 });
+    if (connected) {
+      assert.ok(!plan);
+      continue;
+    }
+    const min = Math.min(
+      ...states
+        .filter((v) => v.connected && (mask & v.mask) === mask)
+        .map(
+          (v) => doorIds.filter((_, i) => (v.mask ^ mask) & (1 << i)).length,
+        ),
+    );
+    assert.equal(plan.steps.length, min);
+    assert.ok(!plan.conversion);
+    const ids = plan.steps.map((h) => h.id);
+    assert.equal(
+      step(s, { type: "reconnect", target: { site: 2 }, ids, tick: s.tick }),
+      "",
+    );
+    assert.ok(reachable(s, s.sites[1]));
+  }
+  console.log(
+    "Minimal gate count matched exhaustive search across 64 configurations of four linked courts",
+  );
+}

@@ -197,6 +197,16 @@ Choose **Wall → Enclose** to preview a perimeter around the current settlement
 
 Select a gate to preview how it changes access to the mill. Gold dashes show a detour available after closing. Coral brackets mark sites that would lose access, and mint brackets mark sites that would regain it when opened. The hint counts affected workers at their current positions and flags a cut-off bridge. A worker in the threshold must clear it before the doors can close. A warning still lets you choose to seal a district. Unfinished projects count as sites, and planned walls start blocking only when complete.
 
+When someone is cut off, the worker count turns orange. Tap it, follow a worker marked **Cut off from mill**, then choose **Find route**. You can also select a disconnected building or project. Select the mill or an exporting market to check a cut-off bridge.
+
+[Two gates on the route to Ivor](mill-access.jpg)
+
+The map traces a possible walk from the mill in mint. Gold marks the sections along the way that need attention. **Open gates** changes only the gates shown, using one command that rechecks the route when it runs. **Back** leaves the gates as they were. The simulation keeps running during the preview.
+
+The planner prefers existing gates and minimizes the number of closed gates to open. Equal choices use construction order. It then finds the fastest walk with those gates open. If the route requires converting a wall, the preview points to the first section to visit. A builder on the mill side can **Fit gate** there. When every worker is stranded, a storm breach can reconnect the crew. A section under construction may need to finish before a route becomes available.
+
+Run `node reconnect.mjs --shot` to test the crew list, nested courtyards, a spare exit and three simultaneous loads after a browser refresh on four viewport sizes. `npm test` compares the gate count with exhaustive search across all 64 gate configurations of four adjacent courtyards.
+
 [Gate warning on a phone](gate-loss.jpg) · [Alternate route through a second gate](gate-detour.jpg)
 
 Run `node gates.mjs --shot` for closure warnings, restored isolation and a crossing via a second entrance. The delivery checks in `npm test` try 150 closure timings during a build. If a route reopens immediately, builders recheck it before returning their load. On a sustained closure they release the project and bring timber back to the mill when reachable.

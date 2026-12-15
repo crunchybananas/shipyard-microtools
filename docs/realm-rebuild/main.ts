@@ -35,6 +35,9 @@ import {
 } from "./art.js";
 import {
   designs,
+  accessPlan,
+  isolated,
+  type Destination,
   linkedWalls,
   restorationLoss,
   wallTargets,
@@ -562,7 +565,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-  if (roster.open || wallBook.open) return;
+  if (roster.open || wallBook.open || accessBook.open) return;
   if (
     (trace || layout || street) &&
     (e.key === "Backspace" ||
@@ -581,6 +584,73 @@ let lastQuote: string = "",
   passage: Point[] | null = null,
   quote: ReturnType<typeof road> = null;
 const roster = document.querySelector<HTMLDialogElement>("#roster")!;
+const accessBook = document.querySelector<HTMLDialogElement>("#accessBook")!;
+function lostDestination(): Destination | undefined {
+  if (follow) {
+    const w = s.workers.find((w) => w.id === follow);
+    if (w && isolated(s, w)) return { worker: w.id };
+  }
+  const h = s.sites.find((h) => h.id === selected);
+  if (!h) return;
+  if (!reachable(s, h)) return { site: h.id };
+  if ((h.kind === "mill" || h.exporting) && !bridgeOpen(s))
+    return { bridge: true };
+}
+$("access").onclick = () => {
+  if (bus.pending) return;
+  const dest = lostDestination();
+  if (!dest) return;
+  const plan = accessPlan(s, dest);
+  if (!plan) return note("No route yet · finish work on the boundary");
+  const ids = plan.steps.map((h) => h.id);
+  const who =
+    "worker" in dest
+      ? s.workers.find((w) => w.id === dest.worker)!.name
+      : "site" in dest
+        ? labels[s.sites.find((h) => h.id === dest.site)!.kind]
+        : "Toll bridge";
+  $("accessTarget").textContent =
+    "Mill → " + who + " · " + (plan.path.length - 1) + " m";
+  $("accessMap").replaceChildren(siteMap(s, new Set(ids), plan.path));
+  const first = plan.steps[0];
+  const view = !!plan.conversion;
+  $("accessInfo").textContent = view
+    ? first.kind === "gate"
+      ? "Open the first gate to reach the next wall."
+      : s.workers.every((w) => isolated(s, w))
+        ? "No worker can reach the mill. Use Storm on the first wall to make a gap."
+        : "This route needs a new gate. Select Fit gate on the first wall to send a builder."
+    : ids.length === 1
+      ? "Open the gold gate to restore the mint route."
+      : "Open the " +
+        ids.length +
+        " gold gates together to restore the mint route.";
+  $("accessApply").textContent = view
+    ? "View " + first.kind
+    : ids.length === 1
+      ? "Open gate"
+      : "Open " + ids.length + " gates";
+  $("accessApply").onclick = () => {
+    if (bus.pending) return;
+    accessBook.close();
+    if (view) {
+      clear();
+      selected = first.id;
+      target = {
+        x: first.x,
+        z: first.z,
+        yaw: first.vertical ? 1.39 : -0.18,
+        dist: innerWidth < innerHeight ? 18 : 14,
+        pitch: 0.71,
+      };
+      return;
+    }
+    bus.send({ type: "reconnect", target: dest, ids, tick: s.tick });
+    until = 0;
+  };
+  accessBook.showModal();
+};
+$("accessExit").onclick = () => accessBook.close();
 const wallBook = document.querySelector<HTMLDialogElement>("#wallBook")!;
 let wallAction: WallAction = "Stone",
   shownIds: number[] = [],
@@ -775,16 +845,20 @@ function refreshRoster() {
       : "Villagers";
   $("helpCrew").textContent = jobsTab
     ? "Next sends the first free worker. Hold keeps a site unstaffed until you choose Normal or Next."
-    : manage
-      ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
-      : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
+    : s.workers.some((w) => isolated(s, w))
+      ? "Follow a worker cut off from the mill and choose Find route to see the gates."
+      : manage
+        ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
+        : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
+  const beds = capacity(s),
+    count = s.sites.filter(projectDue).length;
   $("capacity").textContent =
     s.workers.length +
     " workers · " +
-    capacity(s) +
-    " beds · " +
-    s.sites.filter(projectDue).length +
-    " projects";
+    beds +
+    (beds === 1 ? " connected bed · " : " connected beds · ") +
+    count +
+    (count === 1 ? " project" : " projects");
   if (jobsTab) {
     updateWork(s);
     return;
@@ -838,12 +912,16 @@ function refreshRoster() {
       : "Needs a bed";
     if (address.textContent !== label) address.textContent = label;
     address.disabled = !home;
-    const action = w.blocked
-      ? "Waiting for access"
-      : w.cargo && !w.job
-        ? "Returning grain"
-        : w.phase;
+    const cutOff = isolated(s, w);
+    const action = cutOff
+      ? "Cut off from mill"
+      : w.blocked
+        ? "Waiting for access"
+        : w.cargo && !w.job
+          ? "Returning grain"
+          : w.phase;
     const status = row.querySelector("span")!;
+    status.classList.toggle("cutOff", cutOff);
     if (status.textContent !== action) status.textContent = action;
   }
 }
@@ -978,6 +1056,7 @@ function ui(now: number) {
     repair: actions && !h!.request && h!.hp < strength(h!),
     masonry: actions && !h!.request && !h!.masonry && stoneTrade,
     cross: actions,
+    access: !!lostDestination(),
     orders: !!h && projectDue(h),
     crew: h?.kind === "hall" && complete(h),
     pave: !!quote?.cost,
@@ -1089,7 +1168,17 @@ function ui(now: number) {
     $("hint").textContent = s.sites.some((a) => a.kind === "quarry")
       ? "Waiting for stone · check quarry access"
       : "Build a quarry to supply your wall crew";
-  $("hint").classList.remove("access");
+  const separated = s.workers.filter((w) => isolated(s, w)).length;
+  $("stores").classList.toggle("cutOff", separated > 0);
+  if (separated && !mode && !street && !h && !follow && now >= until)
+    $("hint").textContent =
+      separated +
+      (separated === 1 ? " worker" : " workers") +
+      " cut off · tap worker count to find a route";
+  $("hint").classList.toggle(
+    "access",
+    !!separated && !mode && !h && !follow && !street,
+  );
   $("toggle").classList.remove("risk");
   if (h && actions) {
     const tester = active.find((w) => w.job === h.id);
@@ -1396,6 +1485,7 @@ function ui(now: number) {
       "Crew sets job priorities · " + capacity(s) + " beds available";
   if (follow && now >= until) {
     const w = s.workers.find((w) => w.id === follow)!;
+    const cutOff = isolated(s, w);
     const job = s.sites.find((h) => h.id === w.job);
     const cargo = w.cargo
       ? w.cargo + " grain"
@@ -1407,7 +1497,13 @@ function ui(now: number) {
             ? "Timber"
             : "";
     $("status").textContent =
-      w.name + " · " + (w.blocked ? "Waiting for access" : w.phase);
+      w.name +
+      " · " +
+      (cutOff
+        ? "Cut off from mill"
+        : w.blocked
+          ? "Waiting for access"
+          : w.phase);
     $("hint").textContent = [
       job
         ? labels[job.kind]
@@ -1419,11 +1515,13 @@ function ui(now: number) {
               : designs[residence(s, w)!.paint & 3]
             : "",
       cargo,
-      w.blocked
-        ? "Open a route"
-        : tracking
-          ? "Following · drag to pan"
-          : "Camera free",
+      cutOff
+        ? "Find route to reconnect"
+        : w.blocked
+          ? "Open a route"
+          : tracking
+            ? "Following · drag to pan"
+            : "Camera free",
     ]
       .filter(Boolean)
       .join(" · ");

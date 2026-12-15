@@ -268,6 +268,90 @@ export function bridgeOpen(s) {
 export function reachable(s, h) {
     return approach(h).some((p) => connected(s, p));
 }
+const nearestCell = (w) => ({
+    x: Math.round(w.x / 5),
+    z: Math.round(w.z / 5),
+});
+export function isolated(s, w) {
+    return !connected(s, nearestCell(w));
+}
+function destinations(s, target) {
+    if ("worker" in target) {
+        const w = s.workers.find((w) => w.id === target.worker);
+        return w ? [nearestCell(w)] : [];
+    }
+    if ("site" in target) {
+        const h = s.sites.find((h) => h.id === target.site);
+        return h ? approach(h) : [];
+    }
+    return target.bridge ? [toll] : [];
+}
+// Each open area is a node. A closed gate connects the areas on its two sides.
+// Prefer an existing passage, then the fewest conversions and gate openings.
+// A preview never changes collision, worker assignments or the saved route.
+export function accessPlan(s, target) {
+    const goals = destinations(s, target);
+    if (!goals.length || goals.some((p) => connected(s, p)))
+        return;
+    const zones = new Map();
+    let count = 0;
+    function zone(p) {
+        const cell = key(p.x, p.z);
+        if (!zones.has(cell)) {
+            const area = new Set();
+            search(s, p, [], area);
+            count++;
+            for (const k of area)
+                zones.set(k, count);
+        }
+        return zones.get(cell);
+    }
+    const start = zone(mill);
+    const ends = new Set(goals.map(zone));
+    const doors = s.sites
+        .filter((h) => edge(h) &&
+        complete(h) &&
+        h.hp &&
+        !h.open &&
+        (h.kind === "gate" || (!h.request && !claimed(s, h))))
+        .map((h) => ({ h, a: zone(approach(h)[0]), b: zone(approach(h)[1]) }))
+        .filter(({ a, b }) => a !== b);
+    const frontier = [{ at: start, weight: 0, steps: [] }];
+    const done = new Set();
+    while (frontier.length) {
+        frontier.sort((a, b) => a.weight - b.weight);
+        const { at, weight, steps } = frontier.shift();
+        if (done.has(at))
+            continue;
+        done.add(at);
+        if (ends.has(at)) {
+            const changed = new Set(steps.map((h) => h.id));
+            const preview = {
+                ...s,
+                sites: s.sites.map((h) => changed.has(h.id) ? { ...h, kind: "gate", open: true } : h),
+            };
+            const path = route(preview, mill, goals);
+            if (!path)
+                return;
+            return {
+                steps,
+                path: [mill, ...path],
+                conversion: steps.find((h) => h.kind === "wall"),
+            };
+        }
+        for (const { h, a, b } of doors) {
+            if (a !== at && b !== at)
+                continue;
+            const to = a === at ? b : a;
+            if (!done.has(to))
+                frontier.push({
+                    at: to,
+                    weight: weight + (h.kind === "wall" ? doors.length + 1 : 1),
+                    steps: [...steps, h],
+                });
+        }
+    }
+}
 // Compare the actual network on the two sides of one gate order. A
 // queued wall isn't solid yet. Rebuild this preview on topology or plan
 // changes, but measure worker positions live without flooding the map again.
@@ -511,6 +595,21 @@ function beginWork(s, h, stone) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
+    if (c.type === "reconnect") {
+        if (!c.target || typeof c.target !== "object")
+            return "Select a route";
+        const plan = accessPlan(s, c.target);
+        if (!plan ||
+            plan.conversion ||
+            !Array.isArray(c.ids) ||
+            plan.steps.length !== c.ids.length ||
+            plan.steps.some((h, i) => c.ids[i] !== h.id))
+            return "Access changed · review the route";
+        for (const gate of plan.steps)
+            gate.open = true;
+        s.revision++;
+        return "";
+    }
     if (c.type === "street") {
         if (c.revision !== s.revision || c.next !== s.next)
             return "Town changed · review your street";

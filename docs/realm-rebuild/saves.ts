@@ -5,6 +5,7 @@ import {
   edge,
   strength,
   type State,
+  type Point,
 } from "./sim.js";
 import { localTick } from "./lighting.js";
 
@@ -88,7 +89,7 @@ function stamp(s: State) {
 }
 
 // Small plan cut from the saved footprint, independent of the live camera.
-export function siteMap(s: State, highlight?: Set<number>) {
+export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "-23 -11 46 34");
@@ -138,6 +139,33 @@ export function siteMap(s: State, highlight?: Set<number>) {
                 ? "#ffc555"
                 : "#fff2cf",
       );
+    }
+  }
+  if (path?.length) {
+    const north = Math.min(-11, ...path.map((p) => p.z - 2));
+    svg.setAttribute("viewBox", "-23 " + north + " 46 " + (23 - north));
+    if (north < -11) rect(-16, (-10 + north) / 2, 2.6, -10 - north, "#286471");
+    for (const [stroke, width] of [
+      ["#102023", "1.04"],
+      ["#6cffe2", ".55"],
+    ]) {
+      const line = document.createElementNS(ns, "polyline");
+      line.setAttribute("points", path.map((p) => p.x + "," + p.z).join(" "));
+      line.setAttribute("stroke", stroke);
+      line.setAttribute("stroke-width", width);
+      line.setAttribute("stroke-linejoin", "round");
+      line.setAttribute("fill", "none");
+      svg.append(line);
+    }
+    for (const p of [path[0], path.at(-1)!]) {
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", String(p.x));
+      dot.setAttribute("cy", String(p.z));
+      dot.setAttribute("r", "1.13");
+      dot.setAttribute("fill", "#6cffe2");
+      dot.setAttribute("stroke", "#102023");
+      dot.setAttribute("stroke-width", ".37");
+      svg.append(dot);
     }
   }
   return svg;

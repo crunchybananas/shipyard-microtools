@@ -265,10 +265,18 @@
       min-width: 44px;
       font-size: 16px;
     }
+    #access {
+      background: #6b3c28;
+      border-color: #edb674;
+    }
+    #stores.cutOff,
+    #roster .member span.cutOff {
+      color: #ffb084;
+    }
     #remove {
       color: #ffb395;
     }
-    #wallBook,
+    :is(#wallBook, #accessBook),
     #roster {
       background: #142d2e;
       color: #fcf1cf;
@@ -278,32 +286,32 @@
       padding: 18px;
       max-height: 80vh;
     }
-    #wallBook {
+    :is(#wallBook, #accessBook) {
       width: min(90vw, 390px);
       max-height: 92dvh;
       padding: 14px;
       text-align: center;
     }
-    #wallBook h2 {
+    :is(#wallBook, #accessBook) h2 {
       font: 24px Georgia;
       margin: 0 0 6px;
     }
-    #wallBook section {
+    :is(#wallBook, #accessBook) section {
       display: flex;
       gap: 4px;
       justify-content: center;
     }
-    #wallBook button {
+    :is(#wallBook, #accessBook) button {
       flex: 1;
       padding: 7px;
       min-height: 42px;
     }
-    #wallBook [aria-pressed="true"] {
+    :is(#wallBook, #accessBook) [aria-pressed="true"] {
       box-shadow: inset 0 -3px var(--brass);
       color: #ffd986;
       background: #53482e;
     }
-    #wallPlan svg {
+    :is(#wallPlan, #accessMap) svg {
       display: block;
       max-height: 36dvh;
       width: 100%;
@@ -311,17 +319,18 @@
       background: #102625;
       border-radius: 8px;
     }
-    #wallBook p {
+    :is(#wallBook, #accessBook) p {
       margin: 9px 0;
       color: #e9d2a4;
       font-size: 13px;
       line-height: 1.45;
     }
-    #wallBook .risk {
+    :is(#wallBook, #accessBook) .risk {
       color: #ffc29c;
       background: #63281470;
       border-radius: 6px;
     }
+    #accessApply,
     #wallApply {
       flex: 2 !important;
       background: #ead098;
@@ -329,33 +338,33 @@
       font-weight: 700;
     }
     @media (max-height: 510px) {
-      #wallBook {
+      :is(#wallBook, #accessBook) {
         width: min(96vw, 650px);
         padding: 10px;
       }
-      #wallBook[open] {
+      :is(#wallBook, #accessBook)[open] {
         display: grid;
         grid-template-columns: 40% auto;
         align-items: center;
         column-gap: 12px;
       }
-      #wallPlan {
+      :is(#wallPlan, #accessMap) {
         grid-column: 1;
         grid-row: 1/6;
       }
-      #wallPlan svg {
+      :is(#wallPlan, #accessMap) svg {
         max-height: 68dvh;
       }
-      #wallBook h2 {
+      :is(#wallBook, #accessBook) h2 {
         font-size: 19px;
         margin-bottom: 0;
       }
-      #wallBook p {
+      :is(#wallBook, #accessBook) p {
         margin: 5px 0;
         font-size: 12px;
       }
     }
-    #wallBook::backdrop,
+    :is(#wallBook, #accessBook)::backdrop,
     #roster::backdrop {
       background: #0c202577;
     }
@@ -1004,6 +1013,7 @@
       <button id="design" hidden>Design</button><button id="place">Build</button
       ><button id="cross">Cross</button><button id="toggle"></button
       ><button id="weather">Storm</button><button id="repair">Repair</button
+      ><button id="access" hidden aria-haspopup="dialog">Find route</button
       ><button id="orders" aria-haspopup="dialog">Projects</button
       ><button id="crew">Crew</button
       ><button id="reserveGrain">Reserve 4 grain</button
@@ -1014,6 +1024,16 @@
       ><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="accessBook" aria-labelledby="accessTitle">
+    <h2 id="accessTitle">Mill access</h2>
+    <p id="accessTarget"></p>
+    <div id="accessMap"></div>
+    <p id="accessInfo"></p>
+    <section>
+      <button id="accessExit">Back</button>
+      <button id="accessApply"></button>
+    </section>
+  </dialog>
   <dialog id="wallBook" aria-labelledby="wallHeading">
     <h2 id="wallHeading">Connected walls</h2>
     <p id="wallCount"></p>
