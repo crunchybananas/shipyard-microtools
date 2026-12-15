@@ -4755,7 +4755,42 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
 {
   const { bakeRoad, roadWidth, roadHeight, spacing } =
     await import("./build/cartroad.js");
+  const { passAt, passDistance, passStart, passEnd } =
+    await import("./build/passroad.js");
+  const { roadAtlas, passScale, passX, passZ } =
+    await import("./build/cartroad.js");
+  const both = roadAtlas();
   const atlas = bakeRoad();
+  assert.deepEqual(both.slice(0, atlas.length), atlas);
+  const north = both.slice(atlas.length);
+  assert.deepEqual(north, bakeRoad(true));
+  let rise = 0;
+  for (let x = passStart; x <= passEnd; x += 0.125) {
+    const z = passAt(x),
+      y = groundAt(x, z);
+    const i = Math.floor((x - passX) * passScale + roadWidth / 2);
+    const j = Math.floor((z - passZ) * passScale + roadHeight / 2);
+    assert.ok(north[4 * (j * roadWidth + i)] >= 224);
+    assert.ok(Math.abs(y - passAt(x, 1)) < 0.05);
+    rise = Math.max(
+      rise,
+      Math.abs(groundAt(x + 0.125, passAt(x + 0.125)) - y) * 8,
+    );
+    assert.ok(y > 0);
+  }
+  assert.ok(rise < 0.2);
+  crags(groundAt, (a, b, c) => {
+    for (const [x, y, z] of [a, b, c])
+      if (y > groundAt(x, z)) assert.ok(passDistance(x, z) > 1.6);
+  });
+  for (const { roots, ground } of planting())
+    if (!ground)
+      for (let i = 0; i < roots.length; i += 8)
+        assert.ok(passDistance(roots[i], roots[i + 2]) >= 2.25);
+  console.log(
+    "North-bank wheel beds, grades and tree and cliff clearance passed",
+    rise,
+  );
   const sample = (x, z, k = 0) =>
     atlas[
       4 *

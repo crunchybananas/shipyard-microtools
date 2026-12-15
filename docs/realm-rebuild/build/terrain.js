@@ -1,3 +1,4 @@
+import { grade } from "./passroad.js";
 import { crags } from "./crags.js";
 const smooth = (n) => {
     const f = Math.min(1, Math.max(0, n));
@@ -153,7 +154,7 @@ export const riverReach = 116;
 export function height(x, z) {
     const extent = Math.max(Math.abs(x), Math.abs(z));
     if (extent <= 43)
-        return lowlands(x, z);
+        return grade(x, z, lowlands(x, z));
     const blend = smooth((extent - 43) / 26);
     const hill = highlands(x, z);
     const gorge = Math.abs(z + 24 + 5 * Math.sin(x * 0.12)) -
@@ -163,7 +164,7 @@ export function height(x, z) {
     const outer = gorge <= 0
         ? gorge * 0.65
         : Math.min(hill, gorge * (0.66 + smooth((extent - 58) / 30) * 0.28));
-    return (1 - blend) * lowlands(x, z) + blend * outer;
+    return grade(x, z, (1 - blend) * lowlands(x, z) + blend * outer);
 }
 // A single continuous lattice. Widen the spacing only outside the playable
 // valley, so the banks, bridges and foreground roots still share 1m samples.

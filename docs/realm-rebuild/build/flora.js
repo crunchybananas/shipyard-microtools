@@ -1,3 +1,4 @@
+import { passAt, passDistance } from "./passroad.js";
 import { bareRock } from "./crags.js";
 import { groundAt } from "./terrain.js";
 const { sin, cos, PI, abs, sqrt } = Math;
@@ -49,7 +50,10 @@ export function planting(seed = 8321) {
         const a = random() * turn;
         const y = groundAt(x, z);
         if (!group.ground) {
-            if (bareRock(x, z))
+            if (bareRock(x, z) || passDistance(x, z) < 2.25)
+                return;
+            // Keep the exposed verge low through the bends above the water.
+            if (x > 19 && x < 37 && z > passAt(x) && z < passAt(x) + 7)
                 return;
             // Avoid placing roots on the steep faces above the river.
             const r = size * 0.086;
@@ -423,6 +427,20 @@ export function planting(seed = 8321) {
                 const group = violet && j < 4 ? heather : j < 3 ? fern : blades[j % 3];
                 plant(group, x, z, range(0.56, 1.19), range(0.68, 1.06), range(-0.05, 0.17));
             }
+        }
+    }
+    // Brush along the cut and below the retaining stones, in broken drifts.
+    for (let patch = 0; patch < 124; patch++) {
+        const x0 = range(-6, 58);
+        const side = patch % 2 ? 1 : -1;
+        const d = side * range(3.16, 4.47);
+        for (let j = 0; j < 6; j++) {
+            const x = x0 + range(-1.38, 1.38);
+            const z = passAt(x) + d + range(-0.36, 0.36);
+            if (groundAt(x, z) < -0.18)
+                continue;
+            const group = j === 0 ? (patch % 5 === 1 ? heather : fern) : blades[j % 3];
+            plant(group, x, z, range(0.58, 1.33), range(0.63, 1.12), range(-0.11, 0.14));
         }
     }
     return stands;

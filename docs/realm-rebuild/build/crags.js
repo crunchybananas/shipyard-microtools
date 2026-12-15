@@ -50,16 +50,16 @@ export function crags(groundAt, tri) {
                     [0.51, 1],
                 ]
                 : [
-                    [1.34, -1.6],
-                    [1.13, 0.12],
-                    [0.95, 0.44],
-                    [0.87, 0.49],
-                    [0.91, 0.55],
-                    [0.84, 0.86],
-                    [0.55, 1],
+                    [1.59, -1.6],
+                    [1.31, 0.12],
+                    [1.13, 0.31],
+                    [0.84, 0.38],
+                    [0.88, 0.45],
+                    [0.59, 0.81],
+                    [0.29, 1],
                 ];
             for (const [scale, y] of bands) {
-                const ring = edges.map(([i, j, k]) => point(i * scale + (y - 0.5) * w * 0.23, j * scale + (rand() - 0.5) * 0.18 * d, h * (y + (k - 0.14) * Math.min(1, Math.abs(y)))));
+                const ring = edges.map(([i, j, k]) => point(i * scale + (y - 0.5) * w * 0.23, j * scale + (rand() - 0.5) * 0.22 * d, h * (y + (k - 0.14) * 1.58 * Math.min(1, Math.abs(y)))));
                 if (!prev.length)
                     for (const p of ring)
                         p[1] = Math.min(p[1], groundAt(p[0], p[2]) - 0.86);
@@ -79,8 +79,8 @@ export function crags(groundAt, tri) {
             shard(t * len, (rand() - 0.5) * depth * 0.37, len * (0.09 + rand() * 0.09), depth * (0.37 + rand() * 0.23) * taper, rise * taper * (0.49 + rand() * 0.77));
         }
         for (let j = 0; j < 27; j++) {
-            const s = depth * (0.04 + 0.16 * rand() ** 2);
-            shard((rand() - 0.5) * len, (0.35 + rand() * 0.47) * depth, s * 1.48, s, s * (0.47 + rand() * 0.74));
+            const s = depth * (0.027 + 0.137 * rand() ** 2);
+            shard((rand() - 0.5) * len, (0.47 + rand() * 0.49) * depth, s * 1.48, s, s * (0.47 + rand() * 0.74));
         }
     }
 }

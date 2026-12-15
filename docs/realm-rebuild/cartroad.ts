@@ -1,3 +1,4 @@
+import { passAt, passStart, passEnd } from "./passroad.js";
 // The founding road is part of the landscape. It grants no travel discount.
 // Bake two distance fields once, sharing the result between grass and soil.
 export const roadWidth = 512,
@@ -37,7 +38,11 @@ const west: Knot[] = [
   [-9.4, 0.08],
 ];
 export const spacing = 10;
-export function bakeRoad() {
+export const passScale = 4,
+  passX = 40,
+  passZ = -36;
+export function bakeRoad(north = false) {
+  const resolution = north ? passScale : spacing;
   const pixels = new Uint8Array(roadWidth * roadHeight * 4);
   function segment(a: Knot, b: Knot, branch: boolean) {
     const [x, z] = a,
@@ -47,24 +52,24 @@ export function bakeRoad() {
     if (!len) return;
     const left = Math.max(
         0,
-        Math.floor((Math.min(x, b[0]) - 1.6) * spacing + roadWidth * 0.5),
+        Math.floor((Math.min(x, b[0]) - 1.6) * resolution + roadWidth * 0.5),
       ),
       right = Math.min(
         roadWidth,
-        Math.ceil((Math.max(x, b[0]) + 1.6) * spacing + roadWidth * 0.5),
+        Math.ceil((Math.max(x, b[0]) + 1.6) * resolution + roadWidth * 0.5),
       );
     const top = Math.max(
         0,
-        Math.floor((Math.min(z, b[1]) - 1.6) * spacing + roadHeight * 0.5),
+        Math.floor((Math.min(z, b[1]) - 1.6) * resolution + roadHeight * 0.5),
       ),
       bottom = Math.min(
         roadHeight,
-        Math.ceil((Math.max(z, b[1]) + 1.6) * spacing + roadHeight * 0.5),
+        Math.ceil((Math.max(z, b[1]) + 1.6) * resolution + roadHeight * 0.5),
       );
     for (let j = top; j < bottom; j++)
       for (let i = left; i < right; i++) {
-        const u = (i + 0.5 - roadWidth * 0.5) / spacing - x,
-          v = (j + 0.5 - roadHeight * 0.5) / spacing - z;
+        const u = (i + 0.5 - roadWidth * 0.5) / resolution - x,
+          v = (j + 0.5 - roadHeight * 0.5) / resolution - z;
         const t = Math.max(0, Math.min(1, (u * dx + v * dz) / len));
         const rx = u - dx * t,
           rz = v - dz * t,
@@ -108,8 +113,26 @@ export function bakeRoad() {
       }
     }
   }
+  if (north) {
+    for (let x = passStart; x < passEnd; x += 0.25) {
+      segment(
+        [x - passX, passAt(x) - passZ],
+        [x + 0.25 - passX, passAt(x + 0.25) - passZ],
+        false,
+      );
+    }
+    return pixels;
+  }
   curve(cartway, false);
   curve(west, true);
   curve(mill, true);
   return pixels;
+}
+
+export function roadAtlas() {
+  const size = roadWidth * roadHeight * 4;
+  const combined = new Uint8Array(2 * size);
+  combined.set(bakeRoad());
+  combined.set(bakeRoad(true), size);
+  return combined;
 }

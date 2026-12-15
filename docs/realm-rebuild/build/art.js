@@ -1,3 +1,4 @@
+import { passAt } from "./passroad.js";
 import { crags } from "./crags.js";
 import { pigeon, roostAt } from "./birds.js";
 import { Wheels, pullAngle, sling } from "./cart.js";
@@ -81,8 +82,49 @@ export function landscape() {
     setWoodland(stands);
     for (const patch of stands)
         flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground, patch.spray));
-    crags(groundAt, tri);
     const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
+    crags(groundAt, tri);
+    // Dry stone on the exposed turns. Each course steps into the bank.
+    for (const [start, end] of [
+        [3, 12],
+        [19, 35],
+        [38, 45],
+        [53, 62],
+    ]) {
+        for (let row = 0; row < 5; row++) {
+            for (let x = start + 0.24 * row; x < end - 0.28 * row;) {
+                const width = 0.45 + rand() * 0.65;
+                const top = 0.035 - row * 0.26 + rand() * 0.038, lip = 2.36 + 0.127 * row + rand() * 0.074;
+                const point = (u, y, d) => [
+                    u,
+                    passAt(u, 1) + top + y,
+                    passAt(u) + lip + d,
+                ];
+                const p = x + 0.014, q = x + width - 0.014, shade = choose(rock);
+                const a = point(p, 0, 0), b = point(q, 0, 0), c = point(q, -0.268, 0.093), d = point(p, -0.268, 0.093);
+                const e = point(p + 0.035, -0.022, -0.55), f = point(q - 0.021, -0.022, -0.55);
+                quad(d, c, b, a, shade);
+                quad(a, b, f, e, shade);
+                quad(a, e, point(p, -0.28, -0.45), d, shade);
+                quad(b, c, point(q, -0.28, -0.45), f, shade);
+                x += width;
+            }
+        }
+        for (let x = start + 1; x < end - 0.3; x += 2.33) {
+            const point = (u, y) => [
+                u,
+                passAt(u, 1) + y,
+                passAt(u) + 1.843,
+            ];
+            beam(point(x, -0.37), point(x, 0.76), 0.152, wood);
+            beam(point(x, 0.69), point(x, 0.761), 0.181, 0x443831);
+            if (x + 2.33 < end - 0.3 && rand() > 0.16) {
+                beam(point(x, 0.56), point(x + 2.33, 0.53), 0.12, 0x835734);
+                beam(point(x, 0.25), point(x + 2.33, 0.22), 0.079, wood);
+            }
+        }
+    }
+    seed = 3468507358;
     // Keep these downstream cliff and gravel seeds independent of baked bridge parts.
     for (let i = 0; i < 55 * 3 + 12 * 6; i++)
         rand();

@@ -1,7 +1,15 @@
 import { foliageAtlas } from "./foliage.js";
 import { kerbs } from "./avenue.js";
 import { RutMap } from "./ruts.js";
-import { bakeRoad, roadWidth, roadHeight, spacing } from "./cartroad.js";
+import {
+  passScale,
+  passX,
+  passZ,
+  roadAtlas,
+  roadWidth,
+  roadHeight,
+  spacing,
+} from "./cartroad.js";
 import {
   plotRays,
   revealPlots,
@@ -45,8 +53,12 @@ uniform highp int mode;
 uniform highp sampler2D paths,oldRoad,grooves;
 float wheelWear(vec2 p){return texture(grooves,(p+vec2(23.5,11.5))/vec2(48.,36.)).r;}
 vec4 road(vec2 p){
- vec2 uv=.5+p*${spacing}./vec2(${roadWidth}.,${roadHeight}.);
- vec4 r=texture(oldRoad,clamp(uv,.0,1.));
+ bool north=p.y< -21.;
+ vec2 pos=north?(p-vec2(${passX}.,${passZ}.))*${passScale}.:p*${spacing}.;
+ vec2 uv=.5+pos/vec2(${roadWidth}.,${roadHeight}.);
+ vec2 sampleUV=clamp(uv,.0,1.);
+ sampleUV.y=sampleUV.y*.5+(north?.5:0.);
+ vec4 r=texture(oldRoad,sampleUV);
  float verge=1.-smoothstep(.416,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
  r.ra=mix(vec2(0.),r.ra,verge);
  return r;
@@ -528,7 +540,7 @@ void main(){
     float fallen=(1.-smoothstep(.214,.282,leaf))*step(abs(p.y),.41)*step(seed,scatter);
     vec3 litter=mix(vec3(.53,.19,.054),vec3(.92,.58,.09),hash(id+7.8));
     moss=mix(moss,litter,mix(scatter*.15,fallen,detail));
-    albedo=mix(albedo,moss,wild*carpet);
+    albedo=mix(albedo,moss,wild*carpet*(1.-wear));
     occlusion=max(occlusion,wild*grove.r*grove.r*.68);
   }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
@@ -540,7 +552,7 @@ void main(){
     float slope=1.-clamp(facet.y,0.,1.);
     float outcrop=noise(P.xz*.24+P.y*.29);
     float treeline=smoothstep(8.,18.,P.y+outcrop*4.);
-    float bare=smoothstep(.115,.417,slope+outcrop*.24+treeline*.28-.106);
+    float bare=smoothstep(.131,.56,slope+outcrop*.24+treeline*.37-.106)*smoothstep(.24,1.19,P.y);
     float erosion=noise(P.xz*1.22+P.y*.83)*.33+outcrop*.67;
     float seam=noise(P.xz*.082+vec2(17.,.03*P.y));
     float bed=P.y+.39*P.x-.18*P.z+seam*6.9+erosion*1.41;
@@ -551,7 +563,10 @@ void main(){
     rock*=1.05-.094*cracks+.095*(grain-.5)-.157*(1.-smoothstep(.08,.41,cleft));
     rock=mix(rock,rock*vec3(.68,.86,1.13),treeline*.96);
     albedo=mix(albedo,albedo*vec3(.51,.8,.83),smoothstep(1.,9.,P.y));
-    albedo=mix(albedo,rock,bare);
+    float debris=noise(vec2(P.x*2.31+P.z*2.73,P.y*4.6)+vec2(.73,.19)*grain);
+    rock*=.89+.24*debris;
+    bare*=.54+.46*smoothstep(.13,.55,debris+.41*treeline);
+    albedo=mix(albedo,rock,bare*(1.-wear));
     float snow=smoothstep(23.,28.6,P.y-slope*21.+(erosion-.5)*14.+(seam-.5)*9.+(cleft-.5)*5.);
     snow*=1.-smoothstep(.49,.87,slope);
     albedo=mix(albedo,vec3(.87,.93,1.)*(.83+.22*pasture),snow);
@@ -1112,11 +1127,11 @@ gl.texImage2D(
   0,
   gl.RGBA8,
   roadWidth,
-  roadHeight,
+  roadHeight * 2,
   0,
   gl.RGBA,
   gl.UNSIGNED_BYTE,
-  bakeRoad(),
+  roadAtlas(),
 );
 for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
   gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
