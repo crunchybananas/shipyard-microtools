@@ -1914,7 +1914,7 @@ function ui(now: number) {
     active.some((w) => w.job === h.id && w.phase.startsWith("Crossing"));
   const slow = !!(
     (trip && alternative && !trip.resumeSpeed) ||
-    (direct && !lesson?.resumeSpeed)
+    (lesson && !lesson.resumeSpeed && (direct || h?.swing !== undefined))
   );
   if (slow !== slowChoice) {
     slowChoice = slow;

@@ -6103,7 +6103,9 @@ await import("./sightlines.mjs");
 
 {
   const { readdirSync } = await import("node:fs");
-  const { decodeMesh } = await import("./build/mesh.js");
+  const { decodeMesh, indexMesh, foundations } =
+    await import("./build/mesh.js");
+  const { finishes } = await import("./build/surfaces.js");
   const folder = new URL("./models/", import.meta.url);
   let packed = 0,
     raw = 0;
@@ -6112,6 +6114,41 @@ await import("./sightlines.mjs");
     const bytes = readFileSync(url);
     const decoded = await decodeMesh(Uint8Array.from(bytes).buffer);
     assert.deepEqual(Buffer.from(decoded.buffer), readMesh(url));
+    const tags = finishes(name.slice(0, -4), decoded);
+    if (tags) {
+      const indexed = indexMesh(decoded, tags);
+      assert.equal(indexed.indices.length, tags.length);
+      assert.ok(indexed.first.length < tags.length);
+      const heights = new Float32Array(indexed.first.length * 9);
+      indexed.first.forEach(
+        (original, at) =>
+          (heights[at * 9 + 1] =
+            decoded.getInt16(original * 12 + 2, true) / 2048),
+      );
+      const low = foundations(heights, indexed.indices);
+      let retained = 0;
+      for (let i = 0; i < tags.length; i += 3) {
+        if (
+          [0, 1, 2].some(
+            (k) => decoded.getInt16((i + k) * 12 + 2, true) / 2048 <= 1.2,
+          )
+        ) {
+          for (let j = 0; j < 3; j++)
+            assert.equal(low[retained++], indexed.indices[i + j]);
+        }
+      }
+      assert.equal(retained, low.length);
+      for (let i = 0; i < tags.length; i++) {
+        const at = indexed.indices[i];
+        const first = indexed.first[at];
+        assert.equal(indexed.tags[at], tags[i]);
+        for (let k = 0; k < 12; k += 4)
+          assert.equal(
+            decoded.getUint32(first * 12 + k),
+            decoded.getUint32(i * 12 + k),
+          );
+      }
+    }
     packed += bytes.length;
     raw += decoded.byteLength;
   }
@@ -6343,5 +6380,46 @@ await import("./sightlines.mjs");
   assert.ok(s.coins > 0);
   console.log(
     "Gate tour, 22 m detour, 2 m crossing and shared market entrance passed",
+  );
+}
+
+{
+  const { finishes, finish } = await import("./build/surfaces.js");
+  const data = (name) => {
+    const b = readMesh(new URL("./models/" + name + ".bin", import.meta.url));
+    return new DataView(b.buffer, b.byteOffset, b.length);
+  };
+  for (const name of [
+    "gate",
+    "belfry",
+    "wall2",
+    "cottage",
+    "loft",
+    "porch",
+    "gallery",
+    "leaf1",
+    "leaf2",
+    "return1",
+    "return2",
+  ]) {
+    const mesh = data(name),
+      tags = finishes(name, mesh);
+    assert.equal(tags.length * 12, mesh.byteLength);
+    for (let i = 0; i < tags.length; i += 3) {
+      assert.equal(tags[i], tags[i + 1]);
+      assert.equal(tags[i], tags[i + 2]);
+      const color =
+        mesh.getUint16(i * 12 + 9) * 256 + mesh.getUint8(i * 12 + 11);
+      if (color === 0xffba53) assert.equal(tags[i], finish.plain);
+    }
+    for (const k of ["post", "brass", "iron"])
+      assert.ok(tags.includes(finish[k]), name + " misses " + k);
+    if (name === "leaf2" || name === "return2")
+      assert.ok(tags.includes(finish.brace));
+    if (!/^(leaf|return)/.test(name)) assert.ok(tags.includes(finish.stone));
+  }
+  assert.equal(finishes("person0", data("person0")), undefined);
+  console.log(
+    "Gate, cottage and wall surface tags, glazing and untagged clothing passed",
   );
 }

@@ -19,13 +19,19 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 
 ## Try the mill gate
 
-[Watch the tour and town grow](lesson.webm) · [Closed route](lesson-detour.jpg) · [Through the arch](lesson-open.jpg)
+[Watch the tour and town grow](lesson.webm) · [Closed route](lesson-detour.jpg) · [Folding panels](lesson-fold.jpg) · [Through the arch](lesson-open.jpg)
 
-Choose **Gate tour** on a fresh meadow. **Build gate & walls** commits three ordinary projects. You can exit before building to discard the preview or leave later to keep the work. When the crew finishes, **Close gate → Send around** shows the worker taking the 22 m bypass. **Open gate → Send through** brings the camera down to the arch for the 2 m crossing at quarter speed. Tap the speed control to resume normal speed early.
+Choose **Gate tour** on a fresh meadow. **Build gate & walls** commits three ordinary projects. You can exit before building to discard the preview or leave later to keep the work. When the crew finishes, **Close gate → Send around** shows the worker taking the 22 m bypass. **Open gate → Send through** brings the camera down to the arch for the 2 m crossing at quarter speed. The guide also slows the swing so you can see the red edges stack beside the posts. Tap the speed control to resume normal speed early.
 
 Choose **Town plan → Build 17** to complete the district around that entrance. Adding more gates is optional. Save and reload keep your structures, gate state and workers. The guide itself resets. If the three sections are still your only additions and intact, choose **Gate tour** again to practice. **Town plan** is available with the starter gate open.
 
 Run `node lesson.mjs --shot --film` with the server running for the desktop recording, three emulated touch sizes, a closed-gate reload, settlement construction and replay comparisons.
+
+### Gatehouse and street materials
+
+The outer court and bell gate have recessed mortar courses. Their folding panels have madder edges, gilt borders, diamond studs and wrapped iron straps. To rebake both from the shared pier design, run `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --court-only` followed by `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --belfry-only`.
+
+`surfaces.ts` assigns finish codes from the Blender palette and board orientation as each building loads. The shader works in model coordinates for timber and limewash, so grain stays with the opening panels. Metal reflects the sun and sky. Masonry takes on mineral stains and lichen near the ground. Keep palette changes in sync with the finish list. Unassigned colours use the general shading, including the glass that lights up at dusk.
 
 ## Founding a market district
 
@@ -557,6 +563,10 @@ Run `node river.mjs --shot` for the four 1080p views in Chrome with browser fram
 The detailed deck follows the same camber as courier feet. At close zoom the camera follows that height. Pulling back raises the viewpoint above the river. The shadow map shifts north with the camera, so distant parts of the village may lose shadows when viewing the crossing. Use `blender -b -t 4 -P models/craft.py -- --crossing-only` to regenerate the bridge, clerk, counter and trade props.
 
 ## Measuring a full town
+
+Building material tags use one byte per vertex. On load, the renderer shares corners with exactly matching position, normal, colour and finish. This reduced 1,409,586 tagged vertices to 1,025,036. The contact pass skips triangles above its clip plane for upright buildings. Run `node contacts.mjs` to compare the full and filtered maps in a single frame. On the Mini, all 442,368 pixels matched across 308 draw calls in the town fixture.
+
+Two runs of `node benchmark.mjs --woods --squares --bells` after the material changes measured 60 fps at 1920 × 1080 in Chrome on the M4 Pro Mini. At 6× speed with 16 workers, 40 sites and five bell towers, the 95th percentile across 360 intervals was 16.8 ms and 16.7 ms respectively. Neither sample had an interval above 32 ms. These are short samples on one machine.
 
 `node routes.mjs` compares 60 batches of 16 route searches in Chrome. It uses a synthetic stress case with all 16 villagers assigned to active sites. On the M4 Pro Mini the median batch took 2.2 ms for ordinary terrain costs and 2.5 ms with temporary work areas (95th percentiles 2.5 and 2.8 ms). These timings exclude drawing. The work areas add integer costs only during route selection. They do not slow walking or change the access map. The 57-project tests sample each tick for overlaps with other crews’ foundations, decks and supplies, with and without the guild growth policy.
 

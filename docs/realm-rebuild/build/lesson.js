@@ -55,6 +55,8 @@ export class Lesson {
         const built = s.sites.slice(2).filter(complete).length;
         if (built < 3)
             return stage("", "1 · Raising the gate · " + built + "/3", "Watch the crew bring timber from the mill");
+        if (h.swing !== undefined)
+            return stage("", h.open ? "4 · Opening the gate" : "2 · Closing the gate", h.open ? "Watch the doors fold back" : "Watch the path change");
         if (h.closing)
             return stage("", "2 · Waiting to close", "Let the last worker clear the arch");
         const w = s.workers.find((w) => w.job === h.id &&

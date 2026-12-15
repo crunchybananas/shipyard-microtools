@@ -1168,6 +1168,7 @@
     aside:has(#trail:not([hidden])),
     aside:has(#watch:not([hidden])),
     aside:has(#found:not([hidden])),
+    aside:has(#tour:not([hidden])),
     aside:has(#inspect:not([hidden])),
     aside:has(#fill:not([hidden])) {
       display: grid;
@@ -1176,8 +1177,9 @@
       column-gap: 10px;
       padding: 5px 7px 5px 12px;
     }
-    aside:has(#tour:not([hidden])) {grid-template-columns: 1fr auto auto;column-gap:5px}
-    aside #tour { grid-column:3; color:#ffe69b }
+    aside:has(#tour:not([hidden])):has(#found:not([hidden])) {grid-template-columns: 1fr auto auto;column-gap:5px}
+    aside:has(#found:not([hidden])) #tour { grid-column:3 }
+    aside #tour {color:#ffe69b}
     @media(max-width:540px){aside:has(#tour:not([hidden])) #hint{display:none} aside #tour,aside #found{padding-inline:6px}}
     #divert { color: #94fff5; border-color: #68d2cc; background: #163938; }
     #trail,
@@ -1531,12 +1533,12 @@
         // Load dependencies first so a single import cannot fan out into
         // several more requests while another window is loading the town.
         const order = [
-          "ruts", "exchange", "staging", "gate", "passroad", "crags",
+          "mesh", "surfaces", "ruts", "exchange", "staging", "gate", "passroad", "crags",
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
           "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
           "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
-          "freight", "crew", "itinerary", "audio", "mesh", "lesson"
+          "freight", "crew", "itinerary", "audio", "lesson"
         ];
         for (let i = 0; i < order.length; i += 2)
           await Promise.all(

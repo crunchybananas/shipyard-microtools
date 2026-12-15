@@ -1,5 +1,6 @@
+import { finishes } from "./surfaces.js";
 import { fieldBank, fieldCorner } from "./fields.js";
-import { decodeMesh } from "./mesh.js";
+import { decodeMesh, indexMesh } from "./mesh.js";
 import { freightPose, receiving } from "./freight.js";
 import { passAt, depot } from "./passroad.js";
 import { crags } from "./crags.js";
@@ -535,7 +536,13 @@ async function loadModel(name: string) {
   if (name === "belfry" || name === "gatebell") bellMesh(name, bytes);
   if (booths.includes(name)) marketMesh(bytes, booths.indexOf(name));
   if (name.startsWith("ashlar")) wallMesh(Number(name.slice(-1)), bytes);
-  for (let i = 0; i < bytes.byteLength; i += 12) {
+  const finishesByCorner = finishes(name, bytes);
+  const indexed = finishesByCorner
+    ? indexMesh(bytes, finishesByCorner)
+    : undefined;
+  const size = indexed ? indexed.first.length : bytes.byteLength / 12;
+  for (let k = 0; k < size; k++) {
+    const i = (indexed ? indexed.first[k] : k) * 12;
     for (let j = 0; j < 6; j += 2)
       vertices.push(bytes.getInt16(i + j, true) / 2048);
     for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
@@ -571,7 +578,9 @@ async function loadModel(name: string) {
   }
   const mesh = new Mesh();
   mesh.limestone = /^(ashlar|crest|stonegate|rubble|voussoir)/.test(name);
-  mesh.upload(vertices);
+  if (indexed)
+    mesh.indexed(new Float32Array(vertices), indexed.indices, indexed.tags);
+  else mesh.upload(vertices);
   kit.set(name, mesh);
 }
 function model(

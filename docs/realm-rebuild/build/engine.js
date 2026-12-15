@@ -1,3 +1,5 @@
+import { foundations } from "./mesh.js";
+import { finish } from "./surfaces.js";
 import { fieldPaths } from "./fields.js";
 import { foliageAtlas } from "./foliage.js";
 import { kerbs } from "./avenue.js";
@@ -67,6 +69,9 @@ layout(location=2) in vec3 c;
 layout(location=3) in vec4 root;
 layout(location=4) in vec4 style;
 layout(location=5) in float crownVisibility;
+layout(location=6) in float material;
+flat out float finishID;
+out vec2 timber;
 out vec3 P,N,C;
 flat out float canopy;
 uniform ivec2 sprigs;
@@ -75,6 +80,12 @@ const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),ve
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
+ finishID=material;
+ // Local coordinates keep the grain attached to the folding doors.
+ timber=vec2(p.x+.83*p.z,p.y);
+ if(material==${finish.lintel}.)timber=vec2(p.y+.86*p.z,p.x);
+ if(material==${finish.rail}.)timber=vec2(p.y+.86*p.x,p.z);
+ if(material==${finish.brace}.)timber=mat2(.926,.378,-.378,.926)*p.xy;
  P=p;N=n;canopy=1.-dissolve;
  twigUV=vec2(-1.);
  if(floraKind==2 && sprigs.y>0 && gl_VertexID>=sprigs.x){
@@ -190,6 +201,8 @@ void main(){
  if(mode==2){gl_Position=vec4(p.xy,1,1);P=F+(R*p.x*aspect+U*p.y)/2.1;}
 }`);
 shader(gl.FRAGMENT_SHADER, `
+flat in float finishID;
+in vec2 timber;
 in vec3 P,N,C;
 flat in float canopy;
 in vec2 twigUV;
@@ -562,13 +575,13 @@ void main(){
    albedo*=.67+.24*grit+.21*cleft+.11*chip+.12*smoothstep(.24,.48,vein)-.27*(1.-smoothstep(.09,.21,cleft));
    albedo=mix(albedo,vec3(.32,.374,.14)*(.84+.37*grain),smoothstep(.27,.97,N.y)*smoothstep(.26,.71,stain+.21*grit+.18*chip));
    normalLit=normalize(normalLit+vec3(grit-.5,chip-.5,grain-.5)*.25);
- }else if(limestone){
+ }else if(limestone||finishID==${finish.stone}.){
    // World-space deposits continue across joints, even between sections.
    vec2 face=vec2(dot(P.xz,vec2(.91,1.12)),P.y+.046*P.z);
    float strata=noise(face*vec2(2.9,12.)+grain*.16);
    float droplets=noise(face*vec2(8.5,1.7));
    float blotch=noise(face*1.73)*.61+noise(face*5.9)*.39;
-   float pore=noise(face*58.);
+   float pore=noise(mat2(.8,.6,-.6,.8)*face*58.)*.57+noise(face*116.)*.43;
    float closeStone=1.-smoothstep(9.,28.,length(P-eye));
    float moisture=1.-smoothstep(.08,.86,P.y-.78*(blotch-.5)-.33*(droplets-.5));
    float stain=smoothstep(.48,.72,blotch+.14*(strata-.5)+.24*(droplets-.5));
@@ -579,6 +592,35 @@ void main(){
    albedo=mix(albedo,vec3(.715,.674,.491),smoothstep(.752,.81,.37*strata+.36*blotch+.27*grain)*.48);
    vec3 pit=vec3(pore-.5,grain-.5,strata-.5)*.176;
    normalLit=normalize(normalLit+pit*closeStone);
+ }else if(finishID>=${finish.post}.){
+   vec2 uv=timber;
+   float range=length(P-eye);
+   float near=1.-smoothstep(5.,21.,range);
+   float curl=noise(uv*vec2(7.5,3.62));
+   float warp=noise(uv*vec2(19.,5.74));
+   float cut=uv.x+.028*curl+.008*warp;
+   float bands=noise(vec2(cut*44.,uv.y*1.7));
+   float fibre=noise(vec2(cut*117.,uv.y*7.1));
+   float split=smoothstep(.63,.85,.27*warp+.73*fibre);
+   float polish=1.-smoothstep(.06,.35,P.y);
+   albedo*=.81+bands*.32+.10*curl+near*((fibre-.5)*.27-.25*split);
+   albedo=mix(albedo,albedo.bgr*vec3(1.16,.89,.71),.27*polish);
+   albedo+=near*vec3(.041,.029,.017)*smoothstep(.73,.86,fibre);
+ }else if(finishID==${finish.plaster}.){
+   float lime=noise(timber*3.1);
+   float pores=noise(timber*108.);
+   float flecks=smoothstep(.75,.9,pores)*.18;
+   float near=1.-smoothstep(6.,19.,length(P-eye));
+   albedo*=.901+.148*lime+.058*grain+near*(.146*(pores-.5)-flecks);
+   normalLit=normalize(normalLit+.09*near*vec3(grain-.5,pores-.5,lime-.5));
+ }else if(finishID==${finish.brass}.||finishID==${finish.iron}.){
+   bool warm=finishID==${finish.brass}.;
+   vec3 skyward=reflect(d,normalLit);
+   float rim=pow(1.-clamp(abs(dot(normalLit,d)),0.,1.),4.);
+   float bounce=.21+.79*smoothstep(-.21,.37,skyward.y);
+   float glint=pow(max(0.,dot(skyward,L)),42.)*sh;
+   albedo*=.72+.27*grain+.61*bounce;
+   sheen=(.36+.64*day)*((warm?.15:.083)*bounce+.22*rim+.78*glint);
  }else if(floraKind!=0){
    albedo*=(.88+grain*.22)*sprigLight;
    if(floraKind==2 && twigUV.x<0.){
@@ -762,7 +804,7 @@ function drawContacts() {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.uniform1i(loc("mode"), 7);
-    drawAll([], true);
+    drawAll([], true, true);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
@@ -777,7 +819,23 @@ export class Mesh {
     buffer = gl.createBuffer();
     count = 0;
     elements;
-    indexed(vertices, indices) {
+    base;
+    indexType = gl.UNSIGNED_SHORT;
+    indexed(vertices, indices, tags) {
+        this.indexType =
+            indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+        if (tags) {
+            if (tags.length !== vertices.length / 9)
+                throw Error("Mismatched surface tags");
+            const bottom = foundations(vertices, indices);
+            const buffer = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, bottom, gl.STATIC_DRAW);
+            this.base = { buffer, count: bottom.length };
+            this.finishBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.finishBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, tags, gl.STATIC_DRAW);
+        }
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
         this.elements = gl.createBuffer();
@@ -785,6 +843,7 @@ export class Mesh {
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
         this.count = indices.length;
     }
+    finishBuffer;
     upload(data) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
@@ -797,14 +856,24 @@ export class Mesh {
             gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
         }
     }
-    draw() {
+    draw(contact = false) {
+        const base = contact ? this.base : undefined;
+        if (base?.count === 0)
+            return;
         this.bind();
+        if (this.finishBuffer && !base) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.finishBuffer);
+            gl.enableVertexAttribArray(6);
+            gl.vertexAttribPointer(6, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+        }
         if (this.elements) {
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.elements);
-            gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, base?.buffer ?? this.elements);
+            gl.drawElements(gl.TRIANGLES, base?.count ?? this.count, this.indexType, 0);
         }
         else
             gl.drawArrays(gl.TRIANGLES, 0, this.count);
+        if (this.finishBuffer && !base)
+            gl.disableVertexAttribArray(6);
     }
 }
 // Each placement costs eight floats regardless of the branching detail.
@@ -966,7 +1035,7 @@ function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift =
     gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
     gl.uniform1f(loc("cutoff"), limit);
 }
-function drawAll(meshes, shadow = false) {
+function drawAll(meshes, shadow = false, contact = false) {
     pose();
     for (const m of meshes)
         m.draw();
@@ -982,7 +1051,12 @@ function drawAll(meshes, shadow = false) {
             gl.uniform1f(loc("galleryY"), m.galleryY);
         if (m.mesh.limestone)
             gl.uniform1i(loc("limestone"), 1);
-        m.mesh.draw();
+        m.mesh.draw(contact &&
+            !m.swing &&
+            !m.lift &&
+            !m.hinge &&
+            !m.coat &&
+            m.growth === undefined);
         if (m.mesh.limestone)
             gl.uniform1i(loc("limestone"), 0);
         if (m.galleryY)

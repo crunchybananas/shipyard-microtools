@@ -112,6 +112,68 @@ try {
     assert.ok(shut.passage > 20 && gap.passage === 0 && open.passage === 0);
     assert.deepEqual(shut, fixed);
   }
+  // Draw the same contact frame twice, once with every triangle. Compare
+  // all pixels before the simulation or an animation can move a worker.
+  await show(benchmark(true).state);
+  const matched = await p.evaluate(async () => {
+    const { Mesh } = await import("./build/engine.js");
+    const gl = document.querySelector("canvas").getContext("webgl2");
+    const w = 768,
+      h = 576;
+    const ref = gl.createFramebuffer(),
+      buffer = gl.createRenderbuffer();
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, ref);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.R8, w, h);
+    gl.framebufferRenderbuffer(
+      gl.DRAW_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.RENDERBUFFER,
+      buffer,
+    );
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    const draw = Mesh.prototype.draw;
+    let current,
+      draws = 0;
+    Mesh.prototype.draw = function (contact) {
+      if (
+        gl.isEnabled(gl.BLEND) &&
+        gl.getParameter(gl.BLEND_EQUATION_RGB) === gl.MAX
+      ) {
+        current = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, ref);
+        draw.call(this, false);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, current);
+        draws++;
+      }
+      draw.call(this, contact);
+    };
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    Mesh.prototype.draw = draw;
+    const read = (fb) => {
+      const pixels = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    const a = read(ref),
+      b = read(current);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.deleteFramebuffer(ref);
+    gl.deleteRenderbuffer(buffer);
+    if (gl.getError()) throw Error("Could not compare contact maps");
+    let different = 0,
+      filled = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i] !== b[i]) different++;
+      if (a[i]) filled++;
+    }
+    return { draws, different, filled };
+  });
+  console.log("Full town contact comparison", matched);
+  assert.equal(matched.different, 0);
+  assert.ok(matched.draws > 20 && matched.filled > 5000);
   if (process.argv.includes("--shot")) {
     await show(benchmark(true).state);
     await p.evaluate(async () =>

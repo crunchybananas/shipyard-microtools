@@ -77,6 +77,11 @@ try {
       await prompt("Reopen the gate");
       await wait(950);
       await hit("toggle");
+      if (desktop) {
+        await prompt("Opening the gate");
+        await p.waitForTimeout(460);
+        await shot("lesson-fold");
+      }
       await prompt("Test the shortcut");
       await p.waitForTimeout(1040);
       await hit("cross");
@@ -118,6 +123,17 @@ try {
       const final = await save();
       while (built.tick < final.tick) step(built);
       assert.deepEqual(built, final);
+      assert.deepEqual(
+        await p.evaluate(() => {
+          const gl = document.querySelector("canvas").getContext("webgl2");
+          return [
+            gl.isContextLost(),
+            gl.getError(),
+            gl.getVertexAttrib(6, gl.VERTEX_ATTRIB_ARRAY_ENABLED),
+          ];
+        }),
+        [false, 0, false],
+      );
       assert.deepEqual(errors, []);
       console.log(
         width,

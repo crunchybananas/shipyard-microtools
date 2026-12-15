@@ -66,6 +66,12 @@ export class Lesson {
         "1 · Raising the gate · " + built + "/3",
         "Watch the crew bring timber from the mill",
       );
+    if (h.swing !== undefined)
+      return stage(
+        "",
+        h.open ? "4 · Opening the gate" : "2 · Closing the gate",
+        h.open ? "Watch the doors fold back" : "Watch the path change",
+      );
     if (h.closing)
       return stage(
         "",

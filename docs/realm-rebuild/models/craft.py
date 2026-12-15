@@ -1304,10 +1304,12 @@ def boundaryPier(side,gate):
         y=.313*j
         w=.865+.015*(1-j/n)
         d=1.16-j*.032
+        # A continuous recessed bed closes the daylight between the courses.
+        board(x,y,0,w-.091,.319,d-.086,0x534940)
         if not j%2:
-            limestone(x,y,0,w,.309,d,0x716860 if j==0 else 0)
+            limestone(x,y+.009,0,w,.292,d,0x716860 if j==0 else 0)
         else:
-            for sign in [-1,1]:limestone(x,y,d*.25*sign,w,.309,d*.493)
+            for sign in [-1,1]:limestone(x,y+.009,d*.25*sign,w,.292,d*.493)
     limestone(x,.313*n,0,.842,.137,1.124,0xd5be9e)
     limestone(x,.313*n+.138,0,.738,.126,1.043,0x9f8c72)
     if gate:return
@@ -1509,6 +1511,8 @@ for hp in [1,2]:
         start()
         for i in range(4):
             x=.116+i*.231
+            if outer and i==0:x+=.013
+            if not outer and i==3:x-=.013
             h=2.392 if hp==2 else [2.094,2.142,1.864,1.582,1.453,1.111,1.037,1.264][i+4*outer]
             def plank(z):
                 return [(x-.113,.036,z),(x+.113,.036,z),(x+.113,h,z),
@@ -1541,6 +1545,34 @@ for hp in [1,2]:
                 oval(x,1.519,z+side*.012,.141,.179,.026,0x302e32,8)
                 oval(x,1.559,z+side*.037,.064,.068,.027,gold,8)
                 cord([(x+.103*sin(j*pi/8),1.462+.118*cos(j*pi/8),z+side*.067) for j in range(17)],.028,0xe2ac52)
+        # Madder-painted meeting stiles bind the cut ends. Their narrow gilt
+        # edges remain visible from the road when the doors fold together.
+        top=2.385 if hp==2 else (1.018 if outer else 1.472)
+        u=.862 if outer else .064
+        board(u,.045,0,.121,top-.045,.161,0x9e291a)
+        end=u+(.058 if outer else -.058)
+        board(end,.045,0,.017,top-.045,.169,0xd69244)
+        for side in [-1,1]:
+            board(u,.052,side*.082,.021,top-.059,.008,0xffcf6c)
+            for y in ([.589,1.71] if hp==2 else [.589]):
+                for k in [-1,1]:
+                    beam((u-.051,y,side*.088),(u,y+k*.079,side*.088),.019,.014,gold)
+                    beam((u+.051,y,side*.088),(u,y+k*.079,side*.088),.019,.014,gold)
+            if hp==2:
+                # Corner rails with a fine pinstripe. The ends stop short of
+                # the hinge barrels and leave the overhead transom clear.
+                for y in [.277,.966,2.103]:
+                    for t in [.008,.099]:
+                        board(.464,y+t,side*.129,.909,.012,.009,0xb47c37)
+        # The two elbow edges face the player when the door is open.
+        # Carry each strap around the end grain with a brass binding.
+        elbow=.034 if outer else .892
+        board(elbow,.047,0,.053,top-.047,.161,0x9e291a)
+        for y in ([.277,.966,2.103] if hp==2 else [.277,.854]):
+            board(elbow,y-.012,0,.06,.141,.248,0x272d36)
+            for v in [y-.008,y+.102]:
+                board(elbow,v,0,.064,.019,.255,0xd69244)
+            oval(elbow+(-.025 if outer else .025),y+.053,0,.008,.041,.041,gold,7)
         if not outer:
             for y in [.246,.906,2.052]:
                 lathe(.035,y,0,[(0,.083),(.067,.104),(.197,.097),(.244,.073)],iron,8)
