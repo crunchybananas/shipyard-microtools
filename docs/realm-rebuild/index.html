@@ -357,6 +357,7 @@
     #remove {
       color: #ffb395;
     }
+    #projectBook,
     #forecastBook,
     #charterBook,
     #staffBook,
@@ -450,6 +451,7 @@
       }
     }
     :is(#wallBook, #accessBook)::backdrop,
+    #projectBook::backdrop,
     #forecastBook::backdrop,
     #charterBook::backdrop,
     #staffBook::backdrop,
@@ -457,6 +459,27 @@
     #roster::backdrop {
       background: #0c202577;
     }
+    #workHead{display:flex;gap:5px;align-items:center;justify-content:space-between}
+    #workHead #projectTimes{font-size:13px;padding:6px 10px;color:#ffe4af;min-height:39px}
+    #projectBook[open]{display:flex;flex-direction:column;gap:8px;width:min(96vw,480px);max-height:94dvh;font:14px system-ui;padding:14px}
+    #projectBook h2{margin:0;font:24px Georgia;color:#ffe3a7}
+    #projectBook p{font:12px/1.4 system-ui;color:#cfdbd1;margin:0}
+    #projectBook select{background:#20453e;color:#fff2cb;font:15px system-ui;border:1px solid #b1c8b787;border-radius:6px;padding:8px;min-height:40px}
+    #projectBook form{display:flex;gap:6px}
+    #projectBook button{flex:1;padding:6px;min-height:40px}
+    #timeTotal{color:#ffe3a7;font-size:13px}
+    #timeRows{overflow:auto;overscroll-behavior:contain;min-height:60px;max-height:440px}
+    #timeRows div{padding:7px;display:grid;grid-template-columns:1fr auto;align-items:center;border-top:1px solid #bbcba738}
+    #timeRows div.picked{background:#435443;box-shadow:inset 3px 0 #ffd27c}
+    #timeRows strong{font:17px Georgia;color:#ffedc7}
+    #timeRows span{display:block;font:12px system-ui;color:#c3dcd6}
+    #timeRows b{grid-column:2;grid-row:1/3;text-align:right;font-size:13px}
+    #timeRows .later{color:#ffb08d}
+    #timeRows .sooner{color:#9ff9c6}
+    #timeRows div>i{position:relative;grid-column:1/-1;margin-top:5px;background:#0b1f20;height:4px}
+    #timeRows i i{position:absolute;background:#76c7b6;height:100%}
+    #timeRows .picked i i{background:#ffd27c}
+    @media(max-height:440px){#projectBook[open]{padding:8px;gap:4px}#projectBook h2{font-size:18px}}
     #forecastBook{max-height:95dvh;padding:14px;width:min(95vw,470px);font:14px/1.42 system-ui}
     #forecastBook h2{margin:0 0 4px;color:#ffe3a7;font:24px Georgia}
     #forecastBook p{margin:5px 0}
@@ -1535,6 +1558,14 @@
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="projectBook" aria-labelledby="timeTitle">
+    <h2 id="timeTitle">Construction forecast</h2>
+    <p>Town paused · Next 45 seconds without further orders. Bars run from crew assignment to completion.</p>
+    <select aria-label="Preview next project" id="timeChoice"></select>
+    <div id="timeTotal" aria-live="polite"></div>
+    <div id="timeRows" tabindex="0" aria-label="Expected completion order"></div>
+    <form method="dialog"><button id="timeBack">Keep order</button><button id="timeApply" type="button">Make next</button></form>
+  </dialog>
   <dialog id="forecastBook" aria-labelledby="forkTitle">
     <h2 id="forkTitle"></h2>
     <small>Town paused · Next 15 seconds with no further orders</small>
@@ -1686,7 +1717,7 @@
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
           "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
-          "annex", "forecast", "builders", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
+          "annex", "timeline", "forecast", "builders", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
           "freight", "crew", "itinerary", "audio", "lesson", "charter"
         ];
         for (let i = 0; i < order.length; i += 2)

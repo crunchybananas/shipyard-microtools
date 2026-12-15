@@ -185,6 +185,12 @@ Tap the worker count and choose **Projects**, or select an unfinished site and t
 
 Only unassigned work can be rescheduled. A worker already carrying supplies or building finishes that trip. The simulation keeps running in the panel. Saving records both Next and Hold. A disconnected priority job displays the red access warning on the ground until reconnected.
 
+Choose **Estimate** to pause the town and see the next 45 seconds of game time assuming no new orders. Each bar spans a worker’s assignment through completion or the right edge of the forecast. Choose a waiting project to preview **Next**. Earlier finishes turn green and delays turn amber. **Keep order** discards the preview. **Make next** sends the regular priority order. A site on hold resumes if you make it next.
+
+[Watch the east gate take priority](timeline.webm) · [Compare projects](timeline-1280.jpg) · [Phone preview](timeline-320.jpg)
+
+Run `node timeline.mjs --shot --film` to compare two schedules for 21 stone upgrades in a 15-worker town. The test applies the gate priority through Projects and compares the saved result against replay across four display sizes. `npm test` checks every completion against both schedules for all 900 ticks including a reload during construction.
+
 [Project list](projects.jpg) · [Phone controls](orders-phone.jpg)
 
 With the local server running, `node projects.mjs --shot` checks 22 projects on four screen sizes, including two changes during one browser event, a save and reload, jumping to a site and releasing a hold.

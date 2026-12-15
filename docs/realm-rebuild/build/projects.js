@@ -13,12 +13,19 @@ export function projectTitle(h) {
                     : labels[h.kind];
     return kind + " · " + h.id;
 }
-export function workList(container, icons, visit, issue) {
+export function workList(container, icons, visit, issue, estimate) {
+    const forecast = document.createElement("button");
+    forecast.id = "projectTimes";
+    forecast.textContent = "Estimate";
+    forecast.onclick = estimate;
+    const head = document.createElement("div");
+    head.id = "workHead";
     const summary = document.createElement("p");
     summary.id = "workSummary";
     const list = document.createElement("div");
     list.id = "workList";
-    container.replaceChildren(summary, list);
+    head.append(summary, forecast);
+    container.replaceChildren(head, list);
     const rows = new Map();
     let tick = -1;
     return (s) => {
@@ -112,6 +119,7 @@ export function workList(container, icons, visit, issue) {
             if (select.value !== (h.schedule ?? "Normal"))
                 select.value = h.schedule ?? "Normal";
         }
+        forecast.hidden = !rows.size;
         const parts = [active + " active", ready + " waiting"];
         if (blocked)
             parts.push(blocked + " blocked");

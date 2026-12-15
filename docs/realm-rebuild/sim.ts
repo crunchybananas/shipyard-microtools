@@ -1682,7 +1682,7 @@ function homeward(s: State, w: Worker) {
   if (!goal || !connected(s, goal)) phase(w, "Idle");
   else if (walk(s, w, [goal])) phase(w, "At home");
 }
-function claimed(s: State, h: Site) {
+export function claimed(s: State, h: Site) {
   return !!h.closing || s.workers.some((a) => a.job === h.id);
 }
 // Never rearrange sites or interrupt a trip. A marked job keeps its

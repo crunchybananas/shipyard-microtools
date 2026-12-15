@@ -6836,3 +6836,62 @@ await import("./sightlines.mjs");
     "Three simultaneous builders, interruption, supply stages and site camera passed",
   );
 }
+
+{
+  const { timeline, windowTicks } = await import("./build/timeline.js");
+  const { annexes } = await import("./build/annex.js");
+  const fresh = initial();
+  const l = new Layout();
+  l.marketQuarter();
+  assert.equal(
+    step(fresh, { type: "build", tick: 0, plans: l.plans(fresh) }),
+    "",
+  );
+  while (fresh.tick < 3490) step(fresh);
+  const send = (type, id, data = {}) =>
+    assert.equal(step(fresh, { type, id, tick: fresh.tick, ...data }), "");
+  send("pave", 6);
+  send("charter", 6);
+  const a = annexes(fresh, fresh.sites[5])[0];
+  send("build", 0, { plans: a.plans, link: a.draft.link });
+  while (fresh.tick < 5894) step(fresh);
+  assert.equal(fresh.workers.length, 15);
+  send("walls", 3, {
+    action: "Stone",
+    ids: wallTargets(fresh, linkedWalls(fresh, 3), "Stone").map((h) => h.id),
+  });
+
+  const original = structuredClone(fresh);
+  const base = timeline(fresh);
+  const changed = timeline(fresh, 23);
+  assert.deepEqual(original, fresh);
+  assert.equal(base.find((r) => r.id === 23).reason, "Needs stone");
+  assert.equal(changed.find((r) => r.id === 23).finish, 218);
+  assert.ok(
+    changed.find((r) => r.id === 14).finish >
+      base.find((r) => r.id === 14).finish,
+  );
+  for (const [next, rows] of [
+    [0, base],
+    [23, changed],
+  ]) {
+    let trial = restore(JSON.stringify(original));
+    for (let t = 1; t <= windowTicks; t++) {
+      assert.equal(
+        step(
+          trial,
+          t === 1 && next
+            ? { type: "schedule", id: next, tick: trial.tick, schedule: "Next" }
+            : undefined,
+        ),
+        "",
+      );
+      if (t === 80) trial = restore(JSON.stringify(trial));
+      for (const r of rows)
+        assert.equal(projectDue(trial.sites[r.id - 1]), !(r.finish <= t));
+    }
+  }
+  console.log(
+    "All 21 project forecasts matched every tick before and after reprioritizing a gate and restoring",
+  );
+}

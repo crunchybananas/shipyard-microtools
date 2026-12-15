@@ -1,3 +1,4 @@
+import { ProjectBook } from "./timeline.js";
 import { Builders, buildState, siteView, task, currentBuild, } from "./builders.js";
 import { ForecastBook, horizon, seconds } from "./forecast.js";
 import { occupied } from "./houses.js";
@@ -27,6 +28,7 @@ const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 let trip;
+const projectBook = new ProjectBook();
 const forecasts = new ForecastBook();
 let watching;
 $("review").onclick = () => {
@@ -1102,7 +1104,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-    if (forecasts.dialog.open)
+    if (forecasts.dialog.open || projectBook.dialog.open)
         return;
     if (charterBook.dialog.open ||
         staffBook.open ||
@@ -1585,6 +1587,13 @@ function openPanel(projects, focus = 0) {
     if (projects)
         updateWork = workList($("members"), icons, inspectSite, (id, schedule) => {
             bus.send({ type: "schedule", id, schedule, tick: s.tick });
+        }, () => {
+            if (bus.pending)
+                return;
+            projectBook.open(s, (tick, id) => {
+                if (tick === s.tick && !bus.pending)
+                    bus.send({ type: "schedule", id, schedule: "Next", tick });
+            });
         });
     refreshRoster();
     if (!roster.open)
@@ -3161,7 +3170,7 @@ const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.min(250, now - last);
-    if (!forecasts.dialog.open)
+    if (!forecasts.dialog.open && !projectBook.dialog.open)
         acc +=
             (slowChoice &&
                 ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))

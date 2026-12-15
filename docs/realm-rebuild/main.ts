@@ -1,3 +1,4 @@
+import { ProjectBook } from "./timeline.js";
 import {
   Builders,
   buildState,
@@ -145,6 +146,7 @@ let s = initial(),
   lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 let trip: Itinerary | undefined;
+const projectBook = new ProjectBook();
 const forecasts = new ForecastBook();
 let watching:
   | { start: number; comparison: Comparison; receipt?: string; until?: number }
@@ -1268,7 +1270,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-  if (forecasts.dialog.open) return;
+  if (forecasts.dialog.open || projectBook.dialog.open) return;
   if (
     charterBook.dialog.open ||
     staffBook.open ||
@@ -1770,9 +1772,21 @@ function openPanel(projects: boolean, focus = 0) {
   $("villagersTab").setAttribute("aria-pressed", String(!projects));
   $("projectsTab").setAttribute("aria-pressed", String(projects));
   if (projects)
-    updateWork = workList($("members"), icons, inspectSite, (id, schedule) => {
-      bus.send({ type: "schedule", id, schedule, tick: s.tick });
-    });
+    updateWork = workList(
+      $("members"),
+      icons,
+      inspectSite,
+      (id, schedule) => {
+        bus.send({ type: "schedule", id, schedule, tick: s.tick });
+      },
+      () => {
+        if (bus.pending) return;
+        projectBook.open(s, (tick, id) => {
+          if (tick === s.tick && !bus.pending)
+            bus.send({ type: "schedule", id, schedule: "Next", tick });
+        });
+      },
+    );
   refreshRoster();
   if (!roster.open) roster.showModal();
   roster.scrollTop = 0;
@@ -3493,7 +3507,7 @@ let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const elapsed = Math.min(250, now - last);
-  if (!forecasts.dialog.open)
+  if (!forecasts.dialog.open && !projectBook.dialog.open)
     acc +=
       (slowChoice &&
       ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))

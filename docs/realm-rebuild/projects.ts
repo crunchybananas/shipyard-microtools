@@ -28,12 +28,20 @@ export function workList(
   icons: Record<string, string>,
   visit: (h: Site) => void,
   issue: (id: number, v: Schedule) => void,
+  estimate: () => void,
 ) {
+  const forecast = document.createElement("button");
+  forecast.id = "projectTimes";
+  forecast.textContent = "Estimate";
+  forecast.onclick = estimate;
+  const head = document.createElement("div");
+  head.id = "workHead";
   const summary = document.createElement("p");
   summary.id = "workSummary";
   const list = document.createElement("div");
   list.id = "workList";
-  container.replaceChildren(summary, list);
+  head.append(summary, forecast);
+  container.replaceChildren(head, list);
   const rows = new Map<number, HTMLElement>();
   let tick = -1;
   return (s: State) => {
@@ -127,6 +135,7 @@ export function workList(
       if (select.value !== (h.schedule ?? "Normal"))
         select.value = h.schedule ?? "Normal";
     }
+    forecast.hidden = !rows.size;
     const parts = [active + " active", ready + " waiting"];
     if (blocked) parts.push(blocked + " blocked");
     if (held) parts.push(held + " held");
