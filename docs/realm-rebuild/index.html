@@ -939,6 +939,10 @@
         max-height: calc(92dvh - 176px);
       }
     }
+    #crewAccess:not([hidden]) { display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 7px; width:100%; margin:7px 0; padding:7px 10px; background:#382c24; border-color:#ce9467; text-align:left; }
+    #crewAccess strong { font: 16px Georgia,serif; color:#fff0cc; }
+    #crewAccess span { grid-column:1; font:12px system-ui; color:#ffbd8a; }
+    #crewAccess b { grid-column:2; grid-row:1/3; font-size:12px; color:#ffe0a6; }
     #roster #workSummary {
       color: #aaddcc;
       font-size: 12px;
@@ -1429,6 +1433,7 @@
         <strong id="nextResident"></strong><span id="foodAndBeds"></span>
       </div>
     </div>
+    <button id="crewAccess" hidden aria-haspopup="dialog"><strong></strong><span></span><b>Find route ›</b></button>
     <p id="helpCrew">
       Choose who takes each job first. Workers finish their current trip and
       help elsewhere when free.

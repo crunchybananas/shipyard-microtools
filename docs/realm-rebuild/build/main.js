@@ -1,3 +1,4 @@
+import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
 import { Itinerary, frameTrip, drawTrip, destination } from "./itinerary.js";
 import { firstMarket, localStall, delivery, outcome, waiting, } from "./trade-watch.js";
@@ -897,10 +898,10 @@ function lostDestination() {
     if ((h.kind === "mill" || h.exporting) && !bridgeOpen(s))
         return { bridge: true };
 }
-$("access").onclick = () => {
+$("access").onclick = () => showAccess(lostDestination());
+function showAccess(dest) {
     if (bus.pending)
         return;
-    const dest = lostDestination();
     if (!dest)
         return;
     const plan = accessPlan(s, dest);
@@ -953,7 +954,7 @@ $("access").onclick = () => {
         until = 0;
     };
     accessBook.showModal();
-};
+}
 $("accessExit").onclick = () => accessBook.close();
 const wallBook = document.querySelector("#wallBook");
 let wallAction = "Stone", shownIds = [], wallStamp = "";
@@ -1127,6 +1128,30 @@ $("refocus").onclick = () => track(follow, true);
 $("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id, true);
 let jobsTab = false, savesTab = false;
 let updateWork;
+function inspectSite(h) {
+    roster.close();
+    clear();
+    selected = h.id;
+    target = {
+        x: h.x,
+        z: h.z,
+        yaw: cam.yaw,
+        pitch: 0.76,
+        dist: innerWidth < innerHeight ? 17 : 13,
+    };
+}
+$("crewAccess").onclick = () => {
+    if (bus.pending || savesTab)
+        return;
+    const dest = crewReport(s, jobsTab).target;
+    if (!dest)
+        return;
+    if ("worker" in dest)
+        track(dest.worker);
+    else
+        inspectSite(s.sites.find((h) => h.id === dest.site));
+    showAccess(dest);
+};
 function openPanel(projects, focus = 0) {
     jobsTab = projects;
     savesTab = false;
@@ -1135,18 +1160,7 @@ function openPanel(projects, focus = 0) {
     $("villagersTab").setAttribute("aria-pressed", String(!projects));
     $("projectsTab").setAttribute("aria-pressed", String(projects));
     if (projects)
-        updateWork = workList($("members"), icons, (h) => {
-            roster.close();
-            clear();
-            selected = h.id;
-            target = {
-                x: h.x,
-                z: h.z,
-                yaw: cam.yaw,
-                pitch: 0.76,
-                dist: innerWidth < innerHeight ? 17 : 13,
-            };
-        }, (id, schedule) => {
+        updateWork = workList($("members"), icons, inspectSite, (id, schedule) => {
             bus.send({ type: "schedule", id, schedule, tick: s.tick });
         });
     refreshRoster();
@@ -1171,6 +1185,16 @@ function refreshRoster() {
         for (const button of $("members").querySelectorAll("button"))
             button.disabled = !!bus.pending;
         return;
+    }
+    const report = crewReport(s, jobsTab);
+    const alert = $("crewAccess");
+    alert.hidden = !report.target;
+    $("helpCrew").hidden = !!report.target;
+    if (report.target) {
+        if (alert.children[0].textContent !== report.title)
+            alert.children[0].textContent = report.title;
+        if (alert.children[1].textContent !== report.detail)
+            alert.children[1].textContent = report.detail;
     }
     const members = $("members");
     const hall = guild(s);
@@ -1221,13 +1245,20 @@ function refreshRoster() {
                 ? "General workers prioritize cottages, crofts and harvests for new arrivals. Next and Hold still apply."
                 : "Grow crew gives beds and grain priority during construction. Workers finish their current trips first.";
     }
-    $("capacity").textContent =
-        s.workers.length +
+    const details = jobsTab
+        ? s.workers.length +
             " workers · " +
             beds +
             (beds === 1 ? " connected bed · " : " connected beds · ") +
             count +
-            (count === 1 ? " project" : " projects");
+            (count === 1 ? " project" : " projects")
+        : report.counts + " · " + beds + (beds === 1 ? " bed" : " beds");
+    if ($("capacity").textContent !== details)
+        $("capacity").textContent = details;
+    if (report.detail && !report.target)
+        $("helpCrew").textContent = report.title
+            ? report.title + " · " + report.detail
+            : report.detail + " · Available workers can take new jobs.";
     if (jobsTab) {
         updateWork(s);
         return;
@@ -1306,6 +1337,8 @@ $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
 $("savesTab").onclick = () => {
     savesTab = true;
+    $("crewAccess").hidden = true;
+    $("helpCrew").hidden = false;
     $("arrivalPlan").hidden = true;
     jobsTab = false;
     $("projectsTab").setAttribute("aria-pressed", "false");

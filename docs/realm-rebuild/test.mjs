@@ -5616,3 +5616,44 @@ await import("./sightlines.mjs");
     maximum,
   );
 }
+
+{
+  const { crewReport } = await import("./build/crew.js");
+  const { divided } = await import("./divided.mjs");
+  const { accessPlan, initial, complete } = await import("./build/sim.js");
+  const s = divided();
+  for (let i = 0; i < 300; i++) step(s);
+  const before = JSON.stringify(s);
+  const report = crewReport(s);
+  assert.match(report.title, /9 workers cut off/);
+  assert.ok(report.target.worker);
+  const target = crewReport(s, true).target;
+  assert.equal(target.site, s.sites.at(-1).id);
+  assert.equal(JSON.stringify(s), before);
+  assert.deepEqual(crewReport(restore(before)), report);
+  const ids = accessPlan(s, target).steps.map((h) => h.id);
+  assert.equal(step(s, { tick: s.tick, type: "reconnect", target, ids }), "");
+  assert.ok(!crewReport(s).target);
+  for (let i = 0; i < 450; i++) step(s);
+  assert.ok(complete(s.sites.at(-1)));
+  const mine = initial();
+  const send = (type, data) =>
+    assert.equal(step(mine, { type, tick: mine.tick, ...data }), "");
+  send("build", { plans: [{ kind: "wall", vertical: false, x: 6, z: 3 }] });
+  for (let i = 0; i < 400; i++) step(mine);
+  send("walls", { id: 3, ids: [3], action: "Stone" });
+  assert.match(crewReport(mine, true).detail, /Build a quarry/);
+  send("schedule", { id: 3, schedule: "Hold" });
+  assert.equal(crewReport(mine, true).detail, undefined);
+  send("build", { plans: [{ kind: "quarry", x: 0, z: 0, vertical: false }] });
+  send("schedule", { id: 3, schedule: "Next" });
+  assert.match(crewReport(mine, true).detail, /Finish a quarry/);
+  for (let i = 0; i < 900 && !complete(mine.sites.at(-1)); i++) step(mine);
+  assert.equal(crewReport(mine, true).detail, "Waiting for stone");
+  for (let i = 0; i < 1200; i++) step(mine);
+  assert.ok(mine.sites[2].masonry);
+  assert.equal(crewReport(mine, true).detail, undefined);
+  console.log(
+    "Crew report, nine workers reconnected, held orders, new quarry and stone delivery passed",
+  );
+}

@@ -61,13 +61,14 @@ export function workList(container, icons, visit, issue) {
             }
             const worker = s.workers.find((w) => w.job === h.id && w.phase !== "Clearing");
             const off = !reachable(s, h);
+            const missingStone = h.request === "Stone" && !s.stone;
             const stopped = h.schedule === "Hold";
-            if (worker && !h.request)
-                active++;
-            else if (stopped)
+            if (stopped)
                 held++;
-            else if (off)
+            else if (off || worker?.blocked || missingStone)
                 blocked++;
+            else if (worker && !h.request)
+                active++;
             else
                 ready++;
             const desc = worker && h.request
@@ -82,7 +83,7 @@ export function workList(container, icons, visit, issue) {
                             ? "On hold"
                             : off
                                 ? "No route to mill"
-                                : h.request === "Stone" && !s.stone
+                                : missingStone
                                     ? "Waiting for stone"
                                     : h.schedule === "Next"
                                         ? "Next available crew"
@@ -92,7 +93,7 @@ export function workList(container, icons, visit, issue) {
                 state.textContent = desc;
             const status = stopped
                 ? "hold"
-                : off
+                : off || worker?.blocked || missingStone
                     ? "blocked"
                     : worker && !h.request
                         ? "active"

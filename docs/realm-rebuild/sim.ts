@@ -1431,7 +1431,7 @@ export function doorstep(s: State, w: Worker) {
 function heading(w: Worker) {
   return w.phase === "Going home" || w.phase === "At home";
 }
-function available(w: Worker) {
+export function available(w: Worker) {
   return w.phase === "Idle" || heading(w) || !!w.visit;
 }
 // Invite neighbours on opening day and after a local sale. Leave both

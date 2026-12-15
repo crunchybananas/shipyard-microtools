@@ -415,6 +415,14 @@ Run `node follow.mjs` with the local server running to follow the first construc
 
 ## Guildhall
 
+[Stranded workers on a phone](crew-access.jpg) · [Blocked wall project](wall-access.jpg)
+
+Tap the worker count. **Villagers** shows who is working and how many can take a job. If someone is cut off, **Find route** opens a map for a stranded worker, preferring someone with goods. **Projects** gives priority to disconnected orders, starting with any marked **Next**. Held work stays out of the alert. The preview leaves the gates alone until you choose **Open gate**. Back returns to the worker or site. Reopen the panel to address another interruption.
+
+A wall crew short of stone reports whether a quarry needs building, finishing or reconnecting. If production is running, the order waits for the delivery. When nobody needs a builder, the roster can show the next ripening crop or a harvest limit at the mill.
+
+Run `node crew-access.mjs --shot` to close two gates in a 16-worker town, strand nine workers and queue a wall across the boundary. The test backs out of the worker preview, verifies the town against a replay, uses the project alert to open one gate, and checks the finished wall and reconnected workers across a reload. It runs on desktop and three emulated phone layouts.
+
 Build one guildhall, connect it to the mill and select **Crew**. Each villager can prefer building, harvesting or trading. They claim matching work before general dispatch and help with other jobs when free. Priorities persist in saves. The guildhall raises the worker limit to sixteen while connected. Cottages still supply the beds. The four faces of the [guild clock](guild-clock.jpg) advance with simulation time. At the top of each hour the bronze bell swings in the open belfry. With sound enabled you hear one chime. A reload restores the moving hands and bell without replaying the strike. [Illuminated hands](guild-night.jpg) remain legible when the street goes dark.
 
 Choose **Grow crew** in the Villagers tab of a connected guildhall. The switch starts off. During construction, general workers look ahead to the next two arrivals. They bring forward planned cottages when beds are scarce and prefer planned crofts and ripe fields when grain runs low. They favor the closest planned sites to the mill by walking time and send a nearby villager to the oldest ripe crop. The roster shows available beds, grain and the next arrival. Hold, Next and specialist roles still apply. No extra plots are created. Disconnecting the hall pauses the policy until a route reopens. To protect grain from market sales, set the mill reserve separately.

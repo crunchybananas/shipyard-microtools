@@ -1319,7 +1319,7 @@ export function doorstep(s, w) {
 function heading(w) {
     return w.phase === "Going home" || w.phase === "At home";
 }
-function available(w) {
+export function available(w) {
     return w.phase === "Idle" || heading(w) || !!w.visit;
 }
 // Invite neighbours on opening day and after a local sale. Leave both
