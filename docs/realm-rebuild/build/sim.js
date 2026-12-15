@@ -10,6 +10,8 @@ export const arrivalGrain = 4;
 export const ovenCost = 12;
 export const bakeTicks = 88;
 export const breadPrice = 6;
+export const cartCost = 9;
+export const cartLoad = 6;
 export const breadExport = 11;
 export const labels = {
     hall: "Guildhall",
@@ -642,8 +644,8 @@ function position(w) {
 function occupied(s, h) {
     const cells = footprint(h);
     return s.workers.some((w) => {
-        const { x, z } = position(w);
-        return [Math.floor(x), Math.ceil(x)].some((i) => [Math.floor(z), Math.ceil(z)].some((j) => cells.has(key(i, j))));
+        const inside = ({ x, z }) => [Math.floor(x / 5), Math.ceil(x / 5)].some((i) => [Math.floor(z / 5), Math.ceil(z / 5)].some((j) => cells.has(key(i, j))));
+        return inside(w) || w.cart?.trail.some(inside);
     });
 }
 function phase(w, p) {
@@ -822,6 +824,15 @@ function command(s, c) {
             h.schedule = c.schedule;
         return "";
     }
+    if (c.type === "cart") {
+        if (h.kind !== "farm" || !complete(h) || h.cart)
+            return "Choose a finished croft without a cart";
+        if (s.coins < cartCost)
+            return "Earn " + cartCost + " crowns first";
+        h.cart = true;
+        s.coins -= cartCost;
+        return "";
+    }
     if (c.type === "bakehouse") {
         if (h.kind !== "market" || h.bakery || !complete(h))
             return "Select a finished market";
@@ -991,7 +1002,9 @@ function inLane(h, x, z) {
     return h.vertical ? u < 1 && v < 2 : v < 1 && u < 2;
 }
 export function gateCrew(s, h) {
-    return s.workers.filter((w) => w.job === h.id || inLane(h, w.x / 5, w.z / 5));
+    return s.workers.filter((w) => w.job === h.id ||
+        inLane(h, w.x / 5, w.z / 5) ||
+        w.cart?.trail.some((p) => inLane(h, p.x / 5, p.z / 5)));
 }
 function settleGates(s) {
     for (const h of s.sites) {
@@ -1053,6 +1066,21 @@ export function crewRoute(s, from, goals) {
     }
     return search(s, from, goals, new Set(), work);
 }
+// Preserve the last metre of a cart's route in fifths, even on paving.
+// Gate occupancy and the visible axle use the same trail.
+function moveBy(w, dx, dz) {
+    if (w.cart) {
+        const { trail } = w.cart;
+        for (let i = 0; i < Math.abs(dx) + Math.abs(dz); i++) {
+            trail.push({ x: w.x + i * Math.sign(dx), z: w.z + i * Math.sign(dz) });
+            if (trail.length > 5)
+                trail.shift();
+            w.cart.travel++;
+        }
+    }
+    w.x += dx;
+    w.z += dz;
+}
 function walk(s, w, goals) {
     const p = position(w);
     if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
@@ -1080,8 +1108,7 @@ function walk(s, w, goals) {
         const k = key(a.x, a.z);
         const speed = s.tracks[k] === paved ? 2 : 1;
         const move = (d) => Math.sign(d) * Math.min(Math.abs(d), speed);
-        w.x += move(a.x * 5 - w.x);
-        w.z += move(a.z * 5 - w.z);
+        moveBy(w, move(a.x * 5 - w.x), move(a.z * 5 - w.z));
         if (same(position(w), a)) {
             w.path.shift();
             if (a.z >= -10 && (s.tracks[k] ?? 0) < 12) {
@@ -1312,18 +1339,22 @@ function take(s, w, h) {
             : h.kind === "wood"
                 ? "To the grove"
                 : h.kind === "farm"
-                    ? "To the croft"
+                    ? h.cart
+                        ? "Fetching cart"
+                        : "To the croft"
                     : "Collecting grain");
 }
 // Forecast just the next two arrivals. A ripe field already assigned to
 // a worker counts toward that target, but the mill gets grain only on delivery.
 export function growthNeeds(s) {
     const jobs = s.workers.filter((w) => w.job && !w.blocked);
-    const crops = jobs.filter((w) => ["To the croft", "Harvesting", "Hauling grain"].includes(w.phase)).length;
+    const harvests = jobs.filter((w) => ["Fetching cart", "To the croft", "Harvesting", "Hauling grain"].includes(w.phase));
+    const crops = harvests.length;
     const building = (kind) => s.sites.filter((h) => h.kind === kind && !complete(h) && jobs.some((w) => w.job === h.id)).length;
     const homes = capacity(s) + 2 * building("home");
     const target = Math.min(names.length, s.workers.length + 2);
-    const grain = s.grain + 3 * crops;
+    const grain = s.grain +
+        harvests.reduce((n, w) => n + (w.cart || w.phase === "Fetching cart" ? cartLoad : 3), 0);
     return {
         target,
         homes,
@@ -1456,8 +1487,7 @@ function update(s, w) {
     if (w.phase === "Returning") {
         // A cancelled trip can end between two nodes. Retreat to the nearest node.
         if (w.x % 5 || w.z % 5) {
-            w.x += Math.sign(Math.round(w.x / 5) * 5 - w.x);
-            w.z += Math.sign(Math.round(w.z / 5) * 5 - w.z);
+            moveBy(w, Math.sign(Math.round(w.x / 5) * 5 - w.x), Math.sign(Math.round(w.z / 5) * 5 - w.z));
             return;
         }
         phase(w, "Idle");
@@ -1475,6 +1505,7 @@ function update(s, w) {
         !w.cargo &&
         [
             "To the quarry",
+            "Fetching cart",
             "Collecting stone",
             "To the grove",
             "To the croft",
@@ -1499,17 +1530,19 @@ function update(s, w) {
         connected(s, position(w)))
         phase(w, "Restocking stone");
     if (!w.job) {
-        if (w.stone || w.timber || w.cargo || w.payment) {
+        if (w.stone || w.timber || w.cargo || w.payment || w.cart) {
             if (w.phase === "Idle")
-                phase(w, w.stone
-                    ? "Returning stone"
-                    : w.timber
-                        ? "Returning timber"
-                        : w.payment
-                            ? "Returning crowns"
-                            : w.bread
-                                ? "Returning bread"
-                                : "Returning grain");
+                phase(w, w.cart && !w.cargo
+                    ? "Returning cart"
+                    : w.stone
+                        ? "Returning stone"
+                        : w.timber
+                            ? "Returning timber"
+                            : w.payment
+                                ? "Returning crowns"
+                                : w.bread
+                                    ? "Returning bread"
+                                    : "Returning grain");
             if (walk(s, w, [mill])) {
                 s.stone += w.stone;
                 w.stone = 0;
@@ -1524,6 +1557,7 @@ function update(s, w) {
                 s.coins += w.payment;
                 w.payment = 0;
                 w.cargo = 0;
+                delete w.cart;
                 phase(w, "Idle");
             }
             return;
@@ -1587,14 +1621,23 @@ function update(s, w) {
             if (walk(s, w, approach(h)))
                 delivery(s, w, h);
             break;
+        case "Fetching cart":
+            if (walk(s, w, [mill])) {
+                w.cart = { trail: [], travel: 0 };
+                phase(w, "To the croft");
+            }
+            break;
         case "To the croft":
-            if (walk(s, w, approach(h)))
+            if (walk(s, w, approach(h))) {
+                if (w.cart)
+                    w.cart.trail = [];
                 phase(w, "Harvesting");
+            }
             break;
         case "Harvesting":
             if (++w.time >= harvestTicks) {
                 h.ready = s.tick + ripenTicks;
-                w.cargo = 3;
+                w.cargo = w.cart ? cartLoad : 3;
                 phase(w, "Hauling grain");
             }
             break;
@@ -1603,6 +1646,7 @@ function update(s, w) {
                 s.grain += w.cargo;
                 h.output += w.cargo;
                 w.cargo = 0;
+                delete w.cart;
                 phase(w, "Idle");
             }
             break;
@@ -1812,8 +1856,17 @@ export function step(s, c) {
     advanceDoors(s);
     dispatch(s);
     admitCourier(s);
-    for (const w of s.workers)
+    for (const w of s.workers) {
+        const was = w.cart?.travel;
         update(s, w);
+        // At a stop on an apron the driver can pull the shafts alongside,
+        // clearing the threshold even when a second gate blocks the next step.
+        if (w.cart &&
+            w.cart.travel === was &&
+            w.cart.trail.length &&
+            !(w.x % 5 || w.z % 5))
+            w.cart.trail.shift();
+    }
     settleGates(s);
     if (revision !== s.revision)
         house(s);
@@ -1850,6 +1903,8 @@ const phases = new Set([
     "Carrying timber",
     "Delivering",
     "Building",
+    "Fetching cart",
+    "Returning cart",
     "To the croft",
     "Harvesting",
     "Hauling grain",
@@ -1944,6 +1999,20 @@ export function restore(raw) {
         w.stone ??= 0;
         w.timber ??= Number(["Carrying timber", "Delivering"].includes(w.phase));
         w.priority ??= "General";
+        if (w.cart !== undefined) {
+            const a = w.cart;
+            if (!a ||
+                !count(a.travel) ||
+                !Array.isArray(a.trail) ||
+                a.trail.length > Math.min(5, a.travel) ||
+                a.trail.some((p, j) => {
+                    const q = a.trail[j + 1] ?? w;
+                    return (!p ||
+                        !onMap(p, 5) ||
+                        Math.abs(p.x - q.x) + Math.abs(p.z - q.z) !== 1);
+                }))
+                throw Error("Invalid cart trail");
+        }
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");
     }
@@ -1972,6 +2041,9 @@ export function restore(raw) {
             !count(h.work) ||
             h.work > duration)
             throw Error("Invalid site");
+        if (h.cart !== undefined &&
+            (h.cart !== true || h.kind !== "farm" || !complete(h)))
+            throw Error("Invalid farm cart");
         if (h.closing !== undefined &&
             (h.closing !== true ||
                 h.kind !== "gate" ||
@@ -2068,6 +2140,21 @@ export function restore(raw) {
                             ].includes(w.phase)
                         : !["Returning bread", "Returning"].includes(w.phase)))))
             throw Error("Invalid bread delivery");
+        if (![0, 2, 3, cartLoad].includes(w.cargo) ||
+            (w.cargo === cartLoad && !w.cart) ||
+            (w.phase === "Fetching cart" && (!job?.cart || w.cart || w.cargo)) ||
+            (w.phase === "Returning cart" && (!w.cart || w.cargo)) ||
+            (w.cart &&
+                (w.timber ||
+                    w.stone ||
+                    w.payment ||
+                    w.bread ||
+                    (w.job
+                        ? !job?.cart ||
+                            !["To the croft", "Harvesting", "Hauling grain"].includes(w.phase) ||
+                            w.cargo !== (w.phase === "Hauling grain" ? cartLoad : 0)
+                        : !["Returning", "Returning cart", "Returning grain"].includes(w.phase) || ![0, cartLoad].includes(w.cargo)))))
+            throw Error("Invalid cart trip");
         const stoneTrip = w.phase === "Hauling stone"
             ? job?.kind === "quarry"
             : ["Carrying stone", "Delivering", "Restocking stone"].includes(w.phase)

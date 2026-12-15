@@ -4703,3 +4703,129 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   assert.deepEqual(atlas, bakeRoad());
   console.log("Founding road, wheel directions and two path junctions passed");
 }
+
+{
+  const { cartTown, hauling } = await import("./cart-town.mjs");
+  const { cartLoad, cartCost, gateCrew, growthNeeds } =
+    await import("./build/sim.js");
+  const { Wheels } = await import("./build/cart.js");
+  const copy = (s) => restore(JSON.stringify(s));
+  const buy = (s, id = 3) => step(s, { type: "cart", tick: s.tick, id });
+  const poor = cartTown();
+  poor.coins = cartCost - 1;
+  assert.match(buy(poor), /crowns/);
+  assert.equal(poor.sites[2].cart, undefined);
+  assert.match(buy(poor, 4), /croft/);
+  const s = cartTown(true);
+  assert.match(buy(s), /croft/);
+  assert.equal(s.coins, 0);
+  let replay = copy(s);
+  const loads = new Set(),
+    axes = new Set();
+  let cancellations = 0;
+  while (s.tick < 1694) {
+    const w = s.workers.find((w) => w.cart);
+    if (w) {
+      assert.ok(growthNeeds(s).grain >= s.grain + cartLoad);
+      loads.add(w.cargo);
+      const axis = new Wheels().pose(w, { x: w.x / 5, z: w.z / 5 }, 0, 0);
+      assert.ok(Math.abs(axis.spin * 0.322 - w.cart.travel / 5) < 1e-7);
+      const t = copy(s);
+      const worker = t.workers[w.id - 1];
+      // Isolate the mill ledger from unrelated sales, arrivals and other hauls.
+      const supplied = t.grain;
+      t.workers = [{ ...worker, id: 1, home: 0 }];
+      t.sites = t.sites.filter(
+        (h) =>
+          h.kind !== "home" &&
+          h.kind !== "market" &&
+          (h.kind !== "farm" || h.id === 3),
+      );
+      assert.equal(step(t, { type: "remove", tick: t.tick, id: 3 }), "");
+      let v = copy(t);
+      for (let j = 0; j < 116 && v.workers[0].cart; j++) {
+        step(v);
+        v = copy(v);
+      }
+      assert.equal(v.workers[0].cart, undefined);
+      assert.equal(v.grain, supplied + w.cargo);
+      cancellations++;
+    }
+    step(s);
+    step(replay);
+    replay = copy(replay);
+    assert.deepEqual(s, replay);
+  }
+  assert.deepEqual([...loads], [0, 6]);
+  assert.ok(cancellations >= 200);
+  for (const z of [8, 3.4, 2, 1]) {
+    let t = hauling(z);
+    const h = t.sites[9];
+    const w = t.workers.find((w) => w.cart);
+    const before = t.sites[2].output;
+    if (z === 2) {
+      assert.equal(w.z / 5, 2);
+      assert.equal(gateCrew(t, h)[0].id, w.id);
+      const direct = copy(t);
+      assert.match(
+        step(direct, { type: "toggle", tick: direct.tick, id: h.id }),
+        /clear/,
+      );
+    }
+    assert.equal(
+      step(t, { type: "closeWhenClear", tick: t.tick, id: h.id }),
+      "",
+    );
+    assert.equal(!!h.closing, z === 3.4 || z === 2);
+    let r = copy(t);
+    for (let i = 0; i < 155; i++) {
+      if (w.cart && w.z === 15) axes.add(w.x / 5);
+      step(t);
+      step(r);
+      if (i % 4 === 0) r = copy(r);
+    }
+    assert.deepEqual(t, r);
+    assert.equal(h.open, false);
+    assert.equal(h.closing, undefined);
+    assert.equal(t.sites[2].output, before + cartLoad);
+  }
+  assert.deepEqual([...axes], [-1, -6]);
+  const bad = hauling();
+  const one = bad.workers.find((w) => w.cart);
+  one.cart.trail[0].x += 4;
+  assert.throws(() => copy(bad), /cart/);
+  delete one.cart;
+  assert.throws(() => copy(bad), /cart/);
+  console.log(
+    "Farm handcart, queued axle clearance, six-grain detour, replay and cancelled trips passed",
+    cancellations,
+  );
+}
+
+{
+  const { plazaTown } = await import("./commons.mjs");
+  const s = plazaTown(true);
+  const fields = s.sites.filter((h) => h.kind === "farm");
+  const initial = fields.map((h) => h.output);
+  const loaded = s.workers.filter((w) => w.phase === "Hauling grain");
+  assert.ok(loaded.length);
+  for (const h of fields)
+    assert.equal(step(s, { tick: s.tick, type: "cart", id: h.id }), "");
+  assert.ok(loaded.every((w) => !w.cart && w.cargo === 3));
+  let peak = 0,
+    copy = restore(JSON.stringify(s));
+  for (let t = 0; t < 5000; t++) {
+    step(s);
+    step(copy);
+    if (t % 15 === 0) copy = restore(JSON.stringify(copy));
+    const drivers = s.workers.filter((w) => w.cart);
+    peak = Math.max(peak, drivers.length);
+    assert.equal(new Set(drivers.map((w) => w.job)).size, drivers.length);
+  }
+  assert.equal(peak, 5);
+  assert.deepEqual(copy, s);
+  assert.ok(fields.every((h, i) => h.output >= initial[i] + 60));
+  console.log(
+    "Five simultaneous croft carts, earlier basket delivery and 5000 ticks of restored trade passed",
+  );
+}

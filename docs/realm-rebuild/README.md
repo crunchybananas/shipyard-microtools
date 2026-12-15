@@ -113,7 +113,7 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 ## Settlement economy
 
-Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
+Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill by hand, or six with a handcart. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
 ### Households
 
@@ -152,6 +152,14 @@ Each **Croft** has four raised beds, woven hazel corners and crossing paths. Whe
 [Harvesting in the croft](croft.jpg) · [First delivery](harvest.webm)
 
 Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and one reusable patch of 50 stalks. The renderer turns four copies around the center, with wind and the harvesting pass shared across colour, shadow and reflection views.
+
+At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for that field. A trip already underway finishes normally. On each subsequent job the driver fetches an empty cart at the mill, parks at the field entrance, harvests and returns six grain. The mill and the croft record delivery only when the load reaches the mill. Removing the croft sends the cart back with whatever it already holds.
+
+[Loaded handcart](handcart.jpg) · [Harvest, detour and delivery after reload](handcart.webm)
+
+Gate closure accounts for the last metre behind the driver. The simulation saves this trail and distance travelled in fifths of a metre. A stationary driver can draw the cart out of the threshold on the apron. The wheel rotation and the sway of the handles are local animation. Workers share the road and carts do not reserve exclusive lanes. The camera can still show overlap in a busy junction.
+
+Run `node handcart.mjs --shot --film` to purchase the upgrade in Chrome, close the west gate and reload mid-haul. The scenario starts with a farm and a market that earned the purchase price. The test checks the alternate crossing and compares the saved delivery to a replay. It uses scripted camera positions and repeats the purchase and restoration at three touch sizes. Use `blender -b -t 4 -P models/craft.py -- --cart-only` to bake the body, wheels and sacks.
 
 Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers grain, timber and stone. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
 

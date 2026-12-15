@@ -1,3 +1,4 @@
+import { Wheels, pullAngle } from "./cart.js";
 import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
@@ -371,6 +372,9 @@ const models = [
   "framesaw",
   "grove2",
   "bundle",
+  "cartbed",
+  "cartwheels",
+  "cartgrain",
   "basket",
   "span",
   "pier",
@@ -1041,6 +1045,7 @@ for (let count = 1; count <= 3; count++) {
   flush(mallet);
   kit.set("mallet", mallet);
 }
+const wheels = new Wheels();
 const faces = new Map<number, number>();
 export const facingYaw = (id: number) => -(faces.get(id) ?? 0);
 const walks = new Map<
@@ -1309,6 +1314,7 @@ export function animate(
   if (lastWorld !== s) {
     faces.clear();
     walks.clear();
+    wheels.clear();
     cornerRevision = -1;
     lastWorld = s;
   }
@@ -1980,7 +1986,9 @@ export function animate(
     const cutter =
       w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
     const oven = baking ? s.sites.find((h) => h.id === w.job) : undefined;
+    const towing = !!w.cart && !reap;
     const target =
+      pullAngle(w) ??
       (oven
         ? Math.PI + ((oven.facing ?? Number(oven.vertical)) * Math.PI) / 2
         : undefined) ??
@@ -2044,8 +2052,38 @@ export function animate(
         limit: 500,
       });
     }
-    const lean =
-      home || plaza
+    const wagon = wheels.pose(
+      w,
+      { x, z },
+      angle,
+      t,
+      reap ? s.sites.find((h) => h.id === w.job) : undefined,
+    );
+    if (wagon) {
+      const base = {
+        x: wagon.x,
+        z: wagon.z,
+        angle: wagon.angle,
+        lift: deck(wagon.z),
+        // Rock the shafts about the axle with the wrists at each step.
+        pivot: 0.322,
+        swing: reap ? 0 : -pose.lift,
+        focus: w.id === follow,
+        limit: 500,
+      };
+      instances.push(
+        { ...base, mesh: kit.get("cartbed")! },
+        {
+          ...base,
+          mesh: kit.get("cartwheels")!,
+          swing: wagon.spin,
+        },
+      );
+      if (wagon.full) instances.push({ ...base, mesh: kit.get("cartgrain")! });
+    }
+    const lean = towing
+      ? (w.cargo ? .182 : .096) * gait.pace + .018 * Math.sin(gait.cycle * 2)
+      : home || plaza
         ? 0.014 * Math.sin(t * 2.01 + w.id) +
           speaking * 0.028 * Math.cos(t * 5.2)
         : 0;
@@ -2075,17 +2113,21 @@ export function animate(
         i > 0 ? "mirror" : "arm",
         i * 0.251,
         0.998,
-        push
-          ? -0.79 - 0.64 * reach
-          : active
-            ? sa
-            : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean,
+        towing
+          ? 0.41
+          : push
+            ? -0.79 - 0.64 * reach
+            : active
+              ? sa
+              : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean,
         0.786,
-        push
-          ? -0.76 - 0.19 * reach
-          : active
-            ? ea
-            : -0.32 - 0.11 * gait.pace - gesture * 0.85,
+        towing
+          ? -0.26
+          : push
+            ? -0.76 - 0.19 * reach
+            : active
+              ? ea
+              : -0.32 - 0.11 * gait.pace - gesture * 0.85,
       );
     }
     if (lit && !home) {
@@ -2098,7 +2140,7 @@ export function animate(
     if (w.payment) part("purse", 0, 0, 0);
     if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
       part("cutstone", 0, 0, 0);
-    if (w.cargo || gathered) {
+    if (!towing && (w.cargo || gathered)) {
       const basket = w.bread ? "breadtray" : "basket";
       if (baking) {
         const slide = Math.max(

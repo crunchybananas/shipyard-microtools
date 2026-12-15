@@ -57,6 +57,8 @@ import {
   capacity,
   residence,
   arrivalGrain,
+  cartCost,
+  cartLoad,
   ovenCost,
   bakeTicks,
   breadExport,
@@ -491,6 +493,7 @@ for (const type of [
   "square",
   "reserveGrain",
   "tradeRoute",
+  "cart",
   "bakehouse",
   "fitGate",
   "masonry",
@@ -1244,6 +1247,7 @@ function ui(now: number) {
     enclose: mode === "wall" && !trace,
     redraw: !!district,
     reserveGrain: h?.kind === "mill",
+    cart: h?.kind === "farm" && complete(h) && !h.cart,
     bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
     tradeRoute: h?.kind === "market" && complete(h),
     wallCrew: barrier && (actions || !!h?.repair),
@@ -1349,6 +1353,8 @@ function ui(now: number) {
     ? "End reserve"
     : "Reserve " + arrivalGrain + " grain";
   $("reserveGrain").disabled = !!bus.pending;
+  $("cart").disabled = s.coins < cartCost || !!bus.pending;
+  $("cart").textContent = "Handcart · " + cartCost + " crowns";
   $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
   $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
   $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
@@ -1684,6 +1690,16 @@ function ui(now: number) {
           ? "Pave to shorten walks"
           : "Paved road to the mill");
   }
+  if (h?.kind === "farm" && complete(h) && quote) {
+    const farmer = s.workers.find((w) => w.job === h.id);
+    $("hint").textContent =
+      (h.cart
+        ? farmer && !farmer.cart && farmer.phase !== "Fetching cart"
+          ? "Handcart next trip"
+          : "Handcart · " + cartLoad + " grain per trip"
+        : "Handcart doubles harvests to " + cartLoad + " grain") +
+      (!quote.cost ? " · Paved road to the mill" : "");
+  }
   if (h?.kind === "market" && complete(h) && quote) {
     const carrier = s.workers.find((w) => w.job === h.id);
     if (carrier?.blocked)
@@ -1797,14 +1813,16 @@ function ui(now: number) {
     const cargo = w.bread
       ? "Fresh bread"
       : w.cargo
-        ? w.cargo + " grain"
-        : w.payment
-          ? w.payment + " crowns"
-          : w.stone
-            ? "Cut stone"
-            : w.timber
-              ? "Timber"
-              : "";
+        ? w.cargo + " grain" + (w.cart ? " by cart" : "")
+        : w.cart
+          ? "Empty cart"
+          : w.payment
+            ? w.payment + " crowns"
+            : w.stone
+              ? "Cut stone"
+              : w.timber
+                ? "Timber"
+                : "";
     $("status").textContent =
       w.name +
       " · " +

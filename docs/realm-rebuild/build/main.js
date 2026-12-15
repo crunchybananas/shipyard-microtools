@@ -9,7 +9,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
+import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -386,6 +386,7 @@ for (const type of [
     "square",
     "reserveGrain",
     "tradeRoute",
+    "cart",
     "bakehouse",
     "fitGate",
     "masonry",
@@ -1127,6 +1128,7 @@ function ui(now) {
         enclose: mode === "wall" && !trace,
         redraw: !!district,
         reserveGrain: h?.kind === "mill",
+        cart: h?.kind === "farm" && complete(h) && !h.cart,
         bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
         tradeRoute: h?.kind === "market" && complete(h),
         wallCrew: barrier && (actions || !!h?.repair),
@@ -1230,6 +1232,8 @@ function ui(now) {
         ? "End reserve"
         : "Reserve " + arrivalGrain + " grain";
     $("reserveGrain").disabled = !!bus.pending;
+    $("cart").disabled = s.coins < cartCost || !!bus.pending;
+    $("cart").textContent = "Handcart · " + cartCost + " crowns";
     $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
     $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
     $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
@@ -1560,6 +1564,16 @@ function ui(now) {
                         ? "Pave to shorten walks"
                         : "Paved road to the mill");
     }
+    if (h?.kind === "farm" && complete(h) && quote) {
+        const farmer = s.workers.find((w) => w.job === h.id);
+        $("hint").textContent =
+            (h.cart
+                ? farmer && !farmer.cart && farmer.phase !== "Fetching cart"
+                    ? "Handcart next trip"
+                    : "Handcart · " + cartLoad + " grain per trip"
+                : "Handcart doubles harvests to " + cartLoad + " grain") +
+                (!quote.cost ? " · Paved road to the mill" : "");
+    }
     if (h?.kind === "market" && complete(h) && quote) {
         const carrier = s.workers.find((w) => w.job === h.id);
         if (carrier?.blocked)
@@ -1673,14 +1687,16 @@ function ui(now) {
         const cargo = w.bread
             ? "Fresh bread"
             : w.cargo
-                ? w.cargo + " grain"
-                : w.payment
-                    ? w.payment + " crowns"
-                    : w.stone
-                        ? "Cut stone"
-                        : w.timber
-                            ? "Timber"
-                            : "";
+                ? w.cargo + " grain" + (w.cart ? " by cart" : "")
+                : w.cart
+                    ? "Empty cart"
+                    : w.payment
+                        ? w.payment + " crowns"
+                        : w.stone
+                            ? "Cut stone"
+                            : w.timber
+                                ? "Timber"
+                                : "";
         $("status").textContent =
             w.name +
                 " · " +
