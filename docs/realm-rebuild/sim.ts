@@ -2429,7 +2429,8 @@ function update(s: State, w: Worker) {
         if (h.bakery === "building") h.bakery = "ready";
         if (h.fittingGate) {
           h.kind = "gate";
-          h.open = true;
+          if (h.hp) moveDoors(h, true);
+          else h.open = true;
           delete h.fittingGate;
         }
         if (h.upgrade) {

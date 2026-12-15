@@ -6955,3 +6955,54 @@ await import("./sightlines.mjs");
     "Survey lanes, sealed perimeter, shared route, clearance and restored 19-order expansion passed",
   );
 }
+
+{
+  const { gateFit } = await import("./build/staging.js");
+  const { opening } = await import("./build/gate.js");
+  for (const hits of [0, 1, 2]) {
+    let s = initial();
+    assert.equal(
+      step(s, {
+        type: "build",
+        tick: 0,
+        plans: [-12, -6, 0].map((x) => ({
+          kind: "wall",
+          vertical: false,
+          x,
+          z: 3,
+        })),
+      }),
+      "",
+    );
+    while (s.tick < 351) step(s);
+    for (let i = 0; i < hits; i++)
+      assert.equal(step(s, { type: "weather", tick: s.tick, id: 4 }), "");
+    assert.equal(step(s, { type: "fitGate", tick: s.tick, id: 4 }), "");
+    const routeLength = () =>
+      route(s, { x: -6, z: 2 }, [{ x: -6, z: 4 }]).length;
+    const copy = structuredClone(s);
+    while (s.sites[3].kind === "wall") {
+      const h = s.sites[3],
+        stage = gateFit(h);
+      assert.equal(stage.door, h.work >= 12);
+      assert.ok(stage.height >= 2.34 && stage.height < 6.34);
+      assert.equal(routeLength(), hits === 2 ? 2 : 22);
+      assert.ok(s.tick < 750);
+      step(s);
+      s = restore(JSON.stringify(s));
+    }
+    for (let i = 0; i <= 7; i++) {
+      const h = s.sites[3];
+      assert.equal(routeLength(), 2);
+      assert.equal(gateFit(h), undefined);
+      assert.equal(opening(h) === 1, hits === 2 || i === 7);
+      step(s);
+      s = restore(JSON.stringify(s));
+    }
+    while (copy.tick < s.tick) step(copy);
+    assert.deepEqual(copy, s);
+  }
+  console.log(
+    "Three gate conversions, open breach, blocked path, hinged panels and every-tick restore passed",
+  );
+}

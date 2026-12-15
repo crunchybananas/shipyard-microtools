@@ -2239,7 +2239,10 @@ function update(s, w) {
                     h.bakery = "ready";
                 if (h.fittingGate) {
                     h.kind = "gate";
-                    h.open = true;
+                    if (h.hp)
+                        moveDoors(h, true);
+                    else
+                        h.open = true;
                     delete h.fittingGate;
                 }
                 if (h.upgrade) {

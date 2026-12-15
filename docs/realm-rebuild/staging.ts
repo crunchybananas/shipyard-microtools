@@ -6,6 +6,22 @@ function axes(h: Site) {
   return { c: [1, 0, -1, 0][i], d: [0, 1, 0, -1][i] };
 }
 
+// A wall remains a wall to the pathfinder until the last fastening.
+// Reuse its lower courses, replace the centre with the folding panels,
+// then raise the arch. An existing breach keeps the passage open.
+export function gateFit(h: Site) {
+  if (!h.fittingGate) return;
+  const skirt = 2.34;
+  const top = h.masonry ? 5.62 : 6.34;
+  const strip = h.masonry ? 3.67 : 2.86;
+  const swap = 12;
+  if (h.work < swap)
+    return { door: false, height: strip + ((skirt - strip) * h.work) / swap };
+  return {
+    door: true,
+    height: skirt + ((top - skirt) * (h.work - swap)) / (duration - swap),
+  };
+}
 export const deckRise = 1.54;
 export function staging(h: Site, worker?: State["workers"][number]) {
   const { c, d } = axes(h);

@@ -508,6 +508,10 @@ Run `node gates.mjs --shot` for closure warnings, restored isolation and a cross
 
 Select a finished wall and **Fit gate** to have a worker rebuild it in place. Its previous blocking state remains in effect during the conversion. The completed gate opens automatically. Selecting a finished section draws the shortest travel-time route between its two sides in turquoise, including detours under roofs. **Send through** or **Send around** dispatches the available worker who can reach either side fastest. **No passage** means the two sides are disconnected. In Plan and Traffic, a bright rim identifies the selected gate or breach. Other markers show gates and breaches along the bypass. When a gate cuts off a market delivery, a courier who can reach the mill returns the cargo. A stranded courier keeps the load until a route reopens.
 
+[See a worker convert the central section](fitting.webm) · [Ribs over closed doors](fitting-ribs.jpg) · [Gallery](fitting-frame-1280.jpg) · [Phone view](fitting-frame-390.jpg) · [Open crossing](fitting-open.jpg)
+
+The worker strips the upper courses, sets the leaves between the piers, then finishes the gallery. A solid wall keeps its doors shut until the job ends. Fitting a breach keeps the leaves folded back throughout. Run `node fitting.mjs --shot --film` to test the change from a 22 m bypass to a 2 m crossing. The three touch runs save and reload during fitting. `npm test` restores on every tick for intact, damaged and breached timber.
+
 Run `node districts.mjs` to build all 420 possible rectangular enclosures and walk through each gate. Run `node shapes.mjs` for the 213 simple boundaries in a three-by-three block, with mid-build restoration, closure and reopening. With the server running, `node outline.mjs` tests mouse and touch tracing, undo, access prediction, reloading and shared edges in Chrome. Add `--shot` to refresh the preview images.
 
 ## Following villagers

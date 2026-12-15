@@ -7,7 +7,7 @@ import { crags } from "./crags.js";
 import { pigeon, roostAt } from "./birds.js";
 import { Wheels, pullAngle, sling } from "./cart.js";
 import { exchange } from "./exchange.js";
-import { staging, deckRise } from "./staging.js";
+import { staging, deckRise, gateFit } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied, washLine } from "./houses.js";
 import { gateAxle, bellTilt, fallenArch, panels, opening } from "./gate.js";
@@ -689,11 +689,11 @@ function yard(s, h, angle) {
         if (pct > 0.31)
             fit("worksTruss" + (h.paint & 3), 0, 0);
     }
-    if (gate && !h.repair) {
-        const height = pct * (h.belfry ? 9.42 : 6.34);
+    if (gate && (!h.repair || h.fittingGate)) {
+        const height = gateFit(h)?.height ?? pct * (h.belfry ? 9.42 : 6.34);
         if (height >= 1.58 && height < 3.43)
             fit("worksRibs", 0, 0);
-        if (!h.belfry && height >= 3.43 && height < 5.87)
+        if (!h.belfry && !h.masonry && height >= 3.43 && height < 5.87)
             fit("worksRafters", 0, 0);
     }
     for (const bay of bays) {
@@ -1367,7 +1367,10 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     data.length = geometry;
             }
         };
-        const { x, z, kind, hp } = h;
+        const { x, z } = h;
+        const conversion = gateFit(h);
+        const kind = conversion?.door ? "gate" : h.kind;
+        const hp = conversion?.door ? (h.masonry ? 3 : 2) : h.hp;
         if (h.id === selected)
             outline(h, 0x1ffda77);
         if (kind === "mill") {
@@ -1414,24 +1417,25 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             if (!h.repair && !h.work)
                 continue;
         }
-        if (edge(h))
+        if (edge(h) && !conversion?.door)
             storm(h, angle, t);
-        const limit = complete(h) || h.repair
-            ? 500
-            : Math.max(0.08, (h.work / duration) *
-                {
-                    hall: 10.9,
-                    wall: 2.8,
-                    home: houses[h.paint & 3].height,
-                    market: [4.28, 5.64, 4.28, 5.25][h.paint],
-                    gate: h.belfry ? 9.42 : 6.34,
-                    wood: 3.85,
-                    quarry: 4.72,
-                    farm: 0.68,
-                }[kind]);
+        const limit = conversion?.height ??
+            (complete(h) || h.repair
+                ? 500
+                : Math.max(0.08, (h.work / duration) *
+                    {
+                        hall: 10.9,
+                        wall: 2.8,
+                        home: houses[h.paint & 3].height,
+                        market: [4.28, 5.64, 4.28, 5.25][h.paint],
+                        gate: h.belfry ? 9.42 : 6.34,
+                        wood: 3.85,
+                        quarry: 4.72,
+                        farm: 0.68,
+                    }[kind]));
         if (h.masonry || h.upgrade === "fitting") {
             const height = h.masonry
-                ? 500
+                ? limit
                 : Math.max(0.11, (h.work / duration) * (kind === "gate" ? 5.6 : 3.6));
             const courses = h.masonry ? hp : 3;
             if (kind === "gate")
@@ -1710,7 +1714,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             });
         }
         if (kind === "gate" && hp) {
-            for (const p of panels(h, angle, opening(h, subtick)))
+            for (const p of panels(h, angle, conversion?.door && !h.hp ? 1 : opening(h, subtick)))
                 model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
         }
         finishPlot();
