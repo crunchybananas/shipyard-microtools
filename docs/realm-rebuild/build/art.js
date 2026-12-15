@@ -989,7 +989,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
@@ -1125,8 +1125,18 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 limit: 500,
             });
     for (const h of s.sites) {
-        if (hidden?.has(h.id))
+        const visible = opacity?.get(h.id) ?? 1;
+        if (visible === 0 || (!opacity && hidden?.has(h.id)))
             continue;
+        const begin = instances.length, geometry = data.length;
+        const finishPlot = () => {
+            if (visible < 1) {
+                for (let i = begin; i < instances.length; i++)
+                    instances[i].dissolve = 1 - visible;
+                if (visible <= 0.5)
+                    data.length = geometry;
+            }
+        };
         const { x, z, kind, hp } = h;
         if (h.id === selected)
             outline(h, 0x1ffda77);
@@ -1165,6 +1175,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     limit: 500,
                     lift: i >= 4 ? 0.506 : 0.01,
                 });
+            finishPlot();
             continue;
         }
         const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
@@ -1391,6 +1402,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             for (const p of panels(h, angle, opening(h, subtick)))
                 model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
         }
+        finishPlot();
     }
     for (const p of paving)
         cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);

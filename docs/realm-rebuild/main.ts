@@ -12,6 +12,8 @@ import { Layout, layoutReport, type Brush } from "./layout.js";
 import { workList } from "./projects.js";
 import {
   sceneTarget,
+  foreground,
+  ForegroundFade,
   cutaway,
   streetView,
   crossingView,
@@ -121,6 +123,7 @@ let returnGate:
   | { id: number; prior: typeof cam; view: typeof cam; auto: boolean }
   | undefined;
 let screened: Set<number> | undefined;
+const freeView = new ForegroundFade();
 function reset() {
   returnGate = undefined;
   traffic = false;
@@ -2114,6 +2117,17 @@ function ui(now: number) {
       pointerRay(innerWidth / 2, innerHeight / 2).eye,
     );
   }
+  const free = !screened && !follow && !priorView && !traffic;
+  freeView.update(
+    s,
+    now,
+    free && cam.dist < 18
+      ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
+      : free && freeView.opacity.size
+        ? new Set()
+        : undefined,
+  );
+  if (freeView.hidden.size) screened = freeView.hidden;
   if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
     journeys.draw(
       s,
@@ -2148,6 +2162,7 @@ function ui(now: number) {
     streetQuote,
     gateChange,
     screened,
+    free ? freeView.opacity : undefined,
   );
   return list;
 }
@@ -2260,6 +2275,7 @@ function frame(now: number) {
     follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined,
     draft,
     screened,
+    screened === freeView.hidden,
   );
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);

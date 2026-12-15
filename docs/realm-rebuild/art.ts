@@ -1319,6 +1319,7 @@ export function animate(
   street?: StreetGuide,
   gateChange?: GateChange,
   hidden?: ReadonlySet<number>,
+  opacity?: ReadonlyMap<number, number>,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1467,7 +1468,17 @@ export function animate(
         limit: 500,
       });
   for (const h of s.sites) {
-    if (hidden?.has(h.id)) continue;
+    const visible = opacity?.get(h.id) ?? 1;
+    if (visible === 0 || (!opacity && hidden?.has(h.id))) continue;
+    const begin = instances.length,
+      geometry = data.length;
+    const finishPlot = () => {
+      if (visible < 1) {
+        for (let i = begin; i < instances.length; i++)
+          instances[i].dissolve = 1 - visible;
+        if (visible <= 0.5) data.length = geometry;
+      }
+    };
     const { x, z, kind, hp } = h;
     if (h.id === selected) outline(h, 0x1ffda77);
     if (kind === "mill") {
@@ -1504,6 +1515,7 @@ export function animate(
           limit: 500,
           lift: i >= 4 ? 0.506 : 0.01,
         });
+      finishPlot();
       continue;
     }
     const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
@@ -1812,6 +1824,7 @@ export function animate(
       for (const p of panels(h, angle, opening(h, subtick)))
         model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
     }
+    finishPlot();
   }
   for (const p of paving) cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
   for (const p of plans) {

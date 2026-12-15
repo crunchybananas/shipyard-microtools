@@ -3,7 +3,7 @@ import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js"
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget, cutaway, streetView, crossingView, laneCutaway, } from "./picking.js";
+import { sceneTarget, foreground, ForegroundFade, cutaway, streetView, crossingView, laneCutaway, } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
@@ -21,6 +21,7 @@ let traffic = false;
 let priorView;
 let returnGate;
 let screened;
+const freeView = new ForegroundFade();
 function reset() {
     returnGate = undefined;
     traffic = false;
@@ -1955,6 +1956,14 @@ function ui(now) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         screened = laneCutaway(s, p, pointerRay(innerWidth / 2, innerHeight / 2).eye);
     }
+    const free = !screened && !follow && !priorView && !traffic;
+    freeView.update(s, now, free && cam.dist < 18
+        ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
+        : free && freeView.opacity.size
+            ? new Set()
+            : undefined);
+    if (freeView.hidden.size)
+        screened = freeView.hidden;
     if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
         journeys.draw(s, h, gateChange?.detour ?? [], people, project, pins, !traffic);
     else
@@ -1966,7 +1975,7 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
     return list;
 }
 const { styles, ...icons } = buildingIcons();
@@ -2069,7 +2078,7 @@ function frame(now) {
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft, screened);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft, screened, screened === freeView.hidden);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

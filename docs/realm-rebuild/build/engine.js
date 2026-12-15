@@ -23,7 +23,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold,limestone;
+uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff,dissolve;uniform bool preview,inFocus,gatePreview,cold,limestone;
 uniform highp int mode;
 uniform highp sampler2D paths,oldRoad,grooves;
 float wheelWear(vec2 p){return texture(grooves,(p+vec2(23.5,11.5))/vec2(48.,36.)).r;}
@@ -65,7 +65,7 @@ flat out float canopy;
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
- P=p;N=n;canopy=1.;
+ P=p;N=n;canopy=1.-dissolve;
  // Negative hinge identifies a coat. Flare the panels over the moving knees.
  if(hinge.z<0. && p.y<.645){
    float leg=mix(hinge.x,hinge.y,smoothstep(-.09,.09,p.x));
@@ -846,6 +846,8 @@ function drawAll(meshes, shadow = false) {
         if (shadow && m.preview)
             continue;
         pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.reaped, m.preview, m.hinge, m.bend, m.focus, m.coat);
+        if (m.dissolve)
+            gl.uniform1f(loc("dissolve"), m.dissolve);
         if (m.cold)
             gl.uniform1i(loc("cold"), 1);
         if (m.galleryY)
@@ -857,6 +859,8 @@ function drawAll(meshes, shadow = false) {
             gl.uniform1i(loc("limestone"), 0);
         if (m.galleryY)
             gl.uniform1f(loc("galleryY"), 0);
+        if (m.dissolve)
+            gl.uniform1f(loc("dissolve"), 0);
         if (m.cold)
             gl.uniform1i(loc("cold"), 0);
     }
@@ -1035,7 +1039,7 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
     instances.length = 0;
     return canvas.toDataURL();
 }
-export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden) {
+export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false) {
     if (watch)
         gl.uniform4f(loc("watching"), watch.x, deck(watch.z) + 0.92, watch.z, 1);
     else
@@ -1111,7 +1115,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     drawAll(meshes);
     drawSmoke(state, hidden);
     // A selected wall's crossing plan stays legible beneath roofs and arches.
-    if (guide.count && !hidden) {
+    if (guide.count && (!hidden || freeOrbit)) {
         gl.disable(gl.DEPTH_TEST);
         gl.uniform1i(loc("mode"), 3);
         guide.draw();

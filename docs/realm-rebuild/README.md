@@ -17,6 +17,14 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes a manual snapshot on this browser origin. Refresh, then **Load** to open it. Tap the worker count and choose **Saves** to return to an earlier version.
 
+## Street-level orbit
+
+[Street view across the crofts](street-orbit.jpg)
+
+Zoom in and center the building or street you want to inspect. When a nearer structure crosses the line of sight, it fades over about 155 ms. Once it is more than halfway faded, you can tap through to the visible structure. Orbit away or zoom out to show it again. Buildings retain their footprints and workers keep their routes. **Follow** and **Inspect** use their own camera rules.
+
+Run `node orbit.mjs --shot` with the local server to exercise mouse and touch selection from close views. `node sightlines.mjs` compares plot selection across two settlements, 32 bearings and four distances. The tests aim at the plot centers. Details off center, towers and other villagers can still obscure parts of a building.
+
 ## Save history
 
 [Desktop history](history-1280.jpg) · [Phone history](history-390.jpg)

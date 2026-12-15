@@ -5049,3 +5049,5 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Harvest target, incoming cart loads, automatic restart, reserve, pause and guild priorities passed",
   );
 }
+
+await import("./sightlines.mjs");

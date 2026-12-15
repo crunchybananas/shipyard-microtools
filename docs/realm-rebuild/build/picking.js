@@ -232,6 +232,79 @@ export function crossingView(s, id, yaw) {
         from = p;
     }
 }
+// Short free orbits can put the camera inside a neighbour. Test the
+// segment from the eye to the lower part of the subject.
+// Keep the plot beneath the orbit centre intact, even at very low pitch.
+export function foreground(s, focus, eye) {
+    const ids = new Set();
+    if (focus.dist >= 18)
+        return ids;
+    const { x, z, dist } = focus;
+    const y = deck(z) + 0.62;
+    const ray = { eye, d: [x - eye[0], y - eye[1], z - eye[2]] };
+    const stop = 1 - Math.min(0.36, 1.55 / dist);
+    for (const h of s.sites) {
+        if (h.kind === "farm" || (!h.work && !h.repair))
+            continue;
+        const fence = edge(h);
+        const dx = Math.abs(h.x - x), dz = Math.abs(h.z - z);
+        if (fence
+            ? h.vertical
+                ? dx < 1.32 && dz < 3.46
+                : dz < 1.32 && dx < 3.46
+            : Math.max(dx, dz) < 2.32)
+            continue;
+        const high = {
+            home: houses[h.paint & 3].height,
+            hall: 10.76,
+            mill: 8.36,
+            market: h.bakery ? 5.67 : 4.4,
+            wood: 4.46,
+            quarry: 4.64,
+            gate: h.masonry ? 5.32 : 6.21,
+            wall: h.masonry ? 3.76 : 2.68,
+        }[h.kind];
+        const cap = high * (h.repair ? 1 : h.work / duration);
+        const thickness = h.kind === "gate" ? 1.14 : 0.96;
+        const half = fence ? (h.vertical ? thickness : 3.05) : 2.13;
+        const depth = fence ? (h.vertical ? 3.05 : thickness) : 2.13;
+        if (hit(ray, h.x, h.z, 0, cap, half, depth) < stop ||
+            (h.kind === "mill" &&
+                hit(ray, h.x, h.z + shaft.reach, 2.22, 8.88, 3.28, 0.23) < stop))
+            ids.add(h.id);
+    }
+    return ids;
+}
+// The same coverage threshold controls hit testing and small details
+// like lanterns. Never carry a half-faded plot into another saved world.
+export class ForegroundFade {
+    world;
+    last = 0;
+    opacity = new Map();
+    hidden = new Set();
+    update(s, now, blocked) {
+        this.hidden.clear();
+        if (this.world !== s || !blocked)
+            this.opacity.clear();
+        this.world = s;
+        const progress = Math.min(1, Math.max(0, (now - this.last) / 155));
+        this.last = now;
+        if (!blocked)
+            return;
+        for (const id of blocked)
+            if (!this.opacity.has(id))
+                this.opacity.set(id, 1);
+        for (const [id, old] of this.opacity) {
+            const next = Math.max(0, old + (blocked.has(id) ? -progress : progress));
+            if (next >= 1 && !blocked.has(id))
+                this.opacity.delete(id);
+            else
+                this.opacity.set(id, next);
+            if (next <= 0.5)
+                this.hidden.add(id);
+        }
+    }
+}
 // Street-level tracking looks under the lintel. Keep the gate and walls
 // intact, removing just the buildings between the camera and the traveller.
 export function laneCutaway(s, p, eye) {
