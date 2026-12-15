@@ -173,7 +173,7 @@
       max-width: 98vw;
     }
     footer .lot {
-      width: min(90px, calc((98vw - 52px) / 7));
+      width: min(90px, calc((98vw - 52px) / 8));
       padding: 4px 2px 8px;
       font:
         15px Georgia,
@@ -340,7 +340,7 @@
         min-width: 30px;
       }
       footer .lot {
-        width: calc((98vw - 21px) / 7);
+        width: calc((98vw - 23px) / 8);
         padding: 3px 0 6px;
         font-size: 12px;
       }
@@ -358,6 +358,11 @@
     @media (max-width: 410px) {
       #hall span {
         display: none;
+      }
+    }
+    @media (max-width: 390px) {
+      footer .lot {
+        font-size: 10px;
       }
     }
     @media (max-width: 350px) {
@@ -400,7 +405,7 @@
         padding: 5px 11px;
       }
       footer .lot {
-        width: min(68px, calc((98vw - 21px) / 7));
+        width: min(68px, calc((98vw - 23px) / 8));
         font-size: 12px;
         padding: 2px 0 5px;
       }
@@ -566,12 +571,14 @@
     <footer>
       <button id="home">Cottage</button><button id="farm">Croft</button
       ><button id="wood" aria-label="Woodyard">Yard</button
-      ><button id="market">Market</button
+      ><button id="quarry">Quarry</button><button id="market">Market</button
       ><button id="hall" aria-label="Guildhall">Guild<span>hall</span></button
       ><button id="wall">Wall</button><button id="gate">Gate</button>
       <button id="trace">Trace</button><button id="undo">Undo</button
       ><button id="gates">Gates</button> <button id="enclose">Enclose</button
-      ><button id="redraw">Redraw</button><button id="fitGate">Fit gate</button
+      ><button id="redraw">Redraw</button
+      ><button id="masonry">Masonry · 1 stone</button
+      ><button id="fitGate">Fit gate</button
       ><button id="less" aria-label="Shorten wall">−</button
       ><button id="more" aria-label="Extend wall">+</button
       ><button id="rotate">Rotate</button>

@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
  if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
@@ -567,3 +568,160 @@ for x,z,h in [(.72,-1.35,4.91),(1.46,-.91,3.6),(.92,-.36,2.71)]:
    c=tint([0x547239,0x648937,0x94a533,0xabbb41][j//2],random.uniform(.84,1.15))
    sweep([[(u+sin(d+k*pi*.4)*b*r,y+e*r+random.uniform(-.081,.081),v+cos(d+k*pi*.4)*b*r) for k in range(5)] for e,b in [(-.54,.54),(0,1),(.65,.59),(1.22,.14)]],c)
 bake('grove',0)
+
+# Valley limestone. The break follows mortar joints. Separate courses let
+# the renderer dislodge whole stones without clipping triangles in half.
+def limestone(x,y,z,w,h,d,accent=0):
+    col=random.choice([0xa49983,0x978e82,0xb1a48d,0x978775,0x8e8882,0x8d8475])
+    def ring(t):
+        return [(x+u*w+random.uniform(-.014,.014),y+t*h+random.uniform(-.008,.008),z+v*d+random.uniform(-.012,.012))
+                for u,v in [(-.5,.39),(-.42,.5),(.43,.5),(.5,.43),(.5,-.42),(.43,-.5),(-.42,-.5),(-.5,-.41)]]
+    sweep([ring(0),ring(1)],accent or col)
+for hp in range(4):
+    start()
+    # Use the same ashlar bonds in every condition.
+    for j in range(10):
+        n=[8,9,7,9,8][j%5]
+        w=6/n
+        for k in range(n):
+            x=(k+.5)*w-3
+            threshold=0 if abs(x)>1.67+j*.083 else 1 if j<=3+(k%3) else 2 if j<8 or abs(x-.18)>(j-7)*.58 else 3
+            if threshold==hp:
+                limestone(x,j*.288,0,w-.009,.284,1.06-j*.017,0x6f6966 if j==0 else 0)
+    if hp==3:
+        for k in range(9):
+            limestone((k-4)*.667,2.88,0,.66,.164,1.04,0xcbbda2)
+        for k in [-2,-1,0,1,2]:
+            x=k*1.27
+            limestone(x,3.05,0,.74,.41,.912)
+            limestone(x,3.46,0,.79,.121,.993,0xc4af91)
+    bake("ashlar"+str(hp),.012)
+
+start()
+for k in range(39):
+    a=k*2.39
+    x=sin(a)*(1.41+.42*random.random())
+    z=cos(a)*random.uniform(.13,.92)
+    limestone(x,.022,z,.14+random.random()*.28,.05+.041*x*x,.16+random.random()*.201)
+bake("rubble",.012)
+
+# Gate piers and an arch laid in radial stone courses.
+start()
+for side in [-1,1]:
+    x=side*2.44
+    for j in range(15):
+        y=j*.31
+        if j%2==0:
+            limestone(x,y,0,1.11,.303,1.54)
+        else:
+            for sign in [-1,1]:
+                limestone(x+.278*sign,y,0,.545,.301,1.54)
+        if j in [0,1,9,13]:
+            limestone(x,y,0,1.17,.307,1.67,0x77695d)
+    for z in [-1,1]:
+        for j in range(8):
+            limestone(x,j*.309,z*.84,.58,.3,.44-.019*j)
+        limestone(x,2.49,z*.79,.72,.16,.56,0xc7b393)
+        board(x,3.013,z*.79,.104,.754,.071,0x362526)
+        board(x,3.232,z*.79,.334,.113,.074,dark)
+for j in range(16):
+    def archstone(a,r,z):
+        return (r*cos(a),2.56+sin(a)*r*.66,z)
+    a=j*pi/16+.002
+    b=(j+1)*pi/16-.002
+    sweep([[archstone(a,1.81,z),archstone(a,2.32,z),archstone(b,2.32,z),archstone(b,1.81,z)]
+         for z in [-.834,.834]],0xc2b396 if j%2 else 0xd2bf99)
+# The back of the arch leaves the original two swinging oak leaves visible.
+for j in range(10):
+    x=(j-4.5)*.38
+    y=2.59+1.30*math.sqrt(max(0,1-(x/1.91)**2))
+    limestone(x,y,0,.378,4.65-y,1.41)
+for k in range(10):
+    limestone((k-4.5)*.6,4.66,0,.593,.222,1.98,0xceb999)
+    for z in [-.79,.79]:
+        limestone((k-4.5)*.6,4.38,z,.24,.32,.34,0x75685a)
+for sign in [-1,1]:
+    z=sign*1.05
+    board(0,3.63,z,1.02,1.062,.072,red)
+    for side in [-1,1]:
+        beam((side*.446,4.03,z+sign*.06),(0,3.75,z+sign*.06),.07,.066,gold)
+        board(.45*side,3.64,z+sign*.06,.054,1.05,.044,gold)
+    beam((-.69,4.67,z),(.69,4.67,z),.11,.111,wood)
+bake("stonegate",.01)
+for hp in [1,2,3]:
+    start()
+    for k in [-3,-2,-1,0,1,2,3]:
+        if [1,2,3,3,2,3,1][k+3]!=hp:continue
+        for z in [-.621,.621]:
+            limestone(k*.881,4.89,z,.565,.54,.566)
+            limestone(k*.881,5.43,z,.634,.123,.671,0xc3b192)
+    bake("crest"+str(hp),.01)
+
+# A cut block is carried on a short leather sling.
+start()
+limestone(0,.855,.426,.552,.246,.298,0xb0a48d)
+for x in [-.143,.143]:
+    board(x,.842,.426,.045,.271,.312,wood)
+    board(x,.914,.587,.047,.065,.026,0xcf9c45)
+bake("cutstone",.012)
+start()
+for j in range(2): limestone((j-.5)*.33,.021,0,.318,.293,.416)
+limestone(0,.318,0,.513,.182,.372)
+bake("stockstone",.009)
+
+# Quarry, lifting frame and treadwheel. Origin of the wheel lies on its axle.
+start()
+for k in range(20):
+    a=k*2.39
+    x=cos(a)*1.74;z=sin(a)*1.66
+    limestone(x,.016,z,random.uniform(.41,.82),random.uniform(.12,.44),random.uniform(.35,.7))
+for j in range(6):
+    for i in range(6):
+        x=-1.55+i*.62
+        h=.277*j
+        limestone(x,h,-1.48+.28*sin(i*.8),.618,.293,1.42-.136*j)
+for k in range(8):
+    x=-1.43+.402*k
+    limestone(x,1.685,-1.42,.375,.25+.22*cos(k*2),.56)
+for x in [-1.25,.32]:
+    for k in [-1,1]:
+        board(x,.281,k*.677,.216,3.04,.203,wood)
+        beam((x,.39,k*.881),(x,3.47,0),.184,.189,oak)
+        for y in [.38,2.81]:
+            board(x,y,k*.677,.254,.156,.264,iron)
+    board(x,3.19,0,.27,.239,1.816,wood)
+    board(x,1.644,0,.28,.264,1.78,wood)
+    beam((x,3.43,0),(x,4.26,-.28),.216,.23,wood)
+beam((-1.62,1.78,0),(.61,1.78,0),.21,.218,iron)
+beam((-1.69,3.36,0),(1.52,4.09,0),.229,.243,oak)
+beam((.31,2.66,0),(1.344,4.02,0),.156,.161,wood)
+beam((-.467,3.26,0),(-.467,4.61,0),.205,.215,wood)
+for z in [-.084,.084]:
+    beam((-.47,4.53,z),(1.43,4.15,z),.031,.03,cream)
+    beam((-.47,4.53,z),(-1.61,3.43,z),.031,.03,cream)
+    beam((1.337,4.06,z),(1.337,3.91,z),.223,.114,iron)
+for j in range(9):
+    board(-1.473,.37+j*.32,.76,.55,.075,.125,ash)
+for side in [-1,1]:
+    board(-1.47+side*.25,.08,.74,.081,3.18,.112,oak)
+for i in range(16):
+    x=1.097+.547*sin(i*1.91)
+    z=.667+.821*cos(i*1.91)
+    limestone(x,.079,z,.24,.18+random.random()*.205,.24)
+for i in range(3):
+    limestone(-.075,.064+i*.303,1.386,.859,.284,.579)
+barrel(-.991,.04,1.41)
+bake("quarry",.011)
+start()
+for j in range(24):
+    a=j*pi/12
+    b=a+pi/12
+    def rim(x,a,r):
+        return (x,sin(a)*r,cos(a)*r)
+    beam(rim(-.495,a,1.09),rim(.495,a,1.09),.208,.096,tint(oak,random.uniform(.78,1.28)))
+    for side in [-1,1]:
+        beam(rim(side*.475,a,1.12),rim(side*.475,b,1.12),.144,.122,wood)
+        if j%3==0:
+            beam((side*.475,0,0),rim(side*.475,a,1.097),.116,.104,ash)
+            beam(rim(side*.475,a,1.145),rim(side*.475,b,1.145),.162,.132,iron)
+bake("wheel",.008)

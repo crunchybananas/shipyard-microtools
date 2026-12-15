@@ -625,6 +625,19 @@ await Promise.all(
     "wall2",
     "farm",
     "wood",
+    "quarry",
+    "wheel",
+    "cutstone",
+    "stockstone",
+    "stonegate",
+    "rubble",
+    "ashlar0",
+    "ashlar1",
+    "ashlar2",
+    "ashlar3",
+    "crest1",
+    "crest2",
+    "crest3",
     "grove",
     "bundle",
     "basket",
@@ -737,13 +750,22 @@ export function buildingIcons() {
   model("grove", 0, 0);
   model("bundle", 0, 0);
   const wood = icon("wood", 8.1, 2.25);
+  instances.push({
+    mesh: kit.get("wheel")!,
+    x: -0.47,
+    z: 0,
+    angle: 0,
+    lift: 1.78,
+    limit: 500,
+  });
+  const quarry = icon("quarry", 8.3, 2.2);
   const market = icon("market", 6.78, 1.54);
   const hall = icon("hall", 12.85, 4.82);
   const wall = icon("wall2", 6.77, 1.29);
   model("leaf2", -1.89, 0, 0.28);
   model("leaf2", 1.89, 0, Math.PI - 0.28);
   const gate = icon("gate", 8.07, 2.74);
-  return { home, wood, farm, market, hall, wall, gate };
+  return { home, wood, quarry, farm, market, hall, wall, gate };
 }
 function outline(p: Plan, c: number) {
   const a = edge(p) && p.vertical ? 0.38 : 2.94,
@@ -982,7 +1004,7 @@ function yard(s: State, h: State["sites"][number], angle: number) {
       : Math.ceil((0.86 - pct) * 3);
   if (stock > 0)
     fit(
-      "stack" + stock,
+      h.upgrade ? "stockstone" : "stack" + stock,
       h.kind === "gate" || h.fittingGate ? 2 : 0,
       narrow ? -0.93 : -2.32,
     );
@@ -1153,10 +1175,10 @@ function storm(h: State["sites"][number], angle: number, t: number) {
     strike.at = h.hp < strike.hp ? t : -10;
     strike.hp = h.hp;
   }
-  if (h.hp === 2) return;
-  if (h.hp === 0)
+  if (h.hp === (h.masonry ? 3 : 2)) return;
+  if (h.hp === 0 && (!h.masonry || h.kind === "gate"))
     model(h.kind === "gate" ? "sunderedGate" : "sunderedWall", h.x, h.z, angle);
-  else if (h.kind === "wall") {
+  else if (h.kind === "wall" && !h.masonry) {
     model("fracture", h.x, h.z, angle);
     model("footing", h.x, h.z, angle);
   }
@@ -1182,7 +1204,13 @@ function storm(h: State["sites"][number], angle: number, t: number) {
       height + r * Math.sin(spin),
       p[2] + r * Math.sin(id),
     ];
-    beam(p, q, 0.022 + 0.018 * (i % 3), i % 2 ? 0xe2a25a : wood, 0.031);
+    beam(
+      p,
+      q,
+      (h.masonry ? 0.08 : 0.022) + 0.018 * (i % 3),
+      h.masonry ? 0x9d9282 : i % 2 ? 0xe2a25a : wood,
+      h.masonry ? 0.096 : 0.031,
+    );
   }
 }
 // Brass-and-copper bracket lantern, origin at the burning wick.
@@ -1464,6 +1492,15 @@ export function animate(
     if (h.id === selected) outline(h, 0x1ffda77);
     if (kind === "mill") {
       model("mill", x, z);
+      for (let i = 0; i < Math.min(s.stone, 8); i++)
+        instances.push({
+          mesh: kit.get("stockstone")!,
+          x: x - 2.08,
+          z: z - 1.18 + (i % 4) * 0.46,
+          angle: 0,
+          limit: 500,
+          lift: i >= 4 ? 0.506 : 0.01,
+        });
       continue;
     }
     const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
@@ -1485,22 +1522,34 @@ export function animate(
                 market: 3.4,
                 gate: 5.9,
                 wood: 3.85,
+                quarry: 4.63,
                 farm: 1.4,
               }[kind],
           );
-    model(
-      kind === "wall"
-        ? hp === 2
-          ? "wall2"
-          : "wall0"
-        : kind === "home"
-          ? "cottage" + (h.paint & 3)
-          : kind,
-      x,
-      z,
-      angle,
-      limit,
-    );
+    if (h.masonry || h.upgrade === "fitting") {
+      const height = h.masonry
+        ? 500
+        : Math.max(0.11, (h.work / duration) * (kind === "gate" ? 5.6 : 3.6));
+      const courses = h.masonry ? hp : 3;
+      if (kind === "gate") model("stonegate", x, z, angle, height);
+      else if (h.masonry && hp === 0) model("rubble", x, z, angle);
+      for (let i = kind === "gate" ? 1 : 0; i <= courses; i++)
+        model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
+    }
+    if (!h.masonry)
+      model(
+        kind === "wall"
+          ? hp === 2
+            ? "wall2"
+            : "wall0"
+          : kind === "home"
+            ? "cottage" + (h.paint & 3)
+            : kind,
+        x,
+        z,
+        angle,
+        limit,
+      );
     if (kind === "hall" && complete(h)) {
       for (const side of [-1, 1])
         for (const [period, radius] of [
@@ -1521,6 +1570,52 @@ export function animate(
         }
       const tip: V = [x + 1.38, 10.38, z + Math.sin(t * 2.4) * 0.167];
       tri([x, 10.56, z], [x, 9.98, z], tip, 0xc63828);
+    }
+    if (kind === "quarry" && complete(h)) {
+      const cutter = s.workers.find(
+        (w) => w.job === h.id && w.phase === "Cutting stone",
+      );
+      const progress = cutter ? (cutter.time + subtick) / 50 : 0;
+      const pulley = progress * Math.PI * 2;
+      const c = Math.cos(angle),
+        d = Math.sin(angle);
+      instances.push({
+        mesh: kit.get("wheel")!,
+        x: x - 0.47 * c,
+        z: z - 0.47 * d,
+        angle,
+        lift: 1.78,
+        swing: pulley,
+        limit: 500,
+      });
+      const y = 0.63 + 1.49 * Math.sin(progress * Math.PI);
+      const crane = (u: number, y: number, v: number): V => [
+        x + u * c - v * d,
+        y,
+        z + u * d + v * c,
+      ];
+      for (const k of [-1, 1]) {
+        beam(
+          crane(1.34, 4, k * 0.076),
+          crane(1.34, y + 0.65, k * 0.2),
+          0.034,
+          linen,
+        );
+        beam(
+          crane(1.34, y + 0.65, k * 0.2),
+          crane(1.34, y + 0.13, k * 0.24),
+          0.044,
+          wood,
+        );
+      }
+      instances.push({
+        mesh: kit.get("stockstone")!,
+        x: x + 1.34 * c,
+        z: z + 1.34 * d,
+        angle,
+        limit: 500,
+        lift: y,
+      });
     }
     if (kind === "wood" && complete(h)) {
       const growth = Math.max(0.18, 1 - (0.82 * (h.ready - s.tick)) / 480);
@@ -1550,7 +1645,7 @@ export function animate(
       gates.set(h.id, openness);
       for (const i of [-1, 1])
         model(
-          "leaf" + hp,
+          "leaf" + Math.min(2, hp),
           x + Math.cos(angle) * 1.89 * i,
           z + Math.sin(angle) * 1.89 * i,
           angle + (i === 1 ? Math.PI : 0) - (i * openness * Math.PI) / 2,
@@ -1591,6 +1686,16 @@ export function animate(
           });
         }
       }
+      if (p.kind === "quarry")
+        instances.push({
+          mesh: kit.get("wheel")!,
+          x: p.x - 0.47,
+          z: p.z,
+          angle: 0,
+          lift: 1.78,
+          limit: 500,
+          preview: true,
+        });
       if (p.kind === "home") {
         const dir = (d: number, k: number): V => [
           p.x - Math.sin(angle) * d + Math.cos(angle) * k,
@@ -1640,6 +1745,8 @@ export function animate(
     const carry = !!w.timber;
     const reap = w.phase === "Harvesting";
     const work =
+      w.phase === "Cutting stone" ||
+      w.phase === "Loading stone" ||
       w.phase === "Cutting poles" ||
       w.phase === "Loading timber" ||
       w.phase === "Building" ||
@@ -1702,7 +1809,7 @@ export function animate(
     }
     part("person" + (w.id - 1), 0, 0, 0);
     const stroke = Math.sin((s.tick + subtick) * 0.47);
-    const push = carry || w.cargo;
+    const push = carry || w.cargo || w.stone;
     const sa = -0.81 + 0.44 * stroke,
       ea = -0.62 + 0.17 * stroke;
     for (const i of [-1, 1]) {
@@ -1739,6 +1846,8 @@ export function animate(
         0.048,
       );
     }
+    if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
+      part("cutstone", 0, 0, 0);
     if (w.cargo) part("basket", 0, 0, 0);
     if (carry) {
       const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;

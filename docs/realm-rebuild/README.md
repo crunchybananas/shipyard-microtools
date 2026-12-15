@@ -9,7 +9,7 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
 2. Pick **Cottage**, **Croft**, **Yard** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
 3. Use **Wall** on the boundary of a lot. The plus button extends a run east or south. Rotate or press R to turn 90 degrees. Leave a section free for a **Gate**. Gate leaves start open.
-4. Select a gate to open or close it. **Cross** tests actual access. **Storm** damages one selected section. Two storms create a breach. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
+4. Select a gate to open or close it. **Cross** tests actual access. **Storm** damages one selected section. Two storms breach timber. Stone takes three. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
@@ -27,11 +27,23 @@ Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
-Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers both grain and timber. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
+Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers grain, timber and stone. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
 
 ![Cut timber ready for three crews](woodyard.jpg)
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
+
+## Quarry and masonry
+
+Build a **Quarry** and watch the treadwheel turn as a worker cuts a block. Each load adds one stone when it reaches the mill. Crews aim to keep eight free blocks in stock. Select a completed wall or gate and choose **Masonry · 1 stone** to reserve one block. A mason collects it, carries it to the section and builds up the new stone courses. The old passage stays open or closed during construction. A finished gate keeps its setting.
+
+Removing the section before pickup releases the reservation. Canceling during transport sends the block back to the mill. A block already fitted into the wall is spent. A mason cut off from the site can return the block to the mill for the same job. Reopen the path to resume. A stranded quarry worker keeps the load until a path opens.
+
+**Storm** progressively strips the battlements and stonework. The third strike leaves rubble and a passable gap. **Repair** reuses the fallen stone with a fresh timber delivery, even if the quarry is gone. **Fit gate** preserves stonework.
+
+[Quarry at work](quarry.jpg) · [Completed gate and walls](stonewall.jpg) · [Damaged stonework](chipped.jpg) · [Reopened passage after reload](stonegap.jpg)
+
+Run `node quarry.mjs --shot` against the local server to repeat the touch sequence in Chrome and refresh these images. Rebuild only the quarry and masonry models with `blender -b -t 4 -P models/craft.py -- --stone-only`.
 
 ## Connected districts
 

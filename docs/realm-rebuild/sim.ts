@@ -4,6 +4,7 @@ export const labels = {
   hall: "Guildhall",
   home: "Cottage",
   wood: "Woodyard",
+  quarry: "Quarry",
   farm: "Croft",
   market: "Market",
   wall: "Wall",
@@ -25,6 +26,8 @@ export type Site = Plan & {
   work: number;
   repair: boolean;
   fittingGate?: boolean;
+  masonry?: boolean;
+  upgrade?: "reserved" | "carried" | "fitting";
   exporting?: boolean;
   ready: number;
   stock: number;
@@ -32,6 +35,8 @@ export type Site = Plan & {
 };
 export const edge = (p: Plan) => p.kind === "wall" || p.kind === "gate";
 export const duration = 60;
+export const strength = (h: Site) => (h.masonry ? 3 : 2);
+export const stoneTarget = 8;
 export const toll = { x: -16, z: -34 };
 export const mill = { x: -6, z: -4 };
 const names = [
@@ -65,6 +70,7 @@ function worker(id: number, x: number, z: number) {
     cargo: 0,
     source: 0,
     timber: 0,
+    stone: 0,
     payment: 0,
     phase: "Idle",
     time: 0,
@@ -76,7 +82,11 @@ function worker(id: number, x: number, z: number) {
 type Worker = ReturnType<typeof worker>;
 function site(id: number, p: Plan, paint = 0, work = duration): Site {
   return {
-    ...p,
+    x: p.x,
+    z: p.z,
+    kind: p.kind,
+    vertical: p.vertical,
+    ...(p.facing === undefined ? {} : { facing: p.facing }),
     id,
     paint,
     work,
@@ -96,6 +106,7 @@ export function initial(seed = 935) {
     next: 3,
     revision: 0,
     grain: 8,
+    stone: 0,
     coins: 0,
     tracks: {} as Record<number, number>,
     trackVersion: 0,
@@ -109,6 +120,7 @@ export function initial(seed = 935) {
 export type State = ReturnType<typeof initial>;
 export type Action =
   | "tradeRoute"
+  | "masonry"
   | "fitGate"
   | "pave"
   | "weather"
@@ -313,7 +325,7 @@ export function accessLoss(s: State, plans: Plan[]) {
         : {
             ...h,
             work: duration,
-            hp: 2,
+            hp: h.upgrade ? 3 : strength(h),
             ...(h.fittingGate ? { kind: "gate" as const, open: true } : {}),
           },
     ),
@@ -404,6 +416,7 @@ function command(s: State, c: Order) {
     return "";
   }
   if (c.type === "remove") {
+    if (h.upgrade === "reserved") s.stone++;
     for (const w of s.workers)
       if (w.job === h.id || w.source === h.id) {
         w.job = 0;
@@ -415,6 +428,16 @@ function command(s: State, c: Order) {
   }
   if (!edge(h) || !complete(h)) return "Finish construction first";
   switch (c.type) {
+    case "masonry":
+      if (h.masonry) return "Already built in stone";
+      if (!s.stone) return "Deliver stone from a quarry first";
+      if (!reachable(s, h)) return "Open a route to the mill";
+      if (claimed(s, h)) return "Wait for the crossing to finish";
+      s.stone--;
+      h.upgrade = "reserved";
+      h.repair = true;
+      h.work = 0;
+      break;
     case "fitGate":
       if (h.kind !== "wall") return "Choose a wall";
       if (s.workers.some((w) => w.job === h.id))
@@ -434,7 +457,7 @@ function command(s: State, c: Order) {
       h.hp--;
       break;
     case "repair":
-      if (h.hp === 2) return "Already sound";
+      if (h.hp === strength(h)) return "Already sound";
       if (s.workers.some((w) => w.job === h.id))
         return "Wait for the crossing to finish";
       h.repair = true;
@@ -443,7 +466,12 @@ function command(s: State, c: Order) {
     case "cross": {
       const free = s.workers.filter(
         (w) =>
-          !w.job && !w.cargo && !w.timber && !w.payment && w.phase === "Idle",
+          !w.job &&
+          !w.cargo &&
+          !w.stone &&
+          !w.timber &&
+          !w.payment &&
+          w.phase === "Idle",
       );
       if (!free.length) return "All workers busy";
       const sides = approach(h);
@@ -521,6 +549,14 @@ function project(s: State) {
   return s.sites.find((h) => !complete(h) && !claimed(s, h) && reachable(s, h));
 }
 function service(s: State, kind?: Kind) {
+  const quarryRoom =
+    s.stone +
+      s.workers.filter(
+        (w) =>
+          (w.stone && !w.job) ||
+          ["To the quarry", "Cutting stone", "Hauling stone"].includes(w.phase),
+      ).length <
+    stoneTarget;
   const available =
     s.grain -
     2 * s.workers.filter((w) => w.phase === "Collecting grain").length;
@@ -529,8 +565,11 @@ function service(s: State, kind?: Kind) {
       (h) =>
         complete(h) &&
         h.ready <= s.tick &&
-        (!kind || h.kind === kind || (kind === "farm" && h.kind === "wood")) &&
-        ((h.kind === "wood" && h.stock <= 1) ||
+        (!kind ||
+          h.kind === kind ||
+          (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
+        ((h.kind === "quarry" && quarryRoom) ||
+          (h.kind === "wood" && h.stock <= 1) ||
           h.kind === "farm" ||
           (h.kind === "market" &&
             available >= 2 &&
@@ -580,16 +619,22 @@ function supplier(s: State, w: Worker, h: Site) {
 function take(s: State, w: Worker, h: Site) {
   w.job = h.id;
   if (!complete(h)) {
+    if (h.upgrade) {
+      phase(w, "Collecting stone");
+      return;
+    }
     w.source = supplier(s, w, h);
     phase(w, w.source ? "To the stack" : "To the mill");
   } else
     phase(
       w,
-      h.kind === "wood"
-        ? "To the grove"
-        : h.kind === "farm"
-          ? "To the croft"
-          : "Collecting grain",
+      h.kind === "quarry"
+        ? "To the quarry"
+        : h.kind === "wood"
+          ? "To the grove"
+          : h.kind === "farm"
+            ? "To the croft"
+            : "Collecting grain",
     );
 }
 // Specialists claim a matching job before general dispatch. Idle specialists
@@ -602,6 +647,7 @@ function dispatch(s: State) {
       w.phase !== "Idle" ||
       w.job ||
       w.cargo ||
+      w.stone ||
       w.timber ||
       w.payment ||
       !connected(s, position(w))
@@ -636,7 +682,13 @@ function update(s: State, w: Worker) {
   if (
     w.blocked &&
     !w.cargo &&
-    ["To the grove", "To the croft", "Collecting grain"].includes(w.phase)
+    [
+      "To the quarry",
+      "Collecting stone",
+      "To the grove",
+      "To the croft",
+      "Collecting grain",
+    ].includes(w.phase)
   )
     phase(w, "Idle");
   // When an outward market trip is cut off, send the load back to the mill
@@ -653,18 +705,29 @@ function update(s: State, w: Worker) {
     w.job = 0;
     phase(w, "Idle");
   }
+  if (
+    w.blocked &&
+    w.phase === "Carrying stone" &&
+    w.revision === s.revision &&
+    connected(s, position(w))
+  )
+    phase(w, "Restocking stone");
   if (!w.job) {
-    if (w.timber || w.cargo || w.payment) {
+    if (w.stone || w.timber || w.cargo || w.payment) {
       if (w.phase === "Idle")
         phase(
           w,
-          w.timber
-            ? "Returning timber"
-            : w.payment
-              ? "Returning crowns"
-              : "Returning grain",
+          w.stone
+            ? "Returning stone"
+            : w.timber
+              ? "Returning timber"
+              : w.payment
+                ? "Returning crowns"
+                : "Returning grain",
         );
       if (walk(s, w, [mill])) {
+        s.stone += w.stone;
+        w.stone = 0;
         s.sites[0].stock += w.timber;
         w.timber = 0;
         s.grain += w.cargo;
@@ -682,6 +745,44 @@ function update(s: State, w: Worker) {
   }
   const h = s.sites.find((h) => h.id === w.job)!;
   switch (w.phase) {
+    case "To the quarry":
+      if (walk(s, w, approach(h))) phase(w, "Cutting stone");
+      break;
+    case "Cutting stone":
+      if (++w.time >= 50) {
+        h.ready = s.tick + 200;
+        w.stone = 1;
+        phase(w, "Hauling stone");
+      }
+      break;
+    case "Hauling stone":
+      if (walk(s, w, [mill])) {
+        s.stone += w.stone;
+        h.output += w.stone;
+        w.stone = 0;
+        phase(w, "Idle");
+      }
+      break;
+    case "Collecting stone":
+      if (walk(s, w, [mill])) phase(w, "Loading stone");
+      break;
+    case "Loading stone":
+      if (++w.time >= 8) {
+        w.stone = 1;
+        h.upgrade = "carried";
+        phase(w, "Carrying stone");
+      }
+      break;
+    case "Restocking stone":
+      if (walk(s, w, [mill])) {
+        w.stone = 0;
+        h.upgrade = "reserved";
+        phase(w, "Idle");
+      }
+      break;
+    case "Carrying stone":
+      if (walk(s, w, approach(h))) phase(w, "Delivering");
+      break;
     case "To the croft":
       if (walk(s, w, approach(h))) phase(w, "Harvesting");
       break;
@@ -796,6 +897,10 @@ function update(s: State, w: Worker) {
       break;
     case "Delivering":
       if (++w.time >= 12) {
+        if (w.stone) {
+          h.upgrade = "fitting";
+          w.stone = 0;
+        }
         w.timber = 0;
         phase(w, "Building");
       }
@@ -807,6 +912,7 @@ function update(s: State, w: Worker) {
             !a.job &&
             !a.cargo &&
             !a.payment &&
+            !a.stone &&
             !a.timber &&
             a.phase === "Idle" &&
             footprint({ ...h, hp: 2 }).has(key(a.x / 5, a.z / 5))
@@ -822,7 +928,11 @@ function update(s: State, w: Worker) {
           h.open = true;
           delete h.fittingGate;
         }
-        h.hp = 2;
+        if (h.upgrade) {
+          h.masonry = true;
+          delete h.upgrade;
+        }
+        h.hp = strength(h);
         h.ready = s.tick + (h.kind === "farm" ? 200 : 0);
         h.repair = false;
         s.revision++;
@@ -870,10 +980,13 @@ export function step(s: State, c?: Order) {
 export function restore(raw: string): State {
   const s: State = JSON.parse(raw);
   // Pre-road version 2 settlements have no surface history.
+  s.stone ??= 0;
   s.tracks ??= {};
   s.trackVersion ??= 0;
   if (
     s.version !== 2 ||
+    !Number.isSafeInteger(s.stone) ||
+    s.stone < 0 ||
     typeof s.tracks !== "object" ||
     Array.isArray(s.tracks) ||
     !Number.isSafeInteger(s.trackVersion) ||
@@ -904,6 +1017,7 @@ export function restore(raw: string): State {
     w.cargo ??= 0;
     w.payment ??= 0;
     w.source ??= 0;
+    w.stone ??= 0;
     w.timber ??= Number(["Carrying timber", "Delivering"].includes(w.phase));
     w.priority ??= "General";
     if (!priorities.includes(w.priority)) throw Error("Unknown priority");
@@ -912,6 +1026,26 @@ export function restore(raw: string): State {
     h.ready ??= s.tick;
     h.output ??= 0;
     h.stock ??= 0;
+    if (
+      (h.masonry !== undefined && typeof h.masonry !== "boolean") ||
+      ((h.masonry || h.upgrade) && !edge(h)) ||
+      !Number.isInteger(h.hp) ||
+      h.hp < 0 ||
+      h.hp > strength(h)
+    )
+      throw Error("Invalid structure");
+    if (
+      h.upgrade &&
+      (!["reserved", "carried", "fitting"].includes(h.upgrade) ||
+        h.masonry ||
+        complete(h) ||
+        !h.repair ||
+        Number(h.upgrade === "carried") !==
+          s.workers.filter((w) => w.job === h.id && w.stone).length ||
+        (h.upgrade === "fitting" &&
+          !s.workers.some((w) => w.job === h.id && w.phase === "Building")))
+    )
+      throw Error("Invalid masonry job");
   }
   for (const h of s.sites) {
     if (
@@ -922,6 +1056,25 @@ export function restore(raw: string): State {
       throw Error("Invalid stock");
   }
   for (const w of s.workers) {
+    const job = s.sites.find((h) => h.id === w.job);
+    const stoneTrip =
+      w.phase === "Hauling stone"
+        ? job?.kind === "quarry"
+        : ["Carrying stone", "Delivering", "Restocking stone"].includes(w.phase)
+          ? job?.upgrade === "carried"
+          : !w.job && ["Returning", "Returning stone"].includes(w.phase);
+    if (
+      ![0, 1].includes(w.stone) ||
+      (w.stone && (!stoneTrip || w.timber || w.payment || w.cargo)) ||
+      (!w.stone &&
+        [
+          "Hauling stone",
+          "Carrying stone",
+          "Restocking stone",
+          "Returning stone",
+        ].includes(w.phase))
+    )
+      throw Error("Invalid stone trip");
     if (
       ![0, 1].includes(w.timber) ||
       (w.source &&

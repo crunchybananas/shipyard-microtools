@@ -3,7 +3,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, nextSeed, initial, capacity, bridgeOpen, guild, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
+import { designs, nextSeed, initial, capacity, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -67,6 +67,7 @@ const kinds = [
     "home",
     "farm",
     "wood",
+    "quarry",
     "market",
     "hall",
     "wall",
@@ -202,6 +203,7 @@ $("place").onclick = () => {
 for (const type of [
     "tradeRoute",
     "fitGate",
+    "masonry",
     "pave",
     "repair",
     "weather",
@@ -269,9 +271,10 @@ function tap(x, y) {
                 hall: 10.5,
                 market: 3.1,
                 wood: 3.55,
+                quarry: 4.58,
                 farm: 1.1,
                 gate: 5.3,
-                wall: 2.4,
+                wall: h.masonry ? 3.6 : 2.4,
                 mill: 6.5,
             }[h.kind];
             if (level > high * (h.repair ? 1 : h.work / 60) + 0.25)
@@ -546,6 +549,8 @@ function ui(now) {
     const blocked = jobs.filter((h) => !reachable(s, h));
     for (const k of kinds)
         $(k).hidden = !!mode || !!selected || !!follow;
+    const stoneTrade = s.stone > 0 ||
+        s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry);
     const visible = {
         place: !!mode,
         cancel: !!mode || !!selected || !!follow,
@@ -566,7 +571,8 @@ function ui(now) {
         more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
         weather: actions && !!h?.hp,
-        repair: actions && h.hp < 2,
+        repair: actions && h.hp < strength(h),
+        masonry: actions && !h.masonry && stoneTrade,
         cross: actions,
         crew: h?.kind === "hall" && complete(h),
         pave: !!quote?.cost,
@@ -574,6 +580,7 @@ function ui(now) {
     };
     for (const [id, v] of Object.entries(visible))
         $(id).hidden = !v;
+    $("masonry").disabled = !s.stone || !!bus.pending;
     $("hall").disabled = s.sites.some((h) => h.kind === "hall");
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
@@ -601,20 +608,22 @@ function ui(now) {
             s.grain +
             " grain  ·  " +
             s.coins +
-            " crowns";
+            " crowns" +
+            (stoneTrade ? " · " + s.stone + " stone" : "");
     $("status").textContent =
         now < until
             ? message
             : mode
                 ? why || labels[mode] + " · tap to position"
                 : h
-                    ? labels[h.kind] +
+                    ? (h.masonry ? "Stone " : "") +
+                        labels[h.kind] +
                         " · " +
                         (!complete(h)
                             ? Math.floor((h.work / 60) * 100) + "% built"
                             : !h.hp
                                 ? "Breached"
-                                : h.hp === 1
+                                : h.hp < strength(h)
                                     ? "Damaged"
                                     : h.kind === "gate"
                                         ? h.open
@@ -631,26 +640,28 @@ function ui(now) {
             ? "Extend with + · Trace follows corners · Enclose surrounds plots"
             : mode === "gate"
                 ? "Gates start open · Rotate to align"
-                : mode === "wood"
-                    ? "Crews cut 3 bundles here · place near future projects"
-                    : mode === "farm"
-                        ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
-                        : mode === "market"
-                            ? "Trades 2 grain for 3 crowns"
-                            : mode === "home"
-                                ? "Tap Design to change the cottage · Rotate to face the road"
-                                : blocked.length
-                                    ? "Open a gate or clear a route"
-                                    : barrier
-                                        ? "Cross tests passage · Storm damages this section"
-                                        : active.length
-                                            ? active
-                                                .map((w) => w.name + " · " + w.phase)
-                                                .slice(0, 3)
-                                                .join(" / ")
-                                            : navigator.maxTouchPoints
-                                                ? "Drag to pan · pinch to zoom · slide two fingers to turn"
-                                                : "Drag to pan · right drag to turn · scroll to zoom";
+                : mode === "quarry"
+                    ? "Bring stone to the mill to strengthen walls and gates"
+                    : mode === "wood"
+                        ? "Crews cut 3 bundles here · place near future projects"
+                        : mode === "farm"
+                            ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
+                            : mode === "market"
+                                ? "Trades 2 grain for 3 crowns"
+                                : mode === "home"
+                                    ? "Tap Design to change the cottage · Rotate to face the road"
+                                    : blocked.length
+                                        ? "Open a gate or clear a route"
+                                        : barrier
+                                            ? "Cross tests passage · Storm damages this section"
+                                            : active.length
+                                                ? active
+                                                    .map((w) => w.name + " · " + w.phase)
+                                                    .slice(0, 3)
+                                                    .join(" / ")
+                                                : navigator.maxTouchPoints
+                                                    ? "Drag to pan · pinch to zoom · slide two fingers to turn"
+                                                    : "Drag to pan · right drag to turn · scroll to zoom";
     if (h && actions) {
         const tester = active.find((w) => w.job === h.id);
         const path = !passage
@@ -667,11 +678,13 @@ function ui(now) {
     }
     if (h && !complete(h) && now >= until) {
         const crew = s.workers.find((w) => w.job === h.id && w.phase !== "Clearing");
-        const action = h.fittingGate
-            ? "Fitting gate"
-            : h.repair
-                ? "Repairing"
-                : labels[h.kind];
+        const action = h.upgrade
+            ? "Laying stone"
+            : h.fittingGate
+                ? "Fitting gate"
+                : h.repair
+                    ? "Repairing"
+                    : labels[h.kind];
         const state = !reachable(s, h) && !h.work
             ? "No route to mill"
             : crew
@@ -696,10 +709,29 @@ function ui(now) {
                     : "Scaffolding comes down as work finishes"
             : !reachable(s, h)
                 ? "Open a gate or clear a route"
-                : "White flag · queued / Gold · fetching timber / Green · unloading";
+                : h.upgrade
+                    ? "Reserved one load at the mill · access stays unchanged"
+                    : "White flag · queued / Gold · fetching timber / Green · unloading";
     }
     if (h && complete(h) && now >= until) {
         const courier = s.workers.find((w) => w.job === h.id);
+        if (h.masonry)
+            $("status").textContent += " · " + h.hp + "/3";
+        if (h.kind === "quarry") {
+            const remaining = Math.ceil((h.ready - s.tick) / hz);
+            $("status").textContent =
+                "Quarry · " +
+                    (courier
+                        ? courier.phase
+                        : s.stone >= stoneTarget
+                            ? "Mill stocked"
+                            : remaining > 0
+                                ? "Ready in " + remaining + "s"
+                                : "Awaiting crew") +
+                    " · " +
+                    h.output +
+                    " delivered";
+        }
         if (h.kind === "wood") {
             const remaining = Math.ceil((h.ready - s.tick) / hz);
             const held = reserved(s, h);
@@ -845,9 +877,11 @@ function ui(now) {
             ? w.cargo + " grain"
             : w.payment
                 ? w.payment + " crowns"
-                : w.timber
-                    ? "Timber"
-                    : "";
+                : w.stone
+                    ? "Cut stone"
+                    : w.timber
+                        ? "Timber"
+                        : "";
         $("status").textContent =
             w.name + " · " + (w.blocked ? "Waiting for access" : w.phase);
         $("hint").textContent = [

@@ -923,3 +923,131 @@ import { accessLoss, reason, reachable } from "./build/sim.js";
     "2,256 post pairs passed. Forecast matched two closed gates, saved breach, repair and extension",
   );
 }
+
+// Stone is credited at the mill, held for one job, then consumed on site.
+{
+  const send = (s, type, data) =>
+    assert.equal(step(s, { tick: s.tick, type, ...data }), "");
+  const advance = (s, n) => {
+    while (n-- > 0) step(s);
+  };
+  const until = (s, done) => {
+    for (let i = 0; i < 1500 && !done(); i++) step(s);
+    assert.ok(done());
+  };
+  const copy = (s) => restore(JSON.stringify(s));
+  const plan = (kind, x, z) => ({ kind, x, z, vertical: false });
+  const old = initial();
+  delete old.stone;
+  for (const w of old.workers) delete w.stone;
+  assert.deepEqual(copy(old), initial());
+  const s = initial();
+  send(s, "build", {
+    plans: [
+      plan("quarry", 0, 0),
+      plan("gate", 0, 3),
+      plan("wall", 6, 3),
+      plan("wall", -6, 3),
+    ],
+  });
+  until(s, () => s.workers.some((w) => w.phase === "Hauling stone"));
+  assert.equal(s.stone, 0);
+  const lostQuarry = copy(s);
+  send(lostQuarry, "remove", { id: 3 });
+  advance(lostQuarry, 400);
+  assert.equal(lostQuarry.stone, 1);
+  advance(s, 2500);
+  assert.equal(s.stone, 8);
+  assert.equal(s.sites[2].output, 8);
+  send(s, "remove", { id: 3 });
+  const base = copy(s);
+  send(s, "toggle", { id: 4 });
+  for (const id of [4, 5, 6]) send(s, "masonry", { id });
+  assert.equal(s.stone, 5);
+  let replay = copy(s);
+  const stages = new Set();
+  for (let t = 0; t < 260; t++) {
+    for (const h of s.sites) if (h.upgrade) stages.add(h.upgrade);
+    step(s);
+    step(replay);
+    replay = copy(replay);
+    assert.deepEqual(replay, s);
+  }
+  assert.deepEqual([...stages], ["reserved", "carried", "fitting"]);
+  assert.ok(s.sites.slice(2).every((h) => h.masonry && h.hp === 3));
+  const dist = (s) => route(s, { x: 0, z: 2 }, [{ x: 0, z: 4 }])?.length;
+  for (let i = 0; i < 3; i++) {
+    assert.ok(dist(s) > 20);
+    send(s, "weather", { id: 4 });
+  }
+  assert.equal(dist(s), 2);
+  const restored = copy(s);
+  assert.equal(dist(restored), 2);
+  send(restored, "repair", { id: 4 });
+  advance(restored, 300);
+  assert.equal(restored.sites[2].hp, 3);
+  assert.ok(dist(restored) > 20);
+  send(restored, "toggle", { id: 4 });
+  assert.equal(dist(restored), 2);
+  send(restored, "fitGate", { id: 5 });
+  advance(restored, 300);
+  assert.equal(restored.sites[3].kind, "gate");
+  assert.equal(restored.sites[3].hp, 3);
+  assert.equal(restored.stone, 5);
+  for (let t = 0; t <= 180; t++) {
+    const v = copy(base);
+    send(v, "masonry", { id: 5 });
+    advance(v, t);
+    const used = v.sites[3].upgrade === "fitting" || v.sites[3].masonry;
+    send(v, "remove", { id: 5 });
+    const after = copy(v);
+    advance(after, 300);
+    assert.equal(after.stone, used ? 7 : 8);
+  }
+  const pocket = initial();
+  send(pocket, "build", {
+    plans: enclosure(pocket, { x: 0, z: 12 }, { x: 0, z: 12 }, { x: 0, z: 9 })
+      .plans,
+  });
+  advance(pocket, 1300);
+  send(pocket, "build", { plans: [plan("quarry", 0, 12)] });
+  until(pocket, () => pocket.workers.some((w) => w.phase === "Hauling stone"));
+  send(pocket, "toggle", { id: 3 });
+  advance(pocket, 300);
+  assert.equal(pocket.stone, 0);
+  const resumed = copy(pocket);
+  assert.equal(resumed.workers.filter((w) => w.stone).length, 1);
+  send(resumed, "toggle", { id: 3 });
+  advance(resumed, 150);
+  assert.equal(resumed.stone, 1);
+  const court = initial();
+  send(court, "build", {
+    plans: enclosure(court, { x: 0, z: 6 }, { x: 0, z: 18 }, { x: 0, z: 3 })
+      .plans,
+  });
+  advance(court, 2000);
+  send(court, "build", { plans: [plan("wall", 0, 15), plan("quarry", -6, 0)] });
+  advance(court, 3000);
+  send(court, "remove", { id: court.sites.at(-1).id });
+  const id = court.sites.at(-1).id;
+  send(court, "masonry", { id });
+  until(court, () => court.workers.some((w) => w.phase === "Carrying stone"));
+  const invalid = copy(court);
+  invalid.workers.push({ ...invalid.workers.find((w) => w.stone), id: 99 });
+  assert.throws(() => copy(invalid), /Invalid masonry job/);
+  advance(court, 9);
+  send(court, "toggle", { id: 3 });
+  until(court, () => court.workers.some((w) => w.phase === "Restocking stone"));
+  const delayed = copy(court);
+  advance(delayed, 250);
+  assert.equal(delayed.sites.at(-1).upgrade, "reserved");
+  assert.equal(delayed.stone, 7);
+  assert.ok(delayed.workers.every((w) => !w.stone));
+  send(delayed, "toggle", { id: 3 });
+  advance(delayed, 300);
+  assert.equal(delayed.sites.at(-1).hp, 3);
+  assert.equal(delayed.stone, 7);
+  console.log(
+    "Stone delivery, stranded load, three masons, breached gate, conversion and 181 cancellation timings passed",
+  );
+}

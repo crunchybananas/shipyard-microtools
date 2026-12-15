@@ -27,7 +27,7 @@ try {
       () =>
         [...document.querySelectorAll(".lot img")].filter(
           (im) => im.naturalWidth > 0,
-        ).length === 7,
+        ).length === 8,
     );
     const check = async () =>
       assert.deepEqual(
