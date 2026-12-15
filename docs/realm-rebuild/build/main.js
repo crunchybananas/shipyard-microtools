@@ -1,9 +1,10 @@
+import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
 import { structure } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, canvas, pick, pointerRay, render } from "./engine.js";
+import { cam, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
@@ -40,14 +41,29 @@ function overview() {
                 ? 60
                 : 49,
     });
-    if (trace) {
+    if (trace || layout) {
+        if (layout)
+            cam.pitch = 1.44;
         // Fit the complete grid between the command bars. Leave room for a
         // two-line hint and perspective expansion of the near row.
-        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom)) + 16;
-        const bottom = innerHeight < 500 ? 100 : innerWidth <= 800 ? 140 : 158;
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom)) + (layout ? 7 : 16);
+        const bottom = layout
+            ? innerHeight <= 500
+                ? 146
+                : innerWidth <= 420
+                    ? 192
+                    : 216
+            : innerHeight < 500
+                ? 100
+                : innerWidth <= 800
+                    ? 140
+                    : 158;
         const focal = innerHeight * 1.05;
         cam.dist = Math.min(124, Math.max(46, (42 * focal) / (innerWidth - 32) + 3, (30 * focal) / Math.max(100, innerHeight - top - bottom) + 3));
-        cam.z = 6.35 + ((bottom - top) * cam.dist) / (2 * focal) + 46 / cam.dist;
+        cam.z =
+            6.35 +
+                ((bottom - top) * cam.dist) / (2 * focal) +
+                (layout ? 29 : 46) / cam.dist;
     }
 }
 $("map").onclick = overview;
@@ -76,6 +92,23 @@ const kinds = [
     "gate",
 ];
 let trace;
+let layout;
+let layoutKey = "", report;
+let touched = false;
+const palette = document.querySelector("footer");
+$("layout").onclick = () => {
+    if (!mode || mode === "wall" || mode === "gate" || mode === "mill")
+        return;
+    layout = new Layout();
+    if (touched)
+        layout.tap(s, lot, mode, paint, facing);
+    until = 0;
+    overview();
+};
+$("boundary").onclick = () => {
+    until = 0;
+    layout?.surround();
+};
 let impact = { lots: 0, bridge: false };
 let forecastKey = "";
 $("trace").onclick = () => {
@@ -97,6 +130,7 @@ $("gates").onclick = () => {
 $("undo").onclick = () => {
     until = 0;
     trace?.undo();
+    layout?.undo();
 };
 let district;
 function ring() {
@@ -133,21 +167,27 @@ $("enclose").onclick = () => {
 $("redraw").onclick = () => {
     district = {};
 };
-const plans = () => trace
-    ? commission(trace.draft)
-    : district
-        ? (ring()?.plans ?? [])
-        : mode === "home"
-            ? [{ ...snap(lot, mode), paint, facing }]
-            : mode
-                ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-                : [];
+const plans = () => layout
+    ? layout.plans(s)
+    : trace
+        ? commission(trace.draft)
+        : district
+            ? (ring()?.plans ?? [])
+            : mode === "home"
+                ? [{ ...snap(lot, mode), paint, facing }]
+                : mode
+                    ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                    : [];
 function clear() {
     if (follow)
         target = undefined;
     follow = 0;
     tracking = false;
     district = undefined;
+    touched = false;
+    layout = undefined;
+    layoutKey = "";
+    report = undefined;
     trace = undefined;
     forecastKey = "";
     mode = undefined;
@@ -157,6 +197,12 @@ function clear() {
 }
 for (const kind of kinds)
     $(kind).onclick = () => {
+        if (layout) {
+            if (kind !== "wall" && kind !== "gate")
+                mode = kind;
+            until = 0;
+            return;
+        }
         clear();
         mode = kind;
         facing = 0;
@@ -228,6 +274,12 @@ function tap(x, y) {
     until = 0;
     if (mode) {
         const point = pick(x, y);
+        if (layout) {
+            const why = layout.tap(s, point, mode, paint, facing);
+            if (why)
+                note(why);
+            return;
+        }
         if (trace) {
             const why = trace.tap(s, point);
             if (why)
@@ -250,6 +302,7 @@ function tap(x, y) {
                 district.a = plot;
             return;
         }
+        touched = true;
         lot = point;
         return;
     }
@@ -381,7 +434,7 @@ canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
     if (roster.open)
         return;
-    if (trace &&
+    if ((trace || layout) &&
         (e.key === "Backspace" ||
             ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"))) {
         e.preventDefault();
@@ -567,8 +620,16 @@ function ui(now) {
     const blocked = jobs.filter((h) => h.schedule !== "Hold" && !reachable(s, h));
     const held = jobs.filter((h) => h.schedule === "Hold").length;
     const builders = jobs.filter((h) => active.some((w) => w.job === h.id)).length;
-    for (const k of kinds)
-        $(k).hidden = !!mode || !!selected || !!follow;
+    palette.classList.toggle("layout", !!layout);
+    for (const k of kinds) {
+        $(k).hidden = layout
+            ? k === "wall" || k === "gate"
+            : !!mode || !!selected || !!follow;
+        if (layout)
+            $(k).setAttribute("aria-pressed", String(mode === k));
+        else
+            $(k).removeAttribute("aria-pressed");
+    }
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry);
     const visible = {
@@ -577,7 +638,9 @@ function ui(now) {
         next: !!follow,
         refocus: !!follow && !tracking,
         trace: mode === "wall" && !district,
-        undo: !!trace,
+        undo: !!trace || !!layout,
+        layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
+        boundary: !!layout,
         gates: !!trace && !closed(trace.draft),
         enclose: mode === "wall" && !trace,
         redraw: !!district,
@@ -606,16 +669,19 @@ function ui(now) {
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
     $("trace").textContent = trace ? "Line" : "Trace";
-    $("undo").disabled = !trace?.canUndo;
+    $("undo").disabled = !(trace?.canUndo || layout?.canUndo);
+    $("boundary").disabled = !layout?.draft.lots.length;
+    $("boundary").setAttribute("aria-pressed", String(!!layout?.draft.enclosed));
+    $("boundary").textContent = layout?.draft.enclosed ? "No wall" : "Enclose";
     $("gates").disabled = !trace?.draft.sections.length;
     $("gates").setAttribute("aria-pressed", String(!!trace?.gates));
     $("gates").textContent = trace?.gates ? "Posts" : "Gates";
     $("enclose").textContent = district ? "Line" : "Enclose";
-    $("design").textContent = "Design · " + designs[paint];
+    $("design").textContent = layout ? "Style" : "Design · " + designs[paint];
     $("place").disabled =
         !list.length || !!why || !!bus.pending || !!(district && !district.b);
     $("place").textContent =
-        "Build" + (list.length > 1 ? " × " + list.length : "");
+        "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
     $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
     $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
     $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
@@ -928,9 +994,105 @@ function ui(now) {
             .filter(Boolean)
             .join(" · ");
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace);
+    if (layout && mode) {
+        const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
+        if (key !== layoutKey) {
+            layoutKey = key;
+            report = layoutReport(s, list);
+            impact =
+                list.length && layout.draft.enclosed
+                    ? accessLoss(s, list)
+                    : { lots: 0, bridge: false };
+        }
+        const n = layout.draft.lots.length;
+        const brush = mode === "home"
+            ? designs[paint] + " · " + ["South", "West", "North", "East"][facing]
+            : labels[mode];
+        const status = [
+            brush,
+            n + " " + (n === 1 ? "plot" : "plots"),
+            report?.walls ? report.walls + " walls" : "",
+            report?.gate ? "1 gate" : "",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+        const risk = [
+            report?.cut.length ? report.cut.length + " unreachable" : "",
+            impact.lots ? impact.lots + " lots cut off" : "",
+            impact.bridge ? "Bridge cut off" : "",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+        if (now >= until)
+            $("status").textContent = risk || status;
+        $("hint").textContent = risk
+            ? status
+            : !n
+                ? "Tap empty plots to plan · switch buildings below"
+                : layout.draft.enclosed
+                    ? "Tap the perimeter to move the gold gate · Undo reverses one edit"
+                    : "Tap again to remove · switch buildings to replace · Enclose adds walls";
+    }
+    drawPins();
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined);
 }
 const icons = buildingIcons();
+let pinKey = "";
+function drawPins() {
+    const key = layout && cam.pitch > 1
+        ? [
+            layoutKey,
+            cam.x,
+            cam.z,
+            cam.yaw,
+            cam.pitch,
+            cam.dist,
+            innerWidth,
+            innerHeight,
+        ].join("/")
+        : "";
+    if (key === pinKey)
+        return;
+    pinKey = key;
+    const layer = $("lotPins");
+    if (!key || !layout) {
+        layer.replaceChildren();
+        return;
+    }
+    const project = groundProjector();
+    let i = 0;
+    for (const lot of layout.plans(s)) {
+        if (lot.kind === "wall" || lot.kind === "mill")
+            continue;
+        const { x, y, scale } = project(lot.x, lot.z);
+        const alpha = Math.min(1, (cam.pitch - 1) * 5, (124 - 6 * scale) / 30);
+        if (alpha <= 0 || scale <= 0)
+            continue;
+        let img = layer.children[i++];
+        if (!img) {
+            img = new Image();
+            img.alt = "";
+            layer.append(img);
+        }
+        if (img.dataset.kind !== lot.kind) {
+            img.src = icons[lot.kind];
+            img.dataset.kind = lot.kind;
+        }
+        img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
+            ? "blocked"
+            : lot.kind;
+        const size = Math.min(47, Math.max(13, scale * (lot.kind === "gate" ? 2.55 : 3.75)));
+        Object.assign(img.style, {
+            left: x + "px",
+            top: y + "px",
+            width: size + "px",
+            height: size + "px",
+            opacity: String(alpha),
+        });
+    }
+    while (layer.children.length > i)
+        layer.lastElementChild.remove();
+}
 const portraits = crewIcons();
 for (const k of kinds) {
     const img = new Image();

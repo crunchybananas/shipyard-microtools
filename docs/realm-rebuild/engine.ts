@@ -432,6 +432,20 @@ function basis(
   );
   return { R, U, F, eye };
 }
+// Project plot centers with the same ground plane and field of view as pick().
+export function groundProjector() {
+  const { R, U, F, eye } = basis();
+  return (x: number, z: number) => {
+    const dot = (v: V) =>
+      (x - eye[0]) * v[0] - eye[1] * v[1] + (z - eye[2]) * v[2];
+    const scale = (1.05 * innerHeight) / dot(F);
+    return {
+      x: innerWidth / 2 + scale * dot(R),
+      y: innerHeight / 2 - scale * dot(U),
+      scale,
+    };
+  };
+}
 export function pointerRay(x: number, y: number) {
   const { R, U, F, eye } = basis();
   const d = F.map(

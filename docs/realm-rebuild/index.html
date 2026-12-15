@@ -30,6 +30,28 @@
       height: 100%;
       touch-action: none;
     }
+    #lotPins {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #lotPins img {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #102d2bea;
+      border-radius: 30%;
+      border: 1px solid #a3e3d2;
+      box-shadow: 0 2px 6px #142019a1;
+    }
+    #lotPins .gate {
+      border-color: #ffd876;
+      background: #68441b;
+    }
+    #lotPins .blocked {
+      border-color: #ffb198;
+      background: #832d1f;
+    }
     header,
     nav,
     footer,
@@ -662,12 +684,60 @@
         max-height: calc(92dvh - 120px);
       }
     }
+    footer.layout {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      width: min(550px, 98vw);
+    }
+    footer.layout button,
+    footer.layout #place {
+      width: 100%;
+      min-width: 0;
+      padding: 5px 2px;
+    }
+    footer.layout .lot {
+      padding: 3px 1px 6px;
+      font-size: 14px;
+    }
+    footer.layout .lot img {
+      height: 43px;
+    }
+    footer.layout [aria-pressed="true"] {
+      border-color: var(--brass);
+      color: #ffdd94;
+      background: #b9873838;
+      box-shadow: inset 0 -3px #ffcb73;
+    }
+    footer.layout:has(#design[hidden]) :is(#boundary, #place) {
+      grid-column: span 2;
+    }
+    @media (max-width: 420px), (max-height: 500px) {
+      footer.layout .lot img {
+        height: 29px;
+      }
+      footer.layout .lot {
+        font-size: 12px;
+      }
+      footer.layout button {
+        font-size: 11px;
+        padding: 4px 0;
+      }
+    }
+    @media (max-width: 360px) {
+      footer.layout button {
+        font-size: 10px;
+      }
+      footer.layout .lot {
+        font-size: 11px;
+      }
+    }
   </style>
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
     ><span>Preparing the valley…</span>
   </section>
   <canvas></canvas>
+  <div id="lotPins" aria-hidden="true"></div>
   <header>
     <svg
       viewBox="0 0 48 54"
@@ -717,8 +787,9 @@
       ><button id="quarry">Quarry</button><button id="market">Market</button
       ><button id="hall" aria-label="Guildhall">Guild<span>hall</span></button
       ><button id="wall">Wall</button><button id="gate">Gate</button>
-      <button id="trace">Trace</button><button id="undo">Undo</button
-      ><button id="gates">Gates</button> <button id="enclose">Enclose</button
+      <button id="layout">Layout</button><button id="trace">Trace</button
+      ><button id="undo">Undo</button><button id="gates">Gates</button>
+      <button id="boundary">Enclose</button><button id="enclose">Enclose</button
       ><button id="redraw">Redraw</button
       ><button id="masonry">Masonry · 1 stone</button
       ><button id="fitGate">Fit gate</button

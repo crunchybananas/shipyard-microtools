@@ -1465,3 +1465,110 @@ import { LocalTransport } from "./build/sim.js";
     "New priority job outranked earlier walls and harvest preferences without changing roles",
   );
 }
+
+import { Layout, layoutReport } from "./build/layout.js";
+{
+  const draft = new Layout(),
+    town = initial(185);
+  const pristine = JSON.stringify(town);
+  const add = (x, z, kind) => draft.tap(town, { x, z }, kind, 2, 3);
+  assert.match(add(-6, -6, "home"), /reserved/);
+  assert.match(add(-24, 12, "farm"), /Outside/);
+  assert.equal(add(0, 0, "hall"), "");
+  assert.match(add(-6, 0, "hall"), /one guildhall/);
+  add(0, 0, "farm");
+  assert.equal(draft.draft.lots[0].kind, "farm");
+  draft.undo();
+  const farms = [
+    [-6, 6],
+    [6, 6],
+    [12, 6],
+    [-12, 6],
+    [-12, -6],
+    [0, -6],
+  ];
+  for (const [x, z] of farms) assert.equal(add(x, z, "farm"), "");
+  add(0, 6, "market");
+  add(-12, 0, "wood");
+  add(12, 0, "quarry");
+  for (let x = -18; x <= 18; x += 6)
+    for (let z = -6; z <= 18; z += 6) {
+      if (!town.sites.concat(draft.draft.lots).some((p) => same(p, { x, z })))
+        assert.equal(add(x, z, "home"), "");
+    }
+  draft.surround();
+  const plans = draft.plans(town);
+  assert.equal(plans.length, 57);
+  assert.equal(plans[0].kind, "gate");
+  assert.deepEqual(layoutReport(town, plans), {
+    cut: [],
+    homes: 23,
+    walls: 23,
+    gate: true,
+  });
+  assert.equal(JSON.stringify(town), pristine);
+  assert.ok(
+    step(town, { type: "build", tick: 0, plans: [...plans, plans[1]] }),
+  );
+  assert.equal(town.next, 3);
+  assert.equal(town.seed, 185);
+  const simulate = (reload) => {
+    let s = initial(185);
+    assert.equal(step(s, { type: "build", tick: 0, plans }), "");
+    for (let i = 1; i <= 8000; i++) {
+      step(s);
+      if (reload && i % 100 === 0) s = restore(JSON.stringify(s));
+    }
+    assert.ok(s.sites.every(complete));
+    assert.equal(s.workers.length, 16);
+    assert.ok(
+      s.sites
+        .slice(2)
+        .filter((p) => p.kind === "home")
+        .every((p) => p.paint === 2 && p.facing === 3),
+    );
+    return s;
+  };
+  assert.deepEqual(simulate(true), simulate(false));
+  console.log(
+    "57 projects, 16 workers and 80 reloads match uninterrupted play",
+  );
+}
+
+// Forecast a neighbouring block sharing an operable gate.
+{
+  const s = initial(),
+    a = new Layout(),
+    b = new Layout();
+  a.tap(s, { x: 0, z: 6 }, "farm", 0, 0);
+  a.surround();
+  assert.equal(step(s, { tick: 0, type: "build", plans: a.plans(s) }), "");
+  for (let i = 0; i < 700; i++) step(s);
+  const gate = s.sites[2];
+  assert.ok(complete(gate));
+  b.tap(s, { x: 0, z: 12 }, "market", 0, 0);
+  b.surround();
+  assert.equal(b.plans(s).length, 4);
+  assert.match(b.tap(s, { x: 0, z: 9 }, "market", 0, 0), /Shared/);
+  const cut = () => layoutReport(s, b.plans(s)).cut.map((h) => h.kind);
+  // An interior gate alone cannot connect the combined perimeter to the mill.
+  assert.deepEqual(cut(), ["market"]);
+  const north = s.sites.find((h) => h.x === 0 && h.z === 3);
+  assert.equal(step(s, { type: "fitGate", id: north.id, tick: s.tick }), "");
+  assert.deepEqual(cut(), []);
+  for (let i = 0; i < 450; i++) step(s);
+  const use = (type) =>
+    assert.equal(step(s, { tick: s.tick, type, id: gate.id }), "");
+  use("toggle");
+  assert.deepEqual(cut(), ["market"]);
+  b.tap(s, { x: 0, z: 15 }, "market", 0, 0);
+  assert.deepEqual(cut(), []);
+  b.undo();
+  use("weather");
+  assert.deepEqual(cut(), ["market"]);
+  use("weather");
+  assert.deepEqual(cut(), []);
+  console.log(
+    "Shared gate access forecast follows closing, second gate, undo and breach",
+  );
+}

@@ -319,8 +319,7 @@ export function reachable(s: State, h: Site) {
   return approach(h).some((p) => connected(s, p));
 }
 // Forecast completed projects without advancing ticks or modifying the town.
-// Count only connections lost because of this proposed wall order.
-export function accessLoss(s: State, plans: Plan[]) {
+export function forecastTown(s: State, plans: Plan[] = []): State {
   const before: State = {
     ...s,
     sites: s.sites.map((h) =>
@@ -334,10 +333,17 @@ export function accessLoss(s: State, plans: Plan[]) {
           },
     ),
   };
-  const after = {
-    ...before,
-    sites: [...before.sites, ...plans.map((p, i) => site(s.next + i, p))],
-  };
+  return plans.length
+    ? {
+        ...before,
+        sites: [...before.sites, ...plans.map((p, i) => site(s.next + i, p))],
+      }
+    : before;
+}
+// Count only connections lost because of this proposed wall order.
+export function accessLoss(s: State, plans: Plan[]) {
+  const before = forecastTown(s);
+  const after = forecastTown(before, plans);
   let lots = 0;
   for (let z = -6; z <= 18; z += 6)
     for (let x = -18; x <= 18; x += 6) {

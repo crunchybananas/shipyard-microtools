@@ -386,6 +386,19 @@ function basis(level = 1.85 - Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191)
     eye[1] += Math.max(0, focusHeight(x, z, dist), height(eye[0], eye[2]) + 1.6 - eye[1]);
     return { R, U, F, eye };
 }
+// Project plot centers with the same ground plane and field of view as pick().
+export function groundProjector() {
+    const { R, U, F, eye } = basis();
+    return (x, z) => {
+        const dot = (v) => (x - eye[0]) * v[0] - eye[1] * v[1] + (z - eye[2]) * v[2];
+        const scale = (1.05 * innerHeight) / dot(F);
+        return {
+            x: innerWidth / 2 + scale * dot(R),
+            y: innerHeight / 2 - scale * dot(U),
+            scale,
+        };
+    };
+}
 export function pointerRay(x, y) {
     const { R, U, F, eye } = basis();
     const d = F.map((v, i) => v +

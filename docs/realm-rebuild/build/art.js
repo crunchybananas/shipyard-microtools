@@ -1026,11 +1026,53 @@ function drawTrace(trace) {
             disk(h, 0.24, dark);
     }
 }
+let lastLayout;
+function drawLayout(s, plans, cut) {
+    // Retain the same visual targets when the camera is high or the sun sets.
+    const bar = (x, z, w, h, c) => {
+        quad([x - w, 0, z - h], [x + w, 0, z - h], [x + w, 0, z + h], [x - w, 0, z + h], c);
+    };
+    for (let x = -18; x <= 18; x += 6)
+        for (let z = -6; z <= 18; z += 6) {
+            const here = (h) => x === h.x && z === h.z;
+            if (s.sites.some(here))
+                continue;
+            const filled = plans.some(here);
+            const color = cut.some(here) ? 0xff6753 : filled ? 0x59ffdc : 0xffedbf;
+            for (const outline of [true, false]) {
+                const r = outline ? 0.168 : 0.085;
+                const tone = outline ? 0x173534 : color;
+                if (!filled) {
+                    bar(x, z, 0.66, r, tone);
+                    bar(x, z, r, 0.66, tone);
+                }
+                else
+                    for (const i of [-1, 1])
+                        for (const j of [-1, 1]) {
+                            bar(x + 2.06 * i, z + 2.46 * j, 0.4 + r, r, tone);
+                            bar(x + 2.46 * i, z + 2.06 * j, r, 0.4 + r, tone);
+                        }
+            }
+        }
+    for (const p of plans)
+        if (edge(p)) {
+            const color = cut.some((h) => h.x === p.x && h.z === p.z)
+                ? 0xff6753
+                : p.kind === "gate"
+                    ? 0xffc256
+                    : 0x63ffde;
+            const size = p.kind === "gate" ? 1.06 : 0.54;
+            for (const outline of [true, false]) {
+                const t = (outline ? 0.21 : 0.105) * (p.kind === "gate" ? 2 : 1);
+                bar(p.x, p.z, p.vertical ? t : size, p.vertical ? size : t, outline ? 0x153734 : color);
+            }
+        }
+}
 let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
@@ -1038,10 +1080,14 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         cornerRevision = -1;
         lastWorld = s;
     }
-    if (lastGuide !== passage ||
+    if (lastLayout !== cut ||
+        lastGuide !== passage ||
         lastTrace !== trace?.draft ||
         editingGates !== !!trace?.gates) {
-        if (trace)
+        lastLayout = cut;
+        if (cut)
+            drawLayout(s, plans, cut);
+        else if (trace)
             drawTrace(trace);
         else if (passage)
             drawPassage(passage);
@@ -1303,7 +1349,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
     for (const p of plans) {
         const gold = 0x1ffca52;
-        const c = valid ? (p.kind === "gate" ? gold : 0x36fbc4) : 0x1ff3030;
+        const c = valid && !cut?.some((a) => a.x === p.x && a.z === p.z)
+            ? p.kind === "gate"
+                ? gold
+                : 0x36fbc4
+            : 0x1ff3030;
         outline(p, c);
         if (valid) {
             const angle = ((p.facing ?? Number(p.vertical)) * Math.PI) / 2;
@@ -1513,7 +1563,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
             }
     }
-    if (plans.length)
+    if (plans.length && !cut)
         for (let x = -21; x <= 21; x += 6)
             for (let z = -9; z <= 21; z += 6) {
                 box(x, 0.065, z, 0.67, 0.035, 0.055, linen);

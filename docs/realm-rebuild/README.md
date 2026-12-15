@@ -23,6 +23,18 @@ Finished houses, markets, the mill, gates and the guildhall add lamps. Workers c
 
 Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching timber. Green means the bundle is being unloaded. Red marks a disconnected site. Tap a plot to see its assigned worker and task. Lumber stacks shrink as crews raise the frame, fit trusses and finish the roof. Scaffolds flank the gate so the central opening stays visible. A repair keeps the old section's collision until the last step.
 
+## Planning a district
+
+Choose a building, then **Layout**. Tap empty plots and switch between buildings to sketch a mixed district. Tap a planned building again with the same design and orientation to erase it, or with another selection to replace it. **Undo** reverses one edit. Zoom out overhead to see matching building icons. Tilt or zoom in to inspect each model.
+
+**Enclose** surrounds the planned plots with a rectangle. Tap an unbuilt edge to move the gold entrance. A shared gate can serve two adjoining blocks. An extra entrance on a free side can restore access if the shared gate is shut. Red marks show orders that would be unreachable after construction. Existing sections stay in place. For other shapes, use **Wall → Trace** separately.
+
+**Build** submits the whole order, beginning with a new gate if needed. The crew can work several jobs at once. Save after submitting to retain work in progress. Unsubmitted edits are local to the planner and disappear on exit or reload.
+
+[Desktop plan](layout.jpg) · [Phone plan](layout-phone.jpg) · [Finished district](district.jpg)
+
+Run `node layout.mjs --shot` with the server running. It commissions 20 projects with mouse and touch, then checks the completed desktop district after reloading midway. The deterministic suite also fills all 33 open plots with a 24-section perimeter and compares 80 restores against continuous play.
+
 ## Ordering construction
 
 Tap the worker count and choose **Projects**, or select an unfinished site and tap **Projects**. The panel shows assignments, delivery stages, building progress, and which projects need a route to the mill. **View** takes the camera to that site. The number after its name is the permanent site ID. The list keeps creation order while crews work.
