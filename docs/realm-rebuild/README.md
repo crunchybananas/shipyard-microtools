@@ -35,11 +35,17 @@ Select a finished market and choose **Export** to send two grain across the toll
 
 ## Connected districts
 
+Choose **Wall → Trace** to draw a wall that turns corners. Tap a post, then tap the end of each stretch. A diagonal tap takes the longer axis first unless that would cross the draft. Tap **Undo** or press Backspace to undo a stretch. Return to the first post to close the loop. Existing sections count as shared edges. Each trace makes one path without self-intersections. Extend it later by starting another trace on a shared post.
+
+Closing an outline adds a gate if there isn't one already. Tap a section to switch between wall and gate. For an open run, choose **Gates** first and **Posts** to resume drawing. Gold marks entrances. A warning counts lots that would lose access to the mill and identifies a cut-off toll bridge. The forecast assumes all outstanding projects finish, including pending gate conversions. It does not prevent deliberate closures. **Build** queues new gates first and then the walls. Drafts remain local until you order construction. Saving during construction preserves the accepted orders and each worker's progress.
+
+[Two entrances on a stepped perimeter](trace.jpg) · [Phone planning view](trace-phone.jpg)
+
 Choose **Wall → Enclose** to preview a perimeter around the current settlement. Tap an edge to reposition the gold gate. **Redraw** lets you choose the two opposite corner plots of a smaller or larger district. Select the same plot twice to enclose one lot. Existing shared edges are reused. The confirmation count includes only new sections. If a shared edge already has a gate, you can tap a free edge to add another.
 
 Select a finished wall and **Fit gate** to have a worker rebuild it in place. Its previous blocking state remains in effect during the conversion. The completed gate opens automatically. Selecting a finished section draws the shortest travel-time route between its two sides in turquoise, including detours under roofs. **Cross** sends an idle worker who can reach it fastest. When a gate cuts off a market delivery, a courier who can reach the mill returns the cargo. A stranded courier keeps the load until a route reopens.
 
-Run `node districts.mjs` to build all 420 possible rectangular enclosures and walk through each gate.
+Run `node districts.mjs` to build all 420 possible rectangular enclosures and walk through each gate. Run `node shapes.mjs` for the 213 simple boundaries in a three-by-three block, with mid-build restoration, closure and reopening. With the server running, `node outline.mjs` tests mouse and touch tracing, undo, access prediction, reloading and shared edges in Chrome. Add `--shot` to refresh the preview images.
 
 ## Following villagers
 

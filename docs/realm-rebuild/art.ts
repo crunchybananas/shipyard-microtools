@@ -1,3 +1,4 @@
+import { posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
 import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
@@ -1324,6 +1325,76 @@ function drawPassage(path: NonNullable<typeof lastGuide>) {
     }
   }
 }
+// Draw the planning guides last. The same ground positions feed pick(), so
+// a post stays tappable under a tower even when the camera is tilted.
+function drawTrace(trace: Trace) {
+  const { nodes, sections } = trace.draft;
+  const dark = 0x143734,
+    teal = 0x55ffcf,
+    gold = 0xffc944;
+  function disk(p: { x: number; z: number }, r: number, color: number) {
+    const at = (i: number): V => [
+      p.x + r * Math.sin((i * Math.PI) / 8),
+      0,
+      p.z + r * Math.cos((i * Math.PI) / 8),
+    ];
+    for (let i = 0; i < 16; i++) tri([p.x, 0, p.z], at(i), at(i + 1), color);
+  }
+  for (const outline of [true, false]) {
+    for (const h of sections) {
+      const w = outline ? 0.174 : 0.104;
+      const corner = (a: number, b: number): V => [
+        h.x + (h.vertical ? b : a),
+        0,
+        h.z + (h.vertical ? a : b),
+      ];
+      const c = outline
+        ? dark
+        : h.reused
+          ? 0xc5c9bc
+          : h.kind === "gate"
+            ? gold
+            : teal;
+      quad(corner(-3, w), corner(-3, -w), corner(3, -w), corner(3, w), c);
+    }
+  }
+  if (!trace.gates) {
+    for (const post of posts) {
+      const i = nodes.findIndex((a) => a.x === post.x && a.z === post.z);
+      const end = i >= 0 && (i === 0 || i === nodes.length - 1);
+      disk(post, end ? 0.59 : 0.395, dark);
+      disk(
+        post,
+        end ? 0.45 : 0.253,
+        i === 0 ? gold : i !== -1 ? teal : 0xfff4d8,
+      );
+      if (i === 0 && !closed(trace.draft)) disk(post, 0.225, dark);
+    }
+  }
+  for (const h of sections) {
+    if (!trace.gates && h.kind !== "gate") continue;
+    const color = h.reused ? 0xc5c9bc : h.kind === "gate" ? gold : teal;
+    disk(h, h.kind === "gate" ? 0.94 : 0.58, dark);
+    disk(h, h.kind === "gate" ? 0.775 : 0.43, color);
+    if (h.kind === "gate") {
+      const at = (x: number, z: number): V => [
+        h.x + x * 1.72,
+        0,
+        h.z + z * 1.72,
+      ];
+      quad(
+        at(-0.18, 0.31),
+        at(-0.18, -0.14),
+        at(0.18, -0.14),
+        at(0.18, 0.31),
+        dark,
+      );
+      tri(at(-0.18, -0.14), at(0, -0.28), at(0.18, -0.14), dark);
+    } else disk(h, 0.24, dark);
+  }
+}
+let lastTrace: Fence | undefined;
+let editingGates = false;
 export function animate(
   s: State,
   t: number,
@@ -1336,6 +1407,7 @@ export function animate(
   people: { x: number; z: number }[] = [],
   follow = 0,
   subtick = 0,
+  trace?: Trace,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1343,8 +1415,15 @@ export function animate(
     gates.clear();
     lastWorld = s;
   }
-  if (lastGuide !== passage) {
-    if (passage) drawPassage(passage);
+  if (
+    lastGuide !== passage ||
+    lastTrace !== trace?.draft ||
+    editingGates !== !!trace?.gates
+  ) {
+    if (trace) drawTrace(trace);
+    else if (passage) drawPassage(passage);
+    lastTrace = trace?.draft;
+    editingGates = !!trace?.gates;
     flush(guide);
     lastGuide = passage;
   }
@@ -1484,16 +1563,34 @@ export function animate(
     const gold = 0x1ffca52;
     const c = valid ? (p.kind === "gate" ? gold : 0x36fbc4) : 0x1ff3030;
     outline(p, c);
-    if (valid && !edge(p)) {
+    if (valid) {
       const angle = ((p.facing ?? Number(p.vertical)) * Math.PI) / 2;
       instances.push({
-        mesh: kit.get(p.kind === "home" ? "cottage" + (p.paint ?? 0) : p.kind)!,
+        mesh: kit.get(
+          p.kind === "wall"
+            ? "wall2"
+            : p.kind === "home"
+              ? "cottage" + (p.paint ?? 0)
+              : p.kind,
+        )!,
         x: p.x,
         z: p.z,
         angle,
         limit: 500,
-        preview: true,
+        preview: p.kind === "gate" ? "gate" : true,
       });
+      if (p.kind === "gate") {
+        for (const side of [-1, 1]) {
+          instances.push({
+            mesh: kit.get("leaf2")!,
+            x: p.x + 1.89 * side * Math.cos(angle),
+            z: p.z + 1.89 * side * Math.sin(angle),
+            angle: angle + Math.PI / 2,
+            limit: 500,
+            preview: "gate",
+          });
+        }
+      }
       if (p.kind === "home") {
         const dir = (d: number, k: number): V => [
           p.x - Math.sin(angle) * d + Math.cos(angle) * k,
@@ -1504,7 +1601,7 @@ export function animate(
           beam(dir(2.61, sign * 0.45), dir(2.91, 0), 0.105, gold);
       }
     }
-    if (!edge(p)) continue;
+    if (valid || !edge(p)) continue;
     const post = (n: number, y: number): V => [
       p.x + (p.vertical ? 0 : n),
       y,

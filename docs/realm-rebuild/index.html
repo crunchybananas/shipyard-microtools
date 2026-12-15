@@ -207,6 +207,10 @@
     #place {
       min-width: 92px;
     }
+    #gates[aria-pressed="true"] {
+      border-color: var(--brass);
+      color: var(--brass);
+    }
     #less,
     #more {
       min-width: 44px;
@@ -565,8 +569,9 @@
       ><button id="market">Market</button
       ><button id="hall" aria-label="Guildhall">Guild<span>hall</span></button
       ><button id="wall">Wall</button><button id="gate">Gate</button>
-      <button id="enclose">Enclose</button><button id="redraw">Redraw</button
-      ><button id="fitGate">Fit gate</button
+      <button id="trace">Trace</button><button id="undo">Undo</button
+      ><button id="gates">Gates</button> <button id="enclose">Enclose</button
+      ><button id="redraw">Redraw</button><button id="fitGate">Fit gate</button
       ><button id="less" aria-label="Shorten wall">−</button
       ><button id="more" aria-label="Extend wall">+</button
       ><button id="rotate">Rotate</button>

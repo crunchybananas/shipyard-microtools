@@ -805,3 +805,121 @@ for (let x = -21; x <= -11; x++)
 for (let x = -60; x <= 60; x++)
   assert.ok(groundAt(x, -24 - 5 * Math.sin(x * 0.12)) < -0.55);
 console.log("Meadow, bridge landing and river channel elevations passed");
+
+import { Trace, commission, closed, posts } from "./build/trace.js";
+import { accessLoss, reason, reachable } from "./build/sim.js";
+{
+  const state = initial();
+  let paths = 0;
+  for (const a of posts)
+    for (const b of posts) {
+      if (same(a, b)) continue;
+      const t = new Trace();
+      assert.equal(t.tap(state, a), "");
+      assert.equal(t.tap(state, b), "");
+      const plans = commission(t.draft);
+      assert.equal(
+        plans.length,
+        (Math.abs(a.x - b.x) + Math.abs(a.z - b.z)) / 6,
+      );
+      assert.ok(plans.every((p) => !reason(state, p)));
+      for (let k = 0; k < plans.length; k++) {
+        const left = t.draft.nodes[k],
+          right = t.draft.nodes[k + 1];
+        assert.equal(plans[k].x, (left.x + right.x) / 2);
+        assert.equal(plans[k].z, (left.z + right.z) / 2);
+        assert.equal(plans[k].vertical, left.x === right.x);
+      }
+      t.undo();
+      assert.equal(t.draft.sections.length, 0);
+      t.undo();
+      assert.equal(t.canUndo, false);
+      paths++;
+    }
+  assert.equal(paths, 2256);
+  const ring = [
+    [-9, -9],
+    [3, -9],
+    [3, -3],
+    [9, -3],
+    [9, 3],
+    [-9, 3],
+    [-9, -9],
+  ];
+  const t = new Trace();
+  const tap = (x, z) => assert.equal(t.tap(state, { x, z }), "");
+  assert.match(t.tap(state, { x: 27, z: 0 }), /meadow/);
+  tap(-9, -9);
+  tap(3, -9);
+  assert.match(t.tap(state, { x: -3, z: -9 }), /crosses/);
+  t.undo();
+  t.undo();
+  for (const p of ring) tap(...p);
+  assert.equal(closed(t.draft), true);
+  assert.equal(t.gates, true);
+  const auto = commission(t.draft);
+  assert.equal(auto.filter((p) => p.kind === "gate").length, 1);
+  assert.equal(auto.length, 10);
+  tap(0, 3);
+  const sealed = commission(t.draft);
+  const snapshot = structuredClone(state);
+  const loss = accessLoss(state, sealed);
+  assert.deepEqual(loss, { lots: 30, bridge: true });
+  assert.deepEqual(state, snapshot);
+  t.undo();
+  assert.deepEqual(commission(t.draft), auto);
+  tap(-6, -9);
+  const paired = commission(t.draft);
+  assert.deepEqual(accessLoss(state, paired), { lots: 0, bridge: false });
+  const send = (s, type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const untilDone = (s) => {
+    const end = s.tick + 2500;
+    while (s.tick < end && s.sites.some((h) => !complete(h))) step(s);
+    assert.ok(s.sites.every(complete));
+  };
+  send(state, "build", { plans: paired });
+  for (let i = 0; i < 220; i++) step(state);
+  const saved = restore(JSON.stringify(state));
+  untilDone(state);
+  untilDone(saved);
+  assert.deepEqual(saved, state);
+  const [one, two] = state.sites.filter((h) => h.kind === "gate");
+  send(state, "toggle", { id: one.id });
+  assert.ok(bridgeOpen(state));
+  send(state, "toggle", { id: two.id });
+  assert.equal(bridgeOpen(state), false);
+  let cut = 0;
+  for (let x = -18; x <= 18; x += 6)
+    for (let z = -6; z <= 18; z += 6)
+      if (!reachable(state, { kind: "home", x, z, vertical: false })) cut++;
+  assert.equal(cut, loss.lots);
+  const target = state.sites.find((a) => a.kind === "wall" && a.z === 3);
+  send(state, "weather", { id: target.id });
+  assert.ok(!bridgeOpen(state));
+  send(state, "weather", { id: target.id });
+  assert.ok(bridgeOpen(state));
+  const breached = restore(JSON.stringify(state));
+  assert.ok(bridgeOpen(breached));
+  send(breached, "repair", { id: target.id });
+  untilDone(breached);
+  assert.ok(!bridgeOpen(breached));
+  send(breached, "toggle", { id: one.id });
+  assert.ok(bridgeOpen(breached));
+  const add = new Trace();
+  for (const [x, z] of [
+    [-9, 3],
+    [9, 3],
+    [9, 9],
+  ])
+    assert.equal(add.tap(breached, { x, z }), "");
+  assert.equal(commission(add.draft).length, 1);
+  add.gates = true;
+  assert.match(add.tap(breached, { x: 0, z: 3 }), /Existing section/);
+  send(breached, "build", { plans: commission(add.draft) });
+  untilDone(breached);
+  assert.equal(breached.sites.length, 13);
+  console.log(
+    "2,256 post pairs passed. Forecast matched two closed gates, saved breach, repair and extension",
+  );
+}

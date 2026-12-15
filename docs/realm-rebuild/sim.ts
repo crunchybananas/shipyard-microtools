@@ -302,6 +302,34 @@ export function bridgeOpen(s: State) {
 export function reachable(s: State, h: Site) {
   return approach(h).some((p) => connected(s, p));
 }
+// Forecast completed projects without advancing ticks or modifying the town.
+// Count only connections lost because of this proposed wall order.
+export function accessLoss(s: State, plans: Plan[]) {
+  const before: State = {
+    ...s,
+    sites: s.sites.map((h) =>
+      complete(h)
+        ? h
+        : {
+            ...h,
+            work: duration,
+            hp: 2,
+            ...(h.fittingGate ? { kind: "gate" as const, open: true } : {}),
+          },
+    ),
+  };
+  const after = {
+    ...before,
+    sites: [...before.sites, ...plans.map((p, i) => site(s.next + i, p))],
+  };
+  let lots = 0;
+  for (let z = -6; z <= 18; z += 6)
+    for (let x = -18; x <= 18; x += 6) {
+      const lot = site(0, { kind: "home", x, z, vertical: false });
+      if (reachable(before, lot) && !reachable(after, lot)) lots++;
+    }
+  return { lots, bridge: bridgeOpen(before) && !bridgeOpen(after) };
+}
 // Quote and commit the same route. Existing shared sections are free.
 export function road(s: State, h: Site) {
   if (!complete(h) || h.kind === "mill") return null;

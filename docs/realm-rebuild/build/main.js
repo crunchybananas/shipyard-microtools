@@ -1,8 +1,9 @@
+import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, canvas, pick, render } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, nextSeed, initial, capacity, bridgeOpen, guild, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, line, labels, complete, snap, } from "./sim.js";
+import { designs, nextSeed, initial, capacity, bridgeOpen, guild, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -37,6 +38,15 @@ function overview() {
                 ? 60
                 : 49,
     });
+    if (trace) {
+        // Fit the complete grid between the command bars. Leave room for a
+        // two-line hint and perspective expansion of the near row.
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom)) + 16;
+        const bottom = innerHeight < 500 ? 100 : innerWidth <= 800 ? 140 : 158;
+        const focal = innerHeight * 1.05;
+        cam.dist = Math.min(124, Math.max(46, (42 * focal) / (innerWidth - 32) + 3, (30 * focal) / Math.max(100, innerHeight - top - bottom) + 3));
+        cam.z = 6.35 + ((bottom - top) * cam.dist) / (2 * focal) + 46 / cam.dist;
+    }
 }
 $("map").onclick = overview;
 let message = "", until = 0;
@@ -62,6 +72,29 @@ const kinds = [
     "wall",
     "gate",
 ];
+let trace;
+let impact = { lots: 0, bridge: false };
+let forecastKey = "";
+$("trace").onclick = () => {
+    until = 0;
+    if (trace) {
+        trace = undefined;
+        length = 1;
+        return;
+    }
+    trace = new Trace();
+    overview();
+};
+$("gates").onclick = () => {
+    if (trace) {
+        until = 0;
+        trace.gates = !trace.gates;
+    }
+};
+$("undo").onclick = () => {
+    until = 0;
+    trace?.undo();
+};
 let district;
 function ring() {
     if (!district?.a)
@@ -97,19 +130,23 @@ $("enclose").onclick = () => {
 $("redraw").onclick = () => {
     district = {};
 };
-const plans = () => district
-    ? (ring()?.plans ?? [])
-    : mode === "home"
-        ? [{ ...snap(lot, mode), paint, facing }]
-        : mode
-            ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-            : [];
+const plans = () => trace
+    ? commission(trace.draft)
+    : district
+        ? (ring()?.plans ?? [])
+        : mode === "home"
+            ? [{ ...snap(lot, mode), paint, facing }]
+            : mode
+                ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                : [];
 function clear() {
     if (follow)
         target = undefined;
     follow = 0;
     tracking = false;
     district = undefined;
+    trace = undefined;
+    forecastKey = "";
     mode = undefined;
     selected = 0;
     remove = 0;
@@ -138,6 +175,8 @@ $("design").onclick = () => {
     paint = (paint + 1) % designs.length;
 };
 function rotate() {
+    if (trace || district)
+        return;
     if (mode === "home")
         facing = (facing + 1) % 4;
     else if (mode === "gate" || mode === "wall")
@@ -185,6 +224,12 @@ function tap(x, y) {
     until = 0;
     if (mode) {
         const point = pick(x, y);
+        if (trace) {
+            const why = trace.tap(s, point);
+            if (why)
+                note(why);
+            return;
+        }
         if (district) {
             const plot = { x: center(point.x), z: center(point.z) };
             if (district.b) {
@@ -357,6 +402,13 @@ canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
     if (roster.open)
         return;
+    if (trace &&
+        (e.key === "Backspace" ||
+            ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"))) {
+        e.preventDefault();
+        $("undo").click();
+        return;
+    }
     if (e.key === "Escape")
         clear();
     if (e.key.toLowerCase() === "m")
@@ -499,14 +551,19 @@ function ui(now) {
         cancel: !!mode || !!selected || !!follow,
         next: !!follow,
         refocus: !!follow && !tracking,
-        enclose: mode === "wall",
+        trace: mode === "wall" && !district,
+        undo: !!trace,
+        gates: !!trace && !closed(trace.draft),
+        enclose: mode === "wall" && !trace,
         redraw: !!district,
         tradeRoute: h?.kind === "market" && complete(h),
         fitGate: actions && h?.kind === "wall",
         design: mode === "home",
-        rotate: !district && (mode === "wall" || mode === "gate" || mode === "home"),
-        less: !district && mode === "wall",
-        more: !district && mode === "wall",
+        rotate: !trace &&
+            !district &&
+            (mode === "wall" || mode === "gate" || mode === "home"),
+        less: !trace && !district && mode === "wall",
+        more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
         weather: actions && !!h?.hp,
         repair: actions && h.hp < 2,
@@ -520,6 +577,11 @@ function ui(now) {
     $("hall").disabled = s.sites.some((h) => h.kind === "hall");
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
+    $("trace").textContent = trace ? "Line" : "Trace";
+    $("undo").disabled = !trace?.canUndo;
+    $("gates").disabled = !trace?.draft.sections.length;
+    $("gates").setAttribute("aria-pressed", String(!!trace?.gates));
+    $("gates").textContent = trace?.gates ? "Posts" : "Gates";
     $("enclose").textContent = district ? "Line" : "Enclose";
     $("design").textContent = "Design · " + designs[paint];
     $("place").disabled =
@@ -566,7 +628,7 @@ function ui(now) {
                             : "Choose a building or tap a structure";
     $("hint").textContent =
         mode === "wall"
-            ? "Extend with + · Rotate to turn a corner"
+            ? "Extend with + · Trace follows corners · Enclose surrounds plots"
             : mode === "gate"
                 ? "Gates start open · Rotate to align"
                 : mode === "wood"
@@ -725,6 +787,48 @@ function ui(now) {
                 ? "Redraw or select a wall to fit a gate"
                 : "Tap an edge for the gold gate · Redraw sets new corners";
     }
+    if (trace) {
+        const { sections, nodes } = trace.draft;
+        const reused = sections.length - list.length;
+        const gates = list.filter((a) => a.kind === "gate").length;
+        const walls = list.length - gates;
+        const summary = walls +
+            (walls === 1 ? " wall · " : " walls · ") +
+            gates +
+            " " +
+            (gates === 1 ? "gate" : "gates") +
+            (reused ? " · " + reused + " reused" : "");
+        const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
+        if (key !== forecastKey) {
+            forecastKey = key;
+            impact = list.length ? accessLoss(s, list) : { lots: 0, bridge: false };
+        }
+        const warning = [
+            impact.lots
+                ? impact.lots + " " + (impact.lots === 1 ? "lot" : "lots") + " cut off"
+                : "",
+            impact.bridge ? "Bridge cut off" : "",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+        if (now >= until)
+            $("status").textContent =
+                warning ||
+                    (!nodes.length
+                        ? "Tap a post to start your wall"
+                        : !sections.length
+                            ? "Tap the next post"
+                            : summary);
+        if (!list.length && reused && now >= until)
+            $("status").textContent = "All sections already exist";
+        $("hint").textContent = trace.gates
+            ? warning
+                ? summary + " · Tap a section to add a gate"
+                : "Tap a section to switch wall and gate · Gold marks gates"
+            : closed(trace.draft)
+                ? "Loop complete · Choose Gates to edit entrances"
+                : "Tap corners in order · Return to the first post to close";
+    }
     if (h?.fittingGate && now >= until)
         $("status").textContent =
             "Fitting gate · " + Math.floor((h.work / 60) * 100) + "%";
@@ -758,7 +862,7 @@ function ui(now) {
             .filter(Boolean)
             .join(" · ");
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace);
 }
 const icons = buildingIcons();
 const portraits = crewIcons();

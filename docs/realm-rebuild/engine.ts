@@ -20,7 +20,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform float growth; uniform float cutoff;uniform bool preview,inFocus;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform float growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
@@ -262,7 +262,7 @@ void main(){
  }
  if(C.r>1.)col=C;
  if(mode==4)col=pow(col,vec3(.83))*1.2;
- if(preview)col=mix(col,vec3(.26,.96,.78),.21);
+ if(preview)col=gatePreview?mix(col,vec3(1.,.76,.18),.52):mix(col,vec3(.26,.96,.78),.35);
  // Reduce aerial haze only for distant planning views.
  float overhead=smoothstep(.84,.99,-F.y)*max(eye.y-52.,0.);
  float fog=1.-exp(-pow(max(length(P-eye)-23.-overhead,0.)*.011,1.45));
@@ -399,7 +399,7 @@ export const instances: {
   bend?: number;
   lift?: number;
   growth?: number;
-  preview?: boolean;
+  preview?: boolean | "gate";
   focus?: boolean;
   coat?: [number, number];
 }[] = [];
@@ -412,14 +412,15 @@ function pose(
   pivot = 0,
   lift = 0,
   growth = 2,
-  preview = false,
+  preview: boolean | "gate" = false,
   hinge = 0,
   bend = 0,
   focus = false,
   coat?: [number, number],
 ) {
   gl.uniform1i(loc("inFocus"), Number(focus));
-  gl.uniform1i(loc("preview"), Number(preview));
+  gl.uniform1i(loc("preview"), Number(!!preview));
+  gl.uniform1i(loc("gatePreview"), Number(preview === "gate"));
   gl.uniform1f(loc("growth"), growth);
   if (coat) gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
   else gl.uniform3f(loc("hinge"), Math.cos(bend), Math.sin(bend), hinge);
