@@ -775,7 +775,17 @@ if (!gl.getProgramParameter(program, gl.LINK_STATUS))
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 gl.depthFunc(gl.LEQUAL);
-const loc = (n: string) => gl.getUniformLocation(program, n);
+// One linked WebGL program owns these locations for its entire life.
+// Resolve each name once, including optional uniforms optimized away by GLSL.
+const locations = new Map<string, WebGLUniformLocation | null>();
+function loc(name: string) {
+  let slot = locations.get(name);
+  if (slot === undefined) {
+    slot = gl.getUniformLocation(program, name);
+    locations.set(name, slot);
+  }
+  return slot;
+}
 const foliage = gl.createTexture();
 gl.activeTexture(gl.TEXTURE7);
 gl.bindTexture(gl.TEXTURE_2D, foliage);

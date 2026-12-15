@@ -1,5 +1,13 @@
 import { chromium } from "playwright";
-async function measureTown({ woods, night, streets, squares, masonry, bells }) {
+async function measureTown({
+  woods,
+  night,
+  streets,
+  squares,
+  masonry,
+  bells,
+  districts,
+}) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam, groundProjector } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -45,6 +53,45 @@ async function measureTown({ woods, night, streets, squares, masonry, bells }) {
     Object.assign(cam, { x: 32, z: -30, yaw: -1.57, pitch: 0.16, dist: 43 });
     await measure("river", 180);
     Object.assign(cam, origin);
+  }
+  if (districts) {
+    const s = districts;
+    result.workers = s.workers.length;
+    result.sites = s.sites.length;
+    result.gates = s.sites.filter((h) => h.kind === "gate").length;
+    result.charters = s.sites.filter((h) => h.charter !== undefined).length;
+    localStorage["oakmoot.v2"] = JSON.stringify(s);
+    click("load");
+    click("map");
+    click("speed");
+    click("speed");
+    await measure("threeWards6x", 360);
+    click("speed");
+    click("load");
+    click("map");
+    await sleep(580);
+    click("milestone");
+    const list = document.querySelector("#charterMarkets");
+    list.value = "24";
+    list.dispatchEvent(new Event("change"));
+    await sleep(100);
+    click("charterFarm");
+    await sleep(900);
+    click("watch");
+    const wait = async (selector, needle) => {
+      const start = performance.now();
+      while (!document.querySelector(selector).textContent.includes(needle)) {
+        if (performance.now() - start > 13000)
+          throw Error(needle + " timed out");
+        await sleep(25);
+      }
+    };
+    await wait("#status", "Handcart to mill");
+    if (document.querySelector("#passageMap").hidden) throw Error("Map absent");
+    await measure("movingCart", 300);
+    await wait("#hint", "#14 → #12 → #41 → Mill");
+    result.receipt = document.querySelector("#status").textContent;
+    return result;
   }
   const town = initial(185);
   const plans = [
@@ -287,6 +334,9 @@ try {
   console.log(
     await p.evaluate(measureTown, {
       night,
+      districts: process.argv.includes("--districts")
+        ? (await import("./three-gates.mjs")).threeGates()
+        : undefined,
       woods: process.argv.includes("--woods"),
       masonry: process.argv.includes("--masonry"),
       bells: process.argv.includes("--bells"),
