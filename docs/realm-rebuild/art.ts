@@ -31,6 +31,7 @@ import {
   Mesh,
   cam,
   PlantMesh,
+  setWoodland,
   portrait,
   instances,
   sub,
@@ -151,8 +152,12 @@ export function landscape() {
   hills.indexed(terrain.vertices, terrain.indices);
   // Seed the valley details independently of the size of the terrain grid.
   seed = 3468507358;
-  for (const patch of planting())
-    flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground));
+  const stands = planting();
+  setWoodland(stands);
+  for (const patch of stands)
+    flora.push(
+      new PlantMesh(patch.vertices, patch.roots, patch.ground, patch.spray),
+    );
   const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
   // Keep these downstream cliff and gravel seeds independent of baked bridge parts.
   for (let i = 0; i < 55 * 3 + 12 * 6; i++) rand();

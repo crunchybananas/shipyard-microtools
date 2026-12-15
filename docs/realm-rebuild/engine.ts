@@ -1,7 +1,14 @@
+import { foliageAtlas } from "./foliage.js";
 import { kerbs } from "./avenue.js";
 import { RutMap } from "./ruts.js";
 import { bakeRoad, roadWidth, roadHeight, spacing } from "./cartroad.js";
-import { plotRays, revealPlots } from "./flora.js";
+import {
+  plotRays,
+  revealPlots,
+  woodland,
+  floorSize,
+  type Stand,
+} from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
@@ -74,10 +81,18 @@ layout(location=4) in vec4 style;
 layout(location=5) in float crownVisibility;
 out vec3 P,N,C;
 flat out float canopy;
+uniform ivec2 sprigs;
+out vec2 twigUV;
+const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),vec2(1.,0.),vec2(0.,0.));
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
  P=p;N=n;canopy=1.-dissolve;
+ twigUV=vec2(-1.);
+ if(floraKind==2 && sprigs.y>0 && gl_VertexID>=sprigs.x){
+    vec2 uv=corners[(gl_VertexID-sprigs.x)%6];
+    twigUV=vec2(.5*(float(sprigs.y-1)+uv.x),uv.y);
+ }
  // Negative hinge identifies a coat. Flare the panels over the moving knees.
  if(hinge.z<0. && p.y<.645){
    float leg=mix(hinge.x,hinge.y,smoothstep(-.09,.09,p.x));
@@ -122,7 +137,7 @@ void main(){
      cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
-     P.y-=cleared*(.19+h);
+     if(abs(root.x)<23.5 && abs(root.z-6.)<17.5) P.y-=cleared*(.19+h);
      C*=mix(.69,1.09,smoothstep(.01,.214,h));
    }else{
      if(mode==0){
@@ -192,6 +207,8 @@ shader(
   `
 in vec3 P,N,C;
 flat in float canopy;
+in vec2 twigUV;
+uniform highp sampler2D foliage,forestFloor;
 uniform highp sampler2DShadow tex;
 uniform highp sampler2D reflection;
 uniform highp sampler2D contacts;
@@ -248,6 +265,12 @@ void main(){
  }
  if(mode==3){frag=vec4(C,1);return;}
  if(P.y>cutoff)discard;
+ float sprigLight=1.;
+ if(twigUV.x>=0.){
+   vec4 leaf=texture(foliage,twigUV);
+   if(leaf.a<.365)discard;
+   sprigLight=.24+leaf.r/max(.46,leaf.a)*1.16;
+ }
  if(canopy<1.&&hash(floor(gl_FragCoord.xy))>=canopy)discard;
  if(mode==5&&(P.y<-.549||C.r<0.))discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
@@ -484,6 +507,30 @@ void main(){
     occlusion=.52*touch+.41*shade+.46*shelter;
     occlusion=min(.82,occlusion);
   }
+  // Pink heather and ferns grow around the trunks. A dark mossy bed
+  // grades into the meadow, with fallen leaves under deciduous crowns.
+  vec2 grove=texture(forestFloor,P.xz/128.+.5).rg;
+  float wild=smoothstep(.05,1.28,max(abs(P.x)-22.,abs(P.z-6.)-16.));
+  if(wild>0. && grove.r>.001){
+    float carpet=smoothstep(.0,.69,grove.r+.34*(noise(P.xz*3.2)-.5));
+    float scatter=grove.g*(.37+.78*noise(P.xz*2.7));
+    vec3 moss=mix(vec3(.14,.205,.066),vec3(.49,.475,.131),pasture);
+    moss*=.69+.61*grain;
+    vec2 tiles=P.xz*5.67+vec2(.61,.76)*noise(P.xz*1.37);
+    vec2 id=floor(tiles);
+    float seed=hash(id);
+    vec2 jitter=vec2(hash(id+15.2),hash(id-38.61));
+    float a=40.*seed;
+    vec2 p=mat2(cos(a),sin(a),-sin(a),cos(a))*(fract(tiles)-.5+.34*(jitter-.5));
+    p*=1.28+.71*hash(id+6.4);
+    float leaf=abs(p.x)+.41*abs(p.y)+.058*sin(p.y*30.)+.047*smoothstep(.21,.39,abs(p.y));
+    float detail=1.-smoothstep(9.,28.,length(P-eye));
+    float fallen=(1.-smoothstep(.214,.282,leaf))*step(abs(p.y),.41)*step(seed,scatter);
+    vec3 litter=mix(vec3(.53,.19,.054),vec3(.92,.58,.09),hash(id+7.8));
+    moss=mix(moss,litter,mix(scatter*.15,fallen,detail));
+    albedo=mix(albedo,moss,wild*carpet);
+    occlusion=max(occlusion,wild*grove.r*grove.r*.68);
+  }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
   float bankNoise=noise(P.xz*1.31)*.19;
   vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
@@ -527,7 +574,14 @@ void main(){
    vec3 pit=vec3(pore-.5,grain-.5,strata-.5)*.176;
    normalLit=normalize(normalLit+pit*closeStone);
  }else if(floraKind!=0){
-   albedo*=.88+grain*.22;
+   albedo*=(.88+grain*.22)*sprigLight;
+   if(floraKind==2 && twigUV.x<0.){
+     vec2 line=vec2(P.x*1.52+P.z,P.z*1.67-P.x);
+     float grainBark=noise(line*7.4+vec2(.39,.17)*P.y);
+     float split=noise(line*17.3+vec2(.63,-.54)*P.y);
+     albedo*=.74+grainBark*.41+split*.27-.26*(1.-smoothstep(.146,.27,split));
+     albedo=mix(albedo,vec3(.32,.41,.107),smoothstep(.69,.94,grainBark)*.63);
+   }
  }else{
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
   albedo*=.84+grain*.17+wood*.16;
@@ -619,6 +673,52 @@ gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 gl.depthFunc(gl.LEQUAL);
 const loc = (n: string) => gl.getUniformLocation(program, n);
+const foliage = gl.createTexture();
+gl.activeTexture(gl.TEXTURE7);
+gl.bindTexture(gl.TEXTURE_2D, foliage);
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+gl.texImage2D(
+  gl.TEXTURE_2D,
+  0,
+  gl.RGBA,
+  gl.RGBA,
+  gl.UNSIGNED_BYTE,
+  foliageAtlas(),
+);
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+  gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE);
+gl.generateMipmap(gl.TEXTURE_2D);
+gl.uniform1i(loc("foliage"), 7);
+gl.activeTexture(gl.TEXTURE0);
+const forestFloor = gl.createTexture();
+export function setWoodland(stands: Stand[]) {
+  gl.activeTexture(gl.TEXTURE8);
+  gl.bindTexture(gl.TEXTURE_2D, forestFloor);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RG8,
+    floorSize,
+    floorSize,
+    0,
+    gl.RG,
+    gl.UNSIGNED_BYTE,
+    woodland(stands),
+  );
+  gl.texParameteri(
+    gl.TEXTURE_2D,
+    gl.TEXTURE_MIN_FILTER,
+    gl.LINEAR_MIPMAP_LINEAR,
+  );
+  for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.uniform1i(loc("forestFloor"), 8);
+  gl.activeTexture(gl.TEXTURE0);
+}
 const tex = gl.createTexture(),
   fb = gl.createFramebuffer();
 gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -773,6 +873,7 @@ export class PlantMesh extends Mesh {
     vertices: number[],
     roots: number[],
     private ground: boolean,
+    private spray?: { start: number; kind: number },
   ) {
     super();
     this.upload(vertices);
@@ -793,6 +894,7 @@ export class PlantMesh extends Mesh {
   draw() {
     this.bind();
     gl.uniform1i(loc("floraKind"), this.ground ? 1 : 2);
+    gl.uniform2i(loc("sprigs"), this.spray?.start ?? 0, this.spray?.kind ?? 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
     for (let i = 3; i <= 4; i++) {
       gl.enableVertexAttribArray(i);

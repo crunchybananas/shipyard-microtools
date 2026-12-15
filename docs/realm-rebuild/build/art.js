@@ -13,7 +13,7 @@ import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd
 import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
-import { Mesh, cam, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
+import { Mesh, cam, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -76,8 +76,10 @@ export function landscape() {
     hills.indexed(terrain.vertices, terrain.indices);
     // Seed the valley details independently of the size of the terrain grid.
     seed = 3468507358;
-    for (const patch of planting())
-        flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground));
+    const stands = planting();
+    setWoodland(stands);
+    for (const patch of stands)
+        flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground, patch.spray));
     const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
     // Keep these downstream cliff and gravel seeds independent of baked bridge parts.
     for (let i = 0; i < 55 * 3 + 12 * 6; i++)

@@ -48,7 +48,39 @@ try {
     });
     assert.deepEqual(state, [false, 0, false, 0, false, 0]);
   };
+  // Sample the actual off-screen renders before a second draw can hide
+  // a bad texture binding at startup. Inspect both branch masks too.
   await capture("opening");
+  const coverage = await p.evaluate(async () => {
+    const { foliageAtlas } = await import("./build/foliage.js");
+    const atlas = foliageAtlas().getContext("2d", { willReadFrequently: true });
+    const coverage = (ctx, x, size, height) => {
+      const pixels = ctx.getImageData(x, 0, size, height).data;
+      let area = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 96) area++;
+      return area / (size * height);
+    };
+    const icons = await Promise.all(
+      [...document.querySelectorAll("button.lot img")].map(async (img) => {
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        return coverage(ctx, 0, c.width, c.height);
+      }),
+    );
+    return {
+      icons,
+      masks: [coverage(atlas, 0, 512, 512), coverage(atlas, 512, 512, 512)],
+    };
+  });
+  console.log("Mask and icon coverage", coverage);
+  assert.ok(
+    coverage.icons.length >= 8 && coverage.icons.every((v) => v > 0.01),
+  );
+  assert.ok(coverage.masks.every((v) => v > 0.18 && v < 0.94));
   // Pull back from a low orbit using the normal pointer handlers. The
   // crosshair should still be over the same location high above the valley.
   await p.mouse.move(710, 423);
@@ -84,6 +116,8 @@ try {
   for (const [name, x, z, yaw, pitch, dist] of [
     ["meadow", 0.4, 1, 0.09, 0.195, 5.3],
     ["woodland", -16, -25, 0.33, 0.32, 20],
+    ["grove", 16, -11, 0.32, 0.127, 10],
+    ["copse", 0, 6, 0.35, 0.42, 55],
     ["pass", 32, -30, -1.57, 0.16, 43],
     ["basin", -9, -1, -0.45, 0.26, 48],
   ]) {

@@ -2378,6 +2378,8 @@ function ui(now) {
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined, !!trip);
     return list;
 }
+// Bind every landscape sampler before drawing the first off-screen icon.
+landscape();
 const { styles, stalls, belfry, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
@@ -2457,7 +2459,6 @@ for (const k of kinds) {
     $(k).classList.add("lot");
     $(k).prepend(img);
 }
-landscape();
 const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {

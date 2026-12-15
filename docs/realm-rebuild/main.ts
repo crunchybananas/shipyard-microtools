@@ -2617,6 +2617,8 @@ function ui(now: number) {
   );
   return list;
 }
+// Bind every landscape sampler before drawing the first off-screen icon.
+landscape();
 const { styles, stalls, belfry, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
@@ -2705,7 +2707,6 @@ for (const k of kinds) {
   $(k).classList.add("lot");
   $(k).prepend(img);
 }
-landscape();
 const arrival = document.getElementById("arrival");
 let last = performance.now(),
   acc = 0;

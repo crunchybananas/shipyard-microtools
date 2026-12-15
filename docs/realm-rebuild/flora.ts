@@ -9,6 +9,7 @@ export type Stand = {
   vertices: number[];
   roots: number[];
   ground: boolean;
+  spray?: { start: number; kind: 1 | 2 };
 };
 const { sin, cos, PI, abs, sqrt } = Math;
 const turn = 2 * PI;
@@ -30,6 +31,7 @@ const normal = (a: V, b: V): V => {
   return n.map((v) => v / d) as V;
 };
 export function planting(seed = 8321) {
+  const placementSeed = (2510239771 + seed - 8321) >>> 0;
   const random = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const range = (a: number, b: number) => a + (b - a) * random();
@@ -114,54 +116,96 @@ export function planting(seed = 8321) {
       );
     }
   }
+  // Build a separate set of folded, fixed sprays after the woody part of
+  // each species. No leaf turns to face the camera. Every six vertices
+  // carry one twig from the stem (base) to its growing tip.
+  let leaves: number[] = [];
+  function spray(base: V, tip: V, right: V, color: number, tone: number) {
+    const point = (a: V, w: number): V => [
+      a[0] + right[0] * w,
+      a[1] + right[1] * w,
+      a[2] + right[2] * w,
+    ];
+    const a = point(base, -1),
+      b = point(base, 1),
+      c = point(tip, 1),
+      d = point(tip, -1);
+    const wood = vertices;
+    vertices = leaves;
+    tri(a, b, c, color, tone, true);
+    tri(a, c, d, color, tone, true);
+    vertices = wood;
+  }
+  function crown(name: string, kind: 1 | 2) {
+    const start = vertices.length / 9;
+    const stand = finish(name);
+    stand.vertices = stand.vertices.concat(leaves);
+    stand.spray = { start, kind };
+    leaves = [];
+    return stand;
+  }
   function fir(lean: number, shade: number, tiers: number) {
-    const bark = 0x644333;
-    const apex: V = [lean, 0.936, 0.021];
-    trunk(apex, bark);
+    const bark = 0x654739;
+    const peak: V = [lean, 0.97, 0.02];
+    trunk(peak, bark);
+    const arms = tiers > 8 ? 7 : 6;
     for (let j = 0; j < tiers; j++) {
-      const f = j / tiers;
-      const heart = between([0, 0.25, 0], apex, f);
-      const peak = polar(heart, 0, 0, 0.15 - 0.031 * f);
-      const r = (1 - f) * 0.218 + 0.051;
-      const b = range(0, turn);
-      const arms = tiers > 8 ? 7 : 5;
+      const t = j / tiers;
+      const hub = between([0.009, 0.213, -0.014], peak, t);
+      const spin = j * 2.398 + range(-0.43, 0.43);
       for (let k = 0; k < arms; k++) {
-        const a = b + (k * turn) / arms + range(-0.108, 0.108);
-        const len = r * range(0.65, 1.12);
-        const fletch = (t: number, u: number, v: number) =>
-          polar(polar(heart, a, t * len, v * len), a + PI * 0.5, u * len, 0);
-        const crest = fletch(0.51, 0, -0.136);
-        const seam = (angle: number) => polar(heart, angle, r * 0.663, -0.032);
-        const left = seam(b + (k * turn) / arms),
-          right = seam(b + ((k + 1) * turn) / arms);
-        tri(peak, left, right, shade, 0.75 + f * 0.57, true);
-        tri(peak, left, crest, shade, 0.86 + f * 0.58, true);
-        const tip = fletch(1.02, 0, -0.299);
-        const light = range(0.69, 0.96) + f * 0.55;
-        for (const side of [-1, 1]) {
-          const wing = fletch(0.47, 0.38 * side, -0.325);
-          tri(heart, wing, crest, shade, light, true);
-          tri(crest, wing, tip, shade, light * 1.05, true);
-          const teeth = tiers > 8 ? 4 : 2;
-          for (let q = 0; q < teeth; q++) {
-            const t = q / teeth;
-            const off = (0.36 - 0.21 * t) * side;
-            const p = fletch(0.19 + t * 0.72, off, -0.368 - 0.14 * t);
-            const out = fletch(
-              0.54 + t * 0.69,
-              off * range(1.16, 1.57),
-              -0.566 + t * 0.144,
+        const a = spin + (turn * (k + range(-0.19, 0.19))) / arms;
+        const r = (0.251 - 0.2 * t) * range(0.72, 1.18);
+        const drop = range(0.31, 0.68) - 0.84 * t;
+        const end = polar(hub, a, r, -r * drop);
+        const elbow = polar(
+          hub,
+          a + 0.047,
+          r * 0.54,
+          -r * (0.07 + drop * 0.37),
+        );
+        if (tiers > 8 || j < 3) bough(hub, elbow, 0.007, 0.0024, bark, 3);
+        const light = range(0.77, 1.13) + 0.52 * t;
+        const side = (w: number, u: number): V => [
+          r * w * cos(a),
+          u * r,
+          -r * w * sin(a),
+        ];
+        spray(hub, end, side(0.45, range(-0.13, 0.13)), shade, light * 0.88);
+        for (const d of [-1, 1]) {
+          const top = polar(hub, a, r * 0.33, r * (0.26 + t * 0.39));
+          const low = polar(end, a + 1.57, d * r * 0.14, -r * 0.06);
+          spray(hub, low, side(0.21 * d, 0.38), shade, light);
+          spray(hub, top, side(0.25 * d, 0.05), shade, light * 1.13);
+          if (tiers > 8) {
+            const out = polar(
+              elbow,
+              a + d * 0.78,
+              r * range(0.46, 0.63),
+              -r * range(0.11, 0.27),
             );
-            const top = between(heart, tip, 0.1 + t * 0.76);
-            tri(top, p, out, shade, light * range(0.95, 1.36), true);
-            tri(top, out, between(top, tip, 0.64), shade, light * 1.16, true);
+            spray(
+              between(hub, elbow, 0.6),
+              out,
+              side(0.25 * d, 0.18),
+              shade,
+              light * 1.18,
+            );
           }
         }
-        if (j < 3 && tiers > 8)
-          bough(heart, fletch(0.75, 0, -0.39), 0.008, 0.002, bark, 3);
       }
     }
-    return finish("fir" + tiers);
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4;
+      spray(
+        between([0, 0, 0], peak, 0.83 + j * 0.018),
+        polar(peak, a, 0.069 - j * 0.011, range(-0.04, -0.003) + j * 0.014),
+        [(0.044 - j * 0.004) * cos(a), 0, -(0.044 - j * 0.004) * sin(a)],
+        shade,
+        1.07 + j * 0.046,
+      );
+    }
+    return crown("fir" + tiers, 1);
   }
   function maple(shade: number, bark: number, slim = false) {
     const joint: V = [0.026, 0.479, -0.021];
@@ -216,47 +260,30 @@ export function planting(seed = 8321) {
         if (l < 2)
           bough(between(branch, end, 0.72), center, 0.006, 0.003, bark, 3);
         const tone = range(0.7, 1.05) + j * 0.022;
-        const p = polar(center, 0, 0, radius * 0.66),
-          q = polar(center, 0, 0, -radius * 0.68);
-        const ring = Array.from({ length: 7 }, (_, i) =>
-          polar(
-            center,
-            (i * turn) / 7,
-            radius * range(0.85, 1.16),
-            radius * range(-0.19, 0.24),
-          ),
-        );
-        for (let i = 0; i < 7; i++) {
-          const u = ring[i],
-            v = ring[(i + 1) % 7];
-          tri(p, u, v, shade, tone * range(0.91, 1.2), true);
-          tri(q, v, u, shade, tone * range(0.54, 0.73), true);
-          // Irregular sprays over the outer canopy break up the crown.
-          for (let k = 0; k < 3; k++) {
-            const dir = (i * turn) / 7 + k * 0.27;
-            const foot = between(k === 0 ? p : q, u, range(0.46, 1));
-            const tip = polar(
-              foot,
-              dir,
-              radius * range(0.39, 0.83),
-              radius * range(-0.56, 0.45),
-            );
-            const middle = between(foot, tip, 0.59);
-            const leaf = tone * range(0.84, 1.36);
-            for (const s of [-1, 1])
-              tri(
-                foot,
-                polar(middle, dir + s * 1.57, radius * 0.23, radius * 0.099),
-                tip,
-                shade,
-                leaf * (s === 1 ? 1 : 0.87),
-                true,
-              );
-          }
+        if (l >= 2) bough(end, center, 0.005, 0.0019, bark, 3);
+        for (let k = 0; k < 9; k++) {
+          const a = k * 2.399 + 1.6 * l + 0.81 * j;
+          const slope = range(-0.87, 1.16);
+          const len = radius * range(0.82, 1.56);
+          const tip = polar(center, a, len * cos(slope), len * sin(slope));
+          const base = between(end, center, 0.65);
+          const width = len * range(0.38, 0.61);
+          const roll = range(-1.3, 1.3);
+          spray(
+            base,
+            tip,
+            [
+              width * (cos(a) * cos(roll) - sin(a) * sin(slope) * sin(roll)),
+              width * cos(slope) * sin(roll),
+              -width * (sin(a) * cos(roll) + cos(a) * sin(slope) * sin(roll)),
+            ],
+            shade,
+            tone * range(0.8, 1.21) * (1 + slope * 0.26),
+          );
         }
       }
     }
-    return finish(slim ? "birch" : "maple");
+    return crown(slim ? "birch" : "maple", 2);
   }
   // Curved blades, oat panicles, daisies and poppies grow in colonies.
   function blade(
@@ -343,6 +370,8 @@ export function planting(seed = 8321) {
     maple(0xdf912b, 0x684026),
     maple(0x9baf34, 0xe1d3b5, true),
   ];
+  // Keep existing tree and meadow positions stable as branches evolve.
+  seed = placementSeed;
   const blades = [tuft(0x8d9f34), tuft(0xbbbe45), tuft(0x86a03a, true)];
   const blooms = [
     flower(0xfff6ce, 0xe7981e, 9),
@@ -414,22 +443,35 @@ export function planting(seed = 8321) {
       const t = j / 5,
         spin = j * 2.38;
       const core = between([0, 0.26, 0], peak, t);
-      const top = between(core, peak, 0.243 + t * 0.84);
+      const top = between(core, peak, 0.134 + t * 0.19);
       for (let k = 0; k < arms; k++) {
         const a = spin + (turn * k) / arms;
         const radius = (0.265 - t * 0.204) * range(0.83, 1.19);
-        const left = polar(core, a - 0.56, radius * 0.74, -radius * 0.221);
-        const right = polar(core, a + 0.56, radius * 0.74, -radius * 0.221);
-        const tip = polar(core, a, radius, -radius * range(0.26, 0.57));
-        const shoulder = polar(core, a, radius * 0.49, radius * 0.16);
-        const light = range(0.655, 0.939) + 0.51 * t;
-        tri(top, left, shoulder, color, light, true);
-        tri(top, shoulder, right, color, light * 0.93, true);
-        tri(shoulder, left, tip, color, light * 0.93, true);
-        tri(shoulder, tip, right, color, light * 1.08, true);
+        const tip = polar(core, a, radius, -radius * range(0.24, 0.65));
+        const light = range(0.75, 1.12) + 0.51 * t;
+        for (const side of [-1, 1]) {
+          const width = radius * 0.45;
+          spray(
+            top,
+            tip,
+            [width * cos(a), side * width * 0.75, -width * sin(a)],
+            color,
+            light,
+          );
+        }
       }
     }
-    return finish("alpine");
+    for (let j = 0; j < 6; j++) {
+      const a = j * 2.4;
+      spray(
+        between([0, 0, 0], peak, 0.79),
+        polar(peak, a, 0.076 - 0.011 * j, j * 0.017 - 0.047),
+        [0.048 * cos(a), 0, -0.048 * sin(a)],
+        color,
+        1.29,
+      );
+    }
+    return crown("alpine", 1);
   }
   const high = [
     alpine(0x193d39, 0.029, 6),
@@ -460,7 +502,121 @@ export function planting(seed = 8321) {
       );
     }
   }
+  // Low clumps follow the actual tree locations. Keep the bridge approach
+  // and the entire building meadow clear, even on the smallest maps.
+  for (let j = 0; j < 7; j++) {
+    const a = j * 2.399,
+      length = range(0.31, 0.64),
+      arch = range(0.16, 0.33);
+    const base: V = [0, -0.045, 0];
+    const point = (t: number) =>
+      polar(base, a, length * t, 0.38 * t + arch * sin(t * PI));
+    for (let i = 0; i < 7; i++) {
+      const t = i / 7;
+      const m = point(t),
+        next = point(t + 1 / 7);
+      const l = polar(m, a + 1.57, 0.011, 0),
+        r = polar(m, a - 1.57, 0.011, 0);
+      tri(l, r, next, 0x749437, 0.72 + t * 0.49, true);
+      for (const side of [-1, 1]) {
+        const span = length * (0.39 - 0.27 * t);
+        const tip = polar(
+          next,
+          a + side * (1.13 - 0.56 * t),
+          span,
+          -0.74 * t * span,
+        );
+        const center = polar(next, a + side * 0.97, span * 0.49, 0.036);
+        const tint = j % 3 === 0 ? 0xa2b442 : 0x688b36;
+        tri(m, tip, center, tint, 0.71 + t * 0.48, true);
+        tri(next, center, tip, tint, 0.85 + t * 0.54, true);
+      }
+    }
+  }
+  const fern = finish("bracken", true);
+  for (let j = 0; j < 6; j++) {
+    const a = j * 2.399,
+      h = range(0.34, 0.67);
+    const tip = polar([0, -0.04, 0], a, 0.28, h);
+    bough([0, -0.04, 0], tip, 0.012, 0.003, 0x62432c, 3);
+    for (let k = 0; k < 13; k++) {
+      const t = 0.24 + 0.058 * k,
+        stem = between([0, 0, 0], tip, t);
+      const end = polar(stem, k * 2.4, 0.153 - 0.094 * t, 0.066);
+      const color = k < 6 ? 0x465b28 : k < 9 ? 0x9e4e69 : 0xe9a4ae;
+      const edge = polar(stem, k * 2.4 + 1.42, 0.034, 0.052);
+      const other = polar(stem, k * 2.4 - 1.42, 0.034, 0.052);
+      tri(stem, end, edge, color, 1, true);
+      tri(other, stem, end, color, 0.84, true);
+    }
+  }
+  const heather = finish("heather", true);
+  for (const tree of [...spruces, ...canopies]) {
+    for (let i = 0; i < tree.roots.length; i += 8) {
+      const x0 = tree.roots[i],
+        z0 = tree.roots[i + 2],
+        radius = tree.roots[i + 3] * 0.53;
+      const violet = random() < 0.21;
+      for (let j = 0; j < 7; j++) {
+        const a = random() * turn,
+          d = range(0.22, 1.2) * radius;
+        const x = x0 + cos(a) * d,
+          z = z0 + sin(a) * d;
+        if (
+          (abs(x) < 23.5 && abs(z - 6) < 17.5) ||
+          (z < -10 && z > -40 && abs(x + 16) < (z < -27 ? 9 : 3)) ||
+          groundAt(x, z) < 0.04
+        )
+          continue;
+        const group = violet && j < 4 ? heather : j < 3 ? fern : blades[j % 3];
+        plant(
+          group,
+          x,
+          z,
+          range(0.56, 1.19),
+          range(0.68, 1.06),
+          range(-0.05, 0.17),
+        );
+      }
+    }
+  }
   return stands;
+}
+
+// A fixed ground mask keeps shadows and fallen leaves attached to the
+// parent stands independently of camera angle and crown cutaways.
+export const floorSize = 512;
+export function woodland(stands: Stand[]) {
+  const pixels = new Uint8Array(floorSize * floorSize * 2);
+  for (const tree of stands) {
+    if (tree.ground || tree.name === "alpine") continue;
+    const deciduous = tree.name === "maple" || tree.name === "birch";
+    for (let i = 0; i < tree.roots.length; i += 8) {
+      const x0 = tree.roots[i] * 4 + floorSize / 2,
+        z0 = tree.roots[i + 2] * 4 + floorSize / 2;
+      const r = tree.roots[i + 3] * (deciduous ? 2.77 : 2.2);
+      for (
+        let z = Math.max(0, Math.floor(z0 - r));
+        z < Math.min(floorSize, z0 + r);
+        z++
+      )
+        for (
+          let x = Math.max(0, Math.floor(x0 - r));
+          x < Math.min(floorSize, x0 + r);
+          x++
+        ) {
+          const edge = Math.max(
+            0,
+            1 - Math.hypot(x + 0.5 - x0, z + 0.5 - z0) / r,
+          );
+          const n = 2 * (z * floorSize + x);
+          pixels[n] = Math.max(pixels[n], Math.round(255 * edge));
+          if (deciduous)
+            pixels[n + 1] = Math.max(pixels[n + 1], Math.round(255 * edge));
+        }
+    }
+  }
+  return pixels;
 }
 
 // Perspective rays through the useful part of each plot. Keep the samples in

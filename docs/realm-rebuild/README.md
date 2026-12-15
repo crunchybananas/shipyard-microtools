@@ -464,9 +464,13 @@ The valley surface is a single indexed grid of 56,169 vertices. One-meter spacin
 
 Run `node contacts.mjs --shot` to check the ground beneath both orientations of a timber gate and capture the lane. The test reads the WebGL texture after opening, closing, breaching, repairing and removing the gate. It checks the middle meter separately from the debris at each side.
 
+[From the southern copse](copse.jpg) · [Under the maples](grove.jpg)
+
+The game draws its own spruce and maple textures at startup in `foliage.ts`. Each twig has a fixed position on its branch. Light, shadows and reflections all follow the cut edges of the leaves and needles. The terrain samples a 512 × 512 map of nearby trunks and deciduous crowns for moss, shade and fallen leaves. Bracken and flowering heather follow the same hills, outside the building meadow and bridge approaches.
+
 The local seed in `flora.ts` places firs, maples, birches, larch and spruce groves, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
 
-Run `node valley.mjs` to check the landscape at six camera positions and test a low orbit to full zoom, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. `node growth.mjs --district` captures the full southern wall after the 16th villager arrives. The triangle count for shared templates excludes repeated instances. The test reports both counts separately.
+Run `node valley.mjs` to check the landscape at eight camera positions and test a low orbit to full zoom, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. `node growth.mjs --district` captures the full southern wall after the 16th villager arrives. The triangle count for shared templates excludes repeated instances. The test reports both counts separately. It also checks all eight construction icons and the coverage of both foliage masks. Run `node benchmark.mjs --woods --squares --bells` to time the close grove, river bend and a busy 16-worker settlement at 1920 × 1080.
 
 ## River crossing
 

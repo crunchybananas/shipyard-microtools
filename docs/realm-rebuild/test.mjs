@@ -762,11 +762,54 @@ console.log(
   "Checked 1,440 poses for a grounded foot and matching ankle targets",
 );
 
-import { planting, plotRays, revealPlots } from "./build/flora.js";
+import {
+  planting,
+  plotRays,
+  revealPlots,
+  woodland,
+  floorSize,
+} from "./build/flora.js";
 import { groundAt, height } from "./build/terrain.js";
 {
   const forest = planting();
   assert.deepEqual(forest, planting());
+  const shade = woodland(forest);
+  assert.deepEqual(shade, woodland(planting()));
+  const cover = (x, z) =>
+    2 *
+    ((floorSize / 2 + Math.floor(4 * z)) * floorSize +
+      floorSize / 2 +
+      Math.floor(4 * x));
+  const center = cover(0, 6);
+  assert.equal(shade[center] + shade[center + 1], 0);
+  for (const stand of forest) {
+    if (!stand.ground) {
+      const { start, kind } = stand.spray;
+      assert.ok(start > 0 && start % 3 === 0);
+      const count = stand.vertices.length / 9 - start;
+      assert.ok(count > 0 && count % 6 === 0);
+      for (let v = start * 9; v < stand.vertices.length; v += 54) {
+        const pos = (k) => stand.vertices.slice(v + 9 * k, v + 9 * k + 3);
+        assert.deepEqual(pos(0), pos(3));
+        assert.deepEqual(pos(2), pos(4));
+      }
+      if (stand.name === "alpine") continue;
+      for (let i = 0; i < stand.roots.length; i += 8) {
+        const n = cover(stand.roots[i], stand.roots[i + 2]);
+        assert.ok(shade[n] > 215);
+        if (kind === 2) assert.ok(shade[n + 1] > 215);
+      }
+    } else if (["bracken", "heather"].includes(stand.name)) {
+      for (let i = 0; i < stand.roots.length; i += 8) {
+        const x = stand.roots[i],
+          z = stand.roots[i + 2];
+        assert.ok(Math.abs(x) >= 23.5 || Math.abs(z - 6) >= 17.5);
+        assert.ok(
+          z >= -10 || z <= -40 || Math.abs(x + 16) >= (z < -27 ? 9 : 3),
+        );
+      }
+    }
+  }
   let templates = 0,
     placed = 0;
   for (const { vertices, roots, ground } of forest) {

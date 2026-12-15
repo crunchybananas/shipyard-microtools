@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown({ night, streets, squares, masonry, bells }) {
+async function measureTown({ woods, night, streets, squares, masonry, bells }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -38,6 +38,14 @@ async function measureTown({ night, streets, squares, masonry, bells }) {
       throw Error("Night override missing");
   }
   await measure("opening", 180);
+  if (woods) {
+    const origin = { ...cam };
+    Object.assign(cam, { x: 16, z: -11, yaw: 0.32, pitch: 0.127, dist: 10 });
+    await measure("grove", 180);
+    Object.assign(cam, { x: 32, z: -30, yaw: -1.57, pitch: 0.16, dist: 43 });
+    await measure("river", 180);
+    Object.assign(cam, origin);
+  }
   const town = initial(185);
   const plans = [
     ["hall", 0, 0],
@@ -280,6 +288,7 @@ try {
   console.log(
     await p.evaluate(measureTown, {
       night,
+      woods: process.argv.includes("--woods"),
       masonry: process.argv.includes("--masonry"),
       bells: process.argv.includes("--bells"),
       squares: process.argv.includes("--squares"),
