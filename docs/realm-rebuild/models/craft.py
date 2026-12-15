@@ -91,7 +91,7 @@ def bake(name,bevel=.022):
  if '--quarry-only' in sys.argv and name not in ('quarry','quarryarm','quarryhook','wheel','cutstone'):return
  if '--stone-only' in sys.argv and not name.startswith(('voussoir','rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove','grove1','grove2','framesaw'): return
- if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
+ if '--people-only' in sys.argv and not (name.startswith(('person','face')) or name in ('arm','leg')): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
  obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
@@ -105,7 +105,7 @@ def bake(name,bevel=.022):
    c=palette[tri.material_index];n=tri.normal
    for i in tri.vertices:
     v=m.vertices[i].co
-    if name.startswith('person'):
+    if name.startswith(('person','face')):
      smooth=m.vertices[i].normal
      n=(smooth*.68+tri.normal*.32).normalized() if tri.normal.dot(smooth)>.52 else tri.normal
     out.write(struct.pack('<hhhbbbBBB',*(round(a*2048) for a in v),*(round(a*127) for a in n),c>>16,c>>8&255,c&255))
@@ -192,27 +192,34 @@ def tunic(i,coat,skin):
    a=k*.43-1.32
    cord([(.239*sin(a),.63,.194*cos(a)),(.257*sin(a+.16),.573,.199*cos(a+.16)),(.247*sin(a+.28),.628,.19*cos(a+.28))],.009,trim)
 def portrait(i,skin,hair):
+ style=i%3
  # Defined jaw, lifted cheekbones, eye sockets, ears and expressive brows.
- jaw=[.114,.135,.104][i]
+ jaw=[.114,.135,.104,.139,.122,.126,.105,.115,.129,.143,.116,.101,.126,.145,.123,.136][i]
  form([(1.177,0,.075,.052,.079),(1.201,0,.05,jaw,.119),(1.254,0,.02,.148,.153),(1.295,0,.014,.164,.164),(1.335,0,.009,.167,.157),(1.37,0,.004,.171,.168),(1.447,0,-.007,.17,.162),(1.541,0,-.016,.118,.116)],skin,22)
  for side in [-1,1]:
   oval(.162*side,1.298,.005,.036,.05,.035,skin)
   oval(.178*side,1.3,.028,.019,.03,.012,tint(skin,.75))
-  if i!=1:oval(.174*side,1.247,.021,.014,.025,.014,gold,8)
+  if i not in (1,3,5,9,10,12,13):oval(.174*side,1.247,.021,.014,.025,.014,gold,8)
   # Eyelids follow the curve of the cheek.
-  x=.066*side
+  x=(.066+.003*sin(i*1.8))*side
   oval(x,1.327,.155,.04,.024,.012,0xffe7c9,12)
-  oval(x*.92,1.328,.165,.021,.024,.01,[0x295451,0x42271e,0x3b5741][i])
+  oval(x*.92,1.328,.165,.021,.024,.01,[0x295451,0x42271e,0x3b5741][style])
   oval(x*.91,1.329,.173,.011,.016,.006,0x161620)
   oval(x*.91-.006,1.335,.179,.005,.006,.004,0xfffaff,6)
   cord([(.025*side,1.337,.165),(.064*side,1.351,.166),(.103*side,1.341,.145),(.112*side,1.343,.138)],.008,0x48272a)
-  cord([(.031*side,1.37,.173),(.076*side,1.38+i*.002,.157),(.115*side,1.373,.136)],.014,hair)
+  brow=.008*math.sin(i*2.7)
+  cord([(.031*side,1.37+brow,.173),(.076*side,1.38+style*.002+.006*cos(i),.157),(.115*side,1.373-brow,.136)],.011+.002*style,hair)
+  if i in (9,10,13,15):
+   for j in range(2):
+    cord([(.095*side,1.308-.009*j,.146),(.13*side,1.304-.017*j,.119)],.005,tint(skin,.66))
   for j in range(3):
    x=(.074+j*.012)*side
    oval(x,1.29+.004*(j%2),.163-j*.007,.004,.004,.004,tint(skin,.65),5)
  form([(1.271,0,.174,.018,.014),(1.281,0,.177,.029,.025),(1.3,0,.179,.021,.028),(1.351,0,.158,.011,.014)],skin,11)
- cord([(-.043,1.243,.167),(-.02,1.235,.174),(.018,1.236,.174),(.044,1.244,.166)],.007,0x803d37)
+ smile=.008*sin(i*1.37)
+ cord([(-.043,1.245+smile,.167),(-.02,1.235,.174),(.018,1.236,.174),(.044,1.246+smile,.166)],.008,0x803d37)
  oval(0,1.228,.17,.022,.006,.004,tint(skin,.88))
+ locks=len(vs)
  # Overlapping tufts and curls form a distinct hairline.
  form([(1.222,0,-.11,.122,.094),(1.326,0,-.076,.187,.146),(1.432,0,-.028,.188,.19),(1.537,0,-.024,.149,.169),(1.586,0,-.018,.065,.066)],hair)
  for j in range(15):
@@ -220,6 +227,12 @@ def portrait(i,skin,hair):
   y=1.348+.093*max(0,cos(a))-.045*sin(a*2+i)
   x,z=.154*sin(a),-.023+.157*cos(a)
   form([(y,x,z,.017,.028),(y+.053,x+.015,z,.051,.049),(1.511,x*.84,z*.85,.054,.067),(1.555,x*.73,z*.71,.028,.042)],tint(hair,random.uniform(.78,1.26)),8)
+ # Keep the hair under fitted caps without flattening the fringe.
+ if i in (4,8,11,14):
+  for k in range(locks,len(vs)):
+   x,y,z=vs[k]
+   f=max(0,min(1,(y-1.41)/.085))
+   vs[k]=(x*(1-.18*f),y-max(0,y-1.45)*.36,z*(1-.26*f)-.016*f)
  if i==0:
   # Bound straw hat. The woven rim dips in front and curls on the sides.
   def straw(profile,col):
@@ -236,13 +249,14 @@ def portrait(i,skin,hair):
   oval(-.127,1.546,.183,.021,.021,.018,gold)
   for j in [-1,1]:
    for k in range(4):oval(.138*j,1.268-k*.041,-.114,.048-.005*k,.042,.047,tint(hair,1.07+.1*(k%2)))
- if i==1:
+ if i in (1,9,13):
   for j in range(-6,7):
    a=j*.219
    x=.14*sin(a);z=.027+.157*cos(a)
    y=1.172+.086*(abs(j)/6)**2
    form([(y-.064,.82*x,z,.011,.021),(y,x,z,.039,.044),(1.211+.084*(abs(j)/6)**2,1.07*x,z-.013,.037,.038)],tint(hair,random.uniform(.76,1.25)),8)
   for side in [-1,1]:cord([(.007*side,1.259,.187),(.044*side,1.258,.184),(.078*side,1.229,.166)],.026,hair)
+ if i==1:
   form([(1.413,0,0,.19,.193),(1.511,0,0,.213,.206),(1.61,.02,-.046,.173,.164),(1.64,.086,-.097,.122,.11),(1.609,.187,-.164,.044,.048)],0xaa0000)
   lathe(0,1.422,0,[(0,.199),(.029,.214),(.078,.213)],0x782a20,22)
   for j in range(20):
@@ -258,14 +272,20 @@ def portrait(i,skin,hair):
   for j in [-1,1]:lathe(0,1.444+.022*j,-.017,[(0,.211),(.008,.21)],gold,22)
   oval(0,1.452,.194,.029,.037,.014,gold)
   oval(0,1.452,.207,.018,.021,.009,0x267875)
+ if i>=3:finery(i,hair,coat)
+path=root/'finery.py'
+exec(compile(path.read_text(), str(path), "exec"))
 # Saturated channels are tint masks for cloth, skin and hair respectively.
 # Preserve the shading of individual curls and freckles when recoloring.
 for index in range(3):
  coat,skin,hair=0xaa0000,0x00aa00,0x0000aa
  start()
  tunic(index,coat,skin)
- portrait(index,skin,hair)
  bake('person'+str(index),0)
+for index in range(16):
+ start()
+ portrait(index,skin,hair)
+ bake('face'+str(index),0)
 start()
 form([(.1,0,0,.058,.065),(.25,0,-.009,.065,.069),(.279,0,0,.08,.089),(.315,0,.012,.088,.095),(.351,0,.017,.079,.089),(.426,0,.008,.095,.098),(.555,0,0,.109,.115),(.63,0,0,.099,.1)],0x403641)
 form([(.012,0,.058,.093,.16),(.043,0,.058,.095,.167),(.057,0,.054,.096,.162)],0x38212a)

@@ -319,12 +319,15 @@ export function landscape() {
 }
 const cottages = houses.map((h) => h.mesh);
 const kit = new Map<string, Mesh>();
+const clothes: number[][] = [];
+const heads: number[][] = [];
 const models = [
   "arm",
   "leg",
   "person0",
   "person1",
   "person2",
+  ...dyes.map((_, i) => "face" + i),
   "mill",
   "millsails",
   "millgrain",
@@ -399,6 +402,29 @@ await Promise.all(
       await loadModel(name);
   }),
 );
+// Join the shared clothing to each named head before upload. One body draw
+// per worker keeps a moving villager and their roster portrait identical.
+for (const [j, head] of heads.entries()) {
+  const body = clothes[j % 3].concat(head);
+  const palette = [dyes[j], ...features[j]].map((color) => [
+    color >> 16,
+    (color >> 8) & 255,
+    color & 255,
+  ]);
+  for (let i = 6; i < body.length; i += 9) {
+    const r = body[i],
+      g = body[i + 1],
+      b = body[i + 2];
+    if (Number(r > 0) + Number(g > 0) + Number(b > 0) !== 1) continue;
+    const color = palette[r ? 0 : g ? 1 : 2];
+    for (let k = 0; k < 3; k++)
+      body[i + k] = Math.min(1, (color[k] * (r + g + b)) / 170);
+  }
+  const mesh = new Mesh();
+  mesh.upload(body);
+  kit.set("person" + j, mesh);
+}
+clothes.length = heads.length = 0;
 async function loadModel(name: string) {
   const res = await fetch(
     new URL("../models/" + name + ".bin", import.meta.url),
@@ -428,27 +454,11 @@ async function loadModel(name: string) {
     kit.set("mirror", arm);
   }
   if (name.startsWith("person")) {
-    const index = Number(name.slice(-1));
-    for (let j = index; j < dyes.length; j += 3) {
-      const body = vertices.slice();
-      const palette = [dyes[j], ...features[j]].map((color) => [
-        color >> 16,
-        (color >> 8) & 255,
-        color & 255,
-      ]);
-      for (let i = 6; i < body.length; i += 9) {
-        const r = body[i],
-          g = body[i + 1],
-          b = body[i + 2];
-        if (Number(r > 0) + Number(g > 0) + Number(b > 0) !== 1) continue;
-        const color = palette[r ? 0 : g ? 1 : 2];
-        for (let k = 0; k < 3; k++)
-          body[i + k] = Math.min(1, (color[k] * (r + g + b)) / 170);
-      }
-      const mesh = new Mesh();
-      mesh.upload(body);
-      kit.set("person" + j, mesh);
-    }
+    clothes[Number(name.slice(6))] = vertices;
+    return;
+  }
+  if (name.startsWith("face")) {
+    heads[Number(name.slice(4))] = vertices;
     return;
   }
   const mesh = new Mesh();
@@ -470,7 +480,7 @@ export function crewIcons() {
   return dyes.map((_, i) => {
     model("person" + i, 0, 0);
     for (const side of [-1, 1]) model("arm", side * 0.251, 0);
-    return portrait(1.07, 1.295, -0.26, 0.11);
+    return portrait(1.095, 1.332, -0.26, 0.11);
   });
 }
 function hoist(

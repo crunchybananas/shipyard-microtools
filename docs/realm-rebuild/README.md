@@ -267,7 +267,9 @@ Run `node districts.mjs` to build all 420 possible rectangular enclosures and wa
 
 Select a project to see the route of its assigned worker. Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
 
-Scroll or pinch closer while following to see a villager carry a load. Orbit with right-drag or two fingers. A partial cutaway keeps most of the tracked figure visible behind structures. The three base outfits use individual coat, hair and complexion colors for the sixteen villagers. Their portraits come from the same meshes used on the map.
+Scroll or pinch closer while following to see a villager carry a load. Orbit with right-drag or two fingers. A partial cutaway keeps most of the tracked figure visible behind structures. Each of the sixteen villagers has a modeled face and hair or headwear. Look for Rowen’s glasses, Sibyl’s wildflower circlet and Wren’s tied beard. Three shared tunics carry individual dyes. The loader joins each head to its tunic before uploading the mesh, so the portrait and the moving figure use the same geometry.
+
+[All sixteen villagers](villagers.png) come from the in-game roster. Run `node villagers.mjs --shot` to collect the portraits, follow everyone, then check that each portrait is unchanged after saving and reloading in the phone layout.
 
 [Meet the crew](roster.jpg) · [Brynne, Ivor and Petra](brynne.jpg) · [Delivering grain](reaping.jpg)
 
