@@ -374,7 +374,7 @@ function basis(
   );
   return { R, U, F, eye };
 }
-export function pick(x: number, y: number, level = 0) {
+export function pointerRay(x: number, y: number) {
   const { R, U, F, eye } = basis();
   const d = F.map(
     (v, i) =>
@@ -383,8 +383,14 @@ export function pick(x: number, y: number, level = 0) {
         innerHeight /
         2.1,
   );
+  return { eye, d };
+}
+export function pick(x: number, y: number, level = 0) {
+  const { eye, d } = pointerRay(x, y);
+  // Elevated roof details may sit above the horizon during a close orbit.
+  const distance = (level - eye[1]) / d[1];
   const at = (i: number) =>
-    d[1] >= 0 ? 999 : eye[i] - ((eye[1] - level) * d[i]) / d[1];
+    distance >= 0 && Number.isFinite(distance) ? eye[i] + distance * d[i] : 999;
   return { x: at(0), z: at(2) };
 }
 export const instances: {

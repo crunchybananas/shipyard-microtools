@@ -1,4 +1,4 @@
-import { posts, closed, type Trace, type Fence } from "./trace.js";
+import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
 import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
@@ -608,127 +608,136 @@ function cottages(frame: number[]) {
   }
 }
 const kit = new Map<string, Mesh>();
+const models = [
+  "arm",
+  "leg",
+  "person0",
+  "person1",
+  "person2",
+  "mill",
+  "cottage",
+  "gate",
+  "leaf1",
+  "leaf2",
+  "wall0",
+  "watch8",
+  "watch12",
+  "watch17",
+  "watchwood",
+  "watchstone",
+  "wall2",
+  "farm",
+  "wood",
+  "quarry",
+  "wheel",
+  "cutstone",
+  "stockstone",
+  "stonegate",
+  "rubble",
+  "ashlar0",
+  "ashlar1",
+  "ashlar2",
+  "ashlar3",
+  "crest1",
+  "crest2",
+  "crest3",
+  "grove",
+  "bundle",
+  "basket",
+  "wheat",
+  "market",
+  "hall",
+];
+// Avoid flooding a small static server with simultaneous mesh requests.
 await Promise.all(
-  [
-    "arm",
-    "leg",
-    "person0",
-    "person1",
-    "person2",
-    "mill",
-    "cottage",
-    "gate",
-    "leaf1",
-    "leaf2",
-    "wall0",
-
-    "wall2",
-    "farm",
-    "wood",
-    "quarry",
-    "wheel",
-    "cutstone",
-    "stockstone",
-    "stonegate",
-    "rubble",
-    "ashlar0",
-    "ashlar1",
-    "ashlar2",
-    "ashlar3",
-    "crest1",
-    "crest2",
-    "crest3",
-    "grove",
-    "bundle",
-    "basket",
-    "wheat",
-    "market",
-    "hall",
-  ].map(async (name) => {
-    const res = await fetch(
-      new URL("../models/" + name + ".bin", import.meta.url),
-    );
-    if (!res.ok) throw Error("Missing model " + name);
-    const bytes = new DataView(await res.arrayBuffer()),
-      vertices: number[] = [];
-    for (let i = 0; i < bytes.byteLength; i += 12) {
-      for (let j = 0; j < 6; j += 2)
-        vertices.push(bytes.getInt16(i + j, true) / 2048);
-      for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
-      for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
-    }
-    // A first hit snaps the palisade above its stone footing.
-    if (name === "wall2") {
-      const course = new Mesh();
-      for (let i = 0; i < vertices.length; i += 27) {
-        const center = (vertices[i] + vertices[i + 9] + vertices[i + 18]) / 3;
-        if (
-          Math.abs(center) < 1.57 &&
-          Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) <
-            0.43 &&
-          vertices[i + 8] > 0.32
-        )
-          data.push(...vertices.slice(i, i + 27));
-      }
-      flush(course);
-      kit.set("footing", course);
-    }
-    // Keep the masonry and standing side posts. Replace the stock
-    // centre boards with the shared splintered opening.
-    if (name === "wall0") {
-      let n = 0;
-      for (let i = 0; i < vertices.length; i += 27) {
-        const ash =
-          vertices[i + 6] === 0x98 / 255 &&
-          vertices[i + 7] === 0x73 / 255 &&
-          vertices[i + 8] === 0x57 / 255;
-        if (!ash) {
-          vertices.copyWithin(n, i, i + 27);
-          n += 27;
-        }
-      }
-      vertices.length = n;
-    }
-    if (name === "arm") {
-      const mirror = vertices.slice();
-      for (let i = 0; i < mirror.length; i += 9) {
-        mirror[i] *= -1;
-        mirror[i + 3] *= -1;
-      }
-      const arm = new Mesh();
-      arm.upload(mirror);
-      kit.set("mirror", arm);
-    }
-    if (name === "cottage") return cottages(vertices);
-    if (name.startsWith("person")) {
-      const index = Number(name.slice(-1));
-      for (let j = index; j < dyes.length; j += 3) {
-        const body = vertices.slice();
-        const palette = [dyes[j], ...features[j]].map((color) => [
-          color >> 16,
-          (color >> 8) & 255,
-          color & 255,
-        ]);
-        for (let i = 6; i < body.length; i += 9) {
-          const r = body[i],
-            g = body[i + 1],
-            b = body[i + 2];
-          if (Number(r > 0) + Number(g > 0) + Number(b > 0) !== 1) continue;
-          const color = palette[r ? 0 : g ? 1 : 2];
-          for (let k = 0; k < 3; k++)
-            body[i + k] = Math.min(1, (color[k] * (r + g + b)) / 170);
-        }
-        const mesh = new Mesh();
-        mesh.upload(body);
-        kit.set("person" + j, mesh);
-      }
-      return;
-    }
-    const mesh = new Mesh();
-    mesh.upload(vertices);
-    kit.set(name, mesh);
+  Array.from({ length: 4 }, async () => {
+    for (let name = models.shift(); name; name = models.shift())
+      await loadModel(name);
   }),
 );
+async function loadModel(name: string) {
+  const res = await fetch(
+    new URL("../models/" + name + ".bin", import.meta.url),
+  );
+  if (!res.ok) throw Error("Missing model " + name);
+  const bytes = new DataView(await res.arrayBuffer()),
+    vertices: number[] = [];
+  for (let i = 0; i < bytes.byteLength; i += 12) {
+    for (let j = 0; j < 6; j += 2)
+      vertices.push(bytes.getInt16(i + j, true) / 2048);
+    for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
+    for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
+  }
+  // A first hit snaps the palisade above its stone footing.
+  if (name === "wall2") {
+    const course = new Mesh();
+    for (let i = 0; i < vertices.length; i += 27) {
+      const center = (vertices[i] + vertices[i + 9] + vertices[i + 18]) / 3;
+      if (
+        Math.abs(center) < 1.57 &&
+        Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) < 0.43 &&
+        vertices[i + 8] > 0.32
+      )
+        data.push(...vertices.slice(i, i + 27));
+    }
+    flush(course);
+    kit.set("footing", course);
+  }
+  // Keep the masonry and standing side posts. Replace the stock
+  // centre boards with the shared splintered opening.
+  if (name === "wall0") {
+    let n = 0;
+    for (let i = 0; i < vertices.length; i += 27) {
+      const ash =
+        vertices[i + 6] === 0x98 / 255 &&
+        vertices[i + 7] === 0x73 / 255 &&
+        vertices[i + 8] === 0x57 / 255;
+      if (!ash) {
+        vertices.copyWithin(n, i, i + 27);
+        n += 27;
+      }
+    }
+    vertices.length = n;
+  }
+  if (name === "arm") {
+    const mirror = vertices.slice();
+    for (let i = 0; i < mirror.length; i += 9) {
+      mirror[i] *= -1;
+      mirror[i + 3] *= -1;
+    }
+    const arm = new Mesh();
+    arm.upload(mirror);
+    kit.set("mirror", arm);
+  }
+  if (name === "cottage") return cottages(vertices);
+  if (name.startsWith("person")) {
+    const index = Number(name.slice(-1));
+    for (let j = index; j < dyes.length; j += 3) {
+      const body = vertices.slice();
+      const palette = [dyes[j], ...features[j]].map((color) => [
+        color >> 16,
+        (color >> 8) & 255,
+        color & 255,
+      ]);
+      for (let i = 6; i < body.length; i += 9) {
+        const r = body[i],
+          g = body[i + 1],
+          b = body[i + 2];
+        if (Number(r > 0) + Number(g > 0) + Number(b > 0) !== 1) continue;
+        const color = palette[r ? 0 : g ? 1 : 2];
+        for (let k = 0; k < 3; k++)
+          body[i + k] = Math.min(1, (color[k] * (r + g + b)) / 170);
+      }
+      const mesh = new Mesh();
+      mesh.upload(body);
+      kit.set("person" + j, mesh);
+    }
+    return;
+  }
+  const mesh = new Mesh();
+  mesh.upload(vertices);
+  kit.set(name, mesh);
+}
 function model(name: string, x: number, z: number, angle = 0, limit = 500) {
   instances.push({ mesh: kit.get(name)!, x, z, angle, limit });
 }
@@ -1423,6 +1432,8 @@ function drawTrace(trace: Trace) {
 }
 let lastTrace: Fence | undefined;
 let editingGates = false;
+let corners: ReturnType<typeof lookouts> = [];
+let cornerRevision = -1;
 export function animate(
   s: State,
   t: number,
@@ -1441,6 +1452,7 @@ export function animate(
     faces.clear();
     walks.clear();
     gates.clear();
+    cornerRevision = -1;
     lastWorld = s;
   }
   if (
@@ -1456,6 +1468,51 @@ export function animate(
     lastGuide = passage;
   }
   instances.length = 0;
+  if (cornerRevision !== s.revision) {
+    corners = lookouts(s);
+    cornerRevision = s.revision;
+  }
+  for (const { x, z, stone, courses } of corners) {
+    if (stone) {
+      // Two tapered tails share a wind direction, with a slower wave at the hoist.
+      const pin = courses * 0.335 + 2.807;
+      const fabric = (q: number, v: number): V => {
+        const u = q * (1 - 0.31 * (1 - Math.abs(v * 2 - 1)) * q);
+        return [
+          x + 0.046 + u * 1.424,
+          pin - v * 0.623 - 0.14 * u + 0.082 * u * Math.sin(4 * t - 6 * u + v),
+          z +
+            u *
+              (0.148 *
+                Math.sin(5 * t - 7 * u + x * 0.37 + z * 0.29 + v * 0.64) +
+                0.14),
+        ];
+      };
+      for (let i = 0; i < 10; i++)
+        for (let j = 0; j < 6; j++) {
+          const a = i / 10,
+            b = (i + 1) / 10,
+            c = j / 6,
+            d = (j + 1) / 6;
+          quad(
+            fabric(a, c),
+            fabric(a, d),
+            fabric(b, d),
+            fabric(b, c),
+            i === 1 || j === 0 || j === 5 ? 0xeab040 : 0xb6241d,
+          );
+        }
+    }
+    model("watch" + courses, x, z);
+    instances.push({
+      mesh: kit.get(stone ? "watchstone" : "watchwood")!,
+      x,
+      z,
+      angle: 0,
+      lift: courses * 0.335,
+      limit: 500,
+    });
+  }
   for (const light of lamps(s))
     if (light.hanging)
       instances.push({

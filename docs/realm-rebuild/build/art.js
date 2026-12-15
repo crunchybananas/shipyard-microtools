@@ -1,4 +1,4 @@
-import { posts, closed } from "./trace.js";
+import { lookouts, posts, closed } from "./trace.js";
 import { planting } from "./flora.js";
 import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
@@ -404,7 +404,7 @@ function cottages(frame) {
     }
 }
 const kit = new Map();
-await Promise.all([
+const models = [
     "arm",
     "leg",
     "person0",
@@ -416,6 +416,11 @@ await Promise.all([
     "leaf1",
     "leaf2",
     "wall0",
+    "watch8",
+    "watch12",
+    "watch17",
+    "watchwood",
+    "watchstone",
     "wall2",
     "farm",
     "wood",
@@ -438,7 +443,13 @@ await Promise.all([
     "wheat",
     "market",
     "hall",
-].map(async (name) => {
+];
+// Avoid flooding a small static server with simultaneous mesh requests.
+await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let name = models.shift(); name; name = models.shift())
+        await loadModel(name);
+}));
+async function loadModel(name) {
     const res = await fetch(new URL("../models/" + name + ".bin", import.meta.url));
     if (!res.ok)
         throw Error("Missing model " + name);
@@ -457,8 +468,7 @@ await Promise.all([
         for (let i = 0; i < vertices.length; i += 27) {
             const center = (vertices[i] + vertices[i + 9] + vertices[i + 18]) / 3;
             if (Math.abs(center) < 1.57 &&
-                Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) <
-                    0.43 &&
+                Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) < 0.43 &&
                 vertices[i + 8] > 0.32)
                 data.push(...vertices.slice(i, i + 27));
         }
@@ -518,7 +528,7 @@ await Promise.all([
     const mesh = new Mesh();
     mesh.upload(vertices);
     kit.set(name, mesh);
-}));
+}
 function model(name, x, z, angle = 0, limit = 500) {
     instances.push({ mesh: kit.get(name), x, z, angle, limit });
 }
@@ -1057,11 +1067,14 @@ function drawTrace(trace) {
 }
 let lastTrace;
 let editingGates = false;
+let corners = [];
+let cornerRevision = -1;
 export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
         gates.clear();
+        cornerRevision = -1;
         lastWorld = s;
     }
     if (lastGuide !== passage ||
@@ -1077,6 +1090,42 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         lastGuide = passage;
     }
     instances.length = 0;
+    if (cornerRevision !== s.revision) {
+        corners = lookouts(s);
+        cornerRevision = s.revision;
+    }
+    for (const { x, z, stone, courses } of corners) {
+        if (stone) {
+            // Two tapered tails share a wind direction, with a slower wave at the hoist.
+            const pin = courses * 0.335 + 2.807;
+            const fabric = (q, v) => {
+                const u = q * (1 - 0.31 * (1 - Math.abs(v * 2 - 1)) * q);
+                return [
+                    x + 0.046 + u * 1.424,
+                    pin - v * 0.623 - 0.14 * u + 0.082 * u * Math.sin(4 * t - 6 * u + v),
+                    z +
+                        u *
+                            (0.148 *
+                                Math.sin(5 * t - 7 * u + x * 0.37 + z * 0.29 + v * 0.64) +
+                                0.14),
+                ];
+            };
+            for (let i = 0; i < 10; i++)
+                for (let j = 0; j < 6; j++) {
+                    const a = i / 10, b = (i + 1) / 10, c = j / 6, d = (j + 1) / 6;
+                    quad(fabric(a, c), fabric(a, d), fabric(b, d), fabric(b, c), i === 1 || j === 0 || j === 5 ? 0xeab040 : 0xb6241d);
+                }
+        }
+        model("watch" + courses, x, z);
+        instances.push({
+            mesh: kit.get(stone ? "watchstone" : "watchwood"),
+            x,
+            z,
+            angle: 0,
+            lift: courses * 0.335,
+            limit: 500,
+        });
+    }
     for (const light of lamps(s))
         if (light.hanging)
             instances.push({

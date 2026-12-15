@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
  if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
@@ -725,3 +726,87 @@ for j in range(24):
             beam((side*.475,0,0),rim(side*.475,a,1.097),.116,.104,ash)
             beam(rim(side*.475,a,1.145),rim(side*.475,b,1.145),.162,.132,iron)
 bake("wheel",.008)
+
+# Corner posts share a narrow footing. The wider lookout overhangs above head height.
+def facet(a,r,y,u=0):
+    return (r*sin(a)+u*cos(a),y,r*cos(a)-u*sin(a))
+def voussoir(a,w,y,h,r,d,c):
+    sweep([[facet(a+k*w,r+dr,yy) for k,dr in
+            [(-.5,-d),(-.5,0),(.5,0),(.5,-d)]] for yy in (y,y+h)],c)
+def band(y,h,r,c,n=10):
+    lathe(0,y,0,[(0,r),(h,r)],c,n)
+def drum(count):
+    for j in range(count):
+        for k in range(7):
+            a=(k+.5*(j%2))*2*pi/7
+            voussoir(a,.888,j*.335,.331,.708+random.uniform(-.009,.008),.34,
+               random.choice([0x8a8279,0xab977f,0x918574,0xb6a596,0x988d7c]))
+        band(j*.335,.335,.62,0x66594f,7)
+    band(0,.18,.73,0x796f63)
+    band(count*.335-.126,.131,.767,0xc1ae90)
+for count in [8,12,17]:
+    start()
+    drum(count)
+    bake('watch'+str(count),.009)
+
+start()
+# A timber gallery with diagonal braces, visible roof rafters, and fish-scale slates.
+band(0,.19,.78,dark,8)
+band(.42,.12,1.128,oak,8)
+band(.527,.08,1.139,dark,8)
+band(1.66,.138,1.144,dark,8)
+for k in range(8):
+    a=k*pi/4
+    b=a+pi/8
+    beam(facet(a,.63,.04),facet(a,1.081,.45),.14,.13,wood)
+    beam(facet(a,1.018,.52),facet(a,1.018,1.78),.131,.134,wood)
+    beam(facet(a,.85,1.7),facet(a,1.39,1.78),.117,.124,oak)
+    beam(facet(a,1.019,.994),facet(a+pi/4,1.019,.994),.127,.105,dark)
+    for j in range(5):
+        u=(j-2)*.138
+        beam(facet(b,.932,.587,u),facet(b,.932,1.006,u),.13,.09,tint(oak,random.uniform(.81,1.26)))
+    for sign in [-1,1]:
+        beam(facet(b,.965,1.4,.33*sign),facet(b,.965,1.713,.084*sign),.093,.086,ash)
+# Curved eaves and lead flashings.
+def roof_radius(t):
+    return 1.396*(1-t)+.085-.39*sin(t*pi)
+lathe(0,1.738,0,[(0,1.417)]+[(.048+1.736*j/7,roof_radius(j/7)-.016) for j in range(8)],dark,8)
+for k in range(8):
+    a=k*pi/4
+    def tile(t,u,dy):
+        r=roof_radius(t)
+        return facet(a+pi/8,r*.92388,1.78+t*1.736+dy,u*r*.382683)
+    for j in range(7):
+        n=max(1,5-j)
+        for i in range(n):
+            l=-1+2*i/n
+            r=-1+2*(i+1)/n
+            p=j/7
+            q=min(1,p+.169)
+            sweep([[tile(p,l,h+.043),tile(p,r,h+.043),tile(q,r,h),tile(q,l,h)] for h in (0,.061)],
+                 tint(0x306477,random.uniform(.76,1.31)))
+        beam(tile(j/7,1,.114),tile((j+1)/7,1,.114),.067,.077,0x284554)
+lathe(0,3.435,0,[(0,.16),(.138,.143),(.243,.048),(.433,.045),(.492,.113),(.57,.087),(.65,.008)],gold,8)
+bake('watchwood',.009)
+
+start()
+# Stepped stone corbels carry a crenellated parapet and recessed deck.
+for k in range(10):
+    a=k*pi/5
+    for i in range(3):
+        voussoir(a,.265+i*.072,.128*i,.127,.833+i*.127,.32,0x998776)
+    voussoir(a,.623,.39,.222,1.176,.438,tint(0xb8a589,random.uniform(.89,1.12)))
+    voussoir(a,.623,.616,.282,1.122,.341,tint(0x92897f,random.uniform(.88,1.17)))
+    voussoir(a,.622,.897,.098,1.147,.377,0xd3bb99)
+    if k%2==0:
+        voussoir(a,.612,1.0,.417,1.139,.39,0x9a8c7b)
+        voussoir(a,.649,1.419,.127,1.188,.478,0xc7ae91)
+    if k%2==1:
+        beam(facet(a,1.09,.55),facet(a,1.192,.55),.134,.153,dark)
+band(0,.499,.735,0x857568)
+band(.431,.225,.86,0x756456)
+for k in range(-3,4):
+    board(k*.195,.655,0,.182,.041,2*math.sqrt(.599-(.195*k)**2),tint(wood,random.uniform(.81,1.27)))
+lathe(0,.692,0,[(0,.139),(.19,.116),(.244,.058),(2.215,.036)],wood,8)
+lathe(0,2.83,0,[(0,.057),(.075,.101),(.163,.06),(.267,.008)],gold,8)
+bake('watchstone',.01)

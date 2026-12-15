@@ -1,7 +1,8 @@
+import { structure } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, canvas, pick, render } from "./engine.js";
+import { cam, canvas, pick, pointerRay, render } from "./engine.js";
 import {
   buildingIcons,
   crewIcons,
@@ -318,33 +319,7 @@ function tap(x: number, y: number) {
       }
     }
   }
-  // Intersect the pointer ray with the roof and footprint at successive heights.
-  for (let level = 10.5; level >= 0; level -= 0.25) {
-    const point = pick(x, y, level);
-    for (const h of s.sites) {
-      const high = {
-        home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
-        hall: 10.5,
-        market: 3.1,
-        wood: 3.55,
-        quarry: 4.58,
-        farm: 1.1,
-        gate: 5.3,
-        wall: h.masonry ? 3.6 : 2.4,
-        mill: 6.5,
-      }[h.kind];
-      if (level > high * (h.repair ? 1 : h.work / 60) + 0.25) continue;
-      const a = Math.abs(point.x - h.x),
-        b = Math.abs(point.z - h.z);
-      const hit = edge(h)
-        ? (h.vertical ? b : a) < 3 && (h.vertical ? a : b) < 0.78
-        : Math.max(a, b) < (h.kind === "hall" && level > 5 ? 1.1 : 2.15);
-      if (hit) {
-        selected = h.id;
-        return;
-      }
-    }
-  }
+  selected = structure(s, pointerRay(x, y));
 }
 $("save").onclick = () => {
   try {

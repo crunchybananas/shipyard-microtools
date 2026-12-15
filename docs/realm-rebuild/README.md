@@ -47,6 +47,12 @@ Run `node quarry.mjs --shot` against the local server to repeat the touch sequen
 
 ## Connected districts
 
+A shared lookout rises where two finished sections turn a corner. A three-way or four-way junction still gets one tower. Timber walls have a roofed gallery. Upgrading an adjoining section to masonry replaces the gallery with a stone parapet and pennant. The central breach leaves the end posts standing. Dismantle one arm of a corner and its lookout disappears. Tap the tower on the side of the section you want to select. Towers share the existing wall footprint and have no independent crew or collision.
+
+![Nine villagers in a district with timber and stone lookouts](watch.jpg)
+
+Run `node towers.mjs --shot` to build this settlement and check low-angle mouse and touch selection in Chrome. Use `blender -b -t 4 -P models/craft.py -- --tower-only` to regenerate the five tower parts.
+
 Choose **Wall → Trace** to draw a wall that turns corners. Tap a post, then tap the end of each stretch. A diagonal tap takes the longer axis first unless that would cross the draft. Tap **Undo** or press Backspace to undo a stretch. Return to the first post to close the loop. Existing sections count as shared edges. Each trace makes one path without self-intersections. Extend it later by starting another trace on a shared post.
 
 Closing an outline adds a gate if there isn't one already. Tap a section to switch between wall and gate. For an open run, choose **Gates** first and **Posts** to resume drawing. Gold marks entrances. A warning counts lots that would lose access to the mill and identifies a cut-off toll bridge. The forecast assumes all outstanding projects finish, including pending gate conversions. It does not prevent deliberate closures. **Build** queues new gates first and then the walls. Drafts remain local until you order construction. Saving during construction preserves the accepted orders and each worker's progress.

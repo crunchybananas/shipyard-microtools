@@ -1,4 +1,4 @@
-import { same, edge, center, } from "./sim.js";
+import { same, complete, edge, center, } from "./sim.js";
 // The grid is the set of actual endpoints of legal wall sections. A trace
 // is a local draft. Only the final list of vacant sites goes into the log.
 export const posts = Array.from({ length: 48 }, (_, i) => ({
@@ -112,4 +112,33 @@ export class Trace {
         this.history.push(draft);
         return "";
     }
+}
+// Both ends of a breached section still stand. Only dismantling removes
+// its claim on the corner. Repairs retain the original profile until fitted.
+export function lookouts(s) {
+    const joints = new Map();
+    for (const h of s.sites) {
+        if (!edge(h) || (!complete(h) && !h.repair))
+            continue;
+        for (const offset of [-3, 3]) {
+            const x = h.x + (h.vertical ? 0 : offset), z = h.z + (h.vertical ? offset : 0);
+            const key = z * 64 + x;
+            let post = joints.get(key);
+            if (!post) {
+                post = { x, z, axes: 0, stone: false, gate: false };
+                joints.set(key, post);
+            }
+            post.axes |= h.vertical ? 2 : 1;
+            post.stone ||= !!h.masonry;
+            post.gate ||= h.kind === "gate";
+        }
+    }
+    return [...joints.values()]
+        .filter((j) => j.axes === 3)
+        .map(({ x, z, stone, gate }) => ({
+        x,
+        z,
+        stone,
+        courses: gate ? 17 : stone ? 12 : 8,
+    }));
 }

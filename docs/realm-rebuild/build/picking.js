@@ -1,0 +1,87 @@
+import { lookouts } from "./trace.js";
+import { complete, duration, edge } from "./sim.js";
+// Intersect a ray with either a rectangular prism or an upright cylinder.
+// Both shapes use a vertical interval, including when the ray is horizontal.
+function hit({ eye, d }, x, z, base, top, w, depth) {
+    let near = 0, far = Infinity;
+    const slab = (origin, direction, min, max) => {
+        if (!direction) {
+            if (origin < min || origin > max)
+                far = -1;
+            return;
+        }
+        const a = (min - origin) / direction, b = (max - origin) / direction;
+        near = Math.max(near, Math.min(a, b));
+        far = Math.min(far, Math.max(a, b));
+    };
+    slab(eye[1], d[1], base, top);
+    const dx = eye[0] - x, dz = eye[2] - z;
+    if (depth !== undefined) {
+        slab(dx, d[0], -w, w);
+        slab(dz, d[2], -depth, depth);
+    }
+    else {
+        const a = d[0] ** 2 + d[2] ** 2, b = dx * d[0] + dz * d[2], c = dx ** 2 + dz ** 2 - w * w;
+        const delta = b * b - a * c;
+        if (delta < 0 || (!a && c > 0))
+            return Infinity;
+        if (a) {
+            const root = Math.sqrt(delta);
+            near = Math.max(near, (-b - root) / a);
+            far = Math.min(far, (-b + root) / a);
+        }
+    }
+    return near <= far ? near : Infinity;
+}
+export function structure(s, ray) {
+    let distance = Infinity, selected = 0;
+    for (const h of s.sites) {
+        const high = {
+            home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
+            hall: 10.5,
+            market: 3.1,
+            wood: 3.55,
+            quarry: 4.58,
+            farm: 1.1,
+            gate: 5.3,
+            wall: h.masonry ? 3.6 : 2.4,
+            mill: 6.5,
+        }[h.kind];
+        const top = high * (h.repair ? 1 : h.work / duration) + 0.25;
+        const w = edge(h) ? (h.vertical ? 0.78 : 3) : 2.15;
+        const depth = edge(h) ? (h.vertical ? 3 : 0.78) : 2.15;
+        let t = hit(ray, h.x, h.z, 0, h.kind === "hall" ? Math.min(top, 5) : top, w, depth);
+        if (h.kind === "hall" && top > 5)
+            t = Math.min(t, hit(ray, h.x, h.z, 5, top, 1.1, 1.1));
+        if (t < distance) {
+            distance = t;
+            selected = h.id;
+        }
+    }
+    for (const tower of lookouts(s)) {
+        const base = tower.courses * 0.335;
+        const cast = (y, top, r) => hit(ray, tower.x, tower.z, y, top, r);
+        let t = Math.min(cast(0, base + 0.35, 0.71), cast(base + 0.35, base + (tower.stone ? 1.54 : 1.75), 1.16));
+        if (!tower.stone)
+            for (let i = 0; i < 8; i++)
+                t = Math.min(t, cast(base + 1.75 + i * 0.23, base + 1.75 + (i + 1) * 0.23, 1.46 - 0.188 * i));
+        if (t >= distance)
+            continue;
+        // Select the adjoining section closest to the actual point of contact.
+        const x = ray.eye[0] + t * ray.d[0], z = ray.eye[2] + t * ray.d[2];
+        let best = Infinity;
+        for (const h of s.sites) {
+            if (!edge(h) ||
+                (!complete(h) && !h.repair) ||
+                Math.hypot(h.x - tower.x, h.z - tower.z) !== 3)
+                continue;
+            const r = Math.hypot(h.x - x, h.z - z);
+            if (r < best) {
+                best = r;
+                selected = h.id;
+                distance = t;
+            }
+        }
+    }
+    return selected;
+}

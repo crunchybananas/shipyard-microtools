@@ -341,13 +341,19 @@ function basis(level = 1.85 - Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191)
     eye[1] += Math.max(0, Math.min(3, (-z - 14) * 0.25), height(x, z), height(eye[0], eye[2]) + 1.6 - eye[1]);
     return { R, U, F, eye };
 }
-export function pick(x, y, level = 0) {
+export function pointerRay(x, y) {
     const { R, U, F, eye } = basis();
     const d = F.map((v, i) => v +
         (R[i] * (2 * x - innerWidth) + U[i] * (innerHeight - 2 * y)) /
             innerHeight /
             2.1);
-    const at = (i) => d[1] >= 0 ? 999 : eye[i] - ((eye[1] - level) * d[i]) / d[1];
+    return { eye, d };
+}
+export function pick(x, y, level = 0) {
+    const { eye, d } = pointerRay(x, y);
+    // Elevated roof details may sit above the horizon during a close orbit.
+    const distance = (level - eye[1]) / d[1];
+    const at = (i) => distance >= 0 && Number.isFinite(distance) ? eye[i] + distance * d[i] : 999;
     return { x: at(0), z: at(2) };
 }
 export const instances = [];

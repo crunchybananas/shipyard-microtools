@@ -1051,3 +1051,72 @@ import { accessLoss, reason, reachable } from "./build/sim.js";
     "Stone delivery, stranded load, three masons, breached gate, conversion and 181 cancellation timings passed",
   );
 }
+
+import { lookouts } from "./build/trace.js";
+{
+  // Every combination of the four sections sharing one post.
+  for (let mask = 1; mask < 16; mask++) {
+    const s = initial();
+    const plans = [
+      [0, 3],
+      [6, 3],
+      [3, 0],
+      [3, 6],
+    ].flatMap(([x, z], i) =>
+      mask & (1 << i) ? [{ kind: "wall", x, z, vertical: i >= 2 }] : [],
+    );
+    assert.equal(step(s, { type: "build", tick: 0, plans }), "");
+    assert.deepEqual(lookouts(s), []);
+    for (let i = 0; i < 800; i++) step(s);
+    assert.ok(s.sites.every(complete));
+    const joint = !!(mask & 3 && mask & 12);
+    const expected = joint ? [{ x: 3, z: 3, courses: 8, stone: false }] : [];
+    assert.deepEqual(lookouts(s), expected);
+    const send = (type) =>
+      assert.equal(step(s, { type, tick: s.tick, id: 3 }), "");
+    send("weather");
+    send("weather");
+    assert.deepEqual(lookouts(restore(JSON.stringify(s))), expected);
+    send("fitGate");
+    assert.deepEqual(lookouts(s), expected);
+    for (let i = 0; i < 400; i++) step(s);
+    assert.deepEqual(
+      lookouts(s),
+      joint ? [{ ...expected[0], courses: 17 }] : [],
+    );
+    send("remove");
+    const remaining = mask & (mask - 1);
+    assert.deepEqual(
+      lookouts(s),
+      remaining & 3 && remaining & 12 ? expected : [],
+    );
+  }
+  console.log(
+    "All 15 arrangements at a shared post retained correct towers through breach, conversion and removal",
+  );
+}
+
+import { structure } from "./build/picking.js";
+{
+  const s = initial();
+  const plans = [
+    { kind: "wall", x: 0, z: 3, vertical: false },
+    { kind: "wall", x: 3, z: 6, vertical: true },
+  ];
+  assert.equal(step(s, { type: "build", plans, tick: 0 }), "");
+  for (let i = 0; i < 400; i++) step(s);
+  const select = (eye, d) => structure(s, { eye, d });
+  assert.equal(select([3, 4, 12], [0, 0, -1]), 4);
+  assert.equal(select([-3, 4, 3], [1, 0, 0]), 3);
+  assert.equal(select([3, 4, 12], [0, 0, 1]), 0);
+  assert.equal(select([3.01, 10, 3.54], [0, -1, 0]), 4);
+  assert.equal(select([2.58, 10, 3], [0, -1, 0]), 3);
+  assert.equal(select([-3, 7, 3], [1, 0, 0]), 0);
+  for (let i = -100; i <= 100; i++) {
+    assert.equal(select([3, 4, 12], [0, i / 2000, -1]), 4);
+    assert.equal(select([-3, 4, 3], [1, i / 2000, 0]), 3);
+  }
+  console.log(
+    "Picked both sides of a turret across the horizon, from above and parallel to the ground",
+  );
+}
