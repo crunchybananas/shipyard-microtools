@@ -48,6 +48,9 @@ const names = [
 ];
 export const priorities = ["General", "Build", "Harvest", "Trade"];
 function worker(id, x, z) {
+    return newWorker(id, x, z);
+}
+function newWorker(id, x, z) {
     return {
         id,
         name: names[id - 1],
@@ -99,6 +102,7 @@ export function initial(seed = 935) {
         stone: 0,
         coins: 0,
         tracks: {},
+        plazas: [],
         trackVersion: 0,
         sites: [
             site(1, { kind: "mill", x: -6, z: -6, vertical: false }),
@@ -222,12 +226,17 @@ export const paved = 255;
 export const trackAt = (s, x, z) => s.tracks[key(x, z)];
 // A small integer-weight Dijkstra search. Buckets are FIFO within each
 // accumulated cost so ties retain a stable direction order across browsers.
-function search(s, from, goals, seen, work) {
+function search(s, from, goals, seen, work, axis) {
     const blocked = new Set();
     for (const h of s.sites)
         if (complete(h) || h.repair)
             for (const k of footprint(h))
                 blocked.add(k);
+    // On streets leading into a plaza, prefer gently curving approaches
+    // among equal-time paths. Keep costs, footprints and movement cardinal.
+    const drift = axis ? new Map([[key(from.x, from.z), 0]]) : undefined;
+    const dxLine = axis ? axis.x - from.x : 0, dzLine = axis ? axis.z - from.z : 0;
+    const length2 = dxLine * dxLine + dzLine * dzLine;
     const q = [[from]], prev = new Map(), cost = new Map([[key(from.x, from.z), 0]]);
     for (let time = 0; time < q.length; time++) {
         const bucket = q[time];
@@ -258,11 +267,28 @@ function search(s, from, goals, seen, work) {
                     blocked.has(k))
                     continue;
                 const arrival = time + (s.tracks[k] === paved ? 3 : 5) + (work?.get(k) ?? 0);
-                if ((cost.get(k) ?? Infinity) <= arrival)
+                const last = cost.get(k) ?? Infinity;
+                if (last < arrival)
+                    continue;
+                if (drift && length2) {
+                    const u = a.x - from.x, v = a.z - from.z;
+                    const t = Math.max(0, Math.min(1, (u * dxLine + v * dzLine) / length2));
+                    const bend = Math.sign(dxLine * dzLine) *
+                        Math.min(46, length2 / 16) *
+                        4 *
+                        t *
+                        (1 - t);
+                    const bias = drift.get(at) + Math.abs(u * dzLine - v * dxLine - bend);
+                    if (last === arrival && drift.get(k) <= bias)
+                        continue;
+                    drift.set(k, bias);
+                }
+                else if (last === arrival)
                     continue;
                 cost.set(k, arrival);
                 prev.set(k, p);
-                (q[arrival] ??= []).push(a);
+                if (last !== arrival)
+                    (q[arrival] ??= []).push(a);
             }
         }
     }
@@ -487,11 +513,30 @@ export function square(s, h) {
         }
     return { cells, cost: Math.ceil(cells.length / 3) };
 }
+export function plazaCells(p) {
+    const cells = [];
+    for (let dx = -2; dx <= 2; dx++)
+        for (let dz = -2; dz <= 2; dz++)
+            if (dx * dx + dz * dz <= 5)
+                cells.push({ x: p.x + dx, z: p.z + dz });
+    return cells;
+}
+function plotCenter(p) {
+    return (Number.isInteger(p.x / 6) &&
+        Number.isInteger(p.z / 6) &&
+        Math.abs(p.x) <= 18 &&
+        p.z >= -6 &&
+        p.z <= 18);
+}
+export function activePlazas(s) {
+    return s.plazas.filter((p) => !s.sites.some((h) => same(p, h)));
+}
 // Draw successive legs against the finished district. Returning to an
 // earlier point starts a branch there, without buying a shortcut back.
 export function streetPlan(s, pins) {
     const town = forecastTown(s);
     town.tracks = { ...s.tracks };
+    const plazas = [];
     const stops = [mill], cells = [], network = new Map();
     let error = "";
     function add(p) {
@@ -516,6 +561,15 @@ export function streetPlan(s, pins) {
                 break;
             }
             const site = town.sites.find((h) => !edge(h) && Math.abs(h.x - p.x) <= 1 && Math.abs(h.z - p.z) <= 1);
+            if (p.plaza !== undefined &&
+                (p.plaza !== true || !plotCenter(p) || site)) {
+                error = "Choose an empty plot for the plaza";
+                break;
+            }
+            if (p.plaza && [...s.plazas, ...plazas].some((a) => same(a, p))) {
+                error = "Plaza already here";
+                break;
+            }
             const goals = site
                 ? site.kind === "mill"
                     ? [mill]
@@ -524,34 +578,48 @@ export function streetPlan(s, pins) {
             const start = stops.at(-1);
             const junction = goals.find((g) => network.has(key(g.x, g.z)));
             if (junction) {
-                if (same(start, junction)) {
+                if (!p.plaza && same(start, junction)) {
                     error = "Choose another stop";
                     break;
                 }
-                stops.push(junction);
-                continue;
+                if (!p.plaza) {
+                    stops.push(junction);
+                    continue;
+                }
             }
-            const leg = route(town, start, goals);
+            let leg = junction ? [] : route(town, start, goals);
             if (!leg) {
                 error = "No passage · try an open gate";
                 break;
             }
-            if (!leg.length) {
+            if (!leg.length && !p.plaza) {
                 error = "Choose another stop";
                 break;
             }
-            add(start);
-            for (const point of leg)
-                add(point);
-            stops.push(leg.at(-1));
+            const end = leg.at(-1) ?? { x: p.x, z: p.z };
+            if (!junction) {
+                if (p.plaza || [...plazas, ...s.plazas].some((a) => same(a, start))) {
+                    leg = search(town, start, [end], new Set(), undefined, end) ?? leg;
+                }
+                add(start);
+                for (const point of leg)
+                    add(point);
+            }
+            if (p.plaza) {
+                plazas.push({ x: p.x, z: p.z });
+                for (const cell of plazaCells(p))
+                    add(cell);
+            }
+            stops.push(end);
         }
     const shared = Array.from(network.values()).filter((p) => s.tracks[key(p.x, p.z)] === paved);
     return {
         stops,
         shared,
         cells,
+        plazas,
         error,
-        cost: Math.ceil(cells.length / 3),
+        cost: Math.ceil(cells.length / 3) + plazas.length,
         revision: s.revision,
         next: s.next,
     };
@@ -579,6 +647,8 @@ function occupied(s, h) {
     });
 }
 function phase(w, p) {
+    if (p !== "At the plaza")
+        delete w.visit;
     w.phase = p;
     w.time = 0;
     w.path = [];
@@ -660,7 +730,13 @@ function command(s, c) {
         if (c.revision !== s.revision || c.next !== s.next)
             return "Town changed · review your street";
         const quote = streetPlan(s, c.pins);
-        return quote.error || buyRoad(s, quote);
+        const error = quote.error || buyRoad(s, quote);
+        if (!error) {
+            s.plazas.push(...quote.plazas);
+            for (const p of quote.plazas)
+                gather(s, p);
+        }
+        return error;
     }
     if (c.type === "assign") {
         const w = s.workers.find((a) => a.id === c.worker);
@@ -1066,7 +1142,51 @@ function heading(w) {
     return w.phase === "Going home" || w.phase === "At home";
 }
 function available(w) {
-    return w.phase === "Idle" || heading(w);
+    return w.phase === "Idle" || heading(w) || !!w.visit;
+}
+// Invite neighbours on opening day and after a local sale. Leave both
+// axes clear for through traffic. A job can recall a visitor at any cell.
+function gather(s, p) {
+    if (!connected(s, p) ||
+        s.workers.some((w) => w.visit && center(w.visit.x) === p.x && center(w.visit.z) === p.z))
+        return;
+    const distance = (w) => Math.abs(w.x / 5 - p.x) + Math.abs(w.z / 5 - p.z);
+    const free = s.workers
+        .filter((w) => (w.phase === "Idle" || w.phase === "At home") &&
+        !w.job &&
+        !w.cargo &&
+        !w.payment &&
+        !w.timber &&
+        !w.stone &&
+        !(w.x % 5 || w.z % 5) &&
+        distance(w) <= 16 &&
+        connected(s, position(w)))
+        .sort((a, b) => distance(a) - distance(b) || a.id - b.id);
+    if (free.length < 2)
+        return;
+    const spots = [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+    ].map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
+    for (const w of free.slice(0, 3)) {
+        const walkTo = (a) => Math.abs(w.x / 5 - a.x) + Math.abs(w.z / 5 - a.z);
+        spots.sort((a, b) => walkTo(a) - walkTo(b));
+        phase(w, "To the plaza");
+        w.visit = spots.shift();
+    }
+}
+function visit(s, w, goal) {
+    const x = center(goal.x), z = center(goal.z);
+    if (!connected(s, goal) ||
+        s.sites.some((h) => h.x === x && h.z === z) ||
+        ++w.time >= (w.phase === "At the plaza" ? 88 : 160)) {
+        phase(w, "Idle");
+        w.time = 160;
+    }
+    else if (w.phase === "To the plaza" && walk(s, w, [goal]))
+        phase(w, "At the plaza");
 }
 function homeward(s, w) {
     if (w.phase === "At home")
@@ -1410,18 +1530,18 @@ function update(s, w) {
         }
         // Finish the current fractional metre before rerouting. An ordinary
         // walk never leaves a worker between cells without a path.
-        if (w.phase === "Going home" && (w.x % 5 || w.z % 5)) {
+        if ((w.phase === "Going home" || w.visit) && (w.x % 5 || w.z % 5)) {
             walk(s, w, [w.path[0]]);
             return;
         }
         if (!connected(s, position(w))) {
-            if (w.phase === "Going home")
+            if (w.phase === "Going home" || w.visit)
                 phase(w, "Idle");
             return;
         }
         const next = project(s) ?? service(s);
         if (!next)
-            return homeward(s, w);
+            return w.visit ? visit(s, w, w.visit) : homeward(s, w);
         take(s, w, next);
     }
     const h = s.sites.find((h) => h.id === w.job);
@@ -1566,6 +1686,11 @@ function update(s, w) {
                 w.bread = false;
                 w.cargo = 0;
                 phase(w, "Idle");
+                if (s.plazas.length) {
+                    const p = activePlazas(s).find((p) => Math.abs(h.x - p.x) + Math.abs(h.z - p.z) === 6);
+                    if (p)
+                        gather(s, p);
+                }
             }
             break;
         case "To the grove":
@@ -1710,6 +1835,8 @@ const phases = new Set([
     "Baking",
     "Returning stone",
     "Returning crowns",
+    "To the plaza",
+    "At the plaza",
     "Going home",
     "At home",
     "Approaching",
@@ -1758,6 +1885,8 @@ export function restore(raw) {
     if (s.reserveGrain === undefined)
         s.reserveGrain = false;
     s.tracks ??= {};
+    if (s.plazas === undefined)
+        s.plazas = [];
     s.trackVersion ??= 0;
     if (s.version !== 2 ||
         typeof s.reserveGrain !== "boolean" ||
@@ -1800,6 +1929,13 @@ export function restore(raw) {
             w.path.some((p) => !onMap(p)) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
+    if (!Array.isArray(s.plazas) ||
+        s.plazas.length > 35 ||
+        s.plazas.some((p, i) => !p ||
+            !plotCenter(p) ||
+            s.plazas.slice(0, i).some((a) => same(a, p)) ||
+            plazaCells(p).some((a) => trackAt(s, a.x, a.z) !== paved)))
+        throw Error("Invalid plaza");
     for (const w of s.workers) {
         w.cargo ??= 0;
         w.payment ??= 0;
@@ -1966,6 +2102,23 @@ export function restore(raw) {
                     !s.sites.some((h) => h.id === w.home && h.kind === "home" && complete(h)) ||
                     s.workers.filter((a) => a.home === w.home).length > 2)))
             throw Error("Invalid residence");
+        if ((w.phase === "At the plaza" || w.phase === "To the plaza") !==
+            (w.visit !== undefined) ||
+            (w.visit !== undefined &&
+                (!w.visit ||
+                    !s.plazas.some((p) => Math.abs(w.visit.x - p.x) === 1 &&
+                        Math.abs(w.visit.z - p.z) === 1) ||
+                    !Number.isInteger(w.visit.x) ||
+                    !Number.isInteger(w.visit.z) ||
+                    w.job ||
+                    w.cargo ||
+                    w.payment ||
+                    w.timber ||
+                    w.stone ||
+                    (w.phase === "At the plaza" && !same(position(w), w.visit)) ||
+                    ((w.x % 5 || w.z % 5) && !w.path.length) ||
+                    s.workers.some((a) => a !== w && a.visit && same(a.visit, w.visit)))))
+            throw Error("Invalid plaza visit");
         if (heading(w) &&
             (w.job ||
                 w.timber ||

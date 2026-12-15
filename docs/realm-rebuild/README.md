@@ -31,6 +31,12 @@ Run `node history.mjs --shot` to close a gate, damage and breach it, reload, reo
 
 Select the mill or any finished building and choose **Streets**. Start at the mill, then tap buildings, open gates or ground in sequence. Tap a point on the line to branch from it. Gold shows new cobbles, mint shows existing paving and the large ring marks the next starting point. **Undo** or Backspace reverses a stop. **Pave** spends the displayed crowns once for the whole network. **Back** discards the draft. A save includes purchased paving and foot traffic. It omits unfinished drawings.
 
+Choose **Plaza** while drawing a street, then tap an empty plot. A plaza adds 21 walkable cells and an oak-leaf mosaic. The inlay costs one extra crown per plaza. Existing paving counts toward the footprint for free. The whole plaza is one stop for Undo. Build a market one plot north, south, east or west to bring the square to life. On opening and after local sales, two or three free neighbours can walk over and chat. They use normal routes, yield to jobs and head home afterwards. A building on the plot suspends visits and covers the inlay until removed.
+
+[Market gathering](plaza.jpg) · [Gameplay after reload](plaza.webm) · [Phone planning view](plaza-390.jpg) · [Desktop planning view](plaza-1280.jpg)
+
+Run `node plaza.mjs --shot --film` with the server running on port 8743. It loads a settlement built by simulation commands, draws and revises a plaza with three street branches, buys the paving, saves, reloads and checks the resulting state against replay at four viewport sizes. The clip uses scripted camera positions and speed controls.
+
 The planner accounts for the finished footprints of queued buildings and walls, including pending gate conversions. Each leg prefers fast travel along earlier paving. Shared ground counts once, with a single round-up to the next crown. A new lot or a change to access invalidates an earlier quote. A later building can cover an existing street. Paving beneath it becomes usable again if the building is removed.
 
 Choose **Square** at a connected building to pave the sixteen spaces around its foundation. Six crowns buys the full ring. Existing street stones count toward the price at one crown per three missing stones, rounded up. The finished ring adds four compass roses and a double band of ochre and teal. Workers take 24 ticks to circle halfway around the mill instead of 40. Paving stays after demolition and a replacement building restores the inlay.

@@ -1,5 +1,12 @@
 import { occupied } from "./houses.js";
-import { edge, paved, toll, complete, type State } from "./sim.js";
+import {
+  activePlazas,
+  edge,
+  paved,
+  toll,
+  complete,
+  type State,
+} from "./sim.js";
 import { deck } from "./terrain.js";
 
 // One game minute per second at normal speed, matching the guild clock.
@@ -117,11 +124,13 @@ export function lamps(s: State) {
 // the player paved its segments. Stand between walking lanes, with the
 // hook projecting back over the road. Keep new work sites clear too.
 function streets(s: State, lights: Lamp[]) {
+  const plazas = activePlazas(s);
   const candidates: { x: number; z: number; priority: number }[] = [];
   const stone = (x: number, z: number) => s.tracks[x + 64 * z] === paved;
   for (let z = -10; z <= 22; z++)
     for (let x = -22; x <= 22; x++)
       if (stone(x, z)) {
+        if (plazas.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 10)) continue;
         const east = Number(stone(x - 1, z)) + Number(stone(x + 1, z));
         const north = Number(stone(x, z - 1)) + Number(stone(x, z + 1));
         const degree = east + north;

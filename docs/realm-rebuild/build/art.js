@@ -795,7 +795,7 @@ function disk(p, r, color) {
         tri([p.x, 0, p.z], at(i), at(i + 1), color);
 }
 let lastStreet;
-function drawStreet({ cells, stops, shared }) {
+function drawStreet({ cells, stops, shared, plazas }) {
     const dark = 0x103335;
     const filled = new Set([...cells, ...shared].map((p) => p.x + 64 * p.z));
     for (const outline of [true, false]) {
@@ -813,6 +813,17 @@ function drawStreet({ cells, stops, shared }) {
             }
         }
     }
+    for (const p of plazas)
+        for (const thick of [true, false]) {
+            const w = thick ? 0.17 : 0.092;
+            const at = (i, d) => [
+                p.x + Math.cos((i * Math.PI) / 20) * (2.32 + d),
+                0,
+                p.z + Math.sin((i * Math.PI) / 20) * (2.32 + d),
+            ];
+            for (let i = 0; i < 40; i++)
+                quad(at(i, -w), at(i, w), at(i + 1, w), at(i + 1, -w), thick ? dark : 0xffe985);
+        }
     for (const p of stops) {
         disk(p, 0.52, dark);
         disk(p, 0.38, 0xffffd3);
@@ -1504,12 +1515,26 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             : undefined;
         const first = mate && w.id < mate.id;
         const beat = t * 0.69 + (home?.id ?? 0) * 1.41 + (first ? Math.PI : 0);
-        const speaking = mate ? Math.max(0, Math.sin(beat)) ** 2 : 0;
-        const restAngle = home
-            ? ((home.facing ?? Number(home.vertical)) * Math.PI) / 2 +
-                (mate ? (first ? -1.12 : 1.12) : 0.22) +
-                0.081 * Math.sin(beat * 1.27)
-            : undefined;
+        const plaza = w.phase === "At the plaza" ? w.visit : undefined;
+        const chatting = plaza &&
+            s.workers.some((a) => a !== w &&
+                a.phase === "At the plaza" &&
+                a.visit &&
+                Math.abs(a.visit.x - plaza.x) <= 2 &&
+                Math.abs(a.visit.z - plaza.z) <= 2);
+        const speaking = chatting
+            ? Math.max(0, Math.sin(t * 1.49 + w.id * 2.4)) ** 4
+            : mate
+                ? Math.max(0, Math.sin(beat)) ** 2
+                : 0;
+        const restAngle = plaza
+            ? Math.atan2(plaza.x - Math.round(plaza.x / 6) * 6, Math.round(plaza.z / 6) * 6 - plaza.z) +
+                0.1 * Math.sin(t * 1.61 + w.id)
+            : home
+                ? ((home.facing ?? Number(home.vertical)) * Math.PI) / 2 +
+                    (mate ? (first ? -1.12 : 1.12) : 0.22) +
+                    0.081 * Math.sin(beat * 1.27)
+                : undefined;
         const sale = sales.get(w.id);
         const last = faces.get(w.id) ?? (sale ? sale.angle + Math.PI : 0);
         const cutter = w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
@@ -1565,8 +1590,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 limit: 500,
             });
         }
-        const lean = home
-            ? 0.014 * Math.sin(t * 2.01 + w.id) + speaking * 0.028 * Math.cos(t * 5.2)
+        const lean = home || plaza
+            ? 0.014 * Math.sin(t * 2.01 + w.id) +
+                speaking * 0.028 * Math.cos(t * 5.2)
             : 0;
         part("person" + (w.id - 1), 0, 0.648, lean);
         const stroke = Math.sin((s.tick + subtick) * 0.47);

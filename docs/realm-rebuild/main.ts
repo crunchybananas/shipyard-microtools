@@ -71,6 +71,7 @@ import {
   road,
   square,
   streetPlan,
+  type StreetPin,
   route,
   reachable,
   restore,
@@ -210,7 +211,12 @@ const kinds = [
   "wall",
   "gate",
 ] as const;
-let street: Point[] | undefined;
+let plazaBrush = false;
+$("plaza").onclick = () => {
+  until = 0;
+  plazaBrush = !plazaBrush;
+};
+let street: StreetPin[] | undefined;
 let streetQuote: ReturnType<typeof streetPlan> | undefined;
 $("streets").onclick = () => {
   clear();
@@ -362,6 +368,7 @@ function clear() {
   tracking = false;
   district = undefined;
   touched = false;
+  plazaBrush = false;
   street = undefined;
   streetQuote = undefined;
   endFill();
@@ -476,9 +483,13 @@ function tap(x: number, y: number) {
   until = 0;
   if (street) {
     const p = pick(x, y);
-    const pins = [...street, { x: Math.round(p.x), z: Math.round(p.z) }];
+    const pin: StreetPin = plazaBrush
+      ? { x: center(p.x), z: center(p.z), plaza: true }
+      : { x: Math.round(p.x), z: Math.round(p.z) };
+    const pins = [...street, pin];
     const q = streetPlan(s, pins);
     if (q.error) return note(q.error);
+    plazaBrush = false;
     street = pins;
     streetQuote = q;
     return;
@@ -1154,6 +1165,7 @@ function ui(now: number) {
     );
   const visible = {
     place: !!mode || !!street,
+    plaza: !!street,
     streets: !!h && !barrier && complete(h),
     cancel: !!street || !!mode || !!selected || !!follow,
     next: !!follow,
@@ -1795,27 +1807,36 @@ function ui(now: number) {
           : "Tap again to remove · switch buildings to replace · Enclose adds walls";
   }
   if (street && streetQuote) {
-    const { cells, cost, shared, error } = streetQuote;
+    const { cells, cost, shared, error, plazas } = streetQuote;
+    $("plaza").setAttribute("aria-pressed", String(plazaBrush));
     if (now >= until)
       $("status").textContent =
         error ||
-        (!street.length
-          ? "Streets · start at the mill"
-          : cells.length +
-            " m new" +
-            (shared.length ? " · " + shared.length + " m paved" : "") +
-            " · " +
-            cost +
-            (cost === 1 ? " crown" : " crowns"));
+        (plazaBrush
+          ? "Tap an empty plot for a plaza"
+          : !street.length
+            ? "Streets · start at the mill"
+            : (plazas.length
+                ? plazas.length +
+                  (plazas.length === 1 ? " plaza · " : " plazas · ")
+                : "") +
+              cells.length +
+              " m new" +
+              (shared.length ? " · " + shared.length + " m paved" : "") +
+              " · " +
+              cost +
+              (cost === 1 ? " crown" : " crowns"));
     $("hint").textContent = error
       ? "Undo to redraw this street"
-      : !street.length
-        ? "Tap buildings or ground · 1 crown per 3 m"
-        : s.coins < cost
-          ? "Earn " +
-            (cost - s.coins) +
-            " more at a market · Undo shortens the route"
-          : "Tap the line to branch · gold is new · mint is free";
+      : plazaBrush
+        ? "21 m of paving · 1 extra crown for mosaic"
+        : !street.length
+          ? "Tap buildings or ground · 1 crown per 3 m"
+          : s.coins < cost
+            ? "Earn " +
+              (cost - s.coins) +
+              " more at a market · Undo shortens the route"
+            : "Tap the line to branch · gold is new · mint is free";
   }
   $("anchor").hidden = !corner;
   if (corner) {

@@ -4544,3 +4544,83 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Four market counters, restored handoff, single payment, banner and oven access passed",
   );
 }
+
+{
+  const { plazaTown, pins } = await import("./commons.mjs");
+  const { streetPlan, activePlazas, plazaCells, trackAt, paved } =
+    await import("./build/sim.js");
+  const s = plazaTown();
+  const clone = (s) => restore(JSON.stringify(s));
+  const purchase = (s, pins) =>
+    step(s, {
+      tick: s.tick,
+      type: "street",
+      revision: s.revision,
+      next: s.next,
+      pins,
+    });
+  for (const bad of [
+    [pins[0], pins[0]],
+    [{ x: 6, z: 6, plaza: true }],
+    [{ x: 1, z: 6, plaza: true }],
+    [{ x: 0, z: 6, plaza: 1 }],
+  ]) {
+    const t = clone(s);
+    assert.match(purchase(t, bad), /plaza/i);
+    assert.equal(t.plazas.length, 0);
+    assert.equal(t.coins, s.coins);
+  }
+  const poor = clone(s);
+  poor.coins = 13;
+  assert.match(purchase(poor, pins), /crowns/);
+  assert.deepEqual(poor.plazas, []);
+  const old = clone(s);
+  delete old.plazas;
+  assert.deepEqual(clone(old).plazas, []);
+  const before = s.coins;
+  assert.equal(purchase(s, pins), "");
+  assert.equal(before - s.coins, 14);
+  assert.match(streetPlan(s, pins).error, /already/);
+  const cells = plazaCells(pins[0]);
+  assert.equal(cells.length, 21);
+  assert.ok(cells.every((p) => trackAt(s, p.x, p.z) === paved));
+  const broken = clone(s);
+  delete broken.tracks[384];
+  assert.throws(() => clone(broken), /plaza/);
+  const wrong = clone(s);
+  wrong.workers.find((w) => w.visit).visit.x = 0;
+  assert.throws(() => clone(wrong), /plaza/);
+  let replay = clone(s),
+    groups = 0,
+    met = false;
+  for (let i = 0; i < 620; i++) {
+    const group = s.workers.filter((w) => w.phase === "At the plaza");
+    if (group.length >= 2 && !met) groups++;
+    met = group.length >= 2;
+    if (i === 45) {
+      const built = clone(s);
+      assert.ok(met);
+      assert.equal(
+        step(built, {
+          type: "build",
+          tick: built.tick,
+          plans: [{ kind: "home", x: 0, z: 6, vertical: false }],
+        }),
+        "",
+      );
+      assert.deepEqual(activePlazas(built), []);
+      for (let j = 0; j < 550; j++) step(built);
+      assert.ok(!built.workers.some((w) => w.visit));
+      assert.ok(complete(built.sites.at(-1)));
+      clone(built);
+    }
+    step(s);
+    step(replay);
+    if (i % 5 === 0) replay = clone(replay);
+  }
+  assert.ok(groups >= 2);
+  assert.deepEqual(replay, s);
+  console.log(
+    "Plaza price, overlap, restoration, market gatherings, interruption and construction passed",
+  );
+}

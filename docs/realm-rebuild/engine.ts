@@ -5,6 +5,7 @@ import { daylight, lamps } from "./lighting.js";
 import {
   edge,
   paved,
+  activePlazas,
   square,
   type State,
   type Point,
@@ -326,7 +327,43 @@ void main(){
     stone=mix(vec3(.49,.448,.378),stone,nearSetts);
     // Insets in the courtyard paving. A folded octant gives the eight
     // points of each compass rose; the two bands meet at mitred corners.
-    if(traffic.a>.25){
+    vec2 origin=floor((P.xz+3.)/6.)*6.;
+    float mark=texelFetch(paths,clamp(ivec2(origin)+ivec2(23,11),ivec2(0),ivec2(47,35)),0).a;
+    if(mark>.30 && mark<.50){
+      vec2 v=P.xz-origin;
+      float r=length(v), theta=atan(v.y,v.x+.000001);
+      float aa=clamp(length(P-eye)*.00081,.004,.066);
+      // Eight lobed leaves and a braided border in concentric courses.
+      float radius=r+.014*(grain-.5);
+      float course=floor(radius*9.);
+      float count=max(8.,floor(course*1.48)*4.);
+      float block=(theta/6.2831853+.5)*count+mod(course,2.)*.5;
+      vec2 cell=vec2(course,floor(block));
+      float cut=min(abs(fract(radius*9.)-.5),abs(fract(block)-.5));
+      vec3 teal=vec3(.102,.247,.249), amber=vec3(.848,.481,.144);
+      vec3 cream=vec3(.984,.887,.668), slate=vec3(.159,.146,.175);
+      float angle=mod(theta+.392699,.785398)-.392699;
+      vec2 leaf=r*vec2(cos(angle),abs(sin(angle)));
+      float t=clamp((leaf.x-.36)/1.27,0.,1.);
+      float width=pow(max(.0,sin(t*3.141593)),.65)*(.283+.057*cos(37.*t));
+      float line=leaf.y-width;
+      float vein=min(leaf.y,abs(fract(leaf.x*3.85-leaf.y*2.8)-.5)*.21);
+      vec3 oak=mix(amber,cream,smoothstep(.018-aa,.018+aa,vein));
+      vec3 tile=mix(oak,slate,smoothstep(-.035-aa,-.035+aa,line));
+      tile=mix(tile,teal,smoothstep(-aa,aa,line));
+      float ribbon=abs(abs(r-1.938)-.105*abs(sin(12.*theta)));
+      vec3 braid=mix(amber,cream,smoothstep(-aa,aa,cos(12.*theta)*(r-1.938)*3.));
+      tile=mix(tile,braid,1.-smoothstep(.042-aa,.042+aa,ribbon));
+      float rings=min(abs(r-.417),min(abs(r-1.69),abs(r-2.19)));
+      tile=mix(tile,amber,1.-smoothstep(.046-aa,.046+aa,rings));
+      tile=mix(tile,cream,1.-smoothstep(.021-aa,.021+aa,abs(rings-.083)));
+      tile=mix(tile,amber,1.-smoothstep(.228-aa,.228+aa,r-.056*cos(theta*8.)));
+      tile*=.76+.24*hash(cell)+.17*grain;
+      tile=mix(tile,grout,smoothstep(.372,.49,.5-cut)*nearSetts*.59);
+      float inset=1.-smoothstep(2.31-aa,2.31+aa,r);
+      stone=mix(stone,tile,inset);
+      cover=max(cover,inset);
+    } else if(traffic.a>.25){
       vec2 lot=abs(mod(P.xz+3.,6.)-3.);
       float r=max(lot.x,lot.y),along=min(lot.x,lot.y);
       float aa=clamp(length(P-eye)*.00074,.003,.049);
@@ -932,6 +969,10 @@ function uploadPaths(state: State) {
           );
       }
   }
+  // Encode the medallion at the plot centre. The remaining texels
+  // retain their ordinary road weights, including paths through the plaza.
+  for (const p of activePlazas(state))
+    pixels[((p.z + 11) * 48 + p.x + 23) * 4 + 3] = 96;
   lastSites = state.sites.length;
   lastRevision = state.revision;
   gl.activeTexture(gl.TEXTURE1);
