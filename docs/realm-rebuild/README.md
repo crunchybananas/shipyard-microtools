@@ -6,11 +6,22 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 
 ## Play
 
-[Start with 15 workers](http://127.0.0.1:8743/realm-rebuild/?town) · [See the town](visit-1280.jpg) · [Phone](visit-390.jpg) · [Watch the third ward rise](visit-town.webm)
+From the repository root, start the local server. The compiled game is included.
 
-From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). Use a browser with WebGL2 and native gzip DecompressionStream support. The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
+```sh
+python3 -m http.server 8743 --bind 127.0.0.1 --directory docs
+```
 
-Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node startup.mjs 30` to start 30 pairs of fresh Chrome contexts together, load all assets and tap Croft. The paired test logs script and model timing, checks for failed requests and counts successful starts. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
+| Starting point | First action |
+| --- | --- |
+| [Explore the working town](http://127.0.0.1:8743/realm-rebuild/?town) with 15 workers | Tap the stone arch beside the mill, then **Inspect**. To expand, open **Charter** at market #6 and choose **Next ward**. [Expansion guide](#visit-a-working-town) |
+| [Build from the mill](http://127.0.0.1:8743/realm-rebuild/) with three workers | Choose **Gate tour** to learn the controls or **Town plan** to lay out the first district. [Founding guide](#founding-a-market-district) |
+
+[Desktop view](visit-1280.jpg) · [Dusk](wards-dusk.jpg) · [Night](wards-night.jpg) · [Phone view](visit-390.jpg) · [Third ward construction](visit-town.webm) · [Three-gate delivery](passage.webm) · [Storm with stereo sound](squall.webm)
+
+Use a browser with WebGL2 and native gzip DecompressionStream support. Saves stay in that browser and origin. Keep the address and port the same when you return.
+
+## Controls for either start
 
 1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
 2. Pick **Cottage**, **Croft**, **Yard** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
@@ -22,6 +33,10 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 ## Visit a working town
 
 Choose **Visit town** on the starting screen or open [the two wards](http://127.0.0.1:8743/realm-rebuild/?town) on the local server. Both open an editable settlement at 15:12 with 15 workers, 40 sites, three carts, a bakery, a paved square and a bell gate. Opening it leaves your manual saves untouched. **Save** records changes as usual. Refreshing the town link restarts the visit. Use **Load** to continue your save.
+
+Try the stone gate beside the mill. Tap the arch, **Inspect**, then **Close gate**. Once traffic clears, the 2 m direct crossing becomes a 26 m detour. Choose **Storm** three times. The arch collapses, the Sheaf banner rolls up, and workers use the gap. **Save** and **Load**, then select the breach in **Plan** and order **Repair**. The rebuilt doors are still closed. Open them for the direct crossing.
+
+[Close, breach, reload, repair and reopen](welcome.webm) · [Storm](welcome-storm.jpg) · [Gap](welcome-breach-1280.jpg) · [Phone](welcome-breach-390.jpg) · [Restored](welcome-open.jpg)
 
 To add a third ward, choose **Charter** and select market #6. Choose **Next ward → Edit plan → Build 12**. Workers fit a gate to the existing stone wall while others raise the cottages. Tap **1×** twice to speed up. Once the new market has opened, choose #42 in **Charter**. Pave its route and sign when the cottage has a resident and the croft has sent in grain. **Gate view** shows the new approach.
 
@@ -658,7 +673,18 @@ From this folder, use Node 25 and run `npm ci`, then `npm test` to compile TypeS
 
 Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with Blender 5.2. The exporter bakes bevels into local-space triangles. The exporter writes a temporary file and checks its byte count before replacing a mesh. The loader rejects empty streams and incomplete triangles. Run `node palette.mjs` to test recovery from missing, empty and partial files. Use `node launches.mjs 24` for repeated launches across fresh Chrome contexts, reloads and first touch on the Cottage tool. The script reports load failures, console errors and time through opening the design controls. The .bin models use the OAK1 header, a four-byte little-endian decoded length and a gzip stream. The exporter groups vertex bytes by position within the vertex and stores consecutive differences modulo 256. The browser uses its native gzip decoder, limits each output to the declared triangle count, reverses the differences and restores the original vertex order for rendering and picking. Node mesh checks use the same unpacking logic. Keep the compiled loader and packed models together. Each 12-byte vertex stores three little-endian signed 16-bit coordinates in 1/2048 units, three signed normal bytes and three color bytes. In person meshes, pure red, green and blue channels encode tint strengths for clothes, skin and hair. Other colors carry sRGB values. Append `-- --people-only` to bake only the character kit. The renderer reuses a GPU mesh per model and moves gate leaves and worker limbs independently. Terrain and tree canopies are generated at startup. No third-party runtime or downloaded art is needed.
 
+### Launch checks
+
+Run these from this folder with the local server running in another terminal. Each Chrome test uses an isolated profile. The gallery check expects the repository's full `docs` folder at the server root.
+
+- `node welcome.mjs` checks both starts, the local gallery link, the stone gate and the 26 → 2 → 2 → 26 → 2 m crossing sequence. Add `--shot --film` for the recording.
+- `node slow-town.mjs` checks a missing file, corrupt data, an eight-second request timeout and a visit that arrives after a croft order. A failed visit falls back to the mill and leaves the player's manual save intact.
+- `node lesson.mjs` and `node quarter.mjs` check the guided gate tour and 20-order plan from the mill. `node visit-town.mjs` and `node passage.mjs` cover late-game construction and deliveries.
+- `node palette.mjs` checks six touch viewport sizes and recovery after a missing, empty or truncated model.
+
 ### Model loading on the Mini
+
+Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node startup.mjs 30` to start 30 pairs of fresh Chrome contexts together, load all assets and tap Croft. The paired test logs script and model timing, checks for failed requests and counts successful starts. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
 
 The first 114 Blender models at checkpoint `c8bb1ba` occupied 5,597,893 bytes packed and expanded to 34,631,496 bytes. At that checkpoint both the browser decoder and the Node mesh reader matched the original vertex buffers at local checkpoint `5a1373f` byte for byte. Run `npm test` to check the two readers and corrupt payload rejection.
 
@@ -708,6 +734,18 @@ Run `node river.mjs --shot` for the four 1080p views in Chrome with browser fram
 The detailed deck follows the same camber as courier feet. At close zoom the camera follows that height. Pulling back raises the viewpoint above the river. The shadow map shifts north with the camera, so distant parts of the village may lose shadows when viewing the crossing. Use `blender -b -t 4 -P models/craft.py -- --crossing-only` to regenerate the bridge, clerk, counter and trade props.
 
 ## Measuring a full town
+
+### Three wards and five gates
+
+Run `node benchmark.mjs --districts` and repeat with `--night`. The test uses 16 workers, 51 sites and three signed charters. It checks WebGL errors and measures animation frame intervals in Plan at 6×, then reloads and follows Ivor at normal speed. His cart must pass all three expected gates and deliver six grain.
+
+Chrome on the M4 Pro Mini reported ANGLE Metal at 1920 × 1080. In the final separate runs the 360-interval overview averaged 59 fps at both lighting settings. The 95th percentile was 16.8 ms, with five intervals over 32 ms in daylight and six at night. The moving cart averaged 60 fps over 300 intervals with no intervals over 32 ms in either run. With other Chrome checks running simultaneously one daylight sample fell to 46 fps in Plan and 47 fps on the road. These are short local measurements. The touch tests emulate viewport size and touch input in Chrome and do not establish phone performance.
+
+The renderer resolves shader locations once and skips redundant writes between consecutive model parts. `node profile.mjs` counts calls during 240 warmed-up frames. To compare with the location cache alone, run `node profile.mjs b7a86fa` in the original local history. Two runs per version measured about 3.32 million scalar and vector writes before and 787 thousand after. In those instrumented runs the median callback time fell from 16.0–16.1 ms to 3.7 ms. Callback time includes graphics waits. Use the separate frame-interval test above for visible cadence.
+
+`node pixels.mjs b7a86fa` compares SHA-256 hashes of seven 1280 × 800 WebGL buffers at identical frame times. All seven matched on the Mini. The comparison serves only the earlier engine module to a separate browser context. Use a matching earlier commit from the local history if commit IDs change.
+
+### Other scenes
 
 Building material tags use one byte per vertex. On load, the renderer shares corners with exactly matching position, normal, colour and finish. This reduced 1,409,586 tagged vertices to 1,025,036. The contact pass skips triangles above its clip plane for upright buildings. Run `node contacts.mjs` to compare the full and filtered maps in a single frame. On the Mini, all 442,368 pixels matched across 308 draw calls in the town fixture.
 

@@ -3314,17 +3314,23 @@ async function visitTown() {
         return;
     $("visitTown").disabled = true;
     let town;
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), 8000);
     try {
-        const response = await fetch(new URL("../town.json", import.meta.url));
+        const response = await fetch(new URL("../town.json", import.meta.url), {
+            signal: request.signal,
+        });
         if (!response.ok)
             throw Error("Missing town");
         town = restore(await response.text());
     }
     catch {
-        note("Town unavailable · Try again");
+        if (s === from && !mode && !bus.pending && s.next === 3)
+            note("Town unavailable · Try again");
         return;
     }
     finally {
+        clearTimeout(timeout);
         $("visitTown").disabled = false;
     }
     if (s !== from ||
