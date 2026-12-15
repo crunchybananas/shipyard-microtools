@@ -1,3 +1,4 @@
+import { panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft } from "./picking.js";
 import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
@@ -487,7 +488,10 @@ const models = [
   "gate",
   "leaf1",
   "leaf2",
+  "return1",
+  "return2",
   "wall0",
+  "wall1",
   "watch8",
   "watch12",
   "watch17",
@@ -547,37 +551,6 @@ async function loadModel(name: string) {
       vertices.push(bytes.getInt16(i + j, true) / 2048);
     for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
     for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
-  }
-  // A first hit snaps the palisade above its stone footing.
-  if (name === "wall2") {
-    const course = new Mesh();
-    for (let i = 0; i < vertices.length; i += 27) {
-      const center = (vertices[i] + vertices[i + 9] + vertices[i + 18]) / 3;
-      if (
-        Math.abs(center) < 1.57 &&
-        Math.max(vertices[i + 1], vertices[i + 10], vertices[i + 19]) < 0.43 &&
-        vertices[i + 8] > 0.32
-      )
-        data.push(...vertices.slice(i, i + 27));
-    }
-    flush(course);
-    kit.set("footing", course);
-  }
-  // Keep the masonry and standing side posts. Replace the stock
-  // centre boards with the shared splintered opening.
-  if (name === "wall0") {
-    let n = 0;
-    for (let i = 0; i < vertices.length; i += 27) {
-      const ash =
-        vertices[i + 6] === 0x98 / 255 &&
-        vertices[i + 7] === 0x73 / 255 &&
-        vertices[i + 8] === 0x57 / 255;
-      if (!ash) {
-        vertices.copyWithin(n, i, i + 27);
-        n += 27;
-      }
-    }
-    vertices.length = n;
   }
   if (name === "arm") {
     const mirror = vertices.slice();
@@ -651,9 +624,9 @@ export function buildingIcons() {
   const market = icon("market", 7.15, 1.99);
   const hall = icon("hall", 12.85, 4.82);
   const wall = icon("wall2", 6.77, 1.29);
-  model("leaf2", -1.89, 0, 0.28);
-  model("leaf2", 1.89, 0, Math.PI - 0.28);
-  const gate = icon("gate", 8.07, 2.74);
+  for (const p of panels({ x: 0, z: 0 }, 0, 0.17))
+    model(p.name + "2", p.x, p.z, p.angle);
+  const gate = icon("gate", 8.94, 3.02);
   return { home, wood, quarry, farm, market, hall, wall, gate };
 }
 // Tapered and forked river pennant. The stripes bend with the weave.
@@ -1114,7 +1087,6 @@ function storm(h: State["sites"][number], angle: number, t: number) {
     model(h.kind === "gate" ? "sunderedGate" : "sunderedWall", h.x, h.z, angle);
   else if (h.kind === "wall" && !h.masonry) {
     model("fracture", h.x, h.z, angle);
-    model("footing", h.x, h.z, angle);
   }
   const time = t - strike.at;
   if (time > 1.3) return;
@@ -1257,7 +1229,7 @@ const walks = new Map<
   { x: number; z: number; cycle: number; pace: number }
 >();
 let lastWorld: State | undefined;
-const gates = new Map<number, number>();
+const gates = new Map<number, Swing>();
 export const guide = new Mesh();
 let lastGuide: { x: number; z: number }[] | null = null;
 function disk(p: { x: number; z: number }, r: number, color: number) {
@@ -1655,7 +1627,7 @@ export function animate(
                 wall: 2.8,
                 home: 2.8 + 3.14 * [1, 1.25, 1.1, 0.89][h.paint & 3],
                 market: 4.28,
-                gate: 5.9,
+                gate: 6.34,
                 wood: 3.85,
                 quarry: 4.63,
                 farm: 0.68,
@@ -1674,9 +1646,7 @@ export function animate(
     if (!h.masonry)
       model(
         kind === "wall"
-          ? hp === 2
-            ? "wall2"
-            : "wall0"
+          ? "wall" + hp
           : kind === "home"
             ? "cottage" + (h.paint & 3)
             : kind,
@@ -1818,17 +1788,10 @@ export function animate(
       }
     }
     if (kind === "gate" && hp) {
-      const target = h.open ? 1 : 0;
-      const openness = target + ((gates.get(h.id) ?? target) - target) * 0.85;
-      gates.set(h.id, openness);
-      for (const i of [-1, 1])
-        model(
-          "leaf" + Math.min(2, hp),
-          x + Math.cos(angle) * 1.89 * i,
-          z + Math.sin(angle) * 1.89 * i,
-          angle + (i === 1 ? Math.PI : 0) - (i * openness * Math.PI) / 2,
-          limit,
-        );
+      let swing = gates.get(h.id);
+      if (!swing) gates.set(h.id, (swing = new Swing(h.open, t)));
+      for (const p of panels(h, angle, swing.at(h.open, t)))
+        model(p.name + Math.min(2, hp), p.x, p.z, p.angle, limit);
     }
   }
   for (const p of paving) cone(p.x, 0.084, p.z, 0.129, 0.06, 0x1ffcb60, 8);
@@ -1857,18 +1820,16 @@ export function animate(
         limit: 500,
         preview: p.kind === "gate" ? "gate" : true,
       });
-      if (p.kind === "gate") {
-        for (const side of [-1, 1]) {
+      if (p.kind === "gate")
+        for (const door of panels(p, angle, 1))
           instances.push({
-            mesh: kit.get("leaf2")!,
-            x: p.x + 1.89 * side * Math.cos(angle),
-            z: p.z + 1.89 * side * Math.sin(angle),
-            angle: angle + Math.PI / 2,
+            mesh: kit.get(door.name + "2")!,
+            x: door.x,
+            z: door.z,
+            angle: door.angle,
             limit: 500,
             preview: "gate",
           });
-        }
-      }
       if (p.kind === "wood")
         for (const tree of stools)
           instances.push({

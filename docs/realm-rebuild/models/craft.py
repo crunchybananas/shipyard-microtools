@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','leaf1','leaf2','return1','return2'):return
  if '--street-only' in sys.argv and name!="streetlamp":return
  if '--mill-only' in sys.argv and not name.startswith('mill'):return
  if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
@@ -75,7 +76,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=.36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name in ('gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with open(root/(name+'.bin'),'wb') as out:
@@ -131,48 +132,6 @@ def stone(x,y,z,w,h,d):
  def row(b):
   return [(x+a*w+random.uniform(-.02,.02),y+b*h+random.uniform(-.015,.015),z+c*d+random.uniform(-.021,.021)) for a,c in [(-.5,.36),(-.4,.5),(.41,.5),(.5,.38),(.5,-.41),(.4,-.5),(-.42,-.5),(-.5,-.39)]]
  sweep([row(0),row(1)],random.choice([0x888279,0x9c9180,0x927e6d,0xaba08b,0x977e68]))
-def fortress(gate,hp):
- for side in [-1,1]:
-  for j in range(9 if gate else 7):stone(side*2.57,.31*j,0,.84,.306,1.17)
-  if gate:
-   board(side*2.04,0,0,.41,3.56,.72,wood)
-   for j in [.28,2.6,3.22]:board(side*2.04,j,0,.48,.16,.82,iron)
-   beam((side*2.06,2.4,0),(side*.94,3.48,0),.25,.34,wood)
- if gate:
-  board(0,3.35,0,5.84,.76,1.12,oak)
-  for side in [-1,1]:
-   for y in [3.35,3.92]:board(0,y,side*.61,6,.17,.19,dark)
-   for i in range(-6,7):board(i*.44,3.52,side*.58,.12,.42,.15,wood)
-  roof(0,3.97,0,3.04,1.52,2.19,slate)
-  for i in [-1,1]:board(i*.52,3.14,1.13,.19,1.28,.12,oak)
-  board(0,3.22,1.18,.93,1.13,.12,red)
-  for i in [-1,1]:beam((i*.31,3.92,1.26),(0,3.54,1.26),.09,.06,gold)
- else:
-  for i in range(-7,8):
-   x=i*.287
-   if hp==0 and abs(i)<=5:
-    if i%2:beam((x,.12,-.4),(x+.13,.09,.62),.17,.15,ash)
-    continue
-   h=random.uniform(2.11,2.32) if hp==2 or abs(i)>5 else random.uniform(.53,1.27)
-   lathe(x,0,0,[(0,.165),(h-.25,.151),(h,.146),(h+.27,.018)],tint(oak,random.uniform(.6,1.11)),9)
-   if h>2:stone(x,.01,.05,.29,.38,.57)
-  for side in [-1,1]:
-   for y in [.51,1.81]:
-    if hp==2:board(0,y,side*.19,4.57,.16,.14,wood)
-    else:
-     for i in [-1,1]:board(i*1.99,y,side*.19,.87,.16,.14,wood)
-for hp in range(3):start();fortress(False,hp);bake('wall'+str(hp),.014)
-start();fortress(True,2);bake('gate',.017)
-for hp in [1,2]:
- start()
- for i in range(9):board(.104+i*.21,0,0,.201,3.32 if hp==2 else 1.1+random.random()*2,.16,tint(oak,random.uniform(.71,1.09)))
- for side in [-1,1]:
-  for y in [.36,1.01,2.61] if hp==2 else [.36,.95]:
-   board(.95,y,side*.11,1.88,.14,.12,iron)
-   for i in range(6):board(.13+i*.31,y+.04,side*.19,.065,.065,.052,gold)
-  if hp==2:beam((.11,.48,side*.105),(1.77,2.66,side*.105),.14,.09,dark)
- bake('leaf'+str(hp),.01)
-
 start()
 # Oak-splint grain basket, with a rolled rim and visible kernels.
 lathe(0,.71,.41,[(0,.163),(.247,.234),(.272,.238)],0x975b24,16)
@@ -1544,3 +1503,248 @@ for i in range(26):
     z=.018+.023*i
     petal((.006,-.079,z),(.006,-.093,z+.014),(.006,-.079,z+.022),iron)
 bake("framesaw",.002)
+
+# Outer court. The two end piers and outer posts survive a breach.
+# Keep their mesh independent of the centre so it cannot jump on damage.
+def boundaryPier(side,gate):
+    x=side*2.568
+    n=9 if gate else 6
+    for j in range(n):
+        y=.313*j
+        w=.865+.015*(1-j/n)
+        d=1.16-j*.032
+        if not j%2:
+            limestone(x,y,0,w,.309,d,0x716860 if j==0 else 0)
+        else:
+            for sign in [-1,1]:limestone(x,y,d*.25*sign,w,.309,d*.493)
+    limestone(x,.313*n,0,.842,.137,1.124,0xd5be9e)
+    limestone(x,.313*n+.138,0,.738,.126,1.043,0x9f8c72)
+    if gate:return
+    # A cap of weathered blue-green shakes with a copper seam.
+    sweep([[(x+r*u,y,v*r*1.31) for u,v in [(-1,-1),(-1,1),(1,1),(1,-1)]]
+           for y,r in [(2.127,.411),(2.188,.422),(2.347,.226),(2.532,.064)]],0x275969)
+    lathe(x,2.48,0,[(0,.082),(.111,.065),(.145,.017)],0xb47c37,8)
+    for k in [-1,1]:
+        board(x,.622,k*.546,.193,.924,.073,0x614433)
+        board(x,1.38,k*.56,.225,.072,.083,iron)
+        oval(x,1.444,k*.602,.047,.048,.023,gold,7)
+
+def standingPole(i):
+    x=i*.287
+    h=random.uniform(2.073,2.316)
+    # Irregular hewing. A pale cut face shows only above the bark.
+    lean=random.uniform(-.052,.052)
+    depth=random.uniform(-.032,.032)
+    col=tint(0x8d4a29,random.uniform(.69,1.27))
+    radii=[random.uniform(.92,1.061) for j in range(9)]
+    def ring(y,r):
+        return [(x+sin(j*2*pi/9)*r*radii[j]+lean*y*.352,y,depth+cos(j*2*pi/9)*r*radii[j]) for j in range(9)]
+    sweep([ring(.185,.173),ring(.844,.159),ring(h-.1,.15),ring(h,.146)],col)
+    sweep([ring(h-.015,.147),ring(h+.157,.083),ring(h+.272,.016)],tint(0xd49559,random.uniform(.81,1.167)))
+    for side in [-1,1]:
+        for j in range(3):
+            xx=x+random.uniform(-.094,.094)
+            y=random.uniform(.71,1.39)
+            z=side*(.157-abs(xx-x)*.217)+depth
+            petal((xx,y,z),(xx+.016,y+random.uniform(.117,.273),z),(xx-.012,y+random.uniform(.194,.46),z),tint(col,.586))
+        if i%3==1:
+            oval(x,1.08+.15*sin(i),depth+side*.149,.044,.074,.018,tint(col,.56),7)
+    if not i%3:
+        for y in [1.696,1.76,1.821,1.88]:
+            sweep([[(x+sin(a)*.166,y+.023*sin(a+1)+b,.32*cos(a)) for a in [j*pi/6 for j in range(12)]] for b in [0,.042]],0xb88653)
+
+def rail(x,y,z,w):
+    board(x,y,z,w,.153,.127,0x532f22)
+    board(x,y+.15,z,w,.019,.109,0x9f6940)
+    for j in range(-7,8,2):
+        if abs(j*.287-x)<w*.49:
+            oval(j*.287,y+.081,z*1.326,.038,.038,.018,0x252b32,6)
+
+start()
+for k in [-1,1]:
+    boundaryPier(k,False)
+    for i in [6,7]:
+        standingPole(k*i)
+        limestone(k*i*.287,.013,0,.289,.36,.602)
+    for side in [-1,1]:
+        for y in [.476,1.719]:rail(k*1.92,y,.223*side,.704)
+bake("wall0",.004)
+for i in range(-5,6):limestone(i*.287,.008,0,.287,.366,.611)
+bake("wall1",.004)
+for i in range(-5,6):standingPole(i)
+for side in [-1,1]:
+    for y in [.476,1.719]:rail(0,y,.223*side,3.139)
+    for sign in [-1,1]:
+        beam((sign*1.518,1.708,side*.199),(sign*.597,.625,side*.199),.087,.097,0x714323)
+        for dx in [.082,.238]:
+            oval(sign*(1.531-dx),1.68-dx*1.15,side*.25,.034,.034,.018,iron,6)
+bake("wall2",.004)
+
+# Oakmoot's gatehouse has a hipped gallery roof, half-timbered bays and
+# paired dormers carrying the oak badge on both sides of the town wall.
+start()
+for k in [-1,1]:
+    boundaryPier(k,True)
+    x=k*2.04
+    board(x,0,0,.382,3.456,.754,0x643621)
+    for j in [.247,1.069,2.616,3.144]:
+        board(x,j,0,.444,.162,.809,0x303136)
+        for side in [-1,1]:
+            for i in [-1,1]:
+                oval(x+i*.113,j+.078,side*.414,.037,.037,.027,0xc28745,7)
+    for side in [-1,1]:
+        z=side*.44
+        beam((x,2.482,z),(k*1.203,3.363,z),.201,.183,0x7e4524)
+        beam((x,2.438,z),(x,3.381,side*1.004),.159,.164,dark)
+        board(k*2.515,2.881,side*.397,.373,.637,.201,wood)
+        beam((k*2.523,2.891,side*.481),(k*2.523,3.437,side*.898),.13,.11,oak)
+# Mortised arc under the gallery leaves an uncluttered central span.
+for side in [-1,1]:
+    def archpoint(j,dz=0):
+        a=j*pi/20
+        return (1.928*cos(a),2.514+.827*sin(a),side*(.623+dz))
+    for j in range(20):
+        p,q=archpoint(j),archpoint(j+1)
+        beam(p,q,.141,.148,tint(wood,1+.048*(j%3)))
+        beam(archpoint(j,.076),archpoint(j+1,.076),.042,.031,0xc99751)
+        if j%3==0:oval(p[0],p[1],side*.727,.035,.034,.021,gold,6)
+        if p[1]<3.3:
+            u,v=sorted([p[0],q[0]])
+            board((u+v)/2,max(p[1],q[1]),side*.591,v-u+.006,3.425-max(p[1],q[1]),.129,oak)
+# Openwork transom below the arch. Recess the tracery behind its rim.
+board(0,2.447,0,3.798,.134,.48,wood)
+for j in range(-8,9):
+    x=.206*j
+    y=.771*math.sqrt(max(0,1-(x/1.916)**2))
+    board(x,2.561,0,.043,y,.044,iron)
+    if j%2==0:
+        for side in [-1,1]:
+            beam((x,2.56+y*.14,0),(x+.206*side,2.56+y*.65,0),.034,.031,0xb07134)
+            beam((x,2.56+y*.931,0),(x+.206*side,2.56+y*.65,0),.034,.031,0xb07134)
+board(0,3.353,0,5.837,.223,1.866,dark)
+board(0,3.567,0,5.583,.817,1.531,0xeac598)
+for side in [-1,1]:
+    z=side*.831
+    for y in [3.497,4.302]:
+        board(0,y,z,5.882,.153,.199,wood)
+        board(0,y+.126,z+side*.101,5.831,.038,.03,0xd39146)
+    for j in range(-4,5):
+        x=j*.679
+        board(x,3.616,z,.111,.711,.162,0x562f24)
+        beam((x,3.428,z),(x,3.161,z*.701),.105,.129,0x75442c)
+        if abs(j) in [1,3]:
+            xx=x+.336*(1 if j>0 else -1)
+            board(xx,3.69,z,.445,.519,.097,0x3f2925)
+            board(xx,3.736,z+side*.057,.359,.431,.054,0xffba53)
+            for k in [-1,1]:
+                beam((xx+k*.169,3.732,z+side*.095),(xx-k*.169,4.164,z+side*.095),.039,.034,dark)
+            board(xx,3.654,z+side*.03,.523,.066,.267,oak)
+        if abs(j)==2:
+            beam((x,3.645,z),(x*1.47,4.306,z),.118,.095,wood)
+            beam((x,4.306,z),(x*1.47,3.645,z),.118,.095,wood)
+    board(0,4.356,side*1.07,5.931,.155,.167,dark)
+
+# Each blue slate has a clipped tail, muted weathering and eased eaves.
+def blueTile(at,i,j,n):
+    u=i/n
+    r=.487/n
+    v=j/6
+    end=v+.194+random.uniform(-.007,.007)
+    pts=[(-1,v),(-1,end-.029),(-.741,end),(.74,end),(1,end-.029),(1,v)]
+    sweep([[at(u+t*r,a,.055+(a-v)*.21+h) for t,a in pts] for h in [0,.032]],tint(0x245365,random.uniform(.76,1.316)))
+for k in [-1,1]:
+    def pitch(x,t,b):
+        return (x*(2.011+1.017*t),5.581-1.406*t+.289*t**4+.069*x*x*t+b,k*(1.227*t+b*.339))
+    def hip(x,t,b):
+        return (k*(2.011+t*1.017+b*.402),5.581-1.406*t+.289*t**4+.069*t+b,x*(.013+t*1.214))
+    for at,n in [(pitch,9),(hip,4)]:
+        for j in range(6):
+            t=j/6
+            stripface(at(-1,t,.041),at(-1,t+1/6,.041),at(1,t+1/6,.041),at(1,t,.041),dark)
+            for i in range(-n,n):blueTile(at,i+.5,j,n)
+    for sign in [-1,1]:
+        cord([pitch(sign,i/6,.149) for i in range(7)],.108,0x97502d)
+        cord([pitch(sign,i/6,.213) for i in range(7)],.046,0xdba54d)
+    lathe(k*2.02,5.48,0,[(0,.084),(.258,.129),(.322,.069),(.441,.074),(.592,.024)],gold,8)
+    oval(k*2.02,6.035,0,.091,.132,.093,0xcf7e29,9)
+beam((-2.034,5.604,0),(2.034,5.604,0),.202,.202,0x814527)
+beam((-2.037,5.725,0),(2.037,5.725,0),.054,.064,gold)
+
+for side in [-1,1]:
+    z=side*1.246
+    for j in range(-6,7):
+        x=j*.137
+        board(x,4.407,z,.136,1.492-abs(x)*1.473,.134,tint(0x633425,random.uniform(.84,1.22)))
+    for k in [-1,1]:
+        beam((0,5.927,z),(k*1.121,4.364,z),.149,.21,dark)
+        beam((0,5.927,z*1.077),(k*1.121,4.364,z*1.077),.064,.071,0xe2b061)
+        for j in range(6):
+            def eave(t,b):
+                return (k*(t*1.105+b),5.941-1.687*t+.126*t**5+b)
+            x,y=eave(j/6,.023);u,v=eave((j+1)/6,.057)
+            beam((x,y,side*.812),(u,v,side*.812),.111,1.204,tint(slate,random.uniform(.83,1.19)))
+    for k in [-1,1]:
+        beam((0,5.984,side*1.43),(k*1.118,4.396,side*1.43),.083,.059,0xe2b061)
+    # Ribbed shield, pointed lower rim, acorn and two oak sprays.
+    for b,w,h,c in [(.022,.685,.713,dark),(.071,.641,.676,gold),(.096,.581,.627,0x9f251b)]:
+        sweep([[(w*u,4.036+h*v,z+side*(b+t)) for u,v in [(-1,1),(1,1),(.983,.172),(.786,-.383),(.486,-.731),(0,-1.07),(-.486,-.731),(-.786,-.383),(-.983,.172)]] for t in [0,.057]],c)
+    for k in [-1,1]:
+        for j in range(4):
+            x=k*(.163+j*.069);y=3.763+j*.167
+            beam((x-k*.077,y-.127,z+side*.166),(x+k*.067,y+.051,z+side*.166),.027,.033,gold)
+            oval(x+.058*k,y,z+side*.178,.085,.041,.022,0xffcf6c,6)
+            oval(x,y+.049,z+side*.177,.034,.093,.022,0xffcf6c,6)
+        for j in [0,1]:
+            oval(k*.51,4.566-j*.351,z+side*.161,.024,.027,.016,cream,7)
+    oval(0,4.083,z+side*.18,.151,.241,.069,0xfbc85b,10)
+    oval(0,4.223,z+side*.19,.187,.091,.088,0xd78a30,11)
+    beam((0,4.253,z+side*.194),(.081,4.369,z+side*.194),.046,.047,gold)
+    lathe(0,5.979,z,[(0,.093),(.156,.082),(.196,.052),(.294,.023)],gold,9)
+    oval(0,6.066,z,.079,.117,.069,0xb9682e,9)
+bake("gate",.005)
+
+
+# Four folding panels share two pivots on each side of the lane.
+# The low rail survives the first storm. The upper planks splinter.
+for hp in [1,2]:
+    for outer in [False,True]:
+        start()
+        for i in range(4):
+            x=.116+i*.231
+            h=2.392 if hp==2 else [2.094,2.142,1.864,1.582,1.453,1.111,1.037,1.264][i+4*outer]
+            def plank(z):
+                return [(x-.113,.036,z),(x+.113,.036,z),(x+.113,h,z),
+                        (x+.057,h+(.011 if hp==2 else .187),z),(x+.012,h+.01,z),
+                        (x-.071,h+(.008 if hp==2 else .124),z),(x-.113,h-.024,z)]
+            sweep([plank(-.068),plank(.068)],tint(0x90502a,random.uniform(.76,1.26)))
+            for side in [-1,1]:
+                for j in range(3):
+                    y=random.uniform(.319,h-.293)
+                    u=x+random.uniform(-.066,.064)
+                    petal((u,y-.107,side*.069),(u+.014,y+.151,side*.069),(u-.011,y+.209,side*.069),0x582f1e)
+        for side in [-1,1]:
+            z=side*.081
+            if hp==2:
+                beam((.093,.405,z),(.818,2.18,z),.117,.034,0x543021)
+                for u in [.067,.864]:
+                    board(u,.061,z,.083,2.329,.044,wood)
+            elif not outer:
+                beam((.076,.397,z),(.76,1.46,z),.112,.031,dark)
+            for y in ([.277,.966,2.103] if hp==2 else [.277,.854]):
+                board(.464,y,z+side*.031,.919,.113,.031,0x272d36)
+                for j in range(3):
+                    oval(.099+.364*j,y+.055,z+side*.055,.035,.035,.019,0xd69244,6)
+                if not outer:
+                    for k in [-1,1]:
+                        pts=[(.12,y+.055,z+.027*side),(.469,y+.074+k*.114,z+.027*side),(.506,y+.055+k*.162,z+.027*side),(.462,y+.061+k*.209,z+.027*side),(.412,y+.07+k*.172,z+.027*side)]
+                        if hp==2 or y<.4:cord(pts,.027,0x2e353d)
+            if outer and hp==2:
+                x=.689
+                oval(x,1.519,z+side*.012,.141,.179,.026,0x302e32,8)
+                oval(x,1.559,z+side*.037,.064,.068,.027,gold,8)
+                cord([(x+.103*sin(j*pi/8),1.462+.118*cos(j*pi/8),z+side*.067) for j in range(17)],.028,0xe2ac52)
+        if not outer:
+            for y in [.246,.906,2.052]:
+                lathe(.035,y,0,[(0,.083),(.067,.104),(.197,.097),(.244,.073)],iron,8)
+                lathe(.035,y+.119,0,[(0,.108),(.046,.108)],0xad7337,8)
+        bake(("return" if outer else "leaf")+str(hp),.003)

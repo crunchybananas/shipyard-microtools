@@ -123,6 +123,12 @@ Run `node quarry.mjs --shot` against the local server to repeat the touch sequen
 
 ## Connected districts
 
+[Closed gallery](gatehouse.jpg) · [Folded panels](folded.jpg) · [First storm](split-door.jpg) · [Breach after reload](breach-door.jpg)
+
+The timber entrance has a half-timbered gallery, lanterns and an acorn shield on each face. Tap the roof, shield or doorway to control it. The oak doors fold into four panels to leave the neighboring lots clear. The animation runs for 0.32 seconds of real time. Access changes on the simulation tick accepting the order. Loading a snapshot sets the doors directly to the saved position. A solid section keeps its outer masonry piers through both stages of damage.
+
+`node gatehouse.mjs --shot` opens and closes the gate with touch and mouse, applies both storms, reloads the breach and waits for worker repair in Chrome. It checks the route across the threshold at each step. `npm test` samples the actual panel meshes at 181 positions in each damage state. The panels reach 0.855 m from the wall plane and leave a 2.956 m clear lane when fully folded. The test checks panel clearance separately from worker pathfinding. Use `blender -b -t 4 -P models/craft.py -- --court-only` to bake the palisade, gallery and doors.
+
 A shared lookout rises where two finished sections turn a corner. A three-way or four-way junction still gets one tower. Timber walls have a roofed gallery. Upgrading an adjoining section to masonry replaces the gallery with a stone parapet and pennant. The central breach leaves the end posts standing. Dismantle one arm of a corner and its lookout disappears. Tap the tower on the side of the section you want to select. Towers share the existing wall footprint and have no independent crew or collision.
 
 ![Nine villagers in a district with timber and stone lookouts](watch.jpg)

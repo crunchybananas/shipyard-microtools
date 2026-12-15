@@ -2067,3 +2067,100 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Three hazels, two yard orientations, 100 saves and cancellations, crown selection and regrowth passed",
   );
 }
+
+// Sample the actual baked planks and handles, including damaged panels.
+{
+  const { readFileSync } = await import("node:fs");
+  const { panels, span, offset, Swing } = await import("./build/gate.js");
+  const { structure } = await import("./build/picking.js");
+  const meshes = {};
+  for (const name of ["leaf1", "leaf2", "return1", "return2"]) {
+    const bytes = readFileSync(
+      new URL("./models/" + name + ".bin", import.meta.url),
+    );
+    const vertices = new Map();
+    for (let i = 0; i < bytes.length; i += 12) {
+      const u = bytes.readInt16LE(i) / 2048,
+        y = bytes.readInt16LE(i + 2) / 2048,
+        v = bytes.readInt16LE(i + 4) / 2048;
+      assert.ok(y >= 0 && y < 2.447);
+      vertices.set(u + ":" + v, [u, v]);
+    }
+    meshes[name] = [...vertices.values()];
+  }
+  let reach = 0,
+    openRadius = Infinity,
+    meeting = Infinity;
+  for (const hp of [1, 2])
+    for (let j = 0; j <= 180; j++) {
+      const doors = panels({ x: 0, z: 0 }, 0, j / 180);
+      for (let i = 0; i < doors.length; i++) {
+        const { x, z, angle, name } = doors[i];
+        const c = Math.cos(angle),
+          s = Math.sin(angle),
+          side = i < 2 ? -1 : 1;
+        if (i % 2 === 0) {
+          const a = doors[i + 1];
+          assert.ok(
+            Math.abs(
+              x +
+                c * span -
+                s * side * offset -
+                (a.x - Math.sin(a.angle) * side * offset),
+            ) < 1e-9,
+          );
+          assert.ok(
+            Math.abs(
+              z +
+                s * span +
+                c * side * offset -
+                (a.z + Math.cos(a.angle) * side * offset),
+            ) < 1e-9,
+          );
+        }
+        for (const [u, v] of meshes[name + hp]) {
+          const radius = side * (x + c * u - s * v);
+          reach = Math.max(reach, Math.abs(z + s * u + c * v));
+          meeting = Math.min(meeting, radius);
+          if (j === 180) openRadius = Math.min(openRadius, radius);
+        }
+      }
+    }
+  console.log(
+    "Gate panel sweep, depth",
+    reach,
+    "open half-width",
+    openRadius,
+    "minimum centre clearance",
+    meeting,
+  );
+  assert.ok(reach < 0.98 && meeting > 0 && openRadius > 1.39);
+  for (const hz of [30, 60, 90, 120]) {
+    const swing = new Swing(false, 0);
+    for (let i = 1; i <= hz; i++) {
+      const k = Math.min(1, i / hz / 0.32);
+      assert.ok(Math.abs(swing.at(true, i / hz) - k * k * (3 - 2 * k)) < 1e-8);
+    }
+    assert.ok(swing.at(false, 1.08) < 1);
+    assert.equal(swing.at(true, 1.25), 1);
+  }
+  for (const vertical of [true, false]) {
+    const s = initial();
+    step(s, {
+      type: "build",
+      tick: s.tick,
+      plans: [
+        { x: vertical ? -3 : 0, z: vertical ? 0 : 3, kind: "gate", vertical },
+      ],
+    });
+    for (let i = 0; i < 250; i++) step(s);
+    const h = s.sites[2];
+    const cast = (x, y) =>
+      structure(s, {
+        eye: [h.x + (vertical ? 4 : x), y, h.z + (vertical ? x : 4)],
+        d: vertical ? [-1, 0, 0] : [0, 0, -1],
+      });
+    assert.equal(cast(0, 6.02), 3);
+    assert.notEqual(cast(2.72, 5.92), 3);
+  }
+}

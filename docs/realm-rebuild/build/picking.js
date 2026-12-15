@@ -63,14 +63,24 @@ export function structure(s, ray, time = 0) {
             wood: 3.55,
             quarry: 4.58,
             farm: 1.1,
-            gate: 5.3,
+            gate: h.masonry ? 5.3 : 6.09,
             wall: h.masonry ? 3.6 : 2.4,
             mill: 5.79,
         }[h.kind];
         const top = high * (h.repair ? 1 : h.work / duration) + 0.25;
         const w = edge(h) ? (h.vertical ? 0.78 : 3) : 2.15;
         const depth = edge(h) ? (h.vertical ? 3 : 0.78) : 2.15;
-        let t = hit(ray, h.x, h.z, 0, h.kind === "hall" ? Math.min(top, 5) : top, w, depth);
+        let t = hit(ray, h.x, h.z, 0, h.kind === "hall"
+            ? Math.min(top, 5)
+            : h.kind === "gate" && !h.masonry
+                ? Math.min(top, 4.56)
+                : top, w, depth);
+        if (h.kind === "gate" && !h.masonry && top > 3.38) {
+            const gallery = (low, high, w, d) => top <= low
+                ? Infinity
+                : hit(ray, h.x, h.z, low, Math.min(high, top), h.vertical ? d : w, h.vertical ? w : d);
+            t = Math.min(t, gallery(3.38, 4.65, 2.98, 1.11), gallery(4.65, 5.72, 2.11, 0.77), gallery(3.22, 6.28, 0.721, 1.379));
+        }
         if (h.kind === "wood" && complete(h))
             for (const tree of coppice(s, h).trees)
                 t = Math.min(t, hit(ray, tree.x, tree.z, 0.36, 0.372 + (tree.height - 0.372) * tree.growth, 0.76 * Math.sqrt(tree.growth)));

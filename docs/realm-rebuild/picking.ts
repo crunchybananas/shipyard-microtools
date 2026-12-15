@@ -89,7 +89,7 @@ export function structure(s: State, ray: Ray, time = 0) {
       wood: 3.55,
       quarry: 4.58,
       farm: 1.1,
-      gate: 5.3,
+      gate: h.masonry ? 5.3 : 6.09,
       wall: h.masonry ? 3.6 : 2.4,
       mill: 5.79,
     }[h.kind];
@@ -101,10 +101,34 @@ export function structure(s: State, ray: Ray, time = 0) {
       h.x,
       h.z,
       0,
-      h.kind === "hall" ? Math.min(top, 5) : top,
+      h.kind === "hall"
+        ? Math.min(top, 5)
+        : h.kind === "gate" && !h.masonry
+          ? Math.min(top, 4.56)
+          : top,
       w,
       depth,
     );
+    if (h.kind === "gate" && !h.masonry && top > 3.38) {
+      const gallery = (low: number, high: number, w: number, d: number) =>
+        top <= low
+          ? Infinity
+          : hit(
+              ray,
+              h.x,
+              h.z,
+              low,
+              Math.min(high, top),
+              h.vertical ? d : w,
+              h.vertical ? w : d,
+            );
+      t = Math.min(
+        t,
+        gallery(3.38, 4.65, 2.98, 1.11),
+        gallery(4.65, 5.72, 2.11, 0.77),
+        gallery(3.22, 6.28, 0.721, 1.379),
+      );
+    }
     if (h.kind === "wood" && complete(h))
       for (const tree of coppice(s, h).trees)
         t = Math.min(
