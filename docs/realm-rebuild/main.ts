@@ -56,6 +56,7 @@ import {
   saleGrain,
   bridgeOpen,
   guild,
+  growthNeeds,
   strength,
   stoneTarget,
   reserved,
@@ -837,6 +838,11 @@ function openPanel(projects: boolean, focus = 0) {
     row?.scrollIntoView({ block: "nearest" });
   }
 }
+$("growth").onclick = () => {
+  const hall = guild(s);
+  if (hall && !bus.pending)
+    bus.send({ type: "growth", id: hall.id, tick: s.tick });
+};
 let rosterTick = -1;
 function refreshRoster() {
   rosterTick = s.tick;
@@ -846,7 +852,8 @@ function refreshRoster() {
     return;
   }
   const members = $("members");
-  const manage = !!guild(s);
+  const hall = guild(s);
+  const manage = !!hall;
   $("crewPlace").textContent = manage ? "Oakmoot Guildhall" : "Oakmoot Vale";
   $("guildTitle").textContent = jobsTab
     ? "Construction"
@@ -862,6 +869,36 @@ function refreshRoster() {
         : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
   const beds = capacity(s),
     count = s.sites.filter(projectDue).length;
+  $("arrivalPlan").hidden = jobsTab || !hall;
+  if (hall && !jobsTab) {
+    const need = growthNeeds(s);
+    const space = Math.max(0, beds - s.workers.length);
+    const full = need.target === s.workers.length;
+    $("growth").setAttribute("aria-pressed", String(!!hall.growth));
+    $("growth").disabled = !!bus.pending;
+    $("nextResident").textContent = full
+      ? "Crew at capacity"
+      : !space
+        ? "Needs a connected bed"
+        : s.grain < arrivalGrain
+          ? "Waiting for grain"
+          : "Arrival in " +
+            Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz) +
+            "s";
+    $("foodAndBeds").textContent = full
+      ? s.grain + " grain in store"
+      : space +
+        (space === 1 ? " free bed" : " free beds") +
+        " · " +
+        Math.min(s.grain, arrivalGrain) +
+        "/" +
+        arrivalGrain +
+        " grain";
+    if (!s.workers.some((w) => isolated(s, w)))
+      $("helpCrew").textContent = hall.growth
+        ? "General workers prioritize cottages, crofts and harvests for new arrivals. Next and Hold still apply."
+        : "Grow crew gives beds and grain priority during construction. Workers finish their current trips first.";
+  }
   $("capacity").textContent =
     s.workers.length +
     " workers · " +
@@ -945,6 +982,7 @@ $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
 $("savesTab").onclick = () => {
   savesTab = true;
+  $("arrivalPlan").hidden = true;
   jobsTab = false;
   $("projectsTab").setAttribute("aria-pressed", "false");
   $("villagersTab").setAttribute("aria-pressed", "false");

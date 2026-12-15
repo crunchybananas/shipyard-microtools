@@ -707,6 +707,15 @@ function command(s, c) {
         }
         return "";
     }
+    if (c.type === "growth") {
+        if (h !== guild(s))
+            return "Connect a finished guildhall to the mill";
+        if (h.growth)
+            delete h.growth;
+        else
+            h.growth = true;
+        return "";
+    }
     if (c.type === "schedule") {
         if (!schedules.includes(c.schedule))
             return "Unknown work order";
@@ -1149,10 +1158,105 @@ function take(s, w, h) {
                     ? "To the croft"
                     : "Collecting grain");
 }
+// Forecast just the next two arrivals. A ripe field already assigned to
+// a worker counts toward that target, but the mill gets grain only on delivery.
+export function growthNeeds(s) {
+    const jobs = s.workers.filter((w) => w.job && !w.blocked);
+    const crops = jobs.filter((w) => ["To the croft", "Harvesting", "Hauling grain"].includes(w.phase)).length;
+    const building = (kind) => s.sites.filter((h) => h.kind === kind && !complete(h) && jobs.some((w) => w.job === h.id)).length;
+    const homes = capacity(s) + 2 * building("home");
+    const target = Math.min(names.length, s.workers.length + 2);
+    const grain = s.grain + 3 * crops;
+    return {
+        target,
+        homes,
+        grain,
+        crops,
+        needBed: homes < target,
+        needGrain: grain <
+            Math.min(target - s.workers.length, Math.max(0, homes - s.workers.length)) *
+                arrivalGrain,
+    };
+}
+function grow(s) {
+    if (s.workers.length >= names.length || !s.sites.some(projectDue))
+        return;
+    const free = s.workers.filter((w) => w.priority === "General" &&
+        !w.job &&
+        available(w) &&
+        !w.cargo &&
+        !w.stone &&
+        !w.payment &&
+        !w.timber &&
+        !(w.x % 5 || w.z % 5) &&
+        connected(s, position(w)));
+    if (!free.length)
+        return;
+    const urgent = project(s, true);
+    if (urgent)
+        take(s, free.shift(), urgent);
+    // Each candidate contributes its legal delivery faces. A single
+    // cheapest-path search from the mill resolves the closest planned site.
+    const normal = (kind) => {
+        const options = s.sites.filter((h) => h.kind === kind &&
+            !complete(h) &&
+            !claimed(s, h) &&
+            h.schedule !== "Hold" &&
+            reachable(s, h));
+        if (options.length < 2)
+            return options[0];
+        const path = route(s, mill, options.flatMap(approach));
+        if (!path)
+            return;
+        const end = path.at(-1) ?? mill;
+        return options.find((h) => approach(h).some((a) => same(a, end)));
+    };
+    while (free.length) {
+        const need = growthNeeds(s);
+        const home = need.needBed && normal("home");
+        if (home) {
+            take(s, free.shift(), home);
+            continue;
+        }
+        if (!need.needGrain || need.crops >= 2)
+            break;
+        const fields = s.sites.filter((h) => h.kind === "farm" && complete(h) && reachable(s, h));
+        if (fields.length < 2) {
+            const pending = s.sites.filter((h) => h.kind === "farm" && !complete(h) && claimed(s, h)).length;
+            const farm = fields.length + pending < 2 && normal("farm");
+            if (farm) {
+                take(s, free.shift(), farm);
+                continue;
+            }
+        }
+        // Retain the usual oldest-ready order among crops. Choose the shortest
+        // walk to its edge, including paved shortcuts, with stable crew ties.
+        const field = fields
+            .filter((h) => h.ready <= s.tick && !claimed(s, h))
+            .sort((a, b) => a.ready - b.ready || a.id - b.id)[0];
+        if (!field)
+            break;
+        let shortest = Infinity, index = -1;
+        for (const [i, w] of free.entries()) {
+            const walk = route(s, position(w), approach(field));
+            if (!walk)
+                continue;
+            const ticks = walk.reduce((n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5), 0);
+            if (ticks < shortest) {
+                shortest = ticks;
+                index = i;
+            }
+        }
+        if (index < 0)
+            break;
+        take(s, free.splice(index, 1)[0], field);
+    }
+}
 // Specialists claim a matching job before general dispatch. Idle specialists
 // help on other tasks, and no assignment interrupts a load already in transit.
 function dispatch(s) {
-    if (!guild(s))
+    const hall = guild(s);
+    if (!hall)
         return;
     for (const w of s.workers) {
         if (w.priority === "General" ||
@@ -1171,6 +1275,8 @@ function dispatch(s) {
         if (h)
             take(s, w, h);
     }
+    if (hall.growth)
+        grow(s);
 }
 // The final metre belongs to one courier from approach through payment.
 // Grant it before movement so simultaneous arrivals cannot both claim it.
@@ -1699,6 +1805,9 @@ export function restore(raw) {
         if (h.swing !== undefined &&
             (h.kind !== "gate" || !h.hp || !count(h.swing) || h.swing > swingTicks))
             throw Error("Invalid gate swing");
+        if (h.growth !== undefined &&
+            (h.growth !== true || h.kind !== "hall" || !complete(h)))
+            throw Error("Invalid growth policy");
         ids.add(h.id);
         plots.add(cell);
         if (h.schedule !== undefined &&

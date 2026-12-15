@@ -721,6 +721,59 @@
     #roster #capacity {
       margin: 5px 0 11px;
     }
+    #arrivalPlan:not([hidden]) {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: #0c2223;
+      border: 1px solid #bdb57936;
+      border-radius: 10px;
+      padding: 7px 9px;
+      margin: 10px 0;
+      font-size: 12px;
+      line-height: 1.35;
+      color: #e9daae;
+    }
+    #growth {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      white-space: nowrap;
+      border-color: #fff3ce44;
+      min-height: 39px;
+      padding: 7px;
+    }
+    #growth[aria-pressed="true"] {
+      color: #ffdd94;
+      background: #32554a;
+      border-color: #f4dc8e8c;
+    }
+    #growth::before {
+      content: "";
+      width: 24px;
+      height: 14px;
+      background:
+        radial-gradient(circle 5px at 7px, #d7cba3 95%, transparent), #071b1a;
+      border-radius: 12px;
+    }
+    #growth[aria-pressed="true"]::before {
+      background:
+        radial-gradient(circle 5px at 17px, #132b26 95%, transparent), #ffda89;
+    }
+    #arrivalPlan strong {
+      display: block;
+      color: #fff7d9;
+    }
+    @media (max-height: 490px) {
+      #arrivalPlan:not([hidden]) {
+        margin: 4px 0;
+        padding: 3px 6px;
+      }
+      #roster:has(#arrivalPlan:not([hidden])) #members {
+        max-height: calc(92dvh - 176px);
+      }
+    }
     #roster #workSummary {
       color: #aaddcc;
       font-size: 12px;
@@ -1062,6 +1115,12 @@
       <button id="villagersTab">Villagers</button>
       <button id="projectsTab">Projects</button>
       <button id="savesTab">Saves</button>
+    </div>
+    <div id="arrivalPlan" hidden>
+      <button id="growth" aria-pressed="false">Grow crew</button>
+      <div>
+        <strong id="nextResident"></strong><span id="foodAndBeds"></span>
+      </div>
     </div>
     <p id="helpCrew">
       Choose who takes each job first. Workers finish their current trip and

@@ -8,7 +8,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
+import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -744,6 +744,11 @@ function openPanel(projects, focus = 0) {
         row?.scrollIntoView({ block: "nearest" });
     }
 }
+$("growth").onclick = () => {
+    const hall = guild(s);
+    if (hall && !bus.pending)
+        bus.send({ type: "growth", id: hall.id, tick: s.tick });
+};
 let rosterTick = -1;
 function refreshRoster() {
     rosterTick = s.tick;
@@ -753,7 +758,8 @@ function refreshRoster() {
         return;
     }
     const members = $("members");
-    const manage = !!guild(s);
+    const hall = guild(s);
+    const manage = !!hall;
     $("crewPlace").textContent = manage ? "Oakmoot Guildhall" : "Oakmoot Vale";
     $("guildTitle").textContent = jobsTab
         ? "Construction"
@@ -768,6 +774,36 @@ function refreshRoster() {
                 ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
                 : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
     const beds = capacity(s), count = s.sites.filter(projectDue).length;
+    $("arrivalPlan").hidden = jobsTab || !hall;
+    if (hall && !jobsTab) {
+        const need = growthNeeds(s);
+        const space = Math.max(0, beds - s.workers.length);
+        const full = need.target === s.workers.length;
+        $("growth").setAttribute("aria-pressed", String(!!hall.growth));
+        $("growth").disabled = !!bus.pending;
+        $("nextResident").textContent = full
+            ? "Crew at capacity"
+            : !space
+                ? "Needs a connected bed"
+                : s.grain < arrivalGrain
+                    ? "Waiting for grain"
+                    : "Arrival in " +
+                        Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz) +
+                        "s";
+        $("foodAndBeds").textContent = full
+            ? s.grain + " grain in store"
+            : space +
+                (space === 1 ? " free bed" : " free beds") +
+                " · " +
+                Math.min(s.grain, arrivalGrain) +
+                "/" +
+                arrivalGrain +
+                " grain";
+        if (!s.workers.some((w) => isolated(s, w)))
+            $("helpCrew").textContent = hall.growth
+                ? "General workers prioritize cottages, crofts and harvests for new arrivals. Next and Hold still apply."
+                : "Grow crew gives beds and grain priority during construction. Workers finish their current trips first.";
+    }
     $("capacity").textContent =
         s.workers.length +
             " workers · " +
@@ -853,6 +889,7 @@ $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
 $("savesTab").onclick = () => {
     savesTab = true;
+    $("arrivalPlan").hidden = true;
     jobsTab = false;
     $("projectsTab").setAttribute("aria-pressed", "false");
     $("villagersTab").setAttribute("aria-pressed", "false");

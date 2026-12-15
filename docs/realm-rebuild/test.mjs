@@ -3778,3 +3778,121 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Ivor waited for both panels, crossed and triggered closure at 1x/3x/6x and 24–90 frames per second",
   );
 }
+
+{
+  const { benchmark } = await import("./expansion.mjs");
+  const base = benchmark(false),
+    fast = benchmark(true),
+    replay = benchmark(true, true);
+  assert.deepEqual(fast, replay);
+  assert.equal(fast.state.sites.length, 59);
+  assert.equal(fast.state.workers.length, 16);
+  assert.ok(fast.finished > 0 && fast.food > 0 && fast.timber > 0);
+  assert.ok(fast.times[16] < base.times[16]);
+  assert.ok(fast.finished < base.finished);
+  assert.ok(fast.food < base.food);
+  assert.deepEqual(
+    fast.state.sites.map((h) => h.id),
+    base.state.sites.map((h) => h.id),
+  );
+  console.log(
+    "Guild growth on 57 projects · first harvest / completion / sixteenth arrival",
+    [base.food, base.finished, base.times[16]],
+    [fast.food, fast.finished, fast.times[16]],
+  );
+}
+{
+  const { guild } = await import("./build/sim.js");
+  const s = initial();
+  const send = (type, data) => step(s, { type, tick: s.tick, ...data });
+  const plan = (kind, x, z) => ({ kind, x, z, vertical: false });
+  const build = (plans) => assert.equal(send("build", { plans }), "");
+  const advance = (n) => {
+    while (n-- > 0) step(s);
+  };
+  build([plan("hall", 0, 0)]);
+  assert.ok(send("growth", { id: 3 }));
+  advance(400);
+  assert.ok(send("growth", { id: 2 }));
+  assert.equal(send("assign", { worker: 3, priority: "Build" }), "");
+  build([
+    ...line(plan("wall", -18, 15), 7),
+    plan("home", -6, 0),
+    plan("home", 12, 0),
+    plan("farm", 0, -6),
+    plan("wood", 12, 6),
+  ]);
+  const active = s.workers.map((w) => w.job);
+  const held = s.sites.at(-4),
+    far = s.sites.at(-3),
+    next = s.sites.at(-1);
+  assert.equal(send("schedule", { id: held.id, schedule: "Hold" }), "");
+  assert.equal(send("schedule", { id: next.id, schedule: "Next" }), "");
+  assert.equal(send("growth", { id: 3 }), "");
+  assert.deepEqual(
+    s.workers.map((w) => w.job),
+    active,
+  );
+  assert.ok(guild(s).growth);
+  const copy = restore(JSON.stringify(s));
+  const newJobs = [];
+  for (let j = 0; j < 1500; j++) {
+    step(s);
+    step(copy);
+    for (const w of s.workers) {
+      if (w.job && !active.includes(w.job) && !newJobs.includes(w.job))
+        newJobs.push(w.job);
+    }
+    assert.ok(!held.work);
+  }
+  assert.equal(newJobs[0], next.id);
+  assert.ok(newJobs.slice(0, 4).includes(far.id));
+  assert.deepEqual(copy, s);
+  assert.equal(s.workers[2].priority, "Build");
+  assert.equal(held.schedule, "Hold");
+  assert.equal(send("growth", { id: 3 }), "");
+  assert.equal(guild(s).growth, undefined);
+  assert.equal(send("schedule", { id: held.id, schedule: "Normal" }), "");
+  advance(650);
+  assert.ok(complete(held));
+  assert.equal(send("remove", { id: 3 }), "");
+  assert.ok(!guild(s));
+  assert.ok(send("growth", { id: 3 }));
+  const bad = structuredClone(s);
+  bad.sites[1].growth = true;
+  assert.throws(() => restore(JSON.stringify(bad)));
+  console.log(
+    "Growth respected prior trips, Next, Hold, specialist, restored order and guild removal",
+  );
+}
+
+{
+  const { court } = await import("./gate-access.mjs");
+  const { guild } = await import("./build/sim.js");
+  const s = court();
+  const cmd = (type, id) => step(s, { type, id, tick: s.tick });
+  assert.equal(
+    step(s, {
+      type: "build",
+      tick: s.tick,
+      plans: [{ kind: "hall", x: 0, z: 0, vertical: false }],
+    }),
+    "",
+  );
+  for (let j = 0; j < 640; j++) step(s);
+  const h = guild(s);
+  assert.ok(h);
+  assert.equal(cmd("growth", h.id), "");
+  assert.equal(cmd("toggle", 3), "");
+  assert.equal(guild(s), undefined);
+  assert.ok(cmd("growth", h.id));
+  assert.equal(h.growth, true);
+  const copy = restore(JSON.stringify(s));
+  assert.equal(step(copy, { type: "toggle", tick: copy.tick, id: 3 }), "");
+  assert.equal(guild(copy).growth, true);
+  assert.equal(step(copy, { type: "growth", tick: copy.tick, id: h.id }), "");
+  assert.equal(guild(copy).growth, undefined);
+  console.log(
+    "Guild policy suspended on isolation, retained after reload and resumed on reconnection",
+  );
+}
