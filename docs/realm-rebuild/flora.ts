@@ -207,7 +207,12 @@ export function planting(seed = 8321) {
     }
     return crown("fir" + tiers, 1);
   }
-  function maple(shade: number, bark: number, slim = false) {
+  function maple(
+    shade: number,
+    bark: number,
+    form: "upright" | "wide" | "birch" | "leaning",
+  ) {
+    const slim = form === "birch";
     const joint: V = [0.026, 0.479, -0.021];
     trunk(joint, bark);
     if (slim) {
@@ -230,56 +235,87 @@ export function planting(seed = 8321) {
         );
       }
     }
-    for (let j = 0; j < 12; j++) {
-      const a = j * 2.399;
-      const reach = (0.301 - 0.019 * j) * (slim ? 0.59 : 1);
-      const branch = polar(joint, a, reach * 0.39, j * 0.028 + 0.016);
-      const end = polar(
-        joint,
-        a + 0.18,
-        reach,
-        j * 0.041 + range(0.016, 0.095),
+    // Follow a few main limbs all the way out to their forked tips.
+    // A leaning riverside tree has a low spreading side and a high leader.
+    const wide = form === "wide";
+    const riverside = form === "leaning";
+    const arms = slim ? 5 : riverside ? 6 : 7;
+    const width = slim ? 0.59 : wide ? 1.16 : 1;
+    for (let j = 0; j < arms; j++) {
+      const angle = j * 2.399 + range(-0.23, 0.23);
+      const t = j / (arms - 1);
+      const spread = width * (0.293 - 0.19 * t * t) * range(0.78, 1.17);
+      const rise =
+        (wide ? 0.069 : 0.13) +
+        t * (wide ? 0.268 : 0.346) +
+        range(-0.058, 0.053);
+      const base = between([0.009, 0.216, -0.014], joint, 0.43 + 0.57 * t);
+      const fork = polar(
+        base,
+        angle - 0.26,
+        spread * 0.33,
+        (joint[1] - base[1] + rise) * 0.51,
       );
-      bough(
-        between(joint, [0, 0.286, 0], (j % 4) * 0.19),
-        branch,
-        0.021,
-        0.014,
-        bark,
-        5,
-      );
-      bough(branch, end, 0.014, 0.005, bark, 4);
-      for (let l = 0; l < 4; l++) {
-        const center = polar(
-          end,
-          l * 2.399,
-          range(0.036, 0.113),
-          range(-0.058, 0.078),
+      const elbow = polar(joint, angle, spread * 0.67, rise * 0.67);
+      const tip = polar(joint, angle - 0.11, spread, rise);
+      if (riverside) {
+        for (const p of [fork, elbow, tip]) p[0] += (p[1] - base[1]) * 0.29;
+      }
+      bough(base, fork, 0.019, 0.016, bark, 7);
+      bough(fork, elbow, 0.016, 0.012, bark, 6);
+      bough(elbow, tip, 0.012, 0.005, bark, 5);
+      for (let l = 0; l < 5; l++) {
+        const stem =
+          l < 2
+            ? between(fork, elbow, 0.54 + l * 0.42)
+            : between(elbow, tip, 0.33 * (l - 1));
+        const heading = angle + (l % 2 ? 1 : -1) * range(0.55, 1.42);
+        const reach = range(0.08, 0.146) * width;
+        const twig = polar(
+          stem,
+          heading,
+          reach,
+          range(0.036, 0.146) * (slim ? 1.19 : 1),
         );
-        const radius = range(0.074, 0.158) * (slim ? 0.77 : 1);
-        if (l < 2)
-          bough(between(branch, end, 0.72), center, 0.006, 0.003, bark, 3);
-        const tone = range(0.7, 1.05) + j * 0.022;
-        if (l >= 2) bough(end, center, 0.005, 0.0019, bark, 3);
-        for (let k = 0; k < 9; k++) {
-          const a = k * 2.399 + 1.6 * l + 0.81 * j;
-          const slope = range(-0.87, 1.16);
-          const len = radius * range(0.82, 1.56);
-          const tip = polar(center, a, len * cos(slope), len * sin(slope));
-          const base = between(end, center, 0.65);
-          const width = len * range(0.38, 0.61);
-          const roll = range(-1.3, 1.3);
-          spray(
-            base,
-            tip,
-            [
-              width * (cos(a) * cos(roll) - sin(a) * sin(slope) * sin(roll)),
-              width * cos(slope) * sin(roll),
-              -width * (sin(a) * cos(roll) + cos(a) * sin(slope) * sin(roll)),
-            ],
-            shade,
-            tone * range(0.8, 1.21) * (1 + slope * 0.26),
+        const kink = polar(
+          between(stem, twig, 0.54),
+          heading + 1.57,
+          0.023,
+          0.024,
+        );
+        bough(stem, kink, 0.008, 0.005, bark, 4);
+        bough(kink, twig, 0.005, 0.002, bark, 3);
+        const dye = range(0.72, 1.03) + 0.31 * t;
+        for (let m = 0; m < 3; m++) {
+          const dir = heading + 2.399 * m;
+          const cluster = polar(
+            twig,
+            dir,
+            range(0.036, 0.094) * width,
+            range(-0.042, 0.073),
           );
+          bough(twig, cluster, 0.003, 0.0013, bark, 3);
+          const tone = dye * range(0.85, 1.19);
+          const size = range(0.076, 0.129) * (slim ? 0.85 : 1);
+          for (let k = 0; k < 7; k++) {
+            const a = dir + k * 2.399;
+            const slope = range(-0.84, 0.86) + (slim ? -0.24 : 0.15);
+            const len = size * range(0.69, 1.29);
+            const end = polar(cluster, a, len * cos(slope), len * sin(slope));
+            const w = len * range(0.36, 0.66);
+            const roll = range(-1.45, 1.45);
+            spray(
+              between(twig, cluster, 0.84),
+              end,
+              [
+                w * (cos(a) * cos(roll) - sin(a) * sin(slope) * sin(roll)),
+                w * cos(slope) * sin(roll),
+                -w * (sin(a) * cos(roll) + cos(a) * sin(slope) * sin(roll)),
+              ],
+              shade,
+              tone * range(0.85, 1.23) * (1 + slope * 0.21),
+            );
+          }
         }
       }
     }
@@ -366,9 +402,10 @@ export function planting(seed = 8321) {
     fir(-0.023, 0x23443e, 7),
   ];
   const canopies = [
-    maple(0xce631b, 0x654029),
-    maple(0xdf912b, 0x684026),
-    maple(0x9baf34, 0xe1d3b5, true),
+    maple(0xce631b, 0x654029, "upright"),
+    maple(0xdf912b, 0x684026, "wide"),
+    maple(0x9baf34, 0xe1d3b5, "birch"),
+    maple(0xbf4320, 0x55352b, "leaning"),
   ];
   // Keep existing tree and meadow positions stable as branches evolve.
   seed = placementSeed;
@@ -390,7 +427,10 @@ export function planting(seed = 8321) {
     const near = abs(x) < 36 && abs(z) < 39;
     const h = range(2.88, 8.9);
     const deciduous = random() < (near ? 0.34 : 0.105);
-    const group = deciduous ? canopies[i % 3] : spruces[near ? i % 2 : 2];
+    const bank = abs(z + 24 + 5 * sin(x * 0.12));
+    const group = deciduous
+      ? canopies[bank < 10 && i % 2 === 0 ? 3 : i % 3]
+      : spruces[near ? i % 2 : 2];
     plant(
       group,
       x,

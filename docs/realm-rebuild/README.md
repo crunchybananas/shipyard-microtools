@@ -466,7 +466,7 @@ Run `node contacts.mjs --shot` to check the ground beneath both orientations of 
 
 [From the southern copse](copse.jpg) · [Under the maples](grove.jpg)
 
-The game draws its own spruce and maple textures at startup in `foliage.ts`. Each twig has a fixed position on its branch. Light, shadows and reflections all follow the cut edges of the leaves and needles. The terrain samples a 512 × 512 map of nearby trunks and deciduous crowns for moss, shade and fallen leaves. Bracken and flowering heather follow the same hills, outside the building meadow and bridge approaches.
+The game draws its own spruce and maple textures at startup in `foliage.ts`. Forked limbs give the birches a narrow crown, the gold maples a broad canopy and the red maples along the river a pronounced lean. Each twig has a fixed position on its branch. Light, shadows and reflections all follow the cut edges of the leaves and needles. The terrain samples a 512 × 512 map of nearby trunks and deciduous crowns for moss, shade and fallen leaves. Bracken and flowering heather follow the same hills, outside the building meadow and bridge approaches.
 
 The local seed in `flora.ts` places firs, maples, birches, larch and spruce groves, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
 
