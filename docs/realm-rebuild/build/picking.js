@@ -1,3 +1,4 @@
+import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
 import { lookouts } from "./trace.js";
 import { complete, duration, edge } from "./sim.js";
@@ -57,7 +58,7 @@ export function structure(s, ray, time = 0) {
     let distance = Infinity, selected = 0;
     for (const h of s.sites) {
         const high = {
-            home: [5.86, 6.62, 6.17, 5.56][h.paint & 3],
+            home: houses[h.paint & 3].height,
             hall: 10.5,
             market: 3.84,
             wood: 3.55,
@@ -75,6 +76,39 @@ export function structure(s, ray, time = 0) {
             : h.kind === "gate" && !h.masonry
                 ? Math.min(top, 4.56)
                 : top, w, depth);
+        if (h.kind === "home" && complete(h)) {
+            const style = h.paint & 3;
+            const { ridge, eave, height, flue } = houses[style];
+            const a = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+            const c = Math.cos(a), sn = Math.sin(a);
+            const rotate = (u, v, y) => [
+                c * u + sn * v,
+                y,
+                -sn * u + c * v,
+            ];
+            const local = {
+                eye: rotate(ray.eye[0] - h.x, ray.eye[2] - h.z, ray.eye[1]),
+                d: rotate(ray.d[0], ray.d[2], ray.d[1]),
+            };
+            t = Math.min(hit(local, 0, 0, 0, eave, 1.785, 1.68), hit(local, flue[0], flue[1], eave, height, 0.344, 0.344));
+            for (let j = 0; j < 7; j++) {
+                const step = (ridge + 0.18 - eave) / 7;
+                const w = 2.26 * (1 - j / 7);
+                const q = eave + j * step;
+                t = Math.min(t, style === 2
+                    ? hit(local, 0, 0.194, q, q + step, 2.193 - j * 0.137, w)
+                    : hit(local, 0, 0, q, q + step, w, 2.107));
+            }
+            if (style === 2)
+                t = Math.min(t, hit(local, 0, 2.078, 2.52, 4.21, 1.798, 0.431));
+            if (style === 3)
+                t = Math.min(t, hit(local, 0, 2.1, 2.12, 3, 0.892, 0.571));
+            if (style === 1) {
+                t = Math.min(t, hit(local, 0, 2, 2.64, 4.36, 0.778, 0.411));
+                for (const side of [-1, 1])
+                    t = Math.min(t, hit(local, 1.312 * side, 0.467, 3.33, 4.822, 0.526, 0.632));
+            }
+        }
         if (h.kind === "gate" && !h.masonry && top > 3.38) {
             const gallery = (low, high, w, d) => top <= low
                 ? Infinity

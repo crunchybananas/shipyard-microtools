@@ -1,5 +1,5 @@
 import { sawyer } from "./coppice.js";
-import { harvestTicks, toll, complete, edge, } from "./sim.js";
+import { harvestTicks, toll, complete, residence, edge, } from "./sim.js";
 // Keep rendering offsets out of path costs, gate occupancy and snapshots.
 export function room(s, x, z) {
     if (z < -10)
@@ -72,7 +72,19 @@ export function standing(s) {
             continue;
         }
         const lane = Math.max(0, Math.min(1, (-w.z / 5 - 10) * 0.5, w.z / 5 - toll.z));
-        const x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39), z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
+        let x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39), z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
+        // Give residents shoulder room in front of shutters and flower boxes.
+        if (w.phase === "At home") {
+            const home = residence(s, w);
+            if (home?.kind === "home") {
+                const a = ((home.facing ?? Number(home.vertical)) * Math.PI) / 2;
+                const u = x - Math.sin(a) * 0.15, v = z + Math.cos(a) * 0.15;
+                if (room(s, u, v)) {
+                    x = u;
+                    z = v;
+                }
+            }
+        }
         let best = { x, z }, clearance = 0;
         for (const delta of slots) {
             const u = x + delta.x, v = z + delta.z;

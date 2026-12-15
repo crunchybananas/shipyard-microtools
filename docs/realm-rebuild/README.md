@@ -77,6 +77,12 @@ Three workers start by the mill. The mill houses one permanent resident and each
 
 ### Households
 
+[Four designs in daylight](cottages.jpg) · [The same street by lantern light](hearths.jpg)
+
+Each design has its own Blender model. Hearth has rounded terracotta shingles and shutters. Slate loft has paired dormers and a projecting bay. Gallery has a covered balcony and a hanging banner. Porch has a thatched roof and flowering trellis. The temporary roof frames follow the pitch of the selected house.
+
+Run `node cottages.mjs --shot` to place the four homes through the building menu, wait for workers to finish them, save, reload and select each one on desktop and emulated touch. Rebuild the models from `models/houses.py` with `blender -b -t 4 -P models/craft.py -- --houses-only`.
+
 [Villagers on a phone](households.jpg) · [Back at the cottage](doorstep.jpg)
 
 Tap the worker count, then the address under a name to visit that home. **Follow** watches the worker instead. While following, **Home** goes to the same address. Select a cottage to see both residents and bed occupancy. Brynne lives at the mill. Ivor and Petra share the first cottage. New arrivals take empty beds in connected cottages.

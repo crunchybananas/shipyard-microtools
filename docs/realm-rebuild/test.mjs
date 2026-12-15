@@ -2293,3 +2293,73 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Households kept through relocation, four orientations, gate closure and 1,000 interrupted journey restores passed",
   );
 }
+
+{
+  const { readFileSync } = await import("node:fs");
+  const { houses } = await import("./build/houses.js");
+  for (const [paint, model] of houses.entries()) {
+    const bytes = readFileSync(
+      new URL("./models/" + model.mesh + ".bin", import.meta.url),
+    );
+    const top = [],
+      torso = [];
+    for (let i = 0; i < bytes.length; i += 12) {
+      const x = bytes.readInt16LE(i) / 2048,
+        y = bytes.readInt16LE(i + 2) / 2048,
+        z = bytes.readInt16LE(i + 4) / 2048;
+      if (y > model.height - 0.06) top.push([x, z]);
+      if (y > 0.24 && y < 1.65) torso.push([x, z]);
+    }
+    assert.ok(top.length && torso.length);
+    // A loft also has two finials at the same height as its chimney.
+    for (const offset of model.pots === 2 ? [-0.145, 0.145] : [0]) {
+      const rim = top.filter(
+        ([x, z]) =>
+          Math.hypot(x - model.flue[0] - offset, z - model.flue[1]) < 0.141,
+      );
+      assert.ok(rim.length >= 30, model.mesh);
+    }
+    for (let facing = 0; facing < 4; facing++) {
+      const s = initial();
+      Object.assign(s.sites[1], { paint, facing });
+      for (let i = 0; i < 300; i++) step(s);
+      const h = s.sites[1],
+        a = (facing * Math.PI) / 2,
+        c = Math.cos(a),
+        sn = Math.sin(a);
+      const world = (u, y, v) => [
+        h.x + c * u - sn * v,
+        y,
+        h.z + sn * u + c * v,
+      ];
+      const positions = standing(s);
+      for (const { x, z } of positions.slice(1)) {
+        const u = c * (x - h.x) + sn * (z - h.z),
+          v = c * (z - h.z) - sn * (x - h.x);
+        assert.ok(Math.abs(v - 2.15) < 1e-5);
+        let gap = Infinity;
+        for (const [r, t] of torso)
+          gap = Math.min(gap, Math.hypot(r - u, t - v));
+        assert.ok(gap > 0.32, model.mesh + " " + gap);
+      }
+      assert.equal(
+        structure(s, {
+          eye: world(model.flue[0], 8, model.flue[1]),
+          d: [0, -1, 0],
+        }),
+        h.id,
+      );
+      assert.equal(
+        structure(s, { eye: world(0, model.ridge - 0.1, 4), d: [sn, 0, -c] }),
+        h.id,
+      );
+      assert.notEqual(
+        structure(s, { eye: world(2.1, model.ridge - 0.1, 2.1), d: [0, 1, 0] }),
+        h.id,
+      );
+    }
+  }
+  console.log(
+    "Four cottage models, four headings, chimney picking and resident clearance passed",
+  );
+}

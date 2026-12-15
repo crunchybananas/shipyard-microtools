@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if "--houses-only" in sys.argv and name not in ("cottage","loft","gallery","porch"):return
  if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','leaf1','leaf2','return1','return2'):return
  if '--street-only' in sys.argv and name!="streetlamp":return
  if '--mill-only' in sys.argv and not name.startswith('mill'):return
@@ -97,36 +98,6 @@ def window(x,y,z):
   for j in range(3):board(x+i*(.49+j*.093),y+.08,z+.08,.09,.96,.09,slate)
   for k in [.18,.86]:board(x+i*.59,y+k,z+.14,.31,.065,.062,wood)
  board(x,y-.035,z+.07,1.12,.13,.31,ash)
-def cottage():
- board(0,0,0,3.56,2.79,3.41,cream)
- for j in range(2):
-  for i in range(7):
-   board((i-3)*.52,j*.21,0,.518,.204,3.58,tint(0x84766b,random.uniform(.84,1.17)))
- for side in [-1,1]:
-  for i in [-1.78,-.57,.57,1.78]:board(i,.33,side*1.73,.135,2.47,.17,wood)
-  for y in [.42,2.45,2.75]:
-   board(0,y,side*1.72,3.83,.16,.19,wood);board(side*1.79,y,0,.17,.16,3.57,wood)
-  for k in range(14):board(0,2.8+k*.145,side*1.71,3.36-k*.238,.144,.09,ash)
-  for i in [-1,1]:
-   board(i*1.78,.34,side*.61,.14,2.34,.14,wood)
-   beam((i*1.78,.52,side*.63),(i*1.78,2.44,side*1.68),.15,.15,wood)
-   beam((i*1.6,2.8,side*1.81),(0,4.79,side*1.81),.15,.15,dark)
-  window(side*1.17,1.05,1.79)
-  window(0,3.01,side*1.83)
-  for i in range(4):
-   lathe(side*(.95+i*.14),.91,2.03,[(0,.074),(.19,.135),(.32,.056)],moss,7)
-   lathe(side*(.95+i*.14),1.21,2.03,[(0,.078),(.09,.05)],red,7)
-  board(side*1.15,.77,2,.94,.24,.36,oak)
- board(0,.26,1.73,1.08,1.99,.19,dark)
- for i in range(-3,4):board(i*.122,.29,1.845,.117,1.84-.018*i*i,.079,tint(oak,random.uniform(.78,1.1)))
- for y in [.53,1.65]:board(-.21,y,1.89,.48,.082,.081,iron)
- board(.28,1.13,1.94,.079,.084,.103,gold)
- for i in range(2):board(0,i*.14,2.21-i*.27,1.31,.145,.31,ash)
- roof(0,2.46,0,2.15,2.65,4.18,red)
- for j in range(10):board(.96,3.48+j*.17,-.74,.57,.168,.55,tint(0x9c6953,random.uniform(.75,1.12)))
- board(.96,5.17,-.74,.69,.16,.68,dark)
- barrel(-2.08,0,.9)
-start();cottage();bake('cottage',.014)
 def stone(x,y,z,w,h,d):
  # Hand-split faces, tapered tops and uneven corners.
  def row(b):
@@ -1748,3 +1719,8 @@ for hp in [1,2]:
                 lathe(.035,y,0,[(0,.083),(.067,.104),(.197,.097),(.244,.073)],iron,8)
                 lathe(.035,y+.119,0,[(0,.108),(.046,.108)],0xad7337,8)
         bake(("return" if outer else "leaf")+str(hp),.003)
+
+# Housing styles have separate baked silhouettes, including the street preview.
+if "--houses-only" in sys.argv or not any(arg.endswith("-only") for arg in sys.argv):
+    path=root/"houses.py"
+    exec(compile(path.read_text(), str(path), "exec"))
