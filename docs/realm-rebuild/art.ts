@@ -2,7 +2,7 @@ import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
 import { fallenArch, panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
-import { shaft, marketMesh } from "./picking.js";
+import { shaft, marketMesh, wallMesh } from "./picking.js";
 import {
   pennant,
   lookouts,
@@ -402,6 +402,7 @@ async function loadModel(name: string) {
     throw Error("Incomplete triangle data for " + name);
   }
   if (name === "market") marketMesh(bytes);
+  if (name.startsWith("ashlar")) wallMesh(Number(name.slice(-1)), bytes);
   for (let i = 0; i < bytes.byteLength; i += 12) {
     for (let j = 0; j < 6; j += 2)
       vertices.push(bytes.getInt16(i + j, true) / 2048);
@@ -443,6 +444,7 @@ async function loadModel(name: string) {
     return;
   }
   const mesh = new Mesh();
+  mesh.limestone = /^(ashlar|crest|stonegate|rubble|voussoir)/.test(name);
   mesh.upload(vertices);
   kit.set(name, mesh);
 }

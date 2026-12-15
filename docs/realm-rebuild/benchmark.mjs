@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown({ night, streets, squares }) {
+async function measureTown({ night, streets, squares, masonry }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -48,7 +48,7 @@ async function measureTown({ night, streets, squares }) {
     ["market", 0, 6],
     ["market", 12, -6],
     ["farm", -12, -6],
-    ["farm", 0, -6],
+    [masonry ? "quarry" : "farm", 0, -6],
   ];
   for (let x = -18; x <= 18; x += 6) plans.push(["home", x, 12]);
   function build(plans) {
@@ -133,6 +133,23 @@ async function measureTown({ night, streets, squares }) {
     if (!result.streetLights || result.paved < 100)
       throw Error("No paved district");
   }
+  if (masonry) {
+    const { edge, linkedWalls, wallTargets } = await import("./build/sim.js");
+    const id = town.sites.find(edge).id;
+    const targets = wallTargets(town, linkedWalls(town, id), "Stone");
+    const why = step(town, {
+      type: "walls",
+      id,
+      action: "Stone",
+      tick: town.tick,
+      ids: targets.map((h) => h.id),
+    });
+    if (why) throw Error(why);
+    for (let j = 0; j < 100 && targets.some((h) => !h.masonry); j++)
+      advance(100);
+    result.stone = town.sites.filter((h) => h.masonry && h.hp === 3).length;
+    if (result.stone !== 22) throw Error("Wall unfinished " + result.stone);
+  }
   show();
   Object.assign(cam, { x: 0, z: 5, pitch: 0.56, yaw: -0.35, dist: 38 });
   click("speed");
@@ -193,6 +210,8 @@ async function measureTown({ night, streets, squares }) {
   await action("weather");
   const damaged = await record();
   await action("weather");
+  const brokenCoping = masonry ? await record() : null;
+  if (masonry) await action("weather");
   const breach = await record();
   click("load");
   click("map");
@@ -208,11 +227,15 @@ async function measureTown({ night, streets, squares }) {
     after = await record();
   }
   const stages = [before, damaged, breach, again, after];
+  if (brokenCoping) stages.splice(2, 0, brokenCoping);
   result.hp = stages.map((s) => wall(s).hp);
   result.pass = stages.map(pass);
   if (
-    String(result.hp) !== "2,1,0,0,2" ||
-    String(result.pass) !== "false,false,true,true,false"
+    String(result.hp) !== (masonry ? "3,2,1,0,0,3" : "2,1,0,0,2") ||
+    String(result.pass) !==
+      (masonry
+        ? "false,false,false,true,true,false"
+        : "false,false,true,true,false")
   )
     throw Error(JSON.stringify(result));
 
@@ -229,6 +252,7 @@ try {
   console.log(
     await p.evaluate(measureTown, {
       night,
+      masonry: process.argv.includes("--masonry"),
       squares: process.argv.includes("--squares"),
       streets: process.argv.includes("--streets"),
     }),
@@ -245,7 +269,11 @@ try {
     ]) {
       for (let i = 0; i < presses; i++) await p.click("#light");
       await p.waitForTimeout(2500);
-      await p.screenshot({ path: name + ".jpg", quality: 90 });
+      await p.screenshot({
+        path:
+          (process.argv.includes("--masonry") ? "court-" : "") + name + ".jpg",
+        quality: 90,
+      });
     }
   }
   if (errors.length) throw errors[0];

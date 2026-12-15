@@ -1,3 +1,4 @@
+import { deck } from "./terrain.js";
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
@@ -62,7 +63,11 @@ let stall: DataView | undefined;
 export function marketMesh(data: DataView) {
   stall = data;
 }
-function booth({ eye, d }: Ray, x: number, z: number, angle: number) {
+const courses: DataView[] = [];
+export function wallMesh(level: number, bytes: DataView) {
+  courses[level] = bytes;
+}
+function localRay({ eye, d }: Ray, x: number, z: number, angle: number) {
   const c = Math.cos(angle),
     s = Math.sin(angle);
   const u = eye[0] - x,
@@ -73,12 +78,25 @@ function booth({ eye, d }: Ray, x: number, z: number, angle: number) {
   const dx = c * d[0] + s * d[2],
     dy = d[1],
     dz = c * d[2] - s * d[0];
-  const local = { eye: [ox, oy, oz], d: [dx, dy, dz] };
+  return { eye: [ox, oy, oz], d: [dx, dy, dz] };
+}
+function booth(ray: Ray, x: number, z: number, angle: number) {
+  const local = localRay(ray, x, z, angle);
   const outer = hit(local, 0, 0, 0, 4.3, 2.24, 1.88);
   if (!stall || !Number.isFinite(outer)) return outer;
-  const bytes = stall;
+  return triangles(local, stall, hit(local, 0, 0, 0, 1.13, 1.84, 1.48));
+}
+// Low continuous core keeps hairline mortar gaps selectable. Above it,
+// test the surviving courses so distant objects show between the merlons.
+function curtain(ray: Ray, n: number) {
+  let t = hit(ray, 0, 0, 0, [0.21, 1.135, 2.28, 3.03][n], 3, 0.555);
+  for (let i = 0; i <= n; i++) t = triangles(ray, courses[i], t);
+  return t;
+}
+function triangles({ eye, d }: Ray, bytes: DataView, nearest: number) {
+  const [ox, oy, oz] = eye,
+    [dx, dy, dz] = d;
   const at = (i: number) => bytes.getInt16(i, true) / 2048;
-  let nearest = hit(local, 0, 0, 0, 1.13, 1.84, 1.48);
   for (let i = 0; i < bytes.byteLength; i += 36) {
     const ax = at(i),
       ay = at(i + 2),
@@ -135,6 +153,14 @@ function sails(ray: Ray, x: number, z: number, time: number) {
   return nearest;
 }
 export function structure(s: State, ray: Ray, time = 0) {
+  return sceneTarget(s, ray, time, []).site;
+}
+export function sceneTarget(
+  s: State,
+  ray: Ray,
+  time: number,
+  people: readonly { x: number; z: number }[],
+) {
   let distance = Infinity,
     selected = 0;
   for (const h of s.sites) {
@@ -165,7 +191,9 @@ export function structure(s: State, ray: Ray, time = 0) {
       w,
       depth,
     );
-    if (h.masonry && h.hp === 0) {
+    if (h.kind === "wall" && h.masonry && courses[h.hp] && Number.isFinite(t)) {
+      t = curtain(localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0), h.hp);
+    } else if (h.masonry && h.hp === 0) {
       // Keep the rubble selectable from above, but let low views see
       // the buildings beyond the collapsed span between the piers.
       const section = (u: number, radius: number, depth: number, cap: number) =>
@@ -437,5 +465,21 @@ export function structure(s: State, ray: Ray, time = 0) {
       }
     }
   }
-  return selected;
+  // Cast against the same positions used by the crowd renderer. Test in
+  // depth order, including bridge height and the space between people.
+  let worker = -1;
+  for (let i = 0; i < people.length; i++) {
+    const { x, z } = people[i],
+      y = deck(z);
+    const t = Math.min(
+      hit(ray, x, z, y + 0.04, y + 0.57, 0.244),
+      hit(ray, x, z, y + 0.57, y + 1.224, 0.338),
+      hit(ray, x, z, y + 1.224, y + 1.72, 0.281),
+    );
+    if (t < distance) {
+      worker = i;
+      distance = t;
+    }
+  }
+  return { site: worker < 0 ? selected : 0, worker };
 }

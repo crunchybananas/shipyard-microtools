@@ -2774,6 +2774,17 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 }
 
 {
+  const { wallMesh } = await import("./build/picking.js");
+  const { readFileSync } = await import("node:fs");
+  for (let i = 0; i <= 3; i++) {
+    const bytes = readFileSync(
+      new URL("./models/ashlar" + i + ".bin", import.meta.url),
+    );
+    wallMesh(i, new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    if (i === 0)
+      for (let k = 0; k < bytes.byteLength; k += 12)
+        assert.ok(Math.abs(bytes.readInt16LE(k)) >= 1.5 * 2048);
+  }
   const { fallenArch } = await import("./build/gate.js");
   const rest = fallenArch(10);
   assert.equal(rest.length, 16);
@@ -2809,7 +2820,15 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
           d: vertical ? [-1, 0, 0] : [0, 0, -1],
         });
       for (let i = 3; i > 0; i--) {
-        assert.equal(through(0, 1.65), 3);
+        if (kind === "wall") {
+          assert.equal(through(0, 1), 3);
+          assert.equal(through(0, 1.65), i === 1 ? 4 : 3);
+          assert.equal(through(0, 2.54), i === 3 ? 3 : 4);
+          if (i === 3) {
+            assert.equal(through(0, 3.36), 3);
+            assert.notEqual(through(0.68, 3.36), 3);
+          }
+        } else assert.equal(through(0, 1.65), 3);
         send("weather", { id: 3 });
         s = restore(JSON.stringify(s));
       }
@@ -3420,5 +3439,43 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   }
   console.log(
     "Market awning, finials and empty corners selected across four rotations",
+  );
+}
+
+{
+  const { sceneTarget } = await import("./build/picking.js");
+  const s = initial();
+  assert.equal(
+    step(s, {
+      tick: 0,
+      type: "build",
+      plans: [{ kind: "wall", x: 0, z: 3, vertical: false }],
+    }),
+    "",
+  );
+  for (let j = 0; j < 450; j++) step(s);
+  const wall = s.sites[2];
+  assert.ok(complete(wall));
+  const ray = { eye: [0, 1, 7], d: [0, 0, -1] };
+  const aim = (...people) =>
+    sceneTarget(
+      s,
+      ray,
+      0,
+      people.map((z) => ({ x: 0, z })),
+    );
+  assert.deepEqual(aim(2), { site: wall.id, worker: -1 });
+  assert.deepEqual(aim(2, 4), { site: 0, worker: 1 });
+  assert.deepEqual(aim(4, 5), { site: 0, worker: 1 });
+  wall.masonry = true;
+  for (let hp = 3; hp >= 0; hp--) {
+    wall.hp = hp;
+    assert.equal(aim(2).worker, hp ? -1 : 0);
+    assert.equal(aim(2, 4).worker, 1);
+  }
+  const bridge = { eye: [-16, 2.53, -16], d: [0, 0, -1] };
+  assert.equal(sceneTarget(s, bridge, 0, [{ x: -16, z: -21 }]).worker, 0);
+  console.log(
+    "Picked nearest villager on the bridge, in front of masonry and beyond a breach",
   );
 }

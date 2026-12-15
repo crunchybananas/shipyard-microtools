@@ -46,7 +46,11 @@ try {
     );
   };
   const shot = async (name, x, z, yaw, dist, pitch) => {
-    if (!process.argv.includes("--shot")) return;
+    if (
+      !process.argv.includes("--shot") &&
+      !(process.argv.includes("--faces") && name.startsWith("ashlar"))
+    )
+      return;
     await p.evaluate(
       async (view) =>
         Object.assign((await import("./build/engine.js")).cam, view),
@@ -104,6 +108,7 @@ try {
   await hit("speed");
   await p.getByText("Choose a building", { exact: false }).waitFor();
   await shot("stonewall", -2, 3, -0.32, 18, 0.34);
+  await shot("ashlar", -5.8, 3, 0.315, 9.9, 0.205);
   const built = await state();
   assert.ok(built.sites.slice(3).every((h) => h.masonry && h.hp === 3));
   assert.equal(built.sites[4].open, false);
@@ -114,6 +119,7 @@ try {
       .locator("#status")
       .filter({ hasText: hp + "/3" })
       .waitFor();
+    if (hp === 1) await shot("ashlar-hit", -5.8, 3, 0.315, 9.9, 0.205);
     if (hp === 1) await shot("chipped", -4.1, 3, -0.11, 13.6, 0.31);
     const s = await state();
     assert.equal(s.sites[3].hp, hp);
@@ -122,6 +128,7 @@ try {
   await load();
   await tap(-6, 3);
   await p.getByText(/Breached/).waitFor();
+  await shot("ashlar-gap", -5.8, 3, 0.315, 9.9, 0.205);
   await shot("stonegap", -4.1, 3, -0.11, 13.6, 0.31);
   await hit("repair");
   await hit("speed");

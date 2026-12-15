@@ -1,3 +1,4 @@
+import { deck } from "./terrain.js";
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
@@ -43,18 +44,35 @@ let stall;
 export function marketMesh(data) {
     stall = data;
 }
-function booth({ eye, d }, x, z, angle) {
+const courses = [];
+export function wallMesh(level, bytes) {
+    courses[level] = bytes;
+}
+function localRay({ eye, d }, x, z, angle) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const u = eye[0] - x, v = eye[2] - z;
     const ox = c * u + s * v, oy = eye[1], oz = c * v - s * u;
     const dx = c * d[0] + s * d[2], dy = d[1], dz = c * d[2] - s * d[0];
-    const local = { eye: [ox, oy, oz], d: [dx, dy, dz] };
+    return { eye: [ox, oy, oz], d: [dx, dy, dz] };
+}
+function booth(ray, x, z, angle) {
+    const local = localRay(ray, x, z, angle);
     const outer = hit(local, 0, 0, 0, 4.3, 2.24, 1.88);
     if (!stall || !Number.isFinite(outer))
         return outer;
-    const bytes = stall;
+    return triangles(local, stall, hit(local, 0, 0, 0, 1.13, 1.84, 1.48));
+}
+// Low continuous core keeps hairline mortar gaps selectable. Above it,
+// test the surviving courses so distant objects show between the merlons.
+function curtain(ray, n) {
+    let t = hit(ray, 0, 0, 0, [0.21, 1.135, 2.28, 3.03][n], 3, 0.555);
+    for (let i = 0; i <= n; i++)
+        t = triangles(ray, courses[i], t);
+    return t;
+}
+function triangles({ eye, d }, bytes, nearest) {
+    const [ox, oy, oz] = eye, [dx, dy, dz] = d;
     const at = (i) => bytes.getInt16(i, true) / 2048;
-    let nearest = hit(local, 0, 0, 0, 1.13, 1.84, 1.48);
     for (let i = 0; i < bytes.byteLength; i += 36) {
         const ax = at(i), ay = at(i + 2), az = at(i + 4);
         const bx = at(i + 12) - ax, by = at(i + 14) - ay, bz = at(i + 16) - az;
@@ -97,6 +115,9 @@ function sails(ray, x, z, time) {
     return nearest;
 }
 export function structure(s, ray, time = 0) {
+    return sceneTarget(s, ray, time, []).site;
+}
+export function sceneTarget(s, ray, time, people) {
     let distance = Infinity, selected = 0;
     for (const h of s.sites) {
         const high = {
@@ -118,7 +139,10 @@ export function structure(s, ray, time = 0) {
             : h.kind === "gate" && !h.masonry
                 ? Math.min(top, 4.56)
                 : top, w, depth);
-        if (h.masonry && h.hp === 0) {
+        if (h.kind === "wall" && h.masonry && courses[h.hp] && Number.isFinite(t)) {
+            t = curtain(localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0), h.hp);
+        }
+        else if (h.masonry && h.hp === 0) {
             // Keep the rubble selectable from above, but let low views see
             // the buildings beyond the collapsed span between the piers.
             const section = (u, radius, depth, cap) => hit(ray, h.x + (h.vertical ? 0 : u), h.z + (h.vertical ? u : 0), 0, cap, h.vertical ? depth : radius, h.vertical ? radius : depth);
@@ -257,5 +281,16 @@ export function structure(s, ray, time = 0) {
             }
         }
     }
-    return selected;
+    // Cast against the same positions used by the crowd renderer. Test in
+    // depth order, including bridge height and the space between people.
+    let worker = -1;
+    for (let i = 0; i < people.length; i++) {
+        const { x, z } = people[i], y = deck(z);
+        const t = Math.min(hit(ray, x, z, y + 0.04, y + 0.57, 0.244), hit(ray, x, z, y + 0.57, y + 1.224, 0.338), hit(ray, x, z, y + 1.224, y + 1.72, 0.281));
+        if (t < distance) {
+            worker = i;
+            distance = t;
+        }
+    }
+    return { site: worker < 0 ? selected : 0, worker };
 }

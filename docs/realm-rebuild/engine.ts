@@ -21,7 +21,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold;
+uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold,limestone;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
@@ -333,6 +333,23 @@ void main(){
     snow*=1.-smoothstep(.49,.87,slope);
     albedo=mix(albedo,vec3(.87,.93,1.)*(.83+.22*pasture),snow);
   }
+ }else if(limestone){
+   // World-space deposits continue across joints, even between sections.
+   vec2 face=vec2(dot(P.xz,vec2(.91,1.12)),P.y+.046*P.z);
+   float strata=noise(face*vec2(2.9,12.)+grain*.16);
+   float droplets=noise(face*vec2(8.5,1.7));
+   float blotch=noise(face*1.73)*.61+noise(face*5.9)*.39;
+   float pore=noise(face*58.);
+   float closeStone=1.-smoothstep(9.,28.,length(P-eye));
+   float moisture=1.-smoothstep(.08,.86,P.y-.78*(blotch-.5)-.33*(droplets-.5));
+   float stain=smoothstep(.48,.72,blotch+.14*(strata-.5)+.24*(droplets-.5));
+   float lichen=smoothstep(.698,.818,.48*blotch+.135*grain+.145*pore+.24*strata+.19*moisture);
+   albedo*=.899+.156*strata+.042*grain+closeStone*(pore-.5)*.224;
+   albedo*=1.-.14*stain-.18*moisture;
+   albedo=mix(albedo,vec3(.264,.309,.128)*(.7+.42*grain),lichen*.89);
+   albedo=mix(albedo,vec3(.715,.674,.491),smoothstep(.752,.81,.37*strata+.36*blotch+.27*grain)*.48);
+   vec3 pit=vec3(pore-.5,grain-.5,strata-.5)*.176;
+   normalLit=normalize(normalLit+pit*closeStone);
  }else if(floraKind!=0){
    albedo*=.88+grain*.22;
  }else{
@@ -475,6 +492,7 @@ if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
 gl.uniform1i(loc("reflection"), 3);
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 export class Mesh {
+  limestone = false;
   buffer = gl.createBuffer();
   count = 0;
   private elements?: WebGLBuffer;
@@ -690,7 +708,9 @@ function drawAll(meshes: Mesh[], shadow = false) {
     );
     if (m.cold) gl.uniform1i(loc("cold"), 1);
     if (m.galleryY) gl.uniform1f(loc("galleryY"), m.galleryY);
+    if (m.mesh.limestone) gl.uniform1i(loc("limestone"), 1);
     m.mesh.draw();
+    if (m.mesh.limestone) gl.uniform1i(loc("limestone"), 0);
     if (m.galleryY) gl.uniform1f(loc("galleryY"), 0);
     if (m.cold) gl.uniform1i(loc("cold"), 0);
   }

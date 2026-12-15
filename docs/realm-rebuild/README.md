@@ -157,6 +157,12 @@ The clerk weighs one load at a time. The next courier waits one metre from the c
 
 [Watch 17 upgrades and three repairs](walls.webm) · [Stone district](masonry-town.jpg) · [Desktop order](walls-1280.jpg) · [Phone order](walls-390.jpg) · [Last exit warning](walls-risk.jpg)
 
+[Limestone and corbels](ashlar.jpg) · [Broken upper courses](ashlar-hit.jpg) · [Breach after reload](ashlar-gap.jpg)
+
+Weathering follows the stone faces across the full length of the wall. The carved courses come off in three stages. At one remaining point of strength a low wall still blocks workers, but taps over it reach villagers and buildings beyond. At zero, all three central lanes open. The remaining rubble is selectable from above. The picker uses the surviving Blender triangles around the gap and a low solid core to close hairline mortar joints.
+
+Run `node quarry.mjs --faces` for these views and the stone gate test. Rebuild the four course meshes with `blender -b -t 4 --python-exit-code 1 -P models/craft.py -- --ashlar-only`. The bake checks bearing on the course below and clearance through the breach.
+
 Select a built wall or gate and choose **Wall crew**. The map follows every joined post, including branches, corners and breached sections. A gap where no wall has been built ends the run. Gold highlights the sections the order will affect. Check the estimate before confirming, especially when a breach is your only route to the bridge.
 
 - **Stone** queues one block for each available timber section. You can order more than the mill holds or even start before building a quarry. A worker reserves each block on taking the job. Sections waiting for supplies remain usable.
@@ -289,6 +295,10 @@ The detailed deck follows the same camber as courier feet. At close zoom the cam
 ## Measuring a full town
 
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.
+
+Run `node benchmark.mjs --night --squares --masonry --shots` to build a quarry and pay for the expanded paving with market proceeds. This version upgrades all 22 perimeter sections through one wall crew order and uses three storms. The 16-worker M4 Pro Mini run measured 60 fps at 1920 × 1080 with 350 paved cells, 18 squares and 16 street lights. Among 360 Chrome frame intervals at 6× speed the 95th percentile was 16.7 ms and none exceeded 32 ms. The route stayed blocked at strengths 3, 2 and 1, opened at 0, stayed open after reload and closed when repaired.
+
+[The stone circuit at dusk](court-dusk.jpg) · [Street lights after dark](court-night.jpg)
 
 ## Recorded evidence
 

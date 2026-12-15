@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--ashlar-only" in sys.argv and not name.startswith("ashlar"):return
  if '--oven-only' in sys.argv and name not in ('bakehouse','breadtray','bakerpeel','batch'):return
  if "--guild-only" in sys.argv and name not in ("hall","guildbell"):return
  if "--houses-only" in sys.argv and name not in ("cottage","loft","gallery","porch"):return
@@ -470,25 +471,9 @@ def limestone(x,y,z,w,h,d,accent=0):
         return [(x+u*w+random.uniform(-.014,.014),y+t*h+random.uniform(-.008,.008),z+v*d+random.uniform(-.012,.012))
                 for u,v in [(-.5,.39),(-.42,.5),(.43,.5),(.5,.43),(.5,-.42),(.43,-.5),(-.42,-.5),(-.5,-.41)]]
     sweep([ring(0),ring(1)],accent or col)
-for hp in range(4):
-    start()
-    # Use the same ashlar bonds in every condition.
-    for j in range(10):
-        n=[8,9,7,9,8][j%5]
-        w=6/n
-        for k in range(n):
-            x=(k+.5)*w-3
-            threshold=0 if abs(x)>1.67+j*.083 else 1 if j<=3+(k%3) else 2 if j<8 or abs(x-.18)>(j-7)*.58 else 3
-            if threshold==hp:
-                limestone(x,j*.288,0,w-.009,.284,1.06-j*.017,0x6f6966 if j==0 else 0)
-    if hp==3:
-        for k in range(9):
-            limestone((k-4)*.667,2.88,0,.66,.164,1.04,0xcbbda2)
-        for k in [-2,-1,0,1,2]:
-            x=k*1.27
-            limestone(x,3.05,0,.74,.41,.912)
-            limestone(x,3.46,0,.79,.121,.993,0xc4af91)
-    bake("ashlar"+str(hp),.012)
+if "--ashlar-only" in sys.argv or "--stone-only" in sys.argv or not any(a.endswith("-only") for a in sys.argv):
+    path=root/"ashlar.py"
+    exec(compile(path.read_text(), str(path), "exec"))
 
 start()
 for k in range(39):

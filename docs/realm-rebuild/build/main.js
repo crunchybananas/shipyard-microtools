@@ -2,7 +2,7 @@ import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js"
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
-import { structure } from "./picking.js";
+import { sceneTarget } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
@@ -351,17 +351,11 @@ function tap(x, y) {
         return;
     }
     clear();
-    if (cam.dist < 26) {
-        for (const level of [1.4, 0.92, 0.44]) {
-            const point = pick(x, y, level);
-            const index = people.findIndex((a) => Math.hypot(point.x - a.x, point.z - a.z) < 0.42);
-            if (index >= 0) {
-                track(s.workers[index].id);
-                return;
-            }
-        }
-    }
-    selected = structure(s, pointerRay(x, y), last / 1000);
+    const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : []);
+    if (result.worker >= 0)
+        track(s.workers[result.worker].id);
+    else
+        selected = result.site;
 }
 $("save").onclick = () => {
     if (bus.pending)
