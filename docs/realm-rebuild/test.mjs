@@ -1572,3 +1572,72 @@ import { Layout, layoutReport } from "./build/layout.js";
     "Shared gate access forecast follows closing, second gate, undo and breach",
   );
 }
+
+import { harvestTicks, ripenTicks } from "./build/sim.js";
+import { reaping } from "./build/crowd.js";
+{
+  const town = initial();
+  step(town, {
+    type: "build",
+    tick: 0,
+    plans: [{ kind: "farm", x: 0, z: 6, vertical: false }],
+  });
+  while (town.workers.every((w) => w.phase !== "Harvesting") && town.tick < 700)
+    step(town);
+  const index = town.workers.findIndex((w) => w.phase === "Harvesting");
+  assert.ok(index >= 0);
+  assert.equal(town.workers[index].time, 0);
+  const snap = JSON.stringify(town);
+  for (const [u, v] of [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ]) {
+    let s = restore(snap);
+    const farm = s.sites[2];
+    const w = s.workers[index];
+    w.x = (farm.x + u * 2) * 5;
+    w.z = (farm.z + v * 2) * 5;
+    const direct = restore(JSON.stringify(s));
+    let last = [0, 0, 0, 0];
+    for (let tick = 0; tick < harvestTicks; tick++) {
+      const worker = s.workers[index];
+      const pose = reaping(s, worker);
+      assert.equal(worker.time, tick);
+      assert.equal(worker.cargo, 0);
+      assert.equal(s.grain, 8);
+      assert.deepEqual(standing(s)[index], { x: pose.x, z: pose.z });
+      assert.equal(Math.abs((pose.x - farm.x) * v - (pose.z - farm.z) * u), 0);
+      for (let i = 0; i < 4; i++) {
+        assert.ok(pose.cut[i] >= last[i]);
+        if (pose.cut[i] > last[i]) {
+          const a = (i * Math.PI) / 2;
+          const x = Math.cos(a) - Math.sin(a),
+            z = Math.cos(a) + Math.sin(a);
+          assert.ok((pose.x - farm.x) * x + (pose.z - farm.z) * z > 0.45);
+          assert.ok(-x * Math.sin(pose.angle) + z * Math.cos(pose.angle) > 0.5);
+        }
+      }
+      last = pose.cut;
+      const cancel = restore(JSON.stringify(s));
+      step(cancel, { type: "remove", id: farm.id, tick: cancel.tick });
+      assert.ok(cancel.workers.every((w) => !w.cargo));
+      assert.equal(cancel.grain, 8);
+      step(s);
+      step(direct);
+      s = restore(JSON.stringify(s));
+      assert.deepEqual(s, direct);
+    }
+    assert.deepEqual(last, [1, 1, 1, 1]);
+    assert.equal(s.workers[index].cargo, 3);
+    assert.equal(s.workers[index].phase, "Hauling grain");
+    assert.equal(s.sites[2].ready, s.tick + ripenTicks);
+    for (let k = 0; k < 150; k++) step(s);
+    assert.equal(s.grain, 11);
+    assert.equal(s.sites[2].output, 3);
+  }
+  console.log(
+    "Four field entrances, four beds, 256 mid-harvest restores and cancellations passed",
+  );
+}

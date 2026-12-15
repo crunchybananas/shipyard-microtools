@@ -67,6 +67,8 @@ try {
   await status("Harvesting");
   await hit("speed");
   await hit("speed");
+  await wait(790);
+  await picture("croft");
   await status("Hauling grain");
   await wait(390);
   await picture("reaping");

@@ -20,7 +20,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform float growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview;
+uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
@@ -111,10 +111,25 @@ void main(){
      P.xz+=vec2(.85,.33)*sway*wave;
    }
  }
- if(growth<1.1){
-  P.y=.1+(P.y-.1)*growth;
+ if(growth.y>=0.){
+   // Four independent beds. Reaping travels out from the footpath and leaves
+   // short ochre stubble. Shadow and colour passes share the same wind.
+   float age=growth.x;
+   float cut=smoothstep(0.,.62,growth.y*1.62-clamp((length(p.xz)-.44)*.52,0.,1.));
+   float size=mix(.081+.919*age,.081,cut);
+   float h=max(0.,p.y-.105)*size;
+   P.y=.105+h;
+   float wave=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
+   P.xz+=vec2(.101,.048)*wave*h*h;
+   vec3 leaves=vec3(.36,.57,.14)*(.58+.59*C.g);
+   float ripe=smoothstep(.54,.994,age+.042*sin(P.z*3.+P.x*2.));
+   C=mix(leaves,C,ripe);
+   C=mix(C,vec3(.73,.48,.19),max(cut,1.-smoothstep(.015,.17,age)));
+   C*=mix(.62,1.11,smoothstep(.03,.64,h));
+ }else if(growth.x<1.1){
+  P.y=.1+(P.y-.1)*growth.x;
   P.x+=.046*sin(t*2.5+P.x*1.4+P.z)*P.y;
-  C=mix(vec3(.33,.52,.136),C,smoothstep(.63,1.,growth));
+  C=mix(vec3(.33,.52,.136),C,smoothstep(.63,1.,growth.x));
  }
  vec3 d=P-eye;
  float z=dot(d,F);
@@ -240,7 +255,7 @@ void main(){
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
  vec3 col=albedo*(ambient+direct*max(dot(normalize(N),L),0.)*sh);
- if(floraKind!=0){
+ if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
     col+=albedo*day*sh*(.065+.25*through);
  }
@@ -477,6 +492,7 @@ export const instances: {
   bend?: number;
   lift?: number;
   growth?: number;
+  reaped?: number;
   preview?: boolean | "gate";
   focus?: boolean;
   coat?: [number, number];
@@ -490,6 +506,7 @@ function pose(
   pivot = 0,
   lift = 0,
   growth = 2,
+  reaped = -1,
   preview: boolean | "gate" = false,
   hinge = 0,
   bend = 0,
@@ -499,7 +516,7 @@ function pose(
   gl.uniform1i(loc("inFocus"), Number(focus));
   gl.uniform1i(loc("preview"), Number(!!preview));
   gl.uniform1i(loc("gatePreview"), Number(preview === "gate"));
-  gl.uniform1f(loc("growth"), growth);
+  gl.uniform2f(loc("growth"), growth, reaped);
   if (coat) gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
   else gl.uniform3f(loc("hinge"), Math.cos(bend), Math.sin(bend), hinge);
   gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
@@ -520,6 +537,7 @@ function drawAll(meshes: Mesh[], shadow = false) {
       m.pivot,
       m.lift,
       m.growth,
+      m.reaped,
       m.preview,
       m.hinge,
       m.bend,

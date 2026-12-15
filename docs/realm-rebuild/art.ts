@@ -1,6 +1,6 @@
 import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
-import { features, dyes, walkPose, strideLength } from "./crowd.js";
+import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { height, deck, channel } from "./terrain.js";
 import {
@@ -19,6 +19,7 @@ import {
   type Plan,
   edge,
   reachable,
+  ripenTicks,
   complete,
   duration,
 } from "./sim.js";
@@ -684,7 +685,7 @@ export function buildingIcons() {
     return portrait(d, height);
   }
   const home = icon("cottage0", 8.25, 2.45);
-  model("wheat", 0, 0);
+  for (let i = 0; i < 4; i++) model("wheat", 0, 0, (i * Math.PI) / 2);
   const farm = icon("farm", 6.6, 0.52);
   model("grove", 0, 0);
   model("bundle", 0, 0);
@@ -1667,7 +1668,7 @@ export function animate(
                 gate: 5.9,
                 wood: 3.85,
                 quarry: 4.63,
-                farm: 1.4,
+                farm: 0.68,
               }[kind],
           );
     if (h.masonry || h.upgrade === "fitting") {
@@ -1784,8 +1785,22 @@ export function animate(
         );
     }
     if (kind === "farm" && complete(h)) {
-      const growth = Math.max(0.09, Math.min(1, 1 - (h.ready - s.tick) / 200));
-      instances.push({ mesh: kit.get("wheat")!, x, z, angle, limit, growth });
+      const age = Math.min(1, 1 - (h.ready - s.tick - subtick) / ripenTicks);
+      const worker = s.workers.find(
+        (w) => w.job === h.id && w.phase === "Harvesting",
+      );
+      const cutting = worker && reaping(s, worker, subtick);
+      for (let i = 0; i < 4; i++) {
+        instances.push({
+          mesh: kit.get("wheat")!,
+          x,
+          z,
+          angle: (i * Math.PI) / 2,
+          limit,
+          growth: age,
+          reaped: cutting?.cut[i] ?? 0,
+        });
+      }
     }
     if (kind === "gate" && hp) {
       const target = h.open ? 1 : 0;
@@ -1839,6 +1854,16 @@ export function animate(
           });
         }
       }
+      if (p.kind === "farm")
+        for (let i = 0; i < 4; i++)
+          instances.push({
+            mesh: kit.get("wheat")!,
+            x: p.x,
+            z: p.z,
+            angle: (i * Math.PI) / 2,
+            limit: 500,
+            preview: true,
+          });
       if (p.kind === "quarry")
         instances.push({
           mesh: kit.get("wheel")!,
@@ -1896,7 +1921,7 @@ export function animate(
         beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
     }
     const carry = !!w.timber;
-    const reap = w.phase === "Harvesting";
+    const reap = reaping(s, w, subtick);
     const work =
       w.phase === "Cutting stone" ||
       w.phase === "Loading stone" ||
@@ -1912,12 +1937,14 @@ export function animate(
           ? { x: -6, z: -6 }
           : s.sites.find((h) => h.id === (w.source || w.job)));
     const last = faces.get(w.id) ?? 0;
-    const target = goal
-      ? Math.atan2(
-          (w.path.length ? w.x / 5 : x) - goal.x,
-          goal.z - (w.path.length ? w.z / 5 : z),
-        )
-      : last;
+    const target =
+      reap?.angle ??
+      (goal
+        ? Math.atan2(
+            (w.path.length ? w.x / 5 : x) - goal.x,
+            goal.z - (w.path.length ? w.z / 5 : z),
+          )
+        : last);
     const angle =
       last +
       0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
@@ -1972,7 +1999,8 @@ export function animate(
     const handoff =
       w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
     const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
-    const push = carry || w.cargo || w.stone;
+    const gathered = reap?.cut.every((value) => value === 1);
+    const push = carry || w.cargo || w.stone || gathered;
     const sa = -0.81 + 0.44 * stroke,
       ea = -0.62 + 0.17 * stroke;
     for (const i of [-1, 1]) {
@@ -1998,7 +2026,7 @@ export function animate(
     if (w.payment) part("purse", 0, 0, 0);
     if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
       part("cutstone", 0, 0, 0);
-    if (w.cargo) {
+    if (w.cargo || gathered) {
       if (handoff) {
         const [u, y, v] = at(0, 0.71, 0.41);
         instances.push({

@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
  if '--market-only' in sys.argv and not name.startswith('market'):return
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
@@ -170,28 +171,6 @@ for hp in [1,2]:
   if hp==2:beam((.11,.48,side*.105),(1.77,2.66,side*.105),.14,.09,dark)
  bake('leaf'+str(hp),.01)
 
-start()
-for j in [-1,1]:
- for i in range(-2,3):
-  board(i,.02,j*1.96,.095,.64,.095,ash)
-  board(j*2,.02,i,.096,.63,.098,ash)
- for y in [.18,.44]:
-  board(0,y,j*1.96,4.22,.1,.12,oak)
-  board(j*2,y,0,.12,.1,4.11,oak)
-for i in range(7):
- x=(i-3)*.54
- board(x,.01,0,.53,.12,3.68,0x69422a)
-bake('farm',.006)
-start()
-for i in range(7):
- x=(i-3)*.54
- for j in range(14):
-  z=(j-6.5)*.25
-  for k in range(2):
-   a=x+random.uniform(-.196,.196);b=random.uniform(.58,1.05)
-   beam((a,.1,z),(a+.14,b,z),.048,.051,moss)
-   lathe(a+.14,b,z,[(0,.061),(.12,.098),(.32,.014)],random.choice([0xe6a23c,0xe9b851,0xffdc76]),5)
-bake('wheat',.006)
 start()
 # Oak-splint grain basket, with a rolled rim and visible kernels.
 lathe(0,.71,.41,[(0,.163),(.247,.234),(.272,.238)],0x975b24,16)
@@ -1117,3 +1096,112 @@ for y in [4.575,4.69,5.493,5.616]:
     lathe(-1.83,y,-.26,[(0,.064),(.04,.061)],braid,10)
 lathe(-1.83,5.75,-.26,[(0,.064),(.063,.099),(.11,.092),(.2,.039),(.248,.014)],braid,10)
 bake("marketstaff",.003)
+
+# Four beds leave two crossing paths. All entrances line up with approach cells.
+start()
+def quarter(i,x,y,z):
+    a=i*pi/2
+    return (x*cos(a)-z*sin(a),y,x*sin(a)+z*cos(a))
+def stripface(a,b,c,d,color):
+    j=len(vs);vs.extend([a,b,c,d]);face([j,j+1,j+2,j+3],color)
+def petal(a,b,c,color):
+    j=len(vs);vs.extend([a,b,c]);face([j,j+1,j+2],color)
+for q in range(4):
+    def field(x,y,z):return quarter(q,x,y,z)
+    # Ploughed soil with rolled edges. Adjacent rows share their troughs.
+    furrows=[]
+    for i in range(11):
+        lane=[]
+        for j in range(12):
+            y=random.uniform(.118,.156) if i%2 else random.uniform(.064,.079)
+            lane.append(field(.256+i*.147+random.uniform(-.019,.019),y if 0<j<11 and 0<i<10 else -.014,
+                              .235+j*.138+random.uniform(-.026,.026)))
+        furrows.append(lane)
+    for a,b in zip(furrows,furrows[1:]):
+        for j in range(11):
+            stripface(a[j],a[j+1],b[j+1],b[j],tint(0x734228,random.uniform(.81,1.21)))
+    for _ in range(49):
+        x,y,z=field(random.uniform(.235,1.726),.106,random.uniform(.253,1.718))
+        r=random.uniform(.021,.067)
+        lathe(x,y,z,[(0,r),(.048,r*.38)],random.choice([0x8f5233,0x61331d,0x975d3a]),5)
+    # A coppiced hazel hurdle bends over and under short stakes.
+    for end in range(2):
+        def point(u,y,v):return field(u,y,v) if end else field(v,y,u)
+        for j in range(6):
+            x,y,z=point(.412+.28*j,0,1.818)
+            h=random.uniform(.392,.517) if j%5 else .635
+            r=.039 if j%5 else .057
+            lathe(x,y,z,[(0,r*1.22),(h-.062,r),(h,r*.69)],tint(wood,random.uniform(.85,1.35)),7)
+            if not j%5:
+                for h in [.421,.46,.501]:
+                    lathe(x,h,z,[(0,.067),(.034,.063)],0xc99b5d,8)
+        for k in range(6):
+            weave=[]
+            for j in range(13):
+                y=.079+k*.06+.015*sin(j*.76)+.015*cos(j*1.036+k*.23)
+                weave.append(point(.35+j*.126,y,1.818+(-1)**k*.057*cos((j*.126-.062)*pi/.28)))
+            cord(weave,.048,tint(0xa56a36,random.uniform(.75,1.25)))
+    # Cornflowers, poppies and fine green leaves along the corners.
+    for i in range(14):
+        x=random.uniform(1.28,1.801);z=random.uniform(1.722,1.919)
+        if i%2:x,z=z,x
+        a=field(x,.031,z)
+        b=field(x+random.uniform(-.122,.122),random.uniform(.378,.692),z+random.uniform(-.122,.122))
+        beam(a,b,.015,.015,moss)
+        for k in range(2):
+            t=.271+k*.226
+            mid=Vector(a).lerp(Vector(b),t)
+            tip=mid+Vector((random.uniform(-.14,.14),.153,random.uniform(-.13,.13)))
+            petal(mid,tip,mid+Vector((.046,.025,.03)),0x749033)
+        for j in range(4):
+            def bloom(t):
+                return (b[0]+.063*sin(t),b[1]+.036,b[2]+.063*cos(t))
+            petal(b,bloom(j*pi/2-.116),bloom((j+1)*pi/2+.116),0xd23620 if i%3 else 0x5860bb)
+        lathe(b[0],b[1],b[2],[(0,.021),(.03,.017)],0xfabd32,5)
+bake("farm",0)
+
+# One quadrant of winter wheat. Each culm curves under the seed head.
+start()
+for row in range(5):
+    for j in range(10):
+        x=.403+.294*row+random.uniform(-.072,.072)
+        z=.341+.146*j+random.uniform(-.061,.061)
+        h=random.uniform(.55,.919)
+        a=random.uniform(.14,1.34)+random.choice([0,pi])
+        lean=random.uniform(-.089,.1)
+        dx,dz=lean*cos(a),lean*sin(a)
+        straw=random.choice([0xcd9b3b,0xc6a349,0xe5bc56,0xe9b34c])
+        kernel=random.choice([0xffce58,0xe9a038,0xf1bb4a,0xffdc6e])
+        def stalk(t,r=0,side=0):
+            return (x+dx*t*t+r*cos(a)-side*sin(a),.105+h*t,z+dz*t*t+r*sin(a)+side*cos(a))
+        for side in [-1,1]:
+            stripface(stalk(0,.012*side),stalk(.64,.013*side),stalk(.64,-.013*side),stalk(0,-.012*side),tint(straw,.73))
+            stripface(stalk(.64,.013*side),stalk(1.3,.008*side),stalk(1.3,-.008*side),stalk(.64,-.013*side),straw)
+            a+=pi*.5
+        for k in range(4):
+            d=(-1)**k
+            t=.163+k*.165+random.uniform(-.03,.03)
+            length=random.uniform(.167,.278)
+            l=stalk(t+.23,.071*d,.032)
+            r=stalk(t+.23,.071*d,-.032)
+            color=random.choice([0x9c9b32,0xb19e32,0xc39f39,0x8b8d29])
+            petal(stalk(t),l,r,color)
+            tip=stalk(t+random.uniform(.19,.41),length*d,.039)
+            petal(l,tip,r,tint(color,1.19))
+            a+=.89
+        for k in range(10):
+            side=1 if k%2 else -1
+            t=.93+.035*k
+            spread=(.033+.017*sin(k*.39))*side
+            base=stalk(t)
+            center=stalk(t+.063,spread)
+            l,r=stalk(t+.042,spread*.46,.027),stalk(t+.042,spread*.46,-.027)
+            tip=stalk(t+.131,spread*.86)
+            petal(base,l,center,tint(kernel,.82))
+            petal(base,center,r,tint(kernel,.94))
+            petal(l,tip,center,kernel)
+            petal(center,tip,r,tint(kernel,1.089))
+            if k%3==0:
+                petal(center,stalk(t+.256,spread*1.71),stalk(t+.075,spread,.012),0xffdd8c)
+            a+=.348
+bake("wheat",0)

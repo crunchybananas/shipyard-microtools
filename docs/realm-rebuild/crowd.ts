@@ -1,4 +1,11 @@
-import { toll, complete, edge, type State, type Point } from "./sim.js";
+import {
+  harvestTicks,
+  toll,
+  complete,
+  edge,
+  type State,
+  type Point,
+} from "./sim.js";
 
 // Keep rendering offsets out of path costs, gate occupancy and snapshots.
 export function room(s: State, x: number, z: number) {
@@ -34,12 +41,44 @@ for (let ring = 1; ring <= 3; ring++) {
     slots.push({ x: Math.sin(a) * 0.64 * ring, z: Math.cos(a) * 0.64 * ring });
   }
 }
+// Local animation within a reserved croft. The entry cell is always the
+// endpoint for the return trip, so reloading needs no extra navigation state.
+export function reaping(s: State, w: State["workers"][number], fraction = 0) {
+  if (w.phase !== "Harvesting") return;
+  const h = s.sites.find((p) => p.id === w.job && p.kind === "farm");
+  if (!h) return;
+  const u = (w.x / 5 - h.x) / 2,
+    v = (w.z / 5 - h.z) / 2;
+  const t = Math.min(harvestTicks, w.time + fraction);
+  const lerp = (a: number, b: number) =>
+    Math.max(0, Math.min(1, (t - a) / (b - a)));
+  const depth =
+    2 -
+    1.12 * lerp(0, 8) -
+    1.76 * lerp(14, 25) +
+    1.76 * lerp(39, 50) +
+    1.12 * lerp(56, harvestTicks);
+  const side = lerp(1, 7) - 2 * lerp(29, 35) + lerp(56, 63);
+  const cut = [8, 50, 35, 23].map((start) => lerp(start, start + 6));
+  const entry = Math.round((Math.atan2(-u, v) * 2) / Math.PI);
+  return {
+    x: h.x + u * depth,
+    z: h.z + v * depth,
+    angle: Math.atan2(-u, v) + Math.PI * (1 + 0.5 * side - lerp(56, 63)),
+    cut: [0, 1, 2, 3].map((i) => cut[(i - entry + 4) % 4]),
+  };
+}
 export function standing(s: State) {
   const placed: Point[] = [];
   const line = s.workers
     .filter((w) => w.phase === "Waiting for scales")
     .sort((a, b) => b.time - a.time || a.id - b.id);
   for (const w of s.workers) {
+    const bed = reaping(s, w);
+    if (bed) {
+      placed.push({ x: bed.x, z: bed.z });
+      continue;
+    }
     const lane = Math.max(
       0,
       Math.min(1, (-w.z / 5 - 10) * 0.5, w.z / 5 - toll.z),

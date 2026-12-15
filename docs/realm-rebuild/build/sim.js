@@ -1,4 +1,6 @@
 export const hz = 20;
+export const harvestTicks = 64;
+export const ripenTicks = 200;
 export const labels = {
     hall: "Guildhall",
     home: "Cottage",
@@ -733,7 +735,7 @@ function update(s, w) {
             break;
         case "Cutting stone":
             if (++w.time >= 50) {
-                h.ready = s.tick + 200;
+                h.ready = s.tick + ripenTicks;
                 w.stone = 1;
                 phase(w, "Hauling stone");
             }
@@ -773,7 +775,7 @@ function update(s, w) {
                 phase(w, "Harvesting");
             break;
         case "Harvesting":
-            if (++w.time === 22) {
+            if (++w.time >= harvestTicks) {
                 h.ready = s.tick + 200;
                 w.cargo = 3;
                 phase(w, "Hauling grain");
@@ -927,7 +929,7 @@ function update(s, w) {
                     delete h.upgrade;
                 }
                 h.hp = strength(h);
-                h.ready = s.tick + (h.kind === "farm" ? 200 : 0);
+                h.ready = s.tick + (h.kind === "farm" ? ripenTicks : 0);
                 h.repair = false;
                 s.revision++;
                 phase(w, "Idle");

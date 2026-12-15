@@ -53,6 +53,12 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
+Each **Croft** has four raised beds, woven hazel corners and crossing paths. Wheat grows from stubble through green shoots to gold. The harvester enters at the approach cell, works the near and far beds down one side, turns and collects the other two beds before leaving with a basket. The pass takes 64 ticks (3.2 seconds at 1×). The worker's position in the field and the visible cut come from the saved job timer. For pathfinding the worker stays at the approach during this animation. Removing a croft before pickup yields no grain.
+
+[Harvesting in the croft](croft.jpg) · [First delivery](harvest.webm)
+
+Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and one reusable patch of 50 stalks. The renderer turns four copies around the center, with wind and the harvesting pass shared across colour, shadow and reflection views.
+
 Build a **Yard** near future projects. A harvester cuts three bundles from the grove and stacks them in front of the shed. The trees regrow in 24 simulation seconds. Workers cut again when one or fewer bundles remain. **Harvest** covers grain, timber and stone. Builders compare the walk to each available source, loading time and the trip to the site, including paved roads. Each reserves one bundle until pickup. A canceled delivery returns to the mill for reuse. Removing a yard discards the stock still on its rack. Older version 2 snapshots default to empty racks and keep loads already in transit.
 
 ![Cut timber ready for three crews](woodyard.jpg)
