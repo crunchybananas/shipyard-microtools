@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown(night) {
+async function measureTown({ night, streets }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -81,6 +81,33 @@ async function measureTown(night) {
     !town.sites.every(complete)
   )
     throw Error("Incomplete town");
+  if (streets) {
+    const { lamps } = await import("./build/lighting.js");
+    const { paved } = await import("./build/sim.js");
+    const pins = [
+      [-18, -4],
+      [-18, 2],
+      [18, 2],
+      [18, 8],
+      [-18, 8],
+      [-18, 14],
+      [18, 14],
+      [0, 14],
+      [0, 20],
+    ].map(([x, z]) => ({ x, z }));
+    const why = step(town, {
+      type: "street",
+      revision: town.revision,
+      next: town.next,
+      pins,
+      tick: town.tick,
+    });
+    if (why) throw Error(why);
+    result.streetLights = lamps(town).filter((l) => l.post).length;
+    result.paved = Object.values(town.tracks).filter((v) => v === paved).length;
+    if (!result.streetLights || result.paved < 100)
+      throw Error("No paved district");
+  }
   show();
   Object.assign(cam, { x: 0, z: 5, pitch: 0.56, yaw: -0.35, dist: 38 });
   click("speed");
@@ -174,7 +201,12 @@ try {
   await p.goto("http://127.0.0.1:8743/realm-rebuild/");
   await p.getByText("Choose a building", { exact: false }).waitFor();
   const night = process.argv.includes("--night");
-  console.log(await p.evaluate(measureTown, night));
+  console.log(
+    await p.evaluate(measureTown, {
+      night,
+      streets: process.argv.includes("--streets"),
+    }),
+  );
   if (night && process.argv.includes("--shots")) {
     await p.click("#cancel");
     await p.evaluate(async () => {

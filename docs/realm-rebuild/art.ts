@@ -514,6 +514,7 @@ const models = [
   "span",
   "pier",
   "lampstand",
+  "streetlamp",
   "tollhouse",
   "tollkeeper",
   "weighpan",
@@ -1584,7 +1585,9 @@ export function animate(
       limit: 500,
     });
   for (const light of lamps(s))
-    if (light.hanging)
+    if (light.post)
+      model("streetlamp", light.post.x, light.post.z, light.angle);
+    else if (light.hanging)
       instances.push({
         mesh: kit.get("lantern")!,
         x: light.x,

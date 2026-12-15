@@ -71,6 +71,24 @@ try {
     await p.getByText("Choose a building", { exact: false }).waitFor();
     await hit("load");
     assert.deepEqual(paths(await save()).sort(), expected);
+    if (width === 1280 && process.argv.includes("--lanterns")) {
+      await p.evaluate(async () => {
+        const { cam } = await import("./build/engine.js");
+        Object.assign(cam, { x: -5, z: 1, yaw: 1.86, dist: 7, pitch: 0.37 });
+      });
+      for (const [file, n] of [
+        ["cobbles", 0],
+        ["streetlights", 3],
+      ]) {
+        for (let j = 0; j < n; j++) await hit("light");
+        await p.waitForTimeout(250);
+        await p.screenshot({
+          path: file + ".jpg",
+          clip: { x: 0, y: 128, width: 1280, height: 476 },
+          quality: 94,
+        });
+      }
+    }
     assert.deepEqual(errors, []);
     console.log(width, height, expected.length, "m restored");
     await p.close();

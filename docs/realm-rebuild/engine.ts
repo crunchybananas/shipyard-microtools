@@ -201,6 +201,8 @@ void main(){
  sh=mix(texture(tex,q),1.,smoothstep(.412,.498,extent));
  }
  vec3 albedo=C;
+ vec3 normalLit=normalize(N);
+ float sheen=0.;
  float grain=noise(P.xz*14.+P.yy*18.);
  if(distance(C,vec3(143.,165.,68.)/255.)<.001){
   float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
@@ -212,14 +214,31 @@ void main(){
   albedo=mix(albedo,dust,max(wear,smoothstep(.25,.76,traffic.b-rough)*.63));
   albedo*=1.-.25*smoothstep(.25,.91,traffic.b);
   if(traffic.g>.19){
-    vec2 tiles=P.xz*vec2(2.6,4.2);
-    tiles.x+=mod(floor(tiles.y),2.)*.5;
+    // Uneven sandstone setts. Round the bevels in local tile space,
+    // then fade the relief as individual joints become smaller than a pixel.
+    float nearSetts=1.-smoothstep(12.,39.,length(P-eye));
+    vec2 tiles=P.xz*vec2(2.6,4.2)+.064*(vec2(grain,noise(P.xz*9.))-.5);
+    float row=floor(tiles.y);
+    tiles.x+=mod(row,2.)*.5+.31*hash(vec2(row,.64));
+    vec2 id=floor(tiles);
+    float pick=hash(id);
     vec2 uv=fract(tiles)-.5;
-    float lip=length(max(abs(uv)-vec2(.345,.309),0.));
-    vec3 stone=mix(vec3(.36,.32,.28),vec3(.73,.65,.51),hash(floor(tiles))*.77+.21*grain);
-    stone+=.08*(uv.y-uv.x);
-    stone=mix(stone,vec3(.3,.24,.19),smoothstep(.11,.18,lip));
-    albedo=mix(albedo,stone,smoothstep(.20,.46,traffic.g-rough*.36));
+    vec2 bevel=max(abs(uv)-vec2(.348,.303),0.);
+    float lip=length(bevel)+.024*(grain-.5)+.022*(pick-.5);
+    float joint=smoothstep(.106,.176,lip);
+    float cover=smoothstep(.20,.46,traffic.g-rough*.36);
+    float moss=smoothstep(.42,.84,pasture*.68+grain*.32+.21*(1.-traffic.g));
+    vec3 grout=mix(vec3(.211,.172,.14),vec3(.29,.373,.102),moss);
+    vec3 stone=mix(vec3(.34,.31,.30),vec3(.77,.696,.545),pick*.73+.27*grain);
+    stone+=vec3(-.043,.003,.069)*step(.77,hash(id+20.));
+    stone*=.876+.226*noise(P.xz*26.);
+    stone=mix(stone,grout,joint);
+    stone=mix(vec3(.49,.448,.378),stone,nearSetts);
+    vec2 slope=sign(uv)*bevel*4.37+uv*.19;
+    vec3 relief=normalize(vec3(slope.x,1.,slope.y));
+    normalLit=mix(normalLit,relief,nearSetts*cover*(1.-joint));
+    sheen=.174*day*sh*cover*(1.-joint)*nearSetts*pow(max(0.,dot(reflect(d,relief),L)),24.);
+    albedo=mix(albedo,stone,cover);
   }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
   float bankNoise=noise(P.xz*1.31)*.19;
@@ -256,7 +275,7 @@ void main(){
  ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
- vec3 col=albedo*(ambient+direct*max(dot(normalize(N),L),0.)*sh);
+ vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
  if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
     col+=albedo*day*sh*(.065+.25*through);

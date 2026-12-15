@@ -23,6 +23,12 @@ The planner accounts for the finished footprints of queued buildings and walls, 
 
 Run `node streets.mjs --shot` on the local server to draw a seven-stop route through the gate, undo, purchase it and compare every paved cell after a page reload at four sizes. The fixture earns its crowns through the market.
 
+[Sandstone paving](cobbles.jpg) · [Street lanterns](streetlights.jpg)
+
+Paving brings street lighting. Forged brackets hold amber glass over the road and the posts stand between walking lanes. Junctions take priority, followed by bends and long straight stretches. The placement uses the saved paving network and leaves space beside gates, buildings and queued sites. The lights can move as the district changes. They're visual features and have no upkeep cost. Rebuild the fixture with `blender -b -t 4 -P models/craft.py -- --street-only`. Run `node streets.mjs --lanterns` to refresh the two close-ups.
+
+On the M4 Pro Mini, `node benchmark.mjs --night --streets` measured 60 fps at 1920 × 1080 in Chrome with 16 workers, 40 structures, 117 m paved and nine street lights. The 360-frame sample at 6× speed had a 16.8 ms 95th percentile frame interval. The test then closed the gate, breached the wall, reloaded the breach and verified that a worker restored blocking.
+
 ## Listening to the valley
 
 Choose **Sound off** to enable audio. The note button toggles the music independently. **Sound on** (or **Mute** on narrow screens) suspends the whole mix. Reloading the page starts silent. Camera position, rotation and distance affect the stereo image and volume of the river, mill and work in town. Birds give way to crickets after dusk.

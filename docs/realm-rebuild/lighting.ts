@@ -1,4 +1,4 @@
-import { toll, complete, type State } from "./sim.js";
+import { edge, paved, toll, complete, type State } from "./sim.js";
 import { deck } from "./terrain.js";
 
 // One game minute per second at normal speed, matching the guild clock.
@@ -32,14 +32,17 @@ export type Lamp = {
   angle: number;
   radius: number;
   hanging: boolean;
+  post?: { x: number; z: number };
 };
 let cached: State | undefined;
-let rev = -1;
+let rev = -1,
+  next = -1;
 let lights: Lamp[] = [];
 export function lamps(s: State) {
-  if (s === cached && s.revision === rev) return lights;
+  if (s === cached && s.revision === rev && s.next === next) return lights;
   cached = s;
   rev = s.revision;
+  next = s.next;
   lights = [];
   for (const sign of [-1, 1])
     for (let z = -10; z >= -30; z -= 4)
@@ -90,5 +93,62 @@ export function lamps(s: State) {
       for (const k of [-1, 1])
         for (const j of [-1, 1]) put(k * 0.65, 1.92, j * 2.21, 3.4, j < 0);
   }
+  streets(s, lights);
   return lights;
+}
+
+// Derived from the purchased network, independent of the order in which
+// the player paved its segments. Stand between walking lanes, with the
+// hook projecting back over the road. Keep new work sites clear too.
+function streets(s: State, lights: Lamp[]) {
+  const candidates: { x: number; z: number; priority: number }[] = [];
+  const stone = (x: number, z: number) => s.tracks[x + 64 * z] === paved;
+  for (let z = -10; z <= 22; z++)
+    for (let x = -22; x <= 22; x++)
+      if (stone(x, z)) {
+        const east = Number(stone(x - 1, z)) + Number(stone(x + 1, z));
+        const north = Number(stone(x, z - 1)) + Number(stone(x, z + 1));
+        const degree = east + north;
+        if (degree >= 2)
+          candidates.push({ x, z, priority: degree + (east * north ? 1 : 0) });
+      }
+  candidates.sort((a, b) => b.priority - a.priority);
+  for (const { x, z } of candidates) {
+    if (
+      lights.some(
+        (l) => (l.x - x) ** 2 + (l.z - z) ** 2 < (l.post ? 5.7 : 3.3) ** 2,
+      )
+    )
+      continue;
+    for (const [dx, dz] of [
+      [-1, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+    ]) {
+      if (stone(x + dx, z + dz) || (stone(x + dx, z) && stone(x, z + dz)))
+        continue;
+      const post = { x: x + dx * 0.5, z: z + dz * 0.5 };
+      if (Math.abs(post.x) > 22 || post.z < -10 || post.z > 22) continue;
+      if (
+        s.sites.some((h) => {
+          const u = Math.abs(post.x - h.x),
+            v = Math.abs(post.z - h.z);
+          if (!edge(h)) return Math.max(u, v) < (h.kind === "mill" ? 3 : 2.5);
+          return h.vertical ? u < 1.5 && v < 4.5 : v < 1.5 && u < 4.5;
+        })
+      )
+        continue;
+      lights.push({
+        x,
+        z,
+        y: 2.295,
+        angle: Math.atan2(-dz, -dx),
+        radius: 3.9,
+        hanging: false,
+        post,
+      });
+      break;
+    }
+  }
 }

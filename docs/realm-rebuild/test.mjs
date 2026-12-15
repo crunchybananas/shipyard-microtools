@@ -1935,3 +1935,51 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Branched streets, 43 m paved through gate, shared route, stale and invalid orders passed",
   );
 }
+{
+  const { streetTown, pins } = await import("./street-town.mjs");
+  const { lamps } = await import("./build/lighting.js");
+  const { paved } = await import("./build/sim.js");
+  const s = streetTown();
+  const posts = (t) => lamps(t).filter((l) => l.post);
+  assert.equal(posts(s).length, 0);
+  assert.equal(
+    step(s, {
+      type: "street",
+      revision: s.revision,
+      next: s.next,
+      tick: s.tick,
+      pins,
+    }),
+    "",
+  );
+  const fixtures = posts(s);
+  assert.equal(fixtures.length, 3);
+  assert.deepEqual(posts(restore(JSON.stringify(s))), fixtures);
+  for (const { post, x, y, z, angle } of fixtures) {
+    assert.equal(s.tracks[x + z * 64], paved);
+    assert.ok(Math.abs(post.x + 0.708 * Math.cos(angle) - x) < 0.002);
+    assert.ok(Math.abs(post.z + 0.708 * Math.sin(angle) - z) < 0.002);
+    assert.ok(y - 0.396 > 1.85);
+    assert.ok(Math.abs(post.x % 1) === 0.5 && Math.abs(post.z % 1) === 0.5);
+  }
+  const former = fixtures.find((l) => l.x === -6);
+  const proposal = { kind: "home", x: -6, z: 0, vertical: false };
+  assert.ok(former);
+  const before = s.revision;
+  assert.equal(step(s, { type: "build", plans: [proposal], tick: s.tick }), "");
+  assert.equal(s.revision, before);
+  assert.ok(
+    posts(s).every(
+      (l) => Math.max(Math.abs(l.post.x + 6), Math.abs(l.post.z)) >= 2.5,
+    ),
+  );
+  assert.deepEqual(posts(restore(JSON.stringify(s))), posts(s));
+  assert.equal(
+    step(s, { type: "remove", id: s.sites.at(-1).id, tick: s.tick }),
+    "",
+  );
+  assert.deepEqual(posts(s), fixtures);
+  console.log(
+    "Streetlight alignment, clearance, work site exclusion, removal and reload passed",
+  );
+}

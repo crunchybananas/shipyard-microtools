@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--street-only' in sys.argv and name!="streetlamp":return
  if '--mill-only' in sys.argv and not name.startswith('mill'):return
  if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
  if '--market-only' in sys.argv and not name.startswith('market'):return
@@ -1394,3 +1395,42 @@ for d in [-1,1]:
     beam((.008,.217,.237),(.008+.079*d,.061,.264),.039,.023,0x236e85)
 oval(.008,.208,.247,.045,.053,.025,0xeebb4c,8)
 bake("milltie",0)
+
+# Oakmoot street light. The hook faces local +X. Two forged curls support
+# the iron arm, and the gilded acorn on the post echoes the mill finial.
+start()
+bronze=0x96582b
+copper=0x287071
+enamel=0x234557
+lathe(0,-.028,0,[(0,.192),(.113,.193),(.146,.158),(.34,.142),(.384,.162),(.425,.154)],0x9c8265,8)
+lathe(0,.37,0,[(0,.145),(.047,.153),(.111,.131),(.167,.096),(.44,.084),(.478,.107),(.529,.103),(.555,.073),(2.09,.063),(2.21,.086),(2.28,.061)],enamel,10)
+for y,r in [(.469,.149),(.853,.116),(.931,.083),(1.888,.085),(2.47,.077),(2.59,.096)]:
+    lathe(0,y,0,[(0,r),(.028,r),(.041,r*.87)],bronze if y<.8 else gold,10)
+lathe(0,2.628,0,[(0,.061),(.041,.123),(.087,.126),(.131,.104),(.197,.068),(.233,.016)],gold,10)
+lathe(0,2.65,0,[(0,.128),(.037,.141),(.069,.132)],copper,10)
+beam((-.134,2.508,0),(.874,2.508,0),.053,.063,enamel)
+for x in [-.13,.868]:
+    oval(x,2.508,0,.06,.068,.061,gold,8)
+for i in range(15):
+    def curl(t):
+        a=-pi*.5+2*pi*t
+        r=.272-.225*t
+        return (.363+r*cos(a),2.218+r*sin(a),0)
+    beam(curl(i/15),curl((i+1)/15),.029,.04,iron)
+beam((0,1.962,0),curl(0),.038,.042,enamel)
+beam((0,2.465,0),(.405,2.423,0),.038,.046,enamel)
+x=.708
+lathe(x,1.514,0,[(0,.011),(.086,.068),(.131,.065),(.188,.199),(.217,.187)],bronze,8)
+lathe(x,1.728,0,[(0,.148),(.363,.216)],0xffbb55,8)
+for i in range(8):
+    a=i*pi/4
+    def pane(a,y,r):return (x+r*sin(a),y,r*cos(a))
+    beam(pane(a,1.703,.149),pane(a,2.096,.218),.018,.02,enamel)
+    for k in [-1,1]:
+        beam(pane(a,1.851,.174),pane(a+k*pi/8,1.729,.141),.009,.011,bronze)
+lathe(x,2.082,0,[(0,.23),(.036,.24),(.051,.232)],gold,8)
+lathe(x,2.124,0,[(0,.276),(.038,.267),(.085,.188),(.153,.122),(.201,.077),(.217,.041)],copper,8)
+lathe(x,2.338,0,[(0,.052),(.031,.056),(.055,.026),(.17,.023)],bronze,8)
+# Extend only the long shaft so the pendant clears tall workers.
+vs=[(x,y+.385 if y>1.1 else y,z) for x,y,z in vs]
+bake("streetlamp",.002)
