@@ -262,6 +262,7 @@ export function enclosure(s: State, a: Point, b: Point, entrance?: Point) {
     : vacant;
   return { plans, existing, gate, valid: sides.length > 0 };
 }
+export const canopies = ["Madder", "Jade", "Sunburst", "Plum"];
 export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
 export const nextSeed = (seed: number) =>
   (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -270,7 +271,7 @@ export function reason(s: State, p: Plan) {
     !Object.hasOwn(labels, p.kind) ||
     p.kind === "mill" ||
     typeof p.vertical !== "boolean" ||
-    (p.paint !== undefined && p.kind !== "home") ||
+    (p.paint !== undefined && p.kind !== "home" && p.kind !== "market") ||
     (p.facing !== undefined && p.kind !== "home" && p.kind !== "market") ||
     [p.paint, p.facing].some(
       (n) => n !== undefined && (!Number.isInteger(n) || n < 0 || n > 3),

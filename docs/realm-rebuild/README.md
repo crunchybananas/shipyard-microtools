@@ -193,6 +193,12 @@ The sawyer walks to the grove side of the shed. The three hazels are cut in sequ
 
 Use **Rotate** or R before placing a **Market** to turn its produce display toward the street. This also works in Layout. The gold marker shows the front. Local couriers deliver to the nearest reachable ledge on any of four sides. The export pennant, hanging lamps and future bakehouse door turn with the stall.
 
+Choose **Market** and tap **Cloth** to preview Madder stripes, a high Jade pavilion, the curved Sunburst roof or twin Plum peaks. In **Layout**, use **Style** before tapping a plot. **Rotate** changes the front counter’s direction. The colors, stock on display and rooflines vary. Every stall has the same prices and four receiving ledges. An oven upgrade replaces the cloth stall with a bakehouse.
+
+[Four stalls built in one layout](market-row.jpg) · [Watch construction and selection after reload](drapers.webm)
+
+Run `node drapers.mjs --shot --film` to choose and place all four market styles, accelerate construction, reload and select the finished markets. This uses the browser controls with scripted camera angles. `blender -b -t 4 -P models/craft.py -- --canvas-only` bakes the three additional patterns. Older stalls use their saved paint value.
+
 [At the counter](counter.jpg) · [Watch the market go up and the first sale resume after reload](counter.webm)
 
 An idle villager steps aside for the delivery. The merchant moves to the receiving side while the worker raises the basket and slides it across the ledge. The merchant is part of the stall and uses no worker slot. At the end of 14 trade ticks, a connected stall receives two grain and pays three crowns. The worker owns the load until settlement. For the next 24 ticks an optional receipt records the counter so the merchant can finish putting the basket away after a reload. A disconnected sale sends the load back. Exports and oven batches use their own animations.

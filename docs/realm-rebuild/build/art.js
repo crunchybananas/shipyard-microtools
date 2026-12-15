@@ -195,6 +195,7 @@ export function landscape() {
         quad(...patch, -1);
     flush(land);
 }
+const booths = ["market", "market1", "market2", "market3"];
 const cottages = houses.map((h) => h.mesh);
 const kit = new Map();
 const clothes = [];
@@ -261,7 +262,7 @@ const models = [
     "weighpan",
     "purse",
     "wheat",
-    "market",
+    ...booths,
     "marketstaff",
     "factor",
     "bakehouse",
@@ -313,8 +314,8 @@ async function loadModel(name) {
     if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
         throw Error("Incomplete triangle data for " + name);
     }
-    if (name === "market")
-        marketMesh(bytes);
+    if (booths.includes(name))
+        marketMesh(bytes, booths.indexOf(name));
     if (name.startsWith("ashlar"))
         wallMesh(Number(name.slice(-1)), bytes);
     for (let i = 0; i < bytes.byteLength; i += 12) {
@@ -406,13 +407,14 @@ export function buildingIcons() {
     const wood = icon("wood", 8.1, 2.25);
     hoist(cranePose({ x: 0, z: 0, kind: "quarry", vertical: false }), false, false);
     const quarry = icon("quarry", 8.3, 2.2);
-    const market = icon("market", 7.15, 1.99);
+    const stalls = booths.map((name, i) => icon(name, i === 1 || i === 3 ? 8.23 : 7.15, i === 1 || i === 3 ? 2.5 : 1.99));
+    const market = stalls[0];
     const hall = icon("hall", 12.85, 4.82);
     const wall = icon("wall2", 6.77, 1.29);
     for (const p of panels({ x: 0, z: 0 }, 0, 0.17))
         model(p.name + "2", p.x, p.z, p.angle);
     const gate = icon("gate", 8.94, 3.02);
-    return { styles, home, wood, quarry, farm, market, hall, wall, gate };
+    return { styles, stalls, home, wood, quarry, farm, market, hall, wall, gate };
 }
 // Tapered and forked river pennant. The stripes bend with the weave.
 function riverBanner(x, z, t, angle) {
@@ -1193,7 +1195,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     hall: 10.9,
                     wall: 2.8,
                     home: houses[h.paint & 3].height,
-                    market: 4.28,
+                    market: [4.28, 5.64, 4.28, 5.25][h.paint],
                     gate: 6.34,
                     wood: 3.85,
                     quarry: 4.72,
@@ -1218,7 +1220,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     ? "wall" + hp
                     : kind === "home"
                         ? cottages[h.paint & 3]
-                        : kind, x, z, angle, h.bakery === "building" && h.work > 0
+                        : kind === "market"
+                            ? booths[h.paint]
+                            : kind, x, z, angle, h.bakery === "building" && h.work > 0
                 ? (h.work / duration) * 5.66
                 : limit, kind === "home" && !occupied(s, h.id));
         if (h.bakery === "ready") {
@@ -1421,7 +1425,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     ? "wall2"
                     : p.kind === "home"
                         ? cottages[p.paint ?? 0]
-                        : p.kind),
+                        : p.kind === "market"
+                            ? booths[p.paint ?? 0]
+                            : p.kind),
                 x: p.x,
                 z: p.z,
                 angle,

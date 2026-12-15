@@ -9,7 +9,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -219,13 +219,11 @@ const plans = () => layout
         ? commission(trace.draft)
         : district
             ? (ring()?.plans ?? [])
-            : mode === "home"
+            : mode === "home" || mode === "market"
                 ? [{ ...snap(lot, mode), paint, facing }]
-                : mode === "market"
-                    ? [{ ...snap(lot, mode), facing }]
-                    : mode
-                        ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-                        : [];
+                : mode
+                    ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                    : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !edge(h))
@@ -1203,7 +1201,7 @@ function ui(now) {
         tradeRoute: h?.kind === "market" && complete(h),
         wallCrew: barrier && (actions || !!h?.repair),
         fitGate: actions && !h?.request && h?.kind === "wall",
-        design: mode === "home",
+        design: mode === "home" || mode === "market",
         rotate: !trace &&
             !district &&
             (mode === "wall" ||
@@ -1266,7 +1264,11 @@ function ui(now) {
     $("gates").setAttribute("aria-pressed", String(!!trace?.gates));
     $("gates").textContent = trace?.gates ? "Posts" : "Gates";
     $("enclose").textContent = district ? "Line" : "Enclose";
-    $("design").textContent = layout ? "Style" : "Design · " + designs[paint];
+    $("design").textContent = layout
+        ? "Style"
+        : mode === "market"
+            ? "Cloth · " + canopies[paint]
+            : "Design · " + designs[paint];
     $("place").disabled =
         filling ||
             !list.length ||
@@ -1830,7 +1832,7 @@ function ui(now) {
         const brush = mode === "home"
             ? designs[paint] + " · " + ["South", "West", "North", "East"][facing]
             : mode === "market"
-                ? "Market · " + ["South", "West", "North", "East"][facing]
+                ? canopies[paint] + " · " + ["South", "West", "North", "East"][facing]
                 : labels[mode];
         const status = [
             brush,
@@ -1978,7 +1980,7 @@ function ui(now) {
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
     return list;
 }
-const { styles, ...icons } = buildingIcons();
+const { styles, stalls, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
     const key = layout && cam.pitch > 1
@@ -2016,9 +2018,16 @@ function drawPins() {
             img.alt = "";
             layer.append(img);
         }
-        const kind = lot.kind === "home" ? "home" + lot.paint : lot.kind;
+        const kind = lot.kind === "home" || lot.kind === "market"
+            ? lot.kind + lot.paint
+            : lot.kind;
         if (img.dataset.kind !== kind) {
-            img.src = lot.kind === "home" ? styles[lot.paint ?? 0] : icons[lot.kind];
+            img.src =
+                lot.kind === "home"
+                    ? styles[lot.paint ?? 0]
+                    : lot.kind === "market"
+                        ? stalls[lot.paint ?? 0]
+                        : icons[lot.kind];
             img.dataset.kind = kind;
         }
         img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)

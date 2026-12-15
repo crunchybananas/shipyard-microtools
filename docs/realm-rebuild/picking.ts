@@ -176,12 +176,11 @@ export function streetView(
   return { yaw: chosen.yaw, pitch: chosen.pitch };
 }
 
-// The striped fabric hides only what it actually covers. Keep the market's
-// packed triangles once for all stalls; run this test only on taps whose
-// rays intersect the outer bounds. Accept both sides of the canvas.
-let stall: DataView | undefined;
-export function marketMesh(data: DataView) {
-  stall = data;
+// Share the packed triangles of each tailored roof between all stalls
+// with that pattern. Open eaves and the gaps under the peaks stay pickable.
+const stalls: DataView[] = [];
+export function marketMesh(data: DataView, style = 0) {
+  stalls[style] = data;
 }
 const courses: DataView[] = [];
 export function wallMesh(level: number, bytes: DataView) {
@@ -200,9 +199,10 @@ function localRay({ eye, d }: Ray, x: number, z: number, angle: number) {
     dz = c * d[2] - s * d[0];
   return { eye: [ox, oy, oz], d: [dx, dy, dz] };
 }
-function booth(ray: Ray, x: number, z: number, angle: number) {
+function booth(ray: Ray, x: number, z: number, angle: number, style: number) {
+  const stall = stalls[style];
   const local = localRay(ray, x, z, angle);
-  const outer = hit(local, 0, 0, 0, 4.3, 2.24, 1.88);
+  const outer = hit(local, 0, 0, 0, 5.72, 2.26, 1.88);
   if (!stall || !Number.isFinite(outer)) return outer;
   return triangles(local, stall, hit(local, 0, 0, 0, 1.13, 1.84, 1.48));
 }
@@ -332,7 +332,7 @@ export function foreground(
       home: houses[h.paint & 3].height,
       hall: 10.76,
       mill: 8.36,
-      market: h.bakery ? 5.67 : 4.4,
+      market: h.bakery ? 5.67 : [4.4, 5.72, 4.4, 5.34][h.paint],
       wood: 4.46,
       quarry: 4.64,
       gate: h.masonry ? 5.32 : 6.21,
@@ -649,6 +649,7 @@ export function sceneTarget(
         h.x,
         h.z,
         ((h.facing ?? Number(h.vertical)) * Math.PI) / 2,
+        h.paint,
       );
     if (h.bakery === "ready" || (h.bakery === "building" && h.work)) {
       const local = localRay(

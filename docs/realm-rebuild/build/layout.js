@@ -116,10 +116,8 @@ export class Layout {
         if (rim?.existing.some(onEdge))
             return "Shared edge · fit a gate after building";
         const lot = snap(point, kind, (kind === "quarry" || kind === "wood") && vertical);
-        if (kind === "home")
+        if (kind === "home" || kind === "market")
             Object.assign(lot, { paint, facing });
-        if (kind === "market")
-            lot.facing = facing;
         const why = reason(s, lot);
         if (why)
             return why;

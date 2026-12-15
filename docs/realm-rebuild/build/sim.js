@@ -173,13 +173,14 @@ export function enclosure(s, a, b, entrance) {
         : vacant;
     return { plans, existing, gate, valid: sides.length > 0 };
 }
+export const canopies = ["Madder", "Jade", "Sunburst", "Plum"];
 export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
 export const nextSeed = (seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 export function reason(s, p) {
     if (!Object.hasOwn(labels, p.kind) ||
         p.kind === "mill" ||
         typeof p.vertical !== "boolean" ||
-        (p.paint !== undefined && p.kind !== "home") ||
+        (p.paint !== undefined && p.kind !== "home" && p.kind !== "market") ||
         (p.facing !== undefined && p.kind !== "home" && p.kind !== "market") ||
         [p.paint, p.facing].some((n) => n !== undefined && (!Number.isInteger(n) || n < 0 || n > 3)) ||
         !same(p, snap(p, p.kind, p.vertical)))

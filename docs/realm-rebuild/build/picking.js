@@ -128,12 +128,11 @@ export function streetView(s, people, index, yaw, dist, face) {
     }
     return { yaw: chosen.yaw, pitch: chosen.pitch };
 }
-// The striped fabric hides only what it actually covers. Keep the market's
-// packed triangles once for all stalls; run this test only on taps whose
-// rays intersect the outer bounds. Accept both sides of the canvas.
-let stall;
-export function marketMesh(data) {
-    stall = data;
+// Share the packed triangles of each tailored roof between all stalls
+// with that pattern. Open eaves and the gaps under the peaks stay pickable.
+const stalls = [];
+export function marketMesh(data, style = 0) {
+    stalls[style] = data;
 }
 const courses = [];
 export function wallMesh(level, bytes) {
@@ -146,9 +145,10 @@ function localRay({ eye, d }, x, z, angle) {
     const dx = c * d[0] + s * d[2], dy = d[1], dz = c * d[2] - s * d[0];
     return { eye: [ox, oy, oz], d: [dx, dy, dz] };
 }
-function booth(ray, x, z, angle) {
+function booth(ray, x, z, angle, style) {
+    const stall = stalls[style];
     const local = localRay(ray, x, z, angle);
-    const outer = hit(local, 0, 0, 0, 4.3, 2.24, 1.88);
+    const outer = hit(local, 0, 0, 0, 5.72, 2.26, 1.88);
     if (!stall || !Number.isFinite(outer))
         return outer;
     return triangles(local, stall, hit(local, 0, 0, 0, 1.13, 1.84, 1.48));
@@ -258,7 +258,7 @@ export function foreground(s, focus, eye) {
             home: houses[h.paint & 3].height,
             hall: 10.76,
             mill: 8.36,
-            market: h.bakery ? 5.67 : 4.4,
+            market: h.bakery ? 5.67 : [4.4, 5.72, 4.4, 5.34][h.paint],
             wood: 4.46,
             quarry: 4.64,
             gate: h.masonry ? 5.32 : 6.21,
@@ -461,7 +461,7 @@ export function sceneTarget(s, ray, time, people, hidden) {
                 t = Math.min(t, hit(ray, h.x + 0.74, h.z + 0.17, 9.79, 10.51, 0.78, 0.27));
         }
         if (h.kind === "market" && complete(h) && h.bakery !== "ready")
-            t = booth(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2);
+            t = booth(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2, h.paint);
         if (h.bakery === "ready" || (h.bakery === "building" && h.work)) {
             const local = localRay(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2);
             const cap = h.bakery === "ready" ? 5.6 : (h.work / duration) * 5.66;

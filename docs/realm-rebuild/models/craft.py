@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--canvas-only' in sys.argv and name not in ('market1','market2','market3'):return
  if '--hoist-only' in sys.argv and name!='millhoist':return
  if "--cart-only" in sys.argv and not name.startswith("cart"):return
  if "--yard-only" in sys.argv and not name.startswith("works"):return
@@ -779,6 +780,7 @@ for side in [-1,1]:
     board(0,2.715,side*1.54-.04,4.24,.126,.108,wood)
 cord([(i*.36,3.494+.25*(i/6)**2,-.26) for i in range(-6,7)],.103,wood)
 
+canvas_begin=len(fs)
 # A continuous double-sided canvas, tensioned between finials. Bias-cut
 # scallops follow the folds at both eaves, finished in a saffron binding.
 def canvas(u,t,sign):
@@ -808,6 +810,7 @@ for sign in [-1,1]:
     for u in [0,13]:
         cord([canvas(u,i/6,sign) for i in range(7)],.046,braid)
 
+canvas_end=len(fs)
 # Raised decking, fitted cabinet with a glazed pottery shelf, sacks and kegs.
 for i in range(12):
     board((i-5.5)*.31,.01,0,.303,.113,3.05,tint(ash,random.uniform(.81,1.08)))
@@ -843,9 +846,12 @@ for side in [-1,1]:
         board(0,y,-1.321,3.718,.128,.126,dark)
     beam((side*.513,.246,-1.344),(side*1.767,1.051,-1.344),.108,.082,wood)
 # Painted diamond motifs and a brass rail on the counter.
+crate_faces={}
+plinth_begin=len(fs)
 board(0,.106,1.088,3.71,.738,.722,wood)
 for i in range(20):
     board((i-9.5)*.193,.13,1.494,.187,.636,.082,tint(jade,random.uniform(.84,1.21)))
+plinth_end=len(fs)
 for y in [.117,.724]:
     board(0,y,1.526,3.96,.104,.104,oak)
     board(0,y+.029,1.582,3.96,.036,.013,braid)
@@ -865,6 +871,7 @@ for i in range(5):
         board(x,.94,1.09+side*.398,.759,.14 if side>0 else .281,.044,oak)
         board(x+side*.365,.94,1.09,.042,.185,.76,ash)
     board(x,.949,1.092,.722,.086,.759,dark)
+    fill_begin=len(fs)
     for j in range(3):
         for k in range(3):
             xx=x+(j-1)*.223+random.uniform(-.017,.017)
@@ -882,7 +889,11 @@ for i in range(5):
                 oval(xx,y,z,.116,.119,.117,c,7)
                 beam((xx,y+.1,z),(xx-.022,y+.162,z),.019,.02,wood)
                 beam((xx-.016,y+.13,z),(xx+.078,y+.165,z+.034),.043,.026,moss)
+    crate_faces[i]=(fill_begin,len(fs))
 bake("market",0)
+if not any(flag.endswith("-only") for flag in sys.argv) or "--market-only" in sys.argv or "--canvas-only" in sys.argv:
+    path=root/"canopies.py"
+    exec(compile(path.read_text(),str(path),"exec"))
 
 # A removable staff slotted into the ferrule when the market exports.
 start()

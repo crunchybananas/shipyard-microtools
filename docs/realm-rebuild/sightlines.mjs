@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { ForegroundFade } from "./build/picking.js";
 import { plazaTown } from "./commons.mjs";
 import { cartTown } from "./cart-town.mjs";
-import { foreground, sceneTarget, marketMesh } from "./build/picking.js";
+import { foreground, sceneTarget } from "./build/picking.js";
 import { orbitLevel, orbitPitch } from "./build/terrain.js";
-import { readFileSync } from "node:fs";
-const b = readFileSync(new URL("./models/market.bin", import.meta.url));
-marketMesh(new DataView(b.buffer, b.byteOffset, b.byteLength));
+import "./stall-meshes.mjs";
 const samples = {};
 for (const s of [plazaTown(true), cartTown()])
   for (const h of s.sites) {

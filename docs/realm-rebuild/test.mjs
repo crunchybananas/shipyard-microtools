@@ -3413,10 +3413,27 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
 }
 
 {
-  const { marketMesh } = await import("./build/picking.js");
-  const { readFileSync } = await import("node:fs");
-  const bytes = readFileSync(new URL("./models/market.bin", import.meta.url));
-  marketMesh(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  const { tops } = await import("./stall-meshes.mjs");
+  assert.ok(tops[1] > 5.5 && tops[3] > 5.1 && tops[2] < 4.4);
+  const { Layout } = await import("./build/layout.js");
+  const town = initial();
+  const layout = new Layout();
+  for (let style = 0; style < 4; style++)
+    assert.equal(
+      layout.tap(town, { x: (style - 2) * 6, z: 6 }, "market", style, style),
+      "",
+    );
+  assert.equal(
+    step(town, { type: "build", plans: layout.plans(town), tick: 0 }),
+    "",
+  );
+  for (let i = 0; i < 1100; i++) step(town);
+  assert.deepEqual(
+    restore(JSON.stringify(town))
+      .sites.slice(2)
+      .map((h) => [h.paint, h.facing, complete(h)]),
+    [0, 1, 2, 3].map((i) => [i, i, true]),
+  );
   const s = initial();
   step(s, {
     type: "build",
@@ -3425,22 +3442,26 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   });
   for (let i = 0; i < 400; i++) step(s);
   assert.ok(complete(s.sites[2]));
-  for (let turn = 0; turn < 4; turn++) {
-    s.sites[2].facing = turn;
-    const c = Math.cos((turn * Math.PI) / 2),
-      sn = Math.sin((turn * Math.PI) / 2);
-    const at = (x, y, z, dy) =>
-      structure(s, {
-        eye: [x * c - z * sn, y, 6 + x * sn + z * c],
-        d: [0, dy, 0],
-      });
-    for (let i = -10; i <= 10; i++) {
-      assert.equal(at(i * 0.21, 5, 1.32, -1), 3);
-      assert.equal(at(i * 0.21, 3.45, 1.32, 1), 0);
-      assert.equal(at(i * 0.21, 5, -1.98, -1), 0);
+  for (let style = 0; style < 4; style++)
+    for (let turn = 0; turn < 4; turn++) {
+      s.sites[2].paint = style;
+      s.sites[2].facing = turn;
+      const c = Math.cos((turn * Math.PI) / 2),
+        sn = Math.sin((turn * Math.PI) / 2);
+      const at = (x, y, z, dy) =>
+        structure(s, {
+          eye: [x * c - z * sn, y, 6 + x * sn + z * c],
+          d: [0, dy, 0],
+        });
+      for (let i = -10; i <= 10; i++) {
+        assert.equal(at(i * 0.21, 5, 1.32, -1), 3);
+        assert.equal(at(i * 0.21, style === 0 ? 3.45 : 3.81, 1.32, 1), 0);
+        assert.equal(at(i * 0.21, 5, -1.98, -1), 0);
+      }
+      assert.equal(at(1.83, 4.03, -0.26, 1), 3);
+      assert.equal(at(0, 4.62, -0.26, 1), style === 1 ? 3 : 0);
+      assert.equal(at(1.092, 4.59, -0.26, 1), style === 3 ? 3 : 0);
     }
-    assert.equal(at(1.83, 4.03, -0.26, 1), 3);
-  }
   console.log(
     "Market awning, finials and empty corners selected across four rotations",
   );
