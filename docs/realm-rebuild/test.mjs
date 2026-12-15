@@ -4624,3 +4624,51 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Plaza price, overlap, restoration, market gatherings, interruption and construction passed",
   );
 }
+
+{
+  const { morning, west, close } = await import("./crossroads.mjs");
+  const { previewGate } = await import("./build/sim.js");
+  const { crossings, leadTraveller } = await import("./build/traffic.js");
+  const { crossingView, laneCutaway } = await import("./build/picking.js");
+  const s = morning(),
+    h = west(s);
+  while (s.tick < close) step(s);
+  const bypass = previewGate(s, h).detour;
+  const arrivals = () => crossings(s, h, bypass);
+  assert.equal(leadTraveller(s, arrivals(), 6, true), 6);
+  assert.equal(step(s, { tick: s.tick, type: "closeWhenClear", id: h.id }), "");
+  while (s.tick < close + 12) step(s);
+  const group = arrivals();
+  assert.equal(leadTraveller(s, group, 6, true), 6);
+  assert.equal(leadTraveller(s, group, -1, false), 0);
+  assert.equal(leadTraveller(s, [], 0, true), 0);
+  assert.equal(leadTraveller(s, [], 0, false), -1);
+  assert.equal(leadTraveller(s, group, 2, true), 0);
+  for (const [id, dir] of [
+    [1, 1],
+    [7, -1],
+  ]) {
+    const cam = crossingView(s, id, 0.1);
+    assert.ok(Math.abs(Math.cos(cam.yaw) - dir) < 1e-6);
+    const flip = structuredClone(s);
+    for (const p of [
+      ...flip.sites,
+      ...flip.workers,
+      ...flip.workers.flatMap((w) => w.path),
+    ]) {
+      [p.x, p.z] = [p.z, p.x];
+      if ("vertical" in p) p.vertical = !p.vertical;
+    }
+    const turned = crossingView(flip, id, 3.9);
+    assert.ok(Math.abs(Math.sin(turned.yaw) - dir) < 1e-6);
+    assert.ok(Math.abs(turned.yaw - 3.9) <= Math.PI);
+  }
+  const hidden = laneCutaway(s, { x: 0, z: 2 }, [0, 2.2, -3.3]);
+  assert.ok(s.sites.some((a) => a.kind === "hall" && hidden.has(a.id)));
+  assert.ok(
+    !s.sites.some((a) => ["gate", "wall"].includes(a.kind) && hidden.has(a.id)),
+  );
+  console.log(
+    "Delivery focus held through a detour, opposed gate bearings and selective foreground cutaway passed",
+  );
+}

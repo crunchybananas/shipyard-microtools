@@ -38,6 +38,12 @@
       overflow: hidden;
       pointer-events: none;
     }
+    @media(prefers-reduced-motion:no-preference){
+      #journeys .flow {animation:route-flow .65s linear infinite}
+      @keyframes route-flow { to { stroke-dashoffset:-18 } }
+    }
+    #ride {min-width:108px;color:#a7ffe8;border-color:#7eceb7}
+    @media(max-height:480px){#ride{min-width:96px}}
     #gatePins span {
       position:absolute;
       left:0;
@@ -526,6 +532,21 @@
       footer button {
         padding: 7px 6px;
       }
+    }
+    @media (max-width: 480px) {
+      footer:has(#ride:not([hidden])) {
+        width:98vw;
+        align-items:stretch;
+      }
+      footer:has(#ride:not([hidden])) button {
+        flex:1 1 15%;
+        font-size:11px;
+        min-width:0;
+        padding:3px 1px;
+        line-height:1.22;
+      }
+      footer:has(#ride:not([hidden])) #ride {flex-grow:2;flex-basis:20%}
+      footer:has(#ride:not([hidden])) #weather {flex-basis:13%}
     }
     @media (max-width: 410px) {
       #hall span {
@@ -1168,6 +1189,7 @@
       ><button id="rotate">Rotate</button>
       <button id="design" hidden>Design</button><button id="place">Build</button
       ><button id="traffic" hidden>Traffic</button
+      ><button id="ride" hidden>Follow</button
       ><button id="cross">Send worker</button><button id="toggle"></button
       ><button id="weather">Storm</button><button id="repair">Repair</button
       ><button id="access" hidden aria-haspopup="dialog">Find route</button

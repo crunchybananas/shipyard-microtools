@@ -3,7 +3,7 @@ import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js"
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget, cutaway, streetView } from "./picking.js";
+import { sceneTarget, cutaway, streetView, crossingView, laneCutaway, } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
@@ -19,8 +19,10 @@ let beforeLoad;
 const journeys = new Traffic(document.querySelector("#journeys"));
 let traffic = false;
 let priorView;
+let returnGate;
 let screened;
 function reset() {
+    returnGate = undefined;
     traffic = false;
     priorView = undefined;
     screened = undefined;
@@ -36,6 +38,7 @@ function reset() {
 let target;
 reset();
 function overview() {
+    returnGate = undefined;
     traffic = false;
     priorView = undefined;
     screened = undefined;
@@ -257,6 +260,7 @@ function watchSection() {
 function clear() {
     if (follow || priorView)
         target = undefined;
+    returnGate = undefined;
     traffic = false;
     priorView = undefined;
     screened = undefined;
@@ -321,7 +325,36 @@ function rotate() {
 $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
-$("cancel").onclick = clear;
+function back() {
+    const entry = returnGate;
+    clear();
+    if (!entry || !s.sites.some((h) => h.id === entry.id && edge(h)))
+        return;
+    selected = entry.id;
+    priorView = entry.prior;
+    traffic = true;
+    if (entry.auto)
+        watchSection();
+    else
+        Object.assign(cam, entry.view);
+}
+$("cancel").onclick = back;
+$("ride").onclick = () => {
+    const w = journeys.worker;
+    if (!w || !traffic || !priorView || !selected)
+        return;
+    const entry = {
+        id: selected,
+        prior: priorView,
+        view: { ...cam },
+        auto: !!target,
+    };
+    const approach = crossingView(s, w.id, cam.yaw);
+    track(w.id);
+    if (target && approach)
+        Object.assign(target, approach);
+    returnGate = entry;
+};
 $("speed").onclick = () => {
     speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
     $("speed").textContent = speed + "×";
@@ -586,7 +619,7 @@ window.onkeydown = (e) => {
         return;
     }
     if (e.key === "Escape")
-        clear();
+        back();
     if (e.key.toLowerCase() === "m")
         overview();
     if (e.key.toLowerCase() === "r")
@@ -759,7 +792,8 @@ $("wallApply").onclick = () => {
     wallBook.close();
     clear();
 };
-function track(id) {
+function track(id, resume = false) {
+    const gate = resume ? returnGate : undefined;
     if (roster.open)
         roster.close();
     clear();
@@ -767,6 +801,7 @@ function track(id) {
     const p = people[i];
     if (!p)
         return;
+    returnGate = gate;
     follow = id;
     tracking = true;
     const dist = innerWidth < innerHeight ? 8.6 : 6.8;
@@ -798,8 +833,8 @@ function visit(id) {
     };
 }
 $("visit").onclick = () => visit(follow);
-$("refocus").onclick = () => track(follow);
-$("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id);
+$("refocus").onclick = () => track(follow, true);
+$("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id, true);
 let jobsTab = false, savesTab = false;
 let updateWork;
 function openPanel(projects, focus = 0) {
@@ -1085,6 +1120,7 @@ function ui(now) {
         layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
         boundary: !!layout,
         inspect: barrier,
+        ride: traffic,
         traffic: !!priorView && (!!gateChange?.detour || traffic),
         fill: !!layout && (mode === "home" || mode === "farm"),
         gates: !!trace && !closed(trace.draft),
@@ -1127,6 +1163,7 @@ function ui(now) {
                             false;
         visible.cancel = false;
     }
+    $("cancel").textContent = returnGate ? "Back to gate" : "Back";
     $("traffic").textContent = traffic ? "Close-up" : "Traffic";
     for (const [id, v] of Object.entries(visible))
         $(id).hidden = !v;
@@ -1812,10 +1849,21 @@ function ui(now) {
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
+    if (returnGate && tracking && target && follow && cam.dist < 10) {
+        const p = people[s.workers.findIndex((w) => w.id === follow)];
+        screened = laneCutaway(s, p, pointerRay(innerWidth / 2, innerHeight / 2).eye);
+    }
     if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
         journeys.draw(s, h, gateChange?.detour ?? [], people, project, pins, !traffic);
     else
         journeys.clear();
+    if (traffic) {
+        const w = journeys.worker;
+        const name = w ? "Follow " + w.name : "No traffic";
+        if ($("ride").textContent !== name)
+            $("ride").textContent = name;
+        $("ride").disabled = !w;
+    }
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened);
     return list;
 }

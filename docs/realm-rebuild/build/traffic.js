@@ -79,8 +79,27 @@ export function gatePins(layer, selected, exits, project) {
         layer.lastChild.remove();
     return tags;
 }
+// Hold the current traveller through a reroute and for a short time after
+// crossing. Prefer a delivery over an empty return. Ties use crew order.
+export function leadTraveller(s, group, last, grace) {
+    const laden = (i) => {
+        const w = s.workers[i];
+        return !!(w.cargo || w.payment || w.timber || w.stone);
+    };
+    const hasLoad = group.some((r) => laden(r.index));
+    if (last >= 0 &&
+        s.workers[last] &&
+        grace &&
+        (!hasLoad || (laden(last) && group.some((r) => r.index === last))))
+        return last;
+    return group.find((r) => laden(r.index) === hasLoad)?.index ?? -1;
+}
 export class Traffic {
     layer;
+    lead = -1;
+    get worker() {
+        return this.world?.workers[this.lead];
+    }
     marks = new Map();
     world;
     selected = 0;
@@ -94,6 +113,7 @@ export class Traffic {
         this.layer.replaceChildren();
         this.world = undefined;
         this.marks.clear();
+        this.lead = -1;
     }
     draw(s, gate, around, people, project, reserved = [], dispatchOnly = false) {
         if (this.world !== s || gate.id !== this.selected)
@@ -121,6 +141,8 @@ export class Traffic {
         for (const { index, direct } of group)
             this.marks.set(index, { until: s.tick + 28, direct });
         const tags = [];
+        const until = this.marks.get(this.lead)?.until ?? -1;
+        this.lead = leadTraveller(s, group, this.lead, until >= s.tick);
         const ns = "http://www.w3.org/2000/svg";
         if (!this.layer.firstChild)
             this.layer.innerHTML = "<g></g><g></g>";
@@ -155,8 +177,21 @@ export class Traffic {
             while (tags.some(([u, v]) => Math.abs(x - u) < 65 && Math.abs(y - v) < 23) ||
                 reserved.some(([u, v]) => Math.abs(x - u) < 80 && Math.abs(y - v) < 28))
                 y -= 23;
-            tags.push([x, y]);
-            const route = routes.get(i) ?? [];
+            const main = i === this.lead;
+            if (main)
+                tags.push([x, y]);
+            const opacity = Math.min(1, (until + 1 - s.tick) / 14);
+            const route = main ? (routes.get(i) ?? []) : [];
+            g.setAttribute("data-worker", w.name);
+            g.setAttribute("data-route", direct ? "through" : "around");
+            g.setAttribute("opacity", String(main ? opacity : opacity * 0.78));
+            tag.setAttribute("opacity", String(opacity));
+            tag.setAttribute("display", main ? "inline" : "none");
+            line.setAttribute("display", main ? "inline" : "none");
+            trail.setAttribute("class", "flow");
+            base.setAttribute("stroke-width", "3.8");
+            trail.setAttribute("stroke-width", "1.9");
+            dot.setAttribute("r", main ? "4" : "3");
             let d = "M" + p.x + " " + p.y;
             for (const q of route) {
                 const a = project(q.x, q.z, 0.12);

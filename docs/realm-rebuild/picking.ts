@@ -272,6 +272,53 @@ function sails(ray: Ray, x: number, z: number, time: number) {
   }
   return nearest;
 }
+// Set a single low bearing along the crossing. Do not rotate on turns.
+export function crossingView(s: State, id: number, yaw: number) {
+  const w = s.workers.find((w) => w.id === id);
+  if (!w) return;
+  let from = { x: w.x / 5, z: w.z / 5 };
+  for (const p of w.path) {
+    const gate = s.sites.find(
+      (h) =>
+        edge(h) &&
+        complete(h) &&
+        (!h.hp || (h.kind === "gate" && h.open)) &&
+        (h.vertical
+          ? p.x === h.x && Math.abs(p.z - h.z) < 2
+          : p.z === h.z && Math.abs(p.x - h.x) < 2),
+    );
+    if (gate) {
+      const dx = from.x - p.x,
+        dz = from.z - p.z;
+      if (!dx && !dz) return;
+      const turn = Math.atan2(dx, dz) - yaw;
+      return {
+        yaw: yaw + Math.atan2(Math.sin(turn), Math.cos(turn)),
+        pitch: 0.208,
+        dist: 5.45,
+      };
+    }
+    from = p;
+  }
+}
+// Street-level tracking looks under the lintel. Keep the gate and walls
+// intact, removing just the buildings between the camera and the traveller.
+export function laneCutaway(
+  s: State,
+  p: { x: number; z: number },
+  eye: number[],
+) {
+  const hidden = new Set<number>();
+  const ray = { eye, d: [p.x - eye[0], 0.84 - eye[1], p.z - eye[2]] };
+  for (const h of s.sites) {
+    if (edge(h) || h.kind === "farm" || (!h.work && !h.repair)) continue;
+    if (
+      hit(ray, h.x, h.z, 0, h.kind === "hall" ? 10.8 : 7.5, 2.36, 2.36) < 0.88
+    )
+      hidden.add(h.id);
+  }
+  return hidden;
+}
 // Cast a small fan towards the jambs, path and lintel. A ray reaches the
 // section at t = 1, so a roof on the far side never disappears.
 export function cutaway(

@@ -88,8 +88,12 @@ try {
       await hit("toggle");
       await p.waitForTimeout(1100);
       const detours = await p
-        .locator('#journeys g[stroke="#ffce63"] text')
-        .allTextContents();
+        .locator('#journeys g[data-route="around"]')
+        .evaluateAll((els) => els.map((e) => e.dataset.worker));
+      const lead = await p.locator("#journeys text:visible").allTextContents();
+      assert.equal(lead.length, 1);
+      assert.ok(["Brynne", "Sibyl"].includes(lead[0]), JSON.stringify(lead));
+      assert.equal(await p.innerText("#ride"), "Follow " + lead[0]);
       for (const name of ["Brynne", "Sibyl"])
         assert.ok(detours.includes(name), JSON.stringify(detours));
       if (shot) await p.screenshot({ path: "gate-routes.jpg", quality: 94 });
@@ -142,6 +146,46 @@ try {
     } else {
       await p.waitForTimeout(1070);
       assert.ok(Math.abs((await frame(-6)).cam.x) < 1);
+      await p.locator("#ride:enabled").waitFor();
+      assert.equal(await p.locator("#journeys text:visible").count(), 1);
+      if (shot && width === 390)
+        await p.screenshot({ path: "traffic-phone.jpg", quality: 92 });
+      const buttons = await p
+        .locator("footer button:visible")
+        .evaluateAll((els) =>
+          els.map((e) => {
+            const b = e.getBoundingClientRect();
+            return [b.y, b.x, b.right, e.scrollWidth - e.clientWidth];
+          }),
+        );
+      assert.ok(
+        buttons.every(
+          ([y, x, right, clip]) =>
+            Math.abs(y - buttons[0][0]) < 1 &&
+            x >= 0 &&
+            right <= width &&
+            clip <= 1,
+        ),
+        JSON.stringify(buttons),
+      );
+      if (width === 390) {
+        await p.mouse.move(160, 410);
+        await p.mouse.wheel(0, -160);
+        await p.waitForTimeout(180);
+      }
+      const trafficView = (await frame(-6)).cam;
+      await hit("ride");
+      await p.locator("#cancel").filter({ hasText: "Back to gate" }).waitFor();
+      assert.equal(await p.locator("#journeys text").count(), 0);
+      await p.waitForTimeout(660);
+      await hit("next");
+      if (width === 568) await p.keyboard.press("Escape");
+      else await hit("cancel");
+      await p.locator("#ride").waitFor();
+      await p.waitForTimeout(1120);
+      const resumed = (await frame(-6)).cam;
+      if (width === 390) assert.deepEqual(resumed, trafficView);
+      else assert.ok(Math.abs(resumed.x) < 1);
       await hit("inspect");
       await p.waitForTimeout(1400);
     }

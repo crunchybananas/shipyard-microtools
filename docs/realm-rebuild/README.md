@@ -221,7 +221,13 @@ Run `node lifting.mjs --film --shot` to record construction, the handoff and the
 
 Choose a wall or gate and press **Inspect**. Nearby buildings that obscure the section disappear from the close-up, including their lights, smoke and tap targets. They continue working. **Return** restores the previous camera and the full set of actions.
 
-When a gate has another route around it, **Traffic** frames both crossings. Teal lines follow workers headed through the selected gate. Gold lines follow the bypass. The lines stop at the crossing and update when each worker reaches a cell where they can change course. Names linger for 1.4 simulation seconds so you can see who came through. **Close-up** returns to the doors.
+When a gate has another route around it, **Traffic** frames both crossings. The moving line follows one worker at a time, favouring loaded trips. Teal means the selected gate and gold means the bypass. Other workers on either route appear as small dots. The path updates at the next cell where the worker can change course and stops at the crossing. Marks fade after a crossing and disappear within 1.4 simulation seconds. **Close-up** returns to the doors.
+
+Choose **Follow** beside a worker's name to leave the overlays and travel with them. When the route includes a gate, the camera starts on the approach side and keeps its bearing through the opening. Buildings that block this view are temporarily hidden. Orbit or zoom to take control. **Back to gate** or Escape takes you back to Traffic. **Return** then restores the earlier view.
+
+[Walk through the east gate](ride.jpg) · [Watch the detour at street level](ride.webm) · [Phone controls](traffic-phone.jpg)
+
+Run `node ride.mjs --film --shot` to close the west gate, follow an active delivery through the east gate and return to the overview using the in-game controls. The check replays the closure against the saved town, including the carried load and its delivery. The local camera and selected worker are outside the save.
 
 [Two gates on the same wall](gate-routes.jpg) · [Traffic through the east gate](gate-traffic.jpg) · [Watch the closure, reload and crossings](circuit.webm)
 
