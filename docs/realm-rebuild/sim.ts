@@ -25,6 +25,7 @@ export type Site = Plan & {
   open: boolean;
   work: number;
   repair: boolean;
+  schedule?: "Next" | "Hold";
   fittingGate?: boolean;
   masonry?: boolean;
   upgrade?: "reserved" | "carried" | "fitting";
@@ -128,7 +129,10 @@ export type Action =
   | "toggle"
   | "remove"
   | "cross";
+export const schedules = ["Normal", "Next", "Hold"] as const;
+export type Schedule = (typeof schedules)[number];
 export type Order = (
+  | { type: "schedule"; id: number; schedule: Schedule }
   | { type: "build"; plans: Plan[] }
   | { type: "assign"; worker: number; priority: Priority }
   | { type: Action; id: number }
@@ -399,6 +403,17 @@ function command(s: State, c: Order) {
   }
   const h = s.sites.find((a) => a.id === c.id);
   if (!h || h.kind === "mill") return "Select a structure";
+  if (c.type === "schedule") {
+    if (!schedules.includes(c.schedule)) return "Unknown work order";
+    if (complete(h)) return "Already complete";
+    if (claimed(s, h)) return "Crew already assigned";
+    if (c.schedule === "Next")
+      for (const job of s.sites)
+        if (job.schedule === "Next") delete job.schedule;
+    if (c.schedule === "Normal") delete h.schedule;
+    else h.schedule = c.schedule;
+    return "";
+  }
   if (c.type === "tradeRoute") {
     if (h.kind !== "market" || !complete(h)) return "Choose a finished market";
     h.exporting = !h.exporting;
@@ -545,8 +560,23 @@ export function capacity(s: State) {
 function claimed(s: State, h: Site) {
   return s.workers.some((a) => a.job === h.id);
 }
-function project(s: State) {
-  return s.sites.find((h) => !complete(h) && !claimed(s, h) && reachable(s, h));
+// Never rearrange sites or interrupt a trip. A marked job keeps its
+// place while cut off and leaves other reachable projects free to start.
+function project(s: State, onlyNext = false) {
+  let normal: Site | undefined;
+  for (const h of s.sites) {
+    if (
+      complete(h) ||
+      h.schedule === "Hold" ||
+      ((onlyNext || normal) && h.schedule !== "Next") ||
+      claimed(s, h) ||
+      !reachable(s, h)
+    )
+      continue;
+    if (h.schedule === "Next") return h;
+    normal = h;
+  }
+  return normal;
 }
 function service(s: State, kind?: Kind) {
   const quarryRoom =
@@ -619,6 +649,7 @@ function supplier(s: State, w: Worker, h: Site) {
 function take(s: State, w: Worker, h: Site) {
   w.job = h.id;
   if (!complete(h)) {
+    delete h.schedule;
     if (h.upgrade) {
       phase(w, "Collecting stone");
       return;
@@ -656,7 +687,8 @@ function dispatch(s: State) {
     const h =
       w.priority === "Build"
         ? project(s)
-        : service(s, w.priority === "Harvest" ? "farm" : "market");
+        : (project(s, true) ??
+          service(s, w.priority === "Harvest" ? "farm" : "market"));
     if (h) take(s, w, h);
   }
 }
@@ -1048,7 +1080,16 @@ export function restore(raw: string): State {
     w.priority ??= "General";
     if (!priorities.includes(w.priority)) throw Error("Unknown priority");
   }
+  let nextJobs = 0;
   for (const h of s.sites) {
+    if (
+      h.schedule !== undefined &&
+      ((h.schedule !== "Next" && h.schedule !== "Hold") ||
+        complete(h) ||
+        claimed(s, h) ||
+        (h.schedule === "Next" && ++nextJobs > 1))
+    )
+      throw Error("Invalid work order");
     h.ready ??= s.tick;
     h.output ??= 0;
     h.stock ??= 0;
@@ -1114,13 +1155,22 @@ export function restore(raw: string): State {
   return s;
 }
 export class LocalTransport {
-  pending?: Order;
+  private queue: Order[] = [];
+  get pending() {
+    return this.queue[0];
+  }
+  // Local input timestamps refer to the next unsimulated tick. Spread bursts
+  // over consecutive ticks so each accepted command can replay independently.
   send(c: Order) {
-    if (!this.pending) this.pending = structuredClone(c);
+    if (this.pending && c.tick !== this.pending.tick)
+      throw Error("Out of sequence");
+    this.queue.push(
+      structuredClone({ ...c, tick: c.tick + this.queue.length }),
+    );
   }
   advance(s: State) {
     const error = step(s, this.pending);
-    this.pending = undefined;
+    if (this.pending) this.queue.shift();
     return error;
   }
 }

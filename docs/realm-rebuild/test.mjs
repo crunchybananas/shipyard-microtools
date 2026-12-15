@@ -1280,3 +1280,188 @@ import { focusHeight, deck as bridgeDeck } from "./build/terrain.js";
     "Toll queue, tie break, mid-exchange replay, active and waiting cancellation and deck focus passed",
   );
 }
+
+{
+  const s = initial();
+  const send = (s, type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const schedule = (id, schedule) => send(s, "schedule", { id, schedule });
+  const inspect = (id) => s.sites.find((h) => h.id === id);
+  const advance = (s, ticks) => {
+    while (ticks-- > 0) step(s);
+  };
+  send(
+    s,
+    "build",
+    enclosure(s, { x: 0, z: 12 }, { x: 0, z: 12 }, { x: 0, z: 9 }),
+  );
+  advance(s, 1400);
+  send(s, "build", {
+    plans: [
+      [-12, 6],
+      [12, 6],
+      [-12, 0],
+      [6, 12],
+      [12, 12],
+      [0, 12],
+      [-6, 0],
+    ].map(([x, z]) => ({ x, z, kind: "home", vertical: false })),
+  });
+  assert.deepEqual(
+    s.workers.map((w) => w.job),
+    [7, 8, 9],
+  );
+  assert.equal(
+    step(s, { type: "schedule", tick: s.tick, id: 7, schedule: "Hold" }),
+    "Crew already assigned",
+  );
+  schedule(10, "Hold");
+  schedule(11, "Next");
+  schedule(12, "Next");
+  assert.equal(inspect(11).schedule, undefined);
+  assert.deepEqual(
+    s.workers.map((w) => w.job),
+    [7, 8, 9],
+  );
+  const corrupt = structuredClone(s);
+  corrupt.sites.at(-1).schedule = "Next";
+  assert.throws(() => restore(JSON.stringify(corrupt)), /Invalid work order/);
+  send(s, "toggle", { id: 3 });
+  advance(s, 1200);
+  assert.ok(!complete(inspect(10)) && !complete(inspect(12)));
+  assert.ok(complete(inspect(11)) && complete(inspect(13)));
+  assert.equal(inspect(12).schedule, "Next");
+  const replay = restore(JSON.stringify(s));
+  for (const state of [s, replay]) {
+    send(state, "toggle", { id: 3 });
+    assert.ok(state.workers.some((w) => w.job === 12));
+    send(state, "schedule", { id: 10, schedule: "Normal" });
+    advance(state, 1200);
+    assert.ok(state.sites.every(complete));
+    assert.ok(state.sites.every((h) => !h.schedule));
+  }
+  assert.deepEqual(s, replay);
+  assert.equal(
+    step(s, { type: "schedule", id: 12, tick: s.tick, schedule: "Hold" }),
+    "Already complete",
+  );
+  console.log(
+    "Priority work survives closure, hold, restore, reopening and resume without preemption",
+  );
+}
+
+{
+  const s = initial();
+  const send = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const advance = (n) => {
+    while (n-- > 0) step(s);
+  };
+  send("build", { plans: [{ x: 0, z: 3, kind: "gate", vertical: false }] });
+  advance(550);
+  send("toggle", { id: 3 });
+  for (let i = 0; i < 2; i++) send("weather", { id: 3 });
+  send("build", {
+    plans: line({ x: -18, z: 15, kind: "wall", vertical: false }, 7),
+  });
+  send("repair", { id: 3 });
+  send("schedule", { id: 3, schedule: "Hold" });
+  for (let i = 0; i < 600 && !s.workers.some((w) => w.job >= 7); i++) step(s);
+  assert.ok(s.workers.some((w) => w.job >= 7));
+  assert.equal(s.sites[2].hp, 0);
+  send("schedule", { id: 3, schedule: "Next" });
+  const firstFree = s.workers.map((w) => w.job);
+  for (let i = 0; i < 500 && !s.workers.some((w) => w.job === 3); i++) {
+    step(s);
+    assert.ok(
+      s.workers.every(
+        (w) => !w.job || w.job === 3 || firstFree.includes(w.job),
+      ),
+    );
+  }
+  assert.ok(s.workers.some((w) => w.job === 3));
+  advance(1250);
+  assert.equal(s.sites[2].hp, 2);
+  assert.equal(s.sites[2].open, false);
+  assert.ok(s.sites.every(complete));
+  console.log(
+    "Held gate repair called the next available builder ahead of a seven-wall run",
+  );
+}
+
+import { LocalTransport } from "./build/sim.js";
+{
+  const bus = new LocalTransport();
+  const actual = initial(),
+    direct = initial();
+  const build = {
+    type: "build",
+    plans: line({ x: -18, z: 15, kind: "wall", vertical: false }, 7),
+    tick: 0,
+  };
+  const orders = [
+    build,
+    ...[6, 7, 8, 9].map((id) => ({
+      type: "schedule",
+      id,
+      schedule: id === 9 ? "Next" : "Hold",
+      tick: 0,
+    })),
+  ];
+  for (const order of orders) bus.send(order);
+  const recorded = structuredClone(orders);
+  orders[0].plans.length = 0;
+  orders[1].schedule = "Normal";
+  for (let i = 0; i < recorded.length; i++) {
+    recorded[i].tick = i;
+    assert.deepEqual(bus.pending, recorded[i]);
+    assert.equal(bus.advance(actual), "");
+    assert.equal(step(direct, recorded[i]), "");
+  }
+  assert.equal(bus.pending, undefined);
+  assert.deepEqual(actual, direct);
+  assert.equal(actual.sites.filter((h) => h.schedule === "Hold").length, 3);
+  for (let i = 0; i < 1200; i++) {
+    bus.advance(actual);
+    step(direct);
+  }
+  assert.deepEqual(actual, direct);
+  assert.ok(complete(actual.sites.at(-1)));
+  assert.ok(
+    actual.sites
+      .filter((h) => !complete(h))
+      .every((h) => h.schedule === "Hold"),
+  );
+  console.log(
+    "Five commands in one event turn replayed on consecutive ticks without losing or mutating orders",
+  );
+}
+
+{
+  // Newer urgent job vs older normal work and a whole crew of harvesters.
+  const s = initial();
+  const send = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const plan = (kind, x, z) => ({ kind, x, z, vertical: false });
+  send("build", {
+    plans: [plan("hall", 0, 0), plan("farm", -6, 0), plan("farm", 12, 0)],
+  });
+  for (let i = 0; i < 650; i++) step(s);
+  for (const w of s.workers)
+    send("assign", { worker: w.id, priority: "Harvest" });
+  send("build", { plans: line(plan("wall", -18, 15), 7) });
+  const final = s.sites.at(-1);
+  send("schedule", { id: final.id, schedule: "Next" });
+  const oldJobs = new Set(s.workers.map((w) => w.job));
+  for (let i = 0; i < 900 && !s.workers.some((w) => w.job === final.id); i++) {
+    step(s);
+    if (!s.workers.some((w) => w.job === final.id))
+      assert.ok(s.workers.every((w) => !w.job || oldJobs.has(w.job)));
+  }
+  assert.equal(s.workers.filter((w) => w.job === final.id).length, 1);
+  assert.equal(final.schedule, undefined);
+  assert.ok(s.workers.every((w) => w.priority === "Harvest"));
+  console.log(
+    "New priority job outranked earlier walls and harvest preferences without changing roles",
+  );
+}

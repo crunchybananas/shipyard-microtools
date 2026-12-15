@@ -23,6 +23,20 @@ Finished houses, markets, the mill, gates and the guildhall add lamps. Workers c
 
 Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching timber. Green means the bundle is being unloaded. Red marks a disconnected site. Tap a plot to see its assigned worker and task. Lumber stacks shrink as crews raise the frame, fit trusses and finish the roof. Scaffolds flank the gate so the central opening stays visible. A repair keeps the old section's collision until the last step.
 
+## Ordering construction
+
+Tap the worker count and choose **Projects**, or select an unfinished site and tap **Projects**. The panel shows assignments, delivery stages, building progress, and which projects need a route to the mill. **View** takes the camera to that site. The number after its name is the permanent site ID. The list keeps creation order while crews work.
+
+- **Normal** lets the next available crew take reachable projects in site order.
+- **Next** marks one site with a cyan pennant. The next free worker takes it ahead of normal work and guild preferences. Marking a different site returns the previous choice to Normal. A disconnected priority site keeps its position while workers take other jobs.
+- **Hold** marks a site with a violet pennant. It keeps its plot and any reserved stone. Choose Normal or Next to release it. Holding a pending repair leaves the breach passable.
+
+Only unassigned work can be rescheduled. A worker already carrying supplies or building finishes that trip. The simulation keeps running in the panel. Saving records both Next and Hold. A disconnected priority job displays the red access warning on the ground until reconnected.
+
+[Project list](projects.jpg) · [Phone controls](orders-phone.jpg)
+
+With the local server running, `node projects.mjs --shot` checks 22 projects on four screen sizes, including two changes during one browser event, a save and reload, jumping to a site and releasing a hold.
+
 ## Settlement economy
 
 Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
@@ -91,12 +105,12 @@ Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with B
 
 ## Simulation and networking plan
 
-sim.ts owns a 20 Hz integer simulation. A meter takes five ticks on dirt or three on cobbles. Dijkstra search uses arrival tick buckets and fixed neighbor order to resolve ties. The wall changes the passable cells used by the worker itself. A seeded integer generator selects paint. Site IDs remain stable through repair. Worker IDs persist as the town grows. Version 2 JSON includes tick, RNG, next ID, supplies, sites, construction progress, worker assignments, positions, remaining routes, traffic wear and paved cells. Camera, sound, animation, preview and a derived connectivity cache stay local. Commands carry their tick and plain data. LocalTransport admits a single pending order and the UI disables saving until it has been applied. There is no network listener.
+sim.ts owns a 20 Hz integer simulation. A meter takes five ticks on dirt or three on cobbles. Dijkstra search uses arrival tick buckets and fixed neighbor order to resolve ties. The wall changes the passable cells used by the worker itself. A seeded integer generator selects paint. Site IDs remain stable through repair. Worker IDs persist as the town grows. Version 2 JSON includes tick, RNG, next ID, supplies, sites, construction progress, worker assignments, positions, remaining routes, traffic wear and paved cells. Camera, sound, animation, preview and a derived connectivity cache stay local. Commands carry their tick and plain data. LocalTransport snapshots incoming orders and assigns consecutive simulation ticks to rapid inputs. Save and Load stay disabled until those commands have been processed. There is no network listener.
 
 The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work. By f4ba452, docs/realm/wildhaven/js/observed-world.js opens TownPeer through vendor/iroh/town_peer.js and the accompanying WebAssembly module. Wildhaven documents the build in vendor/iroh/README.md. Its separate shared-storehouse feature uses Firebase Authentication and Firestore REST. Neither service was exercised or reused here. Evaluate the browser peer module first for a direct client, checking relay reachability and browser compatibility. A possible future integration follows.
 
 - Add a separate authenticated HTTPS service offering a WebSocket session to the browser. A native process behind that service would own an iroh endpoint, manage peer identity and relay selection, and forward room messages to an authoritative host over a versioned protocol. Browser clients would hold scoped session credentials, never the native peer's private key.
-- Replace LocalTransport with a command queue. Include room, player, sequence, protocol version and desired tick. The host validates membership, permissions, lot state, rates and message sizes, rejects duplicates and orders accepted commands by authoritative tick and sequence. Broadcast accepted events and acknowledgments. Do not trust client snapshots.
+- Move command ordering to the authoritative host. Include room, player, sequence, protocol version and desired tick. The host validates membership, permissions, lot state, rates and message sizes, rejects duplicates and orders accepted commands by authoritative tick and sequence. Broadcast accepted events and acknowledgments. Do not trust client snapshots.
 - Send a versioned snapshot plus subsequent ordered events on join or reconnect. Compare canonical state hashes at intervals, resync from authority on mismatch and keep presentation local. Cap queues and handle disconnects explicitly.
 - Before claiming support, test two browsers behind separate networks with a real gateway and host, including failed authentication, delayed messages, duplicate sends, disconnection mid-build and replay across a breach and repair.
 

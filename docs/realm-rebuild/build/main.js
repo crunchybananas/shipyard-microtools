@@ -1,3 +1,4 @@
+import { workList } from "./projects.js";
 import { structure } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
@@ -416,14 +417,54 @@ function track(id) {
 }
 $("refocus").onclick = () => track(follow);
 $("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id);
+let jobsTab = false;
+let updateWork;
+function openPanel(projects, focus = 0) {
+    jobsTab = projects;
+    $("members").replaceChildren();
+    $("villagersTab").setAttribute("aria-pressed", String(!projects));
+    $("projectsTab").setAttribute("aria-pressed", String(projects));
+    if (projects)
+        updateWork = workList($("members"), icons, (h) => {
+            roster.close();
+            clear();
+            selected = h.id;
+            target = {
+                x: h.x,
+                z: h.z,
+                yaw: cam.yaw,
+                pitch: 0.76,
+                dist: innerWidth < innerHeight ? 17 : 13,
+            };
+        }, (id, schedule) => {
+            bus.send({ type: "schedule", id, schedule, tick: s.tick });
+        });
+    refreshRoster();
+    if (!roster.open)
+        roster.showModal();
+    roster.scrollTop = 0;
+    if (focus) {
+        const row = document.getElementById("project" + focus);
+        row?.classList.add("chosen");
+        row?.scrollIntoView({ block: "nearest" });
+    }
+}
+let rosterTick = -1;
 function refreshRoster() {
+    rosterTick = s.tick;
     const members = $("members");
     const manage = !!guild(s);
     $("crewPlace").textContent = manage ? "Oakmoot Guildhall" : "Oakmoot Vale";
-    $("guildTitle").textContent = manage ? "Crew priorities" : "Villagers";
-    $("helpCrew").textContent = manage
-        ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
-        : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
+    $("guildTitle").textContent = jobsTab
+        ? "Construction"
+        : manage
+            ? "Crew priorities"
+            : "Villagers";
+    $("helpCrew").textContent = jobsTab
+        ? "Next sends the first free worker. Hold keeps a site unstaffed until you choose Normal or Next."
+        : manage
+            ? "Choose a priority or follow a worker. Everyone finishes their current trip first."
+            : "Follow a worker to see their route. Connect a guildhall to assign priorities.";
     $("capacity").textContent =
         s.workers.length +
             " workers · " +
@@ -431,6 +472,10 @@ function refreshRoster() {
             " beds · " +
             s.sites.filter((h) => !complete(h)).length +
             " projects";
+    if (jobsTab) {
+        updateWork(s);
+        return;
+    }
     for (const w of s.workers) {
         let row = document.getElementById("member" + w.id);
         if (!row) {
@@ -446,15 +491,12 @@ function refreshRoster() {
                 select.add(new Option(priority, priority));
             select.value = w.priority;
             select.onchange = () => {
-                if (!bus.pending)
-                    bus.send({
-                        type: "assign",
-                        worker: w.id,
-                        priority: select.value,
-                        tick: s.tick,
-                    });
-                else
-                    select.value = w.priority;
+                bus.send({
+                    type: "assign",
+                    worker: w.id,
+                    priority: select.value,
+                    tick: s.tick,
+                });
             };
             const watch = document.createElement("button");
             watch.textContent = "Follow";
@@ -479,11 +521,12 @@ function refreshRoster() {
             status.textContent = action;
     }
 }
-$("stores").onclick = $("crew").onclick = () => {
-    $("members").replaceChildren();
-    refreshRoster();
-    roster.showModal();
-};
+$("stores").onclick =
+    $("crew").onclick =
+        $("villagersTab").onclick =
+            () => openPanel(false);
+$("projectsTab").onclick = () => openPanel(true);
+$("orders").onclick = () => openPanel(true, selected);
 let look = 0;
 $("light").onclick = () => {
     look = (look + 1) % looks.length;
@@ -498,7 +541,7 @@ function ui(now) {
     const lighting = look ? looks[look] : clock;
     if ($("light").textContent !== lighting)
         $("light").textContent = lighting;
-    if (roster.open)
+    if (roster.open && s.tick !== rosterTick)
         refreshRoster();
     const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
     const h = s.sites.find((h) => h.id === selected);
@@ -521,7 +564,9 @@ function ui(now) {
     }
     const active = s.workers.filter((w) => w.job);
     const jobs = s.sites.filter((h) => !complete(h));
-    const blocked = jobs.filter((h) => !reachable(s, h));
+    const blocked = jobs.filter((h) => h.schedule !== "Hold" && !reachable(s, h));
+    const held = jobs.filter((h) => h.schedule === "Hold").length;
+    const builders = jobs.filter((h) => active.some((w) => w.job === h.id)).length;
     for (const k of kinds)
         $(k).hidden = !!mode || !!selected || !!follow;
     const stoneTrade = s.stone > 0 ||
@@ -549,6 +594,7 @@ function ui(now) {
         repair: actions && h.hp < strength(h),
         masonry: actions && !h.masonry && stoneTrade,
         cross: actions,
+        orders: !!h && !complete(h),
         crew: h?.kind === "hall" && complete(h),
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
@@ -576,7 +622,7 @@ function ui(now) {
     $("pave").disabled = !quote || s.coins < quote.cost;
     $("remove").textContent =
         remove && selected === remove ? "Confirm removal" : "Remove";
-    $("save").disabled = !!bus.pending;
+    $("save").disabled = $("load").disabled = !!bus.pending;
     $("stores").textContent =
         s.workers.length +
             " workers  ·  " +
@@ -608,7 +654,11 @@ function ui(now) {
                     : blocked.length
                         ? blocked.length + " waiting for access"
                         : jobs.length
-                            ? jobs.length + " projects · " + active.length + " workers active"
+                            ? jobs.length +
+                                " projects · " +
+                                builders +
+                                " active" +
+                                (held ? " · " + held + " held" : "")
                             : "Choose a building or tap a structure";
     $("hint").textContent =
         mode === "wall"
@@ -660,33 +710,40 @@ function ui(now) {
                 : h.repair
                     ? "Repairing"
                     : labels[h.kind];
-        const state = !reachable(s, h) && !h.work
-            ? "No route to mill"
-            : crew
-                ? crew.name + " · " + crew.phase
-                : "Waiting for crew";
+        const state = h.schedule === "Hold"
+            ? "On hold"
+            : !reachable(s, h) && !h.work
+                ? "No route to mill"
+                : crew
+                    ? crew.name + " · " + crew.phase
+                    : h.schedule === "Next"
+                        ? "Next available crew"
+                        : "Waiting for crew";
         $("status").textContent =
             action +
                 " · " +
                 state +
                 (h.work ? " · " + Math.floor((h.work / 60) * 100) + "%" : "");
-        $("hint").textContent = h.work
-            ? h.kind === "farm"
-                ? "Preparing the field"
-                : h.kind === "home"
-                    ? h.work < 8
-                        ? "Laying foundations"
-                        : h.work < 19
-                            ? "Framing the walls"
-                            : h.work < 37
-                                ? "Raising roof trusses"
-                                : "Fitting tiles and joinery"
-                    : "Scaffolding comes down as work finishes"
-            : !reachable(s, h)
-                ? "Open a gate or clear a route"
-                : h.upgrade
-                    ? "Reserved one load at the mill · access stays unchanged"
-                    : "White flag · queued / Gold · fetching timber / Green · unloading";
+        $("hint").textContent =
+            h.schedule === "Hold"
+                ? "Projects · choose Normal or Next to resume"
+                : h.work
+                    ? h.kind === "farm"
+                        ? "Preparing the field"
+                        : h.kind === "home"
+                            ? h.work < 8
+                                ? "Laying foundations"
+                                : h.work < 19
+                                    ? "Framing the walls"
+                                    : h.work < 37
+                                        ? "Raising roof trusses"
+                                        : "Fitting tiles and joinery"
+                            : "Scaffolding comes down as work finishes"
+                    : !reachable(s, h)
+                        ? "Open a gate or clear a route"
+                        : h.upgrade
+                            ? "Reserved one load at the mill · access stays unchanged"
+                            : "White flag · queued / Gold · fetching timber / Green · unloading";
     }
     if (h && complete(h) && now >= until) {
         const courier = s.workers.find((w) => w.job === h.id);

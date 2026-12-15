@@ -523,6 +523,145 @@
         padding-top: 3px;
       }
     }
+    #ledgerTabs {
+      display: flex;
+      gap: 4px;
+      clear: both;
+      background: #0c2223;
+      border-radius: 10px;
+      padding: 4px;
+    }
+    #ledgerTabs button {
+      flex: 1;
+      color: #e7d6b4;
+      border: none;
+    }
+    #ledgerTabs [aria-pressed="true"] {
+      background: #34544d;
+      color: #ffda90;
+      box-shadow: inset 0 0 0 1px #dcb87477;
+    }
+    #roster {
+      max-height: 92dvh;
+      overscroll-behavior: contain;
+    }
+    #roster #capacity {
+      margin: 5px 0 11px;
+    }
+    #roster #workSummary {
+      color: #aaddcc;
+      font-size: 12px;
+      font-weight: 650;
+    }
+    #workList {
+      overflow: auto;
+      max-height: max(142px, calc(86dvh - 262px));
+      overscroll-behavior: contain;
+    }
+    .project {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 3px;
+      border-top: 1px solid #ffdc9b36;
+    }
+    .project.chosen {
+      background: #edbf7214;
+      box-shadow: inset 3px 0 var(--brass);
+    }
+    .project img {
+      width: 51px;
+      height: 47px;
+      object-fit: contain;
+    }
+    .project div {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .project span {
+      display: block;
+      color: #edd9b2;
+      font-size: 12px;
+      font-weight: 400;
+      margin-top: 2px;
+    }
+    .project[data-state="next"] span {
+      color: #80eafa;
+    }
+    .project[data-state="hold"] span {
+      color: #d3affa;
+    }
+    .project[data-state="blocked"] span {
+      color: #ff9a87;
+    }
+    .project progress {
+      display: block;
+      width: 100%;
+      height: 5px;
+      margin-top: 4px;
+      accent-color: #96d1b4;
+    }
+    .project progress[hidden],
+    .project:not([data-state="active"]) progress {
+      display: none;
+    }
+    .project button {
+      color: var(--brass);
+      padding: 7px 10px;
+    }
+    @media (max-width: 440px) {
+      .project {
+        gap: 5px;
+      }
+      .project img {
+        width: 32px;
+      }
+      .project div {
+        font-size: 13px;
+      }
+      .project span {
+        font-size: 11px;
+      }
+      #roster .project select {
+        padding: 4px;
+        font-size: 12px;
+        width: 78px;
+      }
+      .project button {
+        padding: 5px 7px;
+        font-size: 12px;
+      }
+    }
+    @media (max-width: 350px) {
+      .project img {
+        display: none;
+      }
+    }
+    @media (max-height: 490px) {
+      #roster #capacity,
+      #crewPlace,
+      #roster #helpCrew {
+        display: none;
+      }
+      #roster {
+        padding: 8px 14px;
+      }
+      #roster h2 {
+        font-size: 20px;
+        margin: 8px 0 14px;
+      }
+      #roster #workSummary {
+        margin: 7px 0;
+      }
+      #workList {
+        max-height: max(100px, calc(92dvh - 155px));
+      }
+      #members:not(:has(#workList)) {
+        overflow: auto;
+        max-height: calc(92dvh - 120px);
+      }
+    }
   </style>
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
@@ -555,7 +694,11 @@
       aria-label="Change valley lighting"
       title="Cycle lighting between live, day, dusk and night"
     ></button>
-    <button id="stores" title="View villagers" aria-haspopup="dialog"></button>
+    <button
+      id="stores"
+      title="View villagers and projects"
+      aria-haspopup="dialog"
+    ></button>
   </header>
   <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
@@ -585,6 +728,7 @@
       <button id="design" hidden>Design</button><button id="place">Build</button
       ><button id="cross">Cross</button><button id="toggle"></button
       ><button id="weather">Storm</button><button id="repair">Repair</button
+      ><button id="orders" aria-haspopup="dialog">Projects</button
       ><button id="crew">Crew</button><button id="tradeRoute">Export</button
       ><button id="pave"></button><button id="remove">Remove</button
       ><button id="refocus">Follow</button><button id="next">Next worker</button
@@ -596,6 +740,10 @@
     <small id="crewPlace">Oakmoot Guildhall</small>
     <h2 id="guildTitle">Crew priorities</h2>
     <p id="capacity"></p>
+    <div id="ledgerTabs">
+      <button id="villagersTab">Villagers</button>
+      <button id="projectsTab">Projects</button>
+    </div>
     <p id="helpCrew">
       Choose who takes each job first. Workers finish their current trip and
       help elsewhere when free.

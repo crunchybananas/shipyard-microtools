@@ -92,6 +92,7 @@ export function initial(seed = 935) {
         workers: [worker(1, 0, 1), worker(2, -2, 2), worker(3, 2, 2)],
     };
 }
+export const schedules = ["Normal", "Next", "Hold"];
 export const complete = (h) => h.work === duration;
 export const same = (a, b) => a.x === b.x && a.z === b.z;
 export const center = (n) => Math.round(n / 6) * 6;
@@ -339,6 +340,23 @@ function command(s, c) {
     const h = s.sites.find((a) => a.id === c.id);
     if (!h || h.kind === "mill")
         return "Select a structure";
+    if (c.type === "schedule") {
+        if (!schedules.includes(c.schedule))
+            return "Unknown work order";
+        if (complete(h))
+            return "Already complete";
+        if (claimed(s, h))
+            return "Crew already assigned";
+        if (c.schedule === "Next")
+            for (const job of s.sites)
+                if (job.schedule === "Next")
+                    delete job.schedule;
+        if (c.schedule === "Normal")
+            delete h.schedule;
+        else
+            h.schedule = c.schedule;
+        return "";
+    }
     if (c.type === "tradeRoute") {
         if (h.kind !== "market" || !complete(h))
             return "Choose a finished market";
@@ -496,8 +514,22 @@ export function capacity(s) {
 function claimed(s, h) {
     return s.workers.some((a) => a.job === h.id);
 }
-function project(s) {
-    return s.sites.find((h) => !complete(h) && !claimed(s, h) && reachable(s, h));
+// Never rearrange sites or interrupt a trip. A marked job keeps its
+// place while cut off and leaves other reachable projects free to start.
+function project(s, onlyNext = false) {
+    let normal;
+    for (const h of s.sites) {
+        if (complete(h) ||
+            h.schedule === "Hold" ||
+            ((onlyNext || normal) && h.schedule !== "Next") ||
+            claimed(s, h) ||
+            !reachable(s, h))
+            continue;
+        if (h.schedule === "Next")
+            return h;
+        normal = h;
+    }
+    return normal;
 }
 function service(s, kind) {
     const quarryRoom = s.stone +
@@ -556,6 +588,7 @@ function supplier(s, w, h) {
 function take(s, w, h) {
     w.job = h.id;
     if (!complete(h)) {
+        delete h.schedule;
         if (h.upgrade) {
             phase(w, "Collecting stone");
             return;
@@ -589,7 +622,8 @@ function dispatch(s) {
             continue;
         const h = w.priority === "Build"
             ? project(s)
-            : service(s, w.priority === "Harvest" ? "farm" : "market");
+            : (project(s, true) ??
+                service(s, w.priority === "Harvest" ? "farm" : "market"));
         if (h)
             take(s, w, h);
     }
@@ -970,7 +1004,14 @@ export function restore(raw) {
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");
     }
+    let nextJobs = 0;
     for (const h of s.sites) {
+        if (h.schedule !== undefined &&
+            ((h.schedule !== "Next" && h.schedule !== "Hold") ||
+                complete(h) ||
+                claimed(s, h) ||
+                (h.schedule === "Next" && ++nextJobs > 1)))
+            throw Error("Invalid work order");
         h.ready ??= s.tick;
         h.output ??= 0;
         h.stock ??= 0;
@@ -1023,14 +1064,21 @@ export function restore(raw) {
     return s;
 }
 export class LocalTransport {
-    pending;
+    queue = [];
+    get pending() {
+        return this.queue[0];
+    }
+    // Local input timestamps refer to the next unsimulated tick. Spread bursts
+    // over consecutive ticks so each accepted command can replay independently.
     send(c) {
-        if (!this.pending)
-            this.pending = structuredClone(c);
+        if (this.pending && c.tick !== this.pending.tick)
+            throw Error("Out of sequence");
+        this.queue.push(structuredClone({ ...c, tick: c.tick + this.queue.length }));
     }
     advance(s) {
         const error = step(s, this.pending);
-        this.pending = undefined;
+        if (this.pending)
+            this.queue.shift();
         return error;
     }
 }

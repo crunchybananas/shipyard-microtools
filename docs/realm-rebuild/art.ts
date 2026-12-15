@@ -741,7 +741,7 @@ function makeYards() {
     }
     save(narrow ? "setLine" : "setLot");
   }
-  for (const c of [linen, 0xe19e2d, 0xb53a26, 0x387f77]) {
+  for (const c of [linen, 0xe19e2d, 0xb53a26, 0x387f77, 0x7653a4, 0x33c8dc]) {
     box(0, 0, 0, 0.094, 1.68, 0.094, wood);
     cone(0, 1.68, 0, 0.088, 0.133, sap, 7);
     beam([-0.12, 1.53, 0], [0.64, 1.53, 0], 0.06, wood);
@@ -924,13 +924,18 @@ function yard(s: State, h: State["sites"][number], angle: number) {
   }
   if (!h.repair) fit(narrow ? "setLine" : "setLot", 0, 0);
   if (!h.work) {
-    const flag = !reachable(s, h)
-      ? 0xb53a26
-      : !job
-        ? linen
-        : job.phase === "Delivering"
-          ? 0x387f77
-          : 0xe19e2d;
+    const flag =
+      h.schedule === "Hold"
+        ? 0x7653a4
+        : !reachable(s, h)
+          ? 0xb53a26
+          : h.schedule === "Next"
+            ? 0x33c8dc
+            : !job
+              ? linen
+              : job.phase === "Delivering"
+                ? 0x387f77
+                : 0xe19e2d;
     fit("marker" + flag, narrow ? -2.51 : -2.33, narrow ? 0.54 : 2.25);
   }
   if (!h.work && job?.phase !== "Building" && job?.phase !== "Delivering")
