@@ -1,3 +1,4 @@
+import { firstMarket, localStall, delivery, outcome, waiting, } from "./trade-watch.js";
 import { Traffic, gatePins } from "./traffic.js";
 import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
@@ -23,6 +24,7 @@ let returnGate;
 let screened;
 const freeView = new ForegroundFade();
 function reset() {
+    stopShow();
     returnGate = undefined;
     traffic = false;
     priorView = undefined;
@@ -37,8 +39,69 @@ function reset() {
     }
 }
 let target;
+let queuedSale;
+let showing;
+function pace(value) {
+    speed = value;
+    $("speed").textContent = value + "×";
+}
+function stopShow() {
+    queuedSale = undefined;
+    if (showing?.previousSpeed)
+        pace(showing.previousSpeed);
+    showing = undefined;
+}
+$("watch").onclick = () => {
+    if (queuedSale !== undefined) {
+        stopShow();
+        return;
+    }
+    queuedSale = selected;
+    until = 0;
+};
+function saleFrame(now) {
+    if (showing) {
+        const { trip, finished } = showing;
+        if (finished) {
+            if (now >= finished)
+                back();
+            return;
+        }
+        const result = outcome(s, trip);
+        if (result === "lost") {
+            back();
+            note("Delivery interrupted");
+            return;
+        }
+        if (result === "paid") {
+            showing.finished = now + 2100;
+            until = 0;
+        }
+        return;
+    }
+    if (queuedSale === undefined)
+        return;
+    if (roster.open ||
+        grainBook.open ||
+        wallBook.open ||
+        accessBook.open ||
+        !s.sites.some((h) => localStall(h) && (!queuedSale || h.id === queuedSale))) {
+        stopShow();
+        return;
+    }
+    const trip = delivery(s, queuedSale);
+    if (!trip)
+        return;
+    const view = { ...cam }, previousSpeed = speed, stall = queuedSale;
+    track(trip.worker);
+    if (!target)
+        return;
+    showing = { trip, view, previousSpeed, stall };
+    pace(1);
+}
 reset();
 function overview() {
+    stopShow();
     returnGate = undefined;
     traffic = false;
     priorView = undefined;
@@ -278,6 +341,7 @@ function watchSection() {
     };
 }
 function clear() {
+    stopShow();
     if (follow || priorView)
         target = undefined;
     returnGate = undefined;
@@ -349,6 +413,13 @@ $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 function back() {
+    if (showing) {
+        const { view, stall } = showing;
+        clear();
+        target = view;
+        selected = stall;
+        return;
+    }
     const entry = returnGate;
     if (foundingView)
         target = foundingView;
@@ -381,8 +452,9 @@ $("ride").onclick = () => {
     returnGate = entry;
 };
 $("speed").onclick = () => {
-    speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
-    $("speed").textContent = speed + "×";
+    if (showing)
+        showing.previousSpeed = undefined;
+    pace(speed === 1 ? 3 : speed === 3 ? 6 : 1);
 };
 $("place").onclick = () => {
     if (street) {
@@ -600,6 +672,7 @@ musicButton.onclick = () => {
     showAudio();
 };
 function zoom(k) {
+    stopShow();
     target = undefined;
     cam.dist = Math.min(124, Math.max(4.1, cam.dist * k));
 }
@@ -622,6 +695,7 @@ canvas.onpointermove = (e) => {
     const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY;
     if (!drag && Math.hypot(dx, dy) < 4)
         return;
+    stopShow();
     target = undefined;
     drag = true;
     const other = [...points.values()].find((a) => a !== p);
@@ -1219,6 +1293,10 @@ function ui(now) {
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone");
     const visible = {
+        watch: !street &&
+            !mode &&
+            !follow &&
+            (queuedSale !== undefined || (h ? localStall(h) : firstMarket(s))),
         found: s.next === 3 && !bus.pending && !street && !mode && !selected && !follow,
         place: !!mode || !!street,
         plaza: !!street,
@@ -1279,7 +1357,14 @@ function ui(now) {
                             false;
         visible.cancel = false;
     }
-    $("cancel").textContent = returnGate ? "Back to gate" : "Back";
+    $("watch").textContent =
+        queuedSale !== undefined ? "Stop watch" : "Watch sale";
+    $("watch").setAttribute("aria-pressed", String(queuedSale !== undefined));
+    $("cancel").textContent = showing
+        ? "Return"
+        : returnGate
+            ? "Back to gate"
+            : "Back";
     $("traffic").textContent = traffic ? "Close-up" : "Traffic";
     for (const [id, v] of Object.entries(visible))
         $(id).hidden = !v;
@@ -1864,6 +1949,22 @@ function ui(now) {
             .filter(Boolean)
             .join(" · ");
     }
+    $("status").parentElement.classList.toggle("earned", !!showing?.finished);
+    if (queuedSale !== undefined && now >= until)
+        $("hint").textContent = waiting(s, queuedSale);
+    if (showing && now >= until) {
+        const carrier = s.workers.find((w) => w.id === showing.trip.worker);
+        $("status").textContent =
+            carrier.name +
+                (showing.finished
+                    ? " · +3 crowns"
+                    : carrier.phase === "Trading"
+                        ? " · At the counter"
+                        : " · Mill to market");
+        $("hint").textContent = showing.finished
+            ? "2 grain sold · " + s.coins + " crowns in town"
+            : "2 grain for 3 crowns · " + speed + "×";
+    }
     if (layout && mode) {
         const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
         if (key !== layoutKey) {
@@ -2022,7 +2123,11 @@ function ui(now) {
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
-    if (returnGate && tracking && target && follow && cam.dist < 10) {
+    if ((returnGate || (showing && !showing.finished)) &&
+        tracking &&
+        target &&
+        follow &&
+        cam.dist < 10) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         screened = laneCutaway(s, p, pointerRay(innerWidth / 2, innerHeight / 2).eye);
     }
@@ -2045,7 +2150,7 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
     return list;
 }
 const { styles, stalls, ...icons } = buildingIcons();
@@ -2136,7 +2241,8 @@ function frame(now) {
         acc -= 1000 / hz;
     }
     people = crowd.update(s, elapsed, (acc * hz) / 1000);
-    if (follow && tracking) {
+    saleFrame(now);
+    if (follow && tracking && !showing?.finished) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         if (target) {
             target.x = p.x;
@@ -2155,7 +2261,9 @@ function frame(now) {
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft, screened, screened === freeView.hidden);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow && !showing?.finished
+        ? people[s.workers.findIndex((w) => w.id === follow)]
+        : undefined, draft, screened, screened === freeView.hidden);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

@@ -27,6 +27,16 @@ Before placing your first order, choose **Town plan**. The plan reserves an open
 
 Run `node quarter.mjs --shot --film` with the local server running to test the opening screen, build, refresh and reload on desktop and three emulated touch layouts. The desktop run waits for the sale of grain. The touch runs edit the draft and reload during construction. The simulation suite follows the crew to seven workers with repeated restores.
 
+### Watch a grain sale
+
+[The first delivery in play](sale.webm) · [Through the gate](sale-gate.jpg) · [Payment](sale-counter.jpg) · [On a phone](sale-phone.jpg)
+
+Choose **Watch sale** as soon as the district is ordered, then tap the speed button twice to watch construction at 6×. The camera waits for a worker to pick up two grain and follows them to the counter at 1×. A gold ring and dots mark the worker and remaining route. The +3 appears only when the receiving market records payment. After the handoff, the camera returns and your earlier speed resumes. If you change speed during the close-up, your choice sticks.
+
+Use **Stop watch** while waiting or **Return** during the trip to cancel. Dragging or zooming gives you manual camera control. To watch another sale, select a local market and choose **Watch sale**. The watch is local to this view and ends on reload. Export trips and bakehouses have their own trade cycles and do not offer this close-up.
+
+Run `node sale.mjs --film --shot` to record the desktop run from the opening screen. The test also loads a town under construction at three touch sizes, checks cancellation and speed overrides and compares the resulting saves with simulation replay.
+
 ## Street-level orbit
 
 [Street view across the crofts](street-orbit.jpg)

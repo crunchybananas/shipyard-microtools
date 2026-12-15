@@ -1,3 +1,11 @@
+import {
+  firstMarket,
+  localStall,
+  delivery,
+  outcome,
+  type Trip,
+  waiting,
+} from "./trade-watch.js";
 import { Traffic, gatePins } from "./traffic.js";
 import {
   checkpoint,
@@ -126,6 +134,7 @@ let returnGate:
 let screened: Set<number> | undefined;
 const freeView = new ForegroundFade();
 function reset() {
+  stopShow();
   returnGate = undefined;
   traffic = false;
   priorView = undefined;
@@ -140,8 +149,77 @@ function reset() {
   }
 }
 let target: typeof cam | undefined;
+let queuedSale: number | undefined;
+let showing:
+  | {
+      trip: Trip;
+      view: typeof cam;
+      previousSpeed?: number;
+      finished?: number;
+      stall: number;
+    }
+  | undefined;
+function pace(value: number) {
+  speed = value;
+  $("speed").textContent = value + "×";
+}
+function stopShow() {
+  queuedSale = undefined;
+  if (showing?.previousSpeed) pace(showing.previousSpeed);
+  showing = undefined;
+}
+$("watch").onclick = () => {
+  if (queuedSale !== undefined) {
+    stopShow();
+    return;
+  }
+  queuedSale = selected;
+  until = 0;
+};
+function saleFrame(now: number) {
+  if (showing) {
+    const { trip, finished } = showing;
+    if (finished) {
+      if (now >= finished) back();
+      return;
+    }
+    const result = outcome(s, trip);
+    if (result === "lost") {
+      back();
+      note("Delivery interrupted");
+      return;
+    }
+    if (result === "paid") {
+      showing.finished = now + 2100;
+      until = 0;
+    }
+    return;
+  }
+  if (queuedSale === undefined) return;
+  if (
+    roster.open ||
+    grainBook.open ||
+    wallBook.open ||
+    accessBook.open ||
+    !s.sites.some((h) => localStall(h) && (!queuedSale || h.id === queuedSale))
+  ) {
+    stopShow();
+    return;
+  }
+  const trip = delivery(s, queuedSale);
+  if (!trip) return;
+  const view = { ...cam },
+    previousSpeed = speed,
+    stall = queuedSale;
+  track(trip.worker);
+  if (!target) return;
+  showing = { trip, view, previousSpeed, stall };
+  pace(1);
+}
+
 reset();
 function overview() {
+  stopShow();
   returnGate = undefined;
   traffic = false;
   priorView = undefined;
@@ -401,6 +479,7 @@ function watchSection() {
   };
 }
 function clear() {
+  stopShow();
   if (follow || priorView) target = undefined;
   returnGate = undefined;
   traffic = false;
@@ -468,6 +547,13 @@ $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 function back() {
+  if (showing) {
+    const { view, stall } = showing;
+    clear();
+    target = view;
+    selected = stall;
+    return;
+  }
   const entry = returnGate;
   if (foundingView) target = foundingView;
   clear();
@@ -494,8 +580,8 @@ $("ride").onclick = () => {
   returnGate = entry;
 };
 $("speed").onclick = () => {
-  speed = speed === 1 ? 3 : speed === 3 ? 6 : 1;
-  $("speed").textContent = speed + "×";
+  if (showing) showing.previousSpeed = undefined;
+  pace(speed === 1 ? 3 : speed === 3 ? 6 : 1);
 };
 $("place").onclick = () => {
   if (street) {
@@ -710,6 +796,7 @@ musicButton.onclick = () => {
   showAudio();
 };
 function zoom(k: number) {
+  stopShow();
   target = undefined;
   cam.dist = Math.min(124, Math.max(4.1, cam.dist * k));
 }
@@ -731,6 +818,7 @@ canvas.onpointermove = (e) => {
   const dx = e.clientX - p.clientX,
     dy = e.clientY - p.clientY;
   if (!drag && Math.hypot(dx, dy) < 4) return;
+  stopShow();
   target = undefined;
   drag = true;
   const other = [...points.values()].find((a) => a !== p);
@@ -1349,6 +1437,11 @@ function ui(now: number) {
         a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone",
     );
   const visible = {
+    watch:
+      !street &&
+      !mode &&
+      !follow &&
+      (queuedSale !== undefined || (h ? localStall(h) : firstMarket(s))),
     found:
       s.next === 3 && !bus.pending && !street && !mode && !selected && !follow,
     place: !!mode || !!street,
@@ -1415,7 +1508,14 @@ function ui(now: number) {
         false;
     visible.cancel = false;
   }
-  $("cancel").textContent = returnGate ? "Back to gate" : "Back";
+  $("watch").textContent =
+    queuedSale !== undefined ? "Stop watch" : "Watch sale";
+  $("watch").setAttribute("aria-pressed", String(queuedSale !== undefined));
+  $("cancel").textContent = showing
+    ? "Return"
+    : returnGate
+      ? "Back to gate"
+      : "Back";
   $("traffic").textContent = traffic ? "Close-up" : "Traffic";
   for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
   $("masonry").disabled = !s.stone || !!bus.pending;
@@ -2006,6 +2106,22 @@ function ui(now: number) {
       .filter(Boolean)
       .join(" · ");
   }
+  $("status").parentElement!.classList.toggle("earned", !!showing?.finished);
+  if (queuedSale !== undefined && now >= until)
+    $("hint").textContent = waiting(s, queuedSale);
+  if (showing && now >= until) {
+    const carrier = s.workers.find((w) => w.id === showing!.trip.worker)!;
+    $("status").textContent =
+      carrier.name +
+      (showing.finished
+        ? " · +3 crowns"
+        : carrier.phase === "Trading"
+          ? " · At the counter"
+          : " · Mill to market");
+    $("hint").textContent = showing.finished
+      ? "2 grain sold · " + s.coins + " crowns in town"
+      : "2 grain for 3 crowns · " + speed + "×";
+  }
   if (layout && mode) {
     const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
     if (key !== layoutKey) {
@@ -2189,7 +2305,13 @@ function ui(now: number) {
           cam.dist < 29
         ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
         : undefined;
-  if (returnGate && tracking && target && follow && cam.dist < 10) {
+  if (
+    (returnGate || (showing && !showing.finished)) &&
+    tracking &&
+    target &&
+    follow &&
+    cam.dist < 10
+  ) {
     const p = people[s.workers.findIndex((w) => w.id === follow)];
     screened = laneCutaway(
       s,
@@ -2235,7 +2357,7 @@ function ui(now: number) {
     passage,
     daylight(s.tick, look).day < 0.72,
     people,
-    follow,
+    showing?.finished ? 0 : follow,
     (acc * hz) / 1000,
     trace,
     layout ? report?.cut : undefined,
@@ -2335,7 +2457,8 @@ function frame(now: number) {
     acc -= 1000 / hz;
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
-  if (follow && tracking) {
+  saleFrame(now);
+  if (follow && tracking && !showing?.finished) {
     const p = people[s.workers.findIndex((w) => w.id === follow)];
     if (target) {
       target.x = p.x;
@@ -2360,7 +2483,9 @@ function frame(now: number) {
     guide,
     look,
     people,
-    follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined,
+    follow && !showing?.finished
+      ? people[s.workers.findIndex((w) => w.id === follow)]
+      : undefined,
     draft,
     screened,
     screened === freeView.hidden,

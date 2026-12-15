@@ -5238,3 +5238,34 @@ await import("./sightlines.mjs");
     "Market district, editable perimeter, saved construction, crew growth and plaza budget passed",
   );
 }
+
+{
+  const { Layout } = await import("./build/layout.js");
+  const { delivery, outcome, firstMarket, waiting } =
+    await import("./build/trade-watch.js");
+  const l = new Layout(),
+    s = initial();
+  l.marketQuarter();
+  assert.equal(firstMarket(s), false);
+  step(s, { type: "build", tick: 0, plans: l.plans(s) });
+  assert.equal(firstMarket(s), true);
+  assert.match(waiting(s, 0), /open/);
+  while (!delivery(s) && s.tick < 1900) step(s);
+  const trip = delivery(s);
+  assert.ok(trip);
+  assert.equal(delivery(s, 1000), undefined);
+  assert.deepEqual(delivery(s, trip.market), trip);
+  const copy = restore(JSON.stringify(s));
+  assert.equal(step(copy, { type: "toggle", id: 3, tick: copy.tick }), "");
+  while (copy.tick < 1700 && outcome(copy, trip) === "moving") step(copy);
+  assert.equal(outcome(copy, trip), "lost");
+  assert.equal(copy.coins, 0);
+  while (s.tick < 1700 && outcome(s, trip) === "moving") step(s);
+  assert.equal(outcome(s, trip), "paid");
+  assert.equal(s.coins, 3);
+  assert.equal(firstMarket(s), false);
+  assert.equal(outcome(restore(JSON.stringify(s)), trip), "paid");
+  console.log(
+    "First watched sale, interrupted gate trip, restored receipt and exact payment passed",
+  );
+}
