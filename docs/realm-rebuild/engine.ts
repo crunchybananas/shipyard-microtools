@@ -1181,6 +1181,24 @@ export const instances: {
   galleryY?: number;
   coat?: [number, number];
 }[] = [];
+// Only pose() writes these uniforms. Consecutive pieces of a building
+// often differ just in placement. Keep the actual scalar values, not
+// references to the reusable instance records.
+const lastPose = {
+  subject: -1,
+  preview: undefined as boolean | "gate" | undefined,
+  growth: NaN,
+  reaped: NaN,
+  hinge: NaN,
+  bend: NaN,
+  swing: NaN,
+  pivot: NaN,
+  lift: NaN,
+  x: NaN,
+  z: NaN,
+  angle: NaN,
+  limit: NaN,
+};
 function pose(
   x = 0,
   z = 0,
@@ -1198,15 +1216,46 @@ function pose(
   actor = false,
   coat?: [number, number],
 ) {
-  gl.uniform1i(loc("subject"), focus ? 1 : actor ? 2 : 0);
-  gl.uniform1i(loc("preview"), Number(!!preview));
-  gl.uniform1i(loc("gatePreview"), Number(preview === "gate"));
-  gl.uniform2f(loc("growth"), growth, reaped);
-  if (coat) gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
-  else gl.uniform3f(loc("hinge"), Math.cos(bend), Math.sin(bend), hinge);
-  gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
-  gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
-  gl.uniform1f(loc("cutoff"), limit);
+  const old = lastPose,
+    subject = focus ? 1 : actor ? 2 : 0;
+  if (subject !== old.subject) {
+    gl.uniform1i(loc("subject"), subject);
+    old.subject = subject;
+  }
+  if (preview !== old.preview) {
+    gl.uniform1i(loc("preview"), Number(!!preview));
+    gl.uniform1i(loc("gatePreview"), Number(preview === "gate"));
+    old.preview = preview;
+  }
+  if (growth !== old.growth || reaped !== old.reaped) {
+    gl.uniform2f(loc("growth"), growth, reaped);
+    old.growth = growth;
+    old.reaped = reaped;
+  }
+  if (coat) {
+    gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
+    old.hinge = NaN;
+  } else if (hinge !== old.hinge || bend !== old.bend) {
+    gl.uniform3f(loc("hinge"), Math.cos(bend), Math.sin(bend), hinge);
+    old.hinge = hinge;
+    old.bend = bend;
+  }
+  if (swing !== old.swing || pivot !== old.pivot || lift !== old.lift) {
+    gl.uniform4f(loc("joint"), Math.cos(swing), Math.sin(swing), pivot, lift);
+    old.swing = swing;
+    old.pivot = pivot;
+    old.lift = lift;
+  }
+  if (x !== old.x || z !== old.z || angle !== old.angle) {
+    gl.uniform4f(loc("placement"), x, z, Math.cos(angle), Math.sin(angle));
+    old.x = x;
+    old.z = z;
+    old.angle = angle;
+  }
+  if (limit !== old.limit) {
+    gl.uniform1f(loc("cutoff"), limit);
+    old.limit = limit;
+  }
 }
 function drawAll(meshes: Mesh[], shadow = false, contact = false) {
   pose();

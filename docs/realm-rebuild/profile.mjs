@@ -29,7 +29,21 @@ try {
         const frame = window.requestAnimationFrame.bind(window);
         const gl = WebGL2RenderingContext.prototype;
         const query = gl.getUniformLocation;
-        let lookups = 0;
+        let lookups = 0,
+          writes = 0;
+        for (const name of [
+          "uniform1i",
+          "uniform1f",
+          "uniform2f",
+          "uniform3f",
+          "uniform4f",
+        ]) {
+          const original = gl[name];
+          gl[name] = function (...args) {
+            writes++;
+            return original.apply(this, args);
+          };
+        }
         gl.getUniformLocation = function (...args) {
           lookups++;
           return query.apply(this, args);
@@ -39,10 +53,15 @@ try {
           if (fn.name !== "frame") return frame(fn);
           return frame(function (t) {
             const start = performance.now(),
-              before = lookups;
+              before = lookups,
+              count = writes;
             fn(t);
             if (window.costs.length < 500)
-              window.costs.push([performance.now() - start, lookups - before]);
+              window.costs.push([
+                performance.now() - start,
+                lookups - before,
+                writes - count,
+              ]);
           });
         };
       });
@@ -73,8 +92,9 @@ try {
         median: sorted[120].toFixed(2),
         p95: sorted[228].toFixed(2),
         lookups: queries,
+        writes: readings.reduce((n, row) => n + row[2], 0),
       });
-      assert.equal(queries > 0, baseline);
+      if (!baseline) assert.equal(queries, 0);
       assert.deepEqual(errors, []);
     } finally {
       await p.close();

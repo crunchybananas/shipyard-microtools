@@ -363,6 +363,7 @@ try {
       });
     }
   }
+  await p.close();
   if (errors.length) throw errors[0];
 } finally {
   await b.close();
