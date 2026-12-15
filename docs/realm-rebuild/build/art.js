@@ -2,7 +2,7 @@ import { lookouts, posts, closed } from "./trace.js";
 import { planting } from "./flora.js";
 import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
-import { height, deck } from "./terrain.js";
+import { height, deck, channel } from "./terrain.js";
 import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { edge, reachable, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
@@ -62,7 +62,6 @@ function flush(m) {
 export const land = new Mesh(), moving = new Mesh();
 export const flora = [];
 export function landscape() {
-    quad([-210, -0.55, -210], [-210, -0.55, 210], [210, -0.55, 210], [210, -0.55, -210], -1);
     // A shared normal at each sample keeps slopes continuous. Preserve the
     // same diagonal as groundAt() for the trees, flower beds and river edge.
     const column = (x) => Array.from({ length: 133 }, (_, i) => {
@@ -281,6 +280,8 @@ export function landscape() {
                 beam(tip, [tip[0] + dx * 0.04, tip[1] + 0.22, tip[2] + dz * 0.04], 0.058, 0x75411e);
         }
     }
+    for (const patch of channel)
+        quad(...patch, -1);
     flush(land);
 }
 // Reuse the bevelled timber frame. Fit each district style with its own

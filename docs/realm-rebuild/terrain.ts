@@ -50,3 +50,66 @@ export function deck(z: number) {
   const t = (-10 - z) / 22;
   return 0.18 * t + 1.18 * Math.sin(t * Math.PI);
 }
+
+// These ribbons follow the same center line as the sampled terrain. Each
+// side extends past the wet bank to cover interpolation between samples.
+export const waterLevel = -0.55;
+type Corner = [number, number, number];
+function bank(x: number, sign: number): Corner {
+  return [x, waterLevel, -24 - 5 * Math.sin(x * 0.12) + sign * 10];
+}
+export const channel = Array.from({ length: 36 }, (_, i) => {
+  const x = -72 + 4 * i;
+  return [bank(x, -1), bank(x, 1), bank(x + 4, 1), bank(x + 4, -1)] as const;
+});
+
+// Bound reflection work by the visible part of the channel. A patch that
+// straddles the near plane gets the full buffer to avoid perspective seams.
+export function riverWindow(
+  view: { eye: Corner; R: Corner; U: Corner; F: Corner },
+  aspect: number,
+  near: number,
+) {
+  const { eye, R, U, F } = view;
+  let left = 1,
+    bottom = 1,
+    right = 0,
+    top = 0;
+  for (const patch of channel) {
+    let a = 1,
+      b = 1,
+      c = 0,
+      d = 0,
+      min = Infinity,
+      max = -Infinity;
+    for (const p of patch) {
+      const x = p[0] - eye[0],
+        y = p[1] - eye[1],
+        z = p[2] - eye[2];
+      const depth = x * F[0] + y * F[1] + z * F[2];
+      const k = 1.05 / Math.max(0.001, depth);
+      const u = 0.5 + (k * (x * R[0] + y * R[1] + z * R[2])) / aspect;
+      const v = 0.5 + k * (x * U[0] + y * U[1] + z * U[2]);
+      min = Math.min(min, depth);
+      max = Math.max(max, depth);
+      a = Math.min(a, u);
+      b = Math.min(b, v);
+      c = Math.max(c, u);
+      d = Math.max(d, v);
+    }
+    if (max < near || c <= 0 || d <= 0 || a >= 1 || b >= 1) continue;
+    if (min <= near) return [0, 0, 1, 1];
+    left = Math.min(left, a);
+    bottom = Math.min(bottom, b);
+    right = Math.max(right, c);
+    top = Math.max(top, d);
+  }
+  if (right <= left || top <= bottom) return;
+  // Include tap offsets from both noise fields and the linear filter.
+  return [
+    Math.max(0, left - 0.016),
+    Math.max(0, bottom - 0.04),
+    Math.min(1, right + 0.016),
+    Math.min(1, top + 0.04),
+  ];
+}

@@ -108,6 +108,14 @@ The local seed in `flora.ts` places firs, maples, birches, meadow grass, wild oa
 
 Run `node valley.mjs` to check the landscape at four camera positions, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. The triangle count for shared templates excludes repeated instances. The test reports both counts separately.
 
+## River crossing
+
+Choose **Bridge** to see the road to the toll station. The river now mirrors the live scene, including lanterns, couriers, tree movement and player buildings. The reflected camera renders at 768 × 480 into a separate buffer clipped to the visible stretch of water. Surface ripples distort this image, with shallows at the bank and small wakes behind the piers. The water level is fixed. Waves are visual and do not affect crossing times. Nearby tree crowns fade as the camera passes through them. Their shadows and reflections remain.
+
+[Bridge overview](crossing.jpg) · [Downstream](current.jpg) · [Dusk](afterglow.jpg) · [After dark](lamplight.jpg)
+
+Run `node river.mjs --shot` for the four 1080p views in Chrome with browser frame timing and WebGL error checks. The test opens the bridge using the on-screen control, then switches to a low fixed view for the three lighting conditions. The geometry tests in `npm test` sample the wet riverbed independently to check the water strip and the reflection bounds across 576 camera and aspect combinations.
+
 ## Measuring a full town
 
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.

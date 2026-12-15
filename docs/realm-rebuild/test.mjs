@@ -1120,3 +1120,81 @@ import { structure } from "./build/picking.js";
     "Picked both sides of a turret across the horizon, from above and parallel to the ground",
   );
 }
+
+import { channel, riverWindow, waterLevel } from "./build/terrain.js";
+{
+  let visible = 0,
+    skipped = 0,
+    clipped = 0,
+    tested = 0;
+  // Sample the actual wet ground independently of the reflection mesh.
+  const wet = [];
+  for (let x = -72; x <= 72; x += 0.5)
+    for (let z = -38; z <= -10; z += 0.5) {
+      if (groundAt(x, z) >= waterLevel) continue;
+      const patch =
+        channel[Math.min(channel.length - 1, Math.floor((x + 72) / 4))];
+      const f = (x - patch[0][0]) / 4;
+      const low = patch[0][2] * (1 - f) + patch[3][2] * f;
+      const high = patch[1][2] * (1 - f) + patch[2][2] * f;
+      assert.ok(z > low && z < high);
+      wet.push([x, z]);
+    }
+  for (const aspect of [390 / 844, 16 / 9])
+    for (const pitch of [0.16, 0.52, 1.38])
+      for (const dist of [6, 15, 43, 80])
+        for (let n = 0; n < 24; n++) {
+          const yaw = (Math.PI * n) / 12,
+            c = Math.cos(yaw),
+            s = Math.sin(yaw),
+            p = Math.sin(pitch),
+            q = Math.cos(pitch);
+          const targetZ = n % 3 === 0 ? 10 : n % 3 === 1 ? -18 : -31;
+          const eye = [
+            -13 + dist * s * q,
+            1.85 + dist * p,
+            targetZ + dist * c * q,
+          ];
+          const near = Math.min(6, dist * 0.22);
+          const box = riverWindow(
+            {
+              eye,
+              R: [c, 0, -s],
+              U: [-p * s, q, -p * c],
+              F: [-q * s, -p, -q * c],
+            },
+            aspect,
+            near,
+          );
+          if (!box) skipped++;
+          else if (box[0] > 0 || box[1] > 0 || box[2] < 1 || box[3] < 1)
+            clipped++;
+          tested++;
+          for (const [x, z] of wet) {
+            const forward = s * (x - eye[0]) + c * (z - eye[2]),
+              dy = waterLevel - eye[1];
+            const depth = -q * forward - p * dy;
+            if (depth < near) continue;
+            const u =
+              0.5 +
+              (1.05 * (c * (x - eye[0]) - s * (z - eye[2]))) / (depth * aspect);
+            const v = 0.5 + (1.05 * (q * dy - p * forward)) / depth;
+            if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+            assert.ok(
+              box && u >= box[0] && u <= box[2] && v >= box[1] && v <= box[3],
+            );
+            visible++;
+          }
+        }
+  assert.ok(visible > 100000 && skipped > 0 && clipped > 0);
+  console.log(
+    "River samples",
+    visible,
+    "in",
+    tested,
+    "views, reflection skipped",
+    skipped,
+    "cropped",
+    clipped,
+  );
+}

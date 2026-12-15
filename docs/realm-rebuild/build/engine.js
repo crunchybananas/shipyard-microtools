@@ -1,4 +1,4 @@
-import { deck } from "./terrain.js";
+import { deck, riverWindow, waterLevel } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
 import { edge, paved } from "./sim.js";
 import { height } from "./terrain.js";
@@ -47,10 +47,11 @@ layout(location=2) in vec3 c;
 layout(location=3) in vec4 root;
 layout(location=4) in vec4 style;
 out vec3 P,N,C;
+flat out float canopy;
 void main(){
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
- P=p;N=n;
+ P=p;N=n;canopy=1.;
  // Negative hinge identifies a coat. Flare the panels over the moving knees.
  if(hinge.z<0. && p.y<.645){
    float leg=mix(hinge.x,hinge.y,smoothstep(-.09,.09,p.x));
@@ -93,6 +94,15 @@ void main(){
      P.y-=cleared*(.19+h);
      C*=mix(.69,1.09,smoothstep(.01,.214,h));
    }else{
+     if(mode==0){
+       // Thin only crowns between the lens and the subject. Keep their
+       // shadows and reflections stable while the camera passes through.
+       vec3 center=root.xyz+vec3(0.,.64*root.w,0.)-eye;
+       float reach=dot(center,F);
+       float clearance=length(center-F*max(0.,reach))-.33*root.w;
+       float stop=max(nearPlane*2.4,3.);
+       canopy=max(smoothstep(.06,.74,clearance),smoothstep(stop,stop+1.8,reach));
+     }
      float sway=max(0.,p.y)*max(0.,p.y)*root.w*.013;
      P.xz+=vec2(.85,.33)*sway*wave;
    }
@@ -109,7 +119,10 @@ void main(){
 }`);
 shader(gl.FRAGMENT_SHADER, `
 in vec3 P,N,C;
+flat in float canopy;
 uniform highp sampler2DShadow tex;
+uniform highp sampler2D reflection;
+uniform vec2 frameSize;
 out vec4 frag;
 float hash(vec2 p){
  vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
@@ -144,11 +157,13 @@ void main(){
  }
  if(mode==3){frag=vec4(C,1);return;}
  if(P.y>cutoff)discard;
+ if(canopy<1.&&hash(floor(gl_FragCoord.xy))>=canopy)discard;
+ if(mode==5&&(P.y<-.549||C.r<0.))discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
  // Reveal just the sightline to a tracked worker. Keep a faint stipple to
  // preserve context when the camera looks through a gatehouse or a roof.
- if(watching.w>.5&&!inFocus&&P.y>watching.y-.82&&C.r<=1.){
+ if(mode==0&&watching.w>.5&&!inFocus&&P.y>watching.y-.82&&C.r<=1.){
    vec3 aim=watching.xyz-eye;
    float dist=dot(d,aim);
    if(dist>length(P-eye)+.035){
@@ -228,28 +243,38 @@ void main(){
  float flow=P.x-t*.64;
  float bank=8.-abs(bend)-.846/max(.22,min(1.,max(abs(P.x)-22.,abs(P.z-6.)-16.)*.3));
  float eddy=noise(vec2(flow*.46,bend*1.8));
- float ripple=noise(vec2(flow*1.63,bend*11.+eddy*3.+t*.33));
+ float ripples=noise(vec2(flow*1.84,bend*8.+eddy*2.4+t*.44));
+ float crossWave=noise(vec2(P.x*4.5-t*.58,P.z*3.+t*.34));
  float depth=smoothstep(-.32,4.7,bank+eddy-.5);
- vec3 pool=mix(vec3(.39,.68,.54),vec3(.035,.30,.37),depth);
- float fresnel=pow(1.-abs(d.y),3.);
- col=mix(pool,mist,fresnel*(.6+.4*eddy));
+ vec3 pool=mix(vec3(.4,.69,.56),vec3(.043,.31,.35),depth);
+ float fresnel=pow(1.-abs(d.y),2.);
+ vec2 wave=vec2(crossWave+.37*eddy-.685,ripples+.46*eddy-.73);
+ vec2 uv=gl_FragCoord.xy/frameSize+wave*vec2(.012,.032)*mix(.52,1.,depth);
+ vec3 reflected=texture(reflection,uv).rgb;
+ pool*=mix(vec3(.23,.31,.54),vec3(1.),day);
+ pool+=dusk*vec3(.14,.062,.023);
+ pool*=mix(vec3(.46,.62,.64),vec3(1.),sh);
+ float mirror=.23+.54*fresnel+.11*depth;
+ col=mix(pool,reflected*vec3(.92,.995,1.03),mirror);
  float lace=abs(bank+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
- col+=vec3(.45,.48,.4)*(1.-smoothstep(.04,.21,lace))*(.33+ripple*.65);
- col+=.085*(ripple-.5)+.05*(eddy-.5);
- col*=mix(vec3(.53,.68,.74),vec3(1.),sh);
- col+=sh*smoothstep(.76,.94,ripple)*(.12+1.65*pow(eddy,3.));
+ float foam=(1.-smoothstep(.04,.21,lace))*(.33+ripples*.65);
+ // Short wakes behind the two rows of stone piers.
+ vec2 pier=vec2(abs(P.x+16.)-1.41,mod(P.z+12.,4.)-2.);
+ float trail=abs(abs(pier.y)-(.34+.19*pier.x+.09*sin(14.*flow)));
+ float wake=(1.-smoothstep(.01,.135,trail))*(1.-smoothstep(.26,2.3,pier.x))*smoothstep(-.28,.25,pier.x);
+ foam+=wake*max(.0,ripples-.25)*smoothstep(-31.,-29.,P.z)*smoothstep(11.,13.,-P.z);
+ col+=(foam*vec3(.52,.57,.53)+.062*(ripples-.5)+.057*(eddy-.5))*(.23+.77*day);
+ vec3 normal=normalize(vec3(wave.x*.46,1.,wave.y*.53));
+ float spec=max(0.,dot(reflect(d,normal),L));
+ col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+1.1*pow(spec,280.));
  }
  float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
- if(C.r<0.){
-   col*=mix(vec3(.26,.34,.56),vec3(1.),day);
-   col+=dusk*vec3(.49,.13,.051)*(.44+grain*.31);
- }
  if(lampsOn>0.){
    vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
    float h=P.y-lamp.g*5.1;
    float intensity=lamp.r*lampsOn/(1.+h*h*.139);
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
-   col+=(albedo*.87+.23)*vec3(1.27,.66,.197)*intensity;
+   col+=(max(albedo,vec3(0.))*.87+.23)*vec3(1.27,.66,.197)*intensity;
    col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
    if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38)
     col=mix(col,vec3(1.22,.754,.291),lampsOn);
@@ -279,6 +304,25 @@ gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
 gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
 gl.drawBuffers([gl.NONE]);
 gl.readBuffer(gl.NONE);
+// A mirrored camera samples the same projection as the main view. Its
+// smaller color buffer is filtered and warped by the river's wave field.
+const riverFB = gl.createFramebuffer(), riverDepth = gl.createRenderbuffer(), riverColor = gl.createTexture();
+const rw = 768, rh = 480;
+gl.bindFramebuffer(gl.FRAMEBUFFER, riverFB);
+gl.bindTexture(gl.TEXTURE_2D, riverColor);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, rw, rh);
+for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR);
+for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, riverColor, 0);
+gl.bindRenderbuffer(gl.RENDERBUFFER, riverDepth);
+gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, rw, rh);
+gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, riverDepth);
+if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+    throw Error("River reflection buffer unavailable");
+gl.uniform1i(loc("reflection"), 3);
+gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 export class Mesh {
     buffer = gl.createBuffer();
     count = 0;
@@ -532,17 +576,44 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch)
         canvas.width = w;
         canvas.height = h;
     }
-    for (const [k, v] of Object.entries(basis()))
-        gl.uniform3fv(loc(k), v);
+    const view = basis();
+    gl.uniform2f(loc("frameSize"), w, h);
     gl.uniform1f(loc("aspect"), w / h);
-    gl.uniform1f(loc("nearPlane"), Math.min(6, cam.dist * 0.22));
+    const near = Math.min(6, cam.dist * 0.22);
+    gl.uniform1f(loc("nearPlane"), near);
     gl.uniform1f(loc("t"), time);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.viewport(0, 0, 2048, 2048);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(loc("mode"), 1);
     drawAll(meshes, true);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const bounds = riverWindow(view, w / h, near);
+    if (bounds) {
+        const [left, bottom, right, top] = bounds;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, riverFB);
+        const x = Math.floor(rw * left), y = Math.floor(rh * bottom);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(x, y, Math.ceil(rw * right) - x, Math.ceil(rh * top) - y);
+        gl.viewport(0, 0, rw, rh);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        for (const [k, v] of Object.entries(view))
+            gl.uniform3f(loc(k), v[0], -v[1] + (k === "eye" ? 2 * waterLevel : 0), v[2]);
+        gl.uniform1i(loc("mode"), 2);
+        sky.draw();
+        gl.uniform1i(loc("mode"), 5);
+        drawAll(meshes, true);
+        gl.disable(gl.SCISSOR_TEST);
+    }
+    for (const [k, v] of Object.entries(view))
+        gl.uniform3fv(loc(k), v);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, riverColor);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.bindTexture(gl.TEXTURE_2D, tex);
