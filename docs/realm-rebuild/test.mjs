@@ -5510,3 +5510,44 @@ await import("./sightlines.mjs");
     timings,
   );
 }
+
+{
+  const { avenueTown } = await import("./avenue-town.mjs");
+  const { unloading } = await import("./build/sim.js");
+  const s = avenueTown(true);
+  const copy = (s) => restore(JSON.stringify(s));
+  // This route used to continue past a newly released centre bay.
+  while (s.tick < 7556) step(s);
+  const w = s.workers.find((w) => w.name === "Aldwin");
+  assert.deepEqual(w.path, [
+    { x: -5, z: -4 },
+    { x: -4, z: -4 },
+  ]);
+  const suffix = w.path;
+  step(s);
+  assert.ok(unloading(w));
+  assert.deepEqual(w.path, []);
+  const old = structuredClone(s);
+  old.workers[w.id - 1].path = suffix;
+  const replay = copy(old);
+  assert.deepEqual(replay, s);
+  for (const path of [
+    [suffix[0]],
+    [suffix[1]],
+    [suffix[0], { x: -6, z: -4 }],
+  ]) {
+    old.workers[w.id - 1].path = path;
+    assert.throws(() => copy(old), /cart/);
+  }
+  const start = s.grain;
+  for (let i = 0; i < 500; i++) {
+    assert.deepEqual(copy(s), s);
+    step(s);
+    step(replay);
+    if (i === 15) assert.equal(s.grain, start + 6);
+  }
+  assert.deepEqual(replay, s);
+  console.log(
+    "Newly free mill bay, old route recovery, single credit and 500 consecutive saves passed",
+  );
+}

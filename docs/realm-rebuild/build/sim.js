@@ -1674,8 +1674,14 @@ function approachBay(s, w) {
 function deliverGrain(s, w) {
     if (!w.cart)
         return walk(s, w, [mill]);
-    if (!w.time && !approachBay(s, w))
-        return false;
+    if (!w.time) {
+        if (!approachBay(s, w))
+            return false;
+        // An earlier bay on the path may have freed up since dispatch.
+        // Once the hoist takes the load there is no remaining journey.
+        if (w.path.length)
+            w.path = [];
+    }
     return ++w.time >= unloadTicks;
 }
 function update(s, w) {
@@ -2353,6 +2359,19 @@ export function restore(raw) {
                             ].includes(w.phase)
                         : !["Returning bread", "Returning"].includes(w.phase)))))
             throw Error("Invalid bread delivery");
+        // Old saves can contain the unused end of an approach to another
+        // bay. Only discard a continuous route from a stopped cart to a
+        // different hoist. The checks below still validate the whole transfer.
+        if (unloading(w) && w.path.length) {
+            const here = position(w), goal = w.path.at(-1);
+            if (bays.some((b) => same(b, goal)) &&
+                !same(here, goal) &&
+                w.path.every((p, i) => {
+                    const prev = i ? w.path[i - 1] : here;
+                    return Math.abs(p.x - prev.x) + Math.abs(p.z - prev.z) === 1;
+                }))
+                w.path = [];
+        }
         if (![0, 2, 3, cartLoad].includes(w.cargo) ||
             (w.cargo === cartLoad && !w.cart) ||
             (unloading(w) &&

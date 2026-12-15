@@ -203,6 +203,8 @@ At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for 
 
 The first handcart fits three hoists at the mill. Drivers fetch carts and deliver to a free bay, with each hoist occupied for 16 ticks (0.8 seconds). Select the mill to check how many bays are in use. The worker panel shows who is unloading. A saved lift resumes with its load intact. Removing a croft during the lift sends its cargo back through the ordinary returns process.
 
+If a nearer bay becomes available on a cart's route, the driver stops there and drops the rest of the route. Earlier snapshots may still contain steps to the original bay during unloading. On load, the game discards those unused steps only if they form a continuous walk to another bay. The stopped position, cargo, job and unloading timer still have to pass validation.
+
 [Three simultaneous lifts](three-bays.jpg) · [Approach, transfer and reload](unloading.webm)
 
 Run `node unloading.mjs --shot --film` to follow the five-croft economy through its first simultaneous transfer at all three bays. The test loads an earlier snapshot from that run, sets daylight for visibility, moves the camera, saves during the lifts, reloads and compares the result to uninterrupted play. Run `blender -b -t 4 -P models/craft.py -- --hoist-only` to bake the mill fittings.
