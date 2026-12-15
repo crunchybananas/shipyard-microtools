@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--depot-only" in sys.argv and name not in ("depot","barnslider"):return
  if "--freight-only" in sys.argv and name not in ("carrier","cartbread"):return
  if "--dove-only" in sys.argv and not name.startswith("dove"):return
  if '--belfry-only' in sys.argv and name not in ('belfry','gatebell'):return
@@ -103,7 +104,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('belfry','gatebell','gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('depot','barnslider','belfry','gatebell','gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with output_mesh(name,len(m.loop_triangles)) as out:
@@ -1543,7 +1544,7 @@ for hp in [1,2]:
 
 # Shared joinery includes a local coordinate frame for each facade.
 full=not any(arg.endswith("-only") for arg in sys.argv)
-if full or "--oven-only" in sys.argv or "--tower-only" in sys.argv or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
+if full or "--depot-only" in sys.argv or "--oven-only" in sys.argv or "--tower-only" in sys.argv or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
     path=root/"joinery.py"
     exec(compile(path.read_text(), str(path), "exec"))
 if full or "--houses-only" in sys.argv or "--oven-only" in sys.argv:
@@ -1588,4 +1589,8 @@ if full or "--dove-only" in sys.argv:
 
 if full or "--freight-only" in sys.argv:
     path=root/"freight.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--depot-only" in sys.argv:
+    path=root/"depot.py"
     exec(compile(path.read_text(),str(path),"exec"))

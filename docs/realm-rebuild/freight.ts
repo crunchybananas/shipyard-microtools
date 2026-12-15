@@ -42,6 +42,26 @@ export function freightPose(age: number) {
     bed.y - driver.y,
     Math.hypot(driver.x - bed.x, driver.z - bed.z),
   );
-  const dissolve = Math.max(0, 1 - age / 8, 1 - (freightTicks - age) / 96);
+  const dissolve = Math.max(0, 1 - age / 8);
   return { bed, driver, distance, angle, pitch, dissolve };
+}
+
+export function ease(t: number) {
+  const f = Math.max(0, Math.min(1, t));
+  return f * f * (3 - 2 * f);
+}
+export function receiving(
+  tick: number,
+  loads: ReadonlyArray<{ tick: number }>,
+) {
+  // If the next carrier is on the apron, hold the same pair of doors open.
+  let open = 0;
+  for (const load of loads) {
+    const age = tick - load.tick;
+    open = Math.max(
+      open,
+      ease((age - 1221) / 31) * ease((freightTicks - age) / 23),
+    );
+  }
+  return open;
 }

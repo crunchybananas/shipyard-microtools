@@ -69,6 +69,7 @@ export function planting(seed = 8321) {
     const a = random() * turn;
     const y = groundAt(x, z);
     if (!group.ground) {
+      if (x > 80 && x < 101 && z > -39 && z < -26) return;
       if (bareRock(x, z) || passDistance(x, z) < 2.25) return;
       // Keep the exposed verge low through the bends above the water.
       if (x > 19 && x < 37 && z > passAt(x) && z < passAt(x) + 7) return;
@@ -645,6 +646,25 @@ export function planting(seed = 8321) {
         range(-0.11, 0.14),
       );
     }
+  }
+  // Small windbreak around the receiving bay. Leave the doors and dock open.
+  for (let j = 0; j < 440; j++) {
+    const x = range(79, 99),
+      z = range(-43, -27);
+    if (
+      passDistance(x, z) < 1.41 ||
+      groundAt(x, z) < 0.38 ||
+      (x > 87.9 && z > -36.1 && z < -28.8)
+    )
+      continue;
+    plant(
+      j % 21 === 0 ? heather : j % 14 === 0 ? fern : blades[j % 3],
+      x,
+      z,
+      range(0.52, 1.24),
+      range(0.63, 1.12),
+      range(-0.08, 0.057),
+    );
   }
   return stands;
 }

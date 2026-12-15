@@ -33,6 +33,19 @@ export function freightPose(age) {
     const bed = at(distance), driver = at(distance + shaftReach);
     const angle = Math.atan2(bed.x - driver.x, driver.z - bed.z);
     const pitch = Math.atan2(bed.y - driver.y, Math.hypot(driver.x - bed.x, driver.z - bed.z));
-    const dissolve = Math.max(0, 1 - age / 8, 1 - (freightTicks - age) / 96);
+    const dissolve = Math.max(0, 1 - age / 8);
     return { bed, driver, distance, angle, pitch, dissolve };
+}
+export function ease(t) {
+    const f = Math.max(0, Math.min(1, t));
+    return f * f * (3 - 2 * f);
+}
+export function receiving(tick, loads) {
+    // If the next carrier is on the apron, hold the same pair of doors open.
+    let open = 0;
+    for (const load of loads) {
+        const age = tick - load.tick;
+        open = Math.max(open, ease((age - 1221) / 31) * ease((freightTicks - age) / 23));
+    }
+    return open;
 }

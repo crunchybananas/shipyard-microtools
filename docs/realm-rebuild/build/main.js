@@ -1,4 +1,4 @@
-import { freightPose } from "./freight.js";
+import { freightPose, ease as approachEase } from "./freight.js";
 import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
 import { Itinerary, frameTrip, drawTrip, destination } from "./itinerary.js";
@@ -2362,10 +2362,14 @@ function ui(now) {
         const load = s.freight.find((f) => f.tick === cargoTick);
         if (load && now >= until) {
             $("status").textContent =
-                (load.bread ? "Fresh bread" : "Grain") + " · Eastern pass";
+                (load.bread ? "Fresh bread" : "Grain") +
+                    (s.tick - load.tick >= 1190 ? " · East granary" : " · Eastern pass");
             $("hint").textContent = "Bridge to return · Drag to leave the cart";
         }
-        frameSection(innerHeight * (innerHeight < 480 ? 0.29 : 0.36));
+        const arrive = approachEase((s.tick + (acc * hz) / 1000 - cargoTick - 1040) / 164);
+        frameSection(innerHeight *
+            ((innerHeight < 480 ? 0.29 : 0.36) +
+                arrive * (innerHeight < 480 ? 0.241 : 0.216)));
     }
     else if (follow && tracking) {
         // Leave space for feet and the selection ring above the action bar.
@@ -2520,11 +2524,27 @@ function frame(now) {
         const load = s.freight.find((f) => f.tick === cargoTick);
         if (!load) {
             $("vista").click();
-            note("Cargo has left the valley");
+            note("Delivered to the east granary");
         }
         else {
             const { driver, bed } = freightPose(s.tick + (acc * hz) / 1000 - load.tick);
-            const x = (driver.x + bed.x) / 2, z = (driver.z + bed.z) / 2;
+            const age = s.tick + (acc * hz) / 1000 - load.tick;
+            const arrive = approachEase((age - 1040) / 164);
+            const x = Math.min(90.62, (driver.x + bed.x) / 2), centerZ = Math.min(-32.48, (driver.z + bed.z) / 2), lead = target && innerWidth < innerHeight
+                ? approachEase((age - 1152) / 87) * 0.8
+                : 0, z = centerZ + (-32.48 - centerZ) * lead;
+            if (target && arrive > 0) {
+                const portrait = innerWidth < innerHeight;
+                target.yaw = 0.23 - (portrait ? 1.71 : 1.45) * arrive;
+                target.pitch = 0.31 - 0.127 * arrive;
+                const end = portrait
+                    ? Math.max(21, (10.1 * innerHeight) / innerWidth)
+                    : innerHeight < 480
+                        ? 22.2
+                        : 17.8;
+                const start = portrait ? 10 : 8.4;
+                target.dist = start + (end - start) * arrive;
+            }
             if (target) {
                 target.x = x;
                 target.z = z;
@@ -2564,7 +2584,7 @@ function frame(now) {
     audio?.update(s, cam, now / 1000, look);
     render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow && !showing?.finished
         ? people[s.workers.findIndex((w) => w.id === follow)]
-        : cargoTick !== undefined
+        : cargoTick !== undefined && s.tick - cargoTick < 1250
             ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
             : undefined, draft, screened, screened === freeView.hidden);
     if (arrival?.isConnected)

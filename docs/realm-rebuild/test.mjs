@@ -5874,3 +5874,56 @@ await import("./sightlines.mjs");
     "Cargo at the scales, 2,640 rolling poses, replay, expiry and sole courier payment passed",
   );
 }
+
+{
+  const { readFileSync } = await import("node:fs");
+  const { depot } = await import("./build/passroad.js");
+  const { receiving, freightPose } = await import("./build/freight.js");
+  const { freightTicks } = await import("./build/sim.js");
+  const halfWidth = (name) => {
+    const mesh = readFileSync(
+      new URL("./models/" + name + ".bin", import.meta.url),
+    );
+    assert.ok(mesh.length > 0 && mesh.length % 36 === 0);
+    let reach = 0;
+    for (let i = 0; i < mesh.length; i += 12)
+      reach = Math.max(reach, Math.abs(mesh.readInt16LE(i)) / 2048);
+    return reach;
+  };
+  assert.ok(halfWidth("depot") > 4);
+  const width = halfWidth("barnslider");
+  const axle = Math.max(
+    halfWidth("cartwheels"),
+    halfWidth("cartbread"),
+    halfWidth("cartgrain"),
+  );
+  const driverWidth = Math.max(0.36, halfWidth("carrier"));
+  const single = [{ tick: 0 }];
+  let crossings = 0;
+  for (let age = 1190; age <= freightTicks; age += 0.25) {
+    const { driver, bed, dissolve } = freightPose(age);
+    const open = receiving(age, single);
+    assert.equal(dissolve, 0);
+    assert.ok(open >= 0 && open <= 1);
+    for (const [point, extent] of [
+      [driver, driverWidth],
+      [bed, axle],
+    ]) {
+      if (Math.abs(point.x - depot.door) > 0.72) continue;
+      const room = 0.699 + 1.39 * open - width - Math.abs(point.z - depot.z);
+      assert.ok(room > extent + 0.13);
+      crossings++;
+    }
+    for (let gap = 36; gap <= 96; gap++) {
+      const both = receiving(age, [...single, { tick: gap }]);
+      assert.equal(both, Math.max(open, receiving(age - gap, single)));
+    }
+  }
+  assert.ok(crossings > 100);
+  assert.equal(receiving(freightTicks, single), 0);
+  assert.equal(receiving(freightTicks, [...single, { tick: 41 }]), 1);
+  console.log(
+    "Granary doors, driver, both loads, wheels and 61 convoy intervals passed",
+    crossings,
+  );
+}

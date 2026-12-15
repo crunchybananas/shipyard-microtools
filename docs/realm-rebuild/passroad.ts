@@ -53,7 +53,22 @@ export function passDistance(x: number, z: number) {
     return Infinity;
   return Math.hypot(Math.max(passStart - x, 0, x - passEnd), z - passAt(x));
 }
+export const depot = { x: 94.85, z: -32.46, y: 2.65, door: 91.6 };
 export function grade(x: number, z: number, natural: number) {
+  if (x > 87 && x < 103 && z > -41 && z < -24) {
+    // Cut a shelf beneath the receiving hall, leaving a natural rise at its rear.
+    const t = Math.max(
+      0,
+      Math.min(
+        1,
+        (Math.max(Math.abs(x - depot.x) - 4, Math.abs(z - depot.z) - 4) -
+          0.15) /
+          3.22,
+      ),
+    );
+    const base = Math.min(3.47, Math.max(0.7, passAt(x, 1))) - 0.087;
+    natural = base + (natural - base) * t * t * (3 - 2 * t);
+  }
   const distance = passDistance(x, z);
   if (distance > 4.7) return natural;
   const bed = passAt(x, 1) - 0.026 * Math.min(2, distance);

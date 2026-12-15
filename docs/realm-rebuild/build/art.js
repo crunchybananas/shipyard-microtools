@@ -1,5 +1,5 @@
-import { freightPose } from "./freight.js";
-import { passAt } from "./passroad.js";
+import { freightPose, receiving } from "./freight.js";
+import { passAt, depot } from "./passroad.js";
 import { crags } from "./crags.js";
 import { pigeon, roostAt } from "./birds.js";
 import { Wheels, pullAngle, sling } from "./cart.js";
@@ -302,6 +302,8 @@ const models = [
     "cartbed",
     "cartwheels",
     "cartgrain",
+    "depot",
+    "barnslider",
     "carrier",
     "cartbread",
     "basket",
@@ -1166,6 +1168,16 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     limit: 500,
                 });
     model("tollhouse", toll.x, officeZ);
+    const hall = { angle: Math.PI / 2, lift: depot.y, limit: 500 };
+    instances.push({ ...hall, mesh: kit.get("depot"), x: depot.x, z: depot.z });
+    const sliders = receiving(s.tick + subtick, s.freight);
+    for (const side of [-1, 1])
+        instances.push({
+            ...hall,
+            mesh: kit.get("barnslider"),
+            x: depot.door,
+            z: depot.z + side * (0.699 + 1.39 * sliders),
+        });
     for (const load of s.freight) {
         const { bed, driver, distance, angle, pitch, dissolve } = freightPose(s.tick + subtick - load.tick);
         const cycle = (distance * Math.PI) / (2 * strideLength);

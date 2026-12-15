@@ -547,6 +547,12 @@ void main(){
   float bankNoise=noise(P.xz*1.31)*.19;
   vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
   albedo=mix(gravel,albedo,smoothstep(-.51,-.06,P.y-bankNoise));
+  if(P.x>84. && P.x<99.){
+    vec2 entrance=P.xz-vec2(93.,-32.46);
+    float worn=1.-smoothstep(.62,1.,length(entrance/vec2(5.7,3.5))+.21*(grain-.5));
+    albedo=mix(albedo,dust*(.77+.25*grain),worn*(1.-wear));
+    occlusion=max(occlusion,.43*worn*smoothstep(88.,93.,P.x));
+  }
   if(P.y>.24){
     vec3 facet=normalize(N);
     float slope=1.-clamp(facet.y,0.,1.);
@@ -665,6 +671,12 @@ void main(){
  float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
  if(lampsOn>0.){
    vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
+   if(P.x>78.){
+     // Coach lights above the receiving dock, beyond the village light map.
+     vec2 dock=vec2(P.x-90.936,abs(P.z+32.46)-3.08);
+     vec2 throat=P.xz-vec2(93.1,-32.46);
+     lamp=vec2(max(.78*exp(-.26*dot(dock,dock)),.67*exp(-.33*dot(throat,throat))),.93);
+   }
    float h=P.y-lamp.g*5.1;
    float intensity=lamp.r*lampsOn/(1.+h*h*.139);
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
@@ -678,7 +690,7 @@ void main(){
      float flicker=.96+.04*sin(6.1*t+placement.x+placement.y);
      col+=vec3(.88,.37,.11)*(albedo+.22)*lampsOn*spill*flicker*.51;
    }
-   if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38){
+   if((C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38)||(P.x>86.&&distance(C,vec3(255.,212.,125.)/255.)<.001)){
     vec3 glass=cold?vec3(.121,.19,.26)+.07*sh:vec3(1.22,.754,.291);
     col=mix(col,glass,lampsOn);
    }

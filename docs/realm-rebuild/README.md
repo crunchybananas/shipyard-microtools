@@ -253,6 +253,12 @@ After the clerk pays, choose **Bridge → Cargo** to ride alongside the latest o
 
 [Follow a bread cart across a save and reload](freight.webm) · [Grain on a phone](freight-390.jpg) · [Bread in landscape](freight-740.jpg) · [Full view](freight-1280.jpg)
 
+At the east granary, the camera turns to face the loading bay. The doors start rolling before the driver reaches them and wait for the last wheel to clear. Another nearby cart keeps the opening clear. The view returns to the bridge after delivery. This granary receives exports and cannot be built or managed by the player.
+
+[Granary at night](granary.webm) · [Portrait approach](depot-390.jpg) · [Landscape approach](depot-740.jpg) · [Coach lights](depot-1280.jpg)
+
+Run `node freight.mjs --arrival --shot --film` to check a delivery at three screen sizes, reload on approach in the touch views and record the desktop arrival. Bake the receiving hall and sliding door with `blender -b -t 4 -P models/craft.py -- --depot-only`.
+
 The version 2 snapshot stores a departure tick and cargo type per load. Older saves start with an empty road. The cart position, axle angle, gait and wheel spin come from distance along the graded road. Run `node freight.mjs --shot --film` to build through the simulation, open the saved settlement in Chrome, follow a load, reload and check the return to the bridge. Rebuild the carrier and loaves with `blender -b -t 4 -P models/craft.py -- --freight-only`.
 
 Choose **Bakehouse** at a finished market for 12 crowns. Any sale already underway finishes first. A builder brings timber to the new oven. Use **Streets** to plan a path to the oven door. Each batch uses two grain and takes 88 ticks in the oven. Bread earns six crowns locally or eleven across the bridge. The mill’s grain reserve still applies. Removing the shop returns unused grain, sells baked bread locally or brings back the export payment already collected.
