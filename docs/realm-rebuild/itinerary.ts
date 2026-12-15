@@ -3,6 +3,7 @@ type Worker = State["workers"][number];
 // Keep a stable camera for a leg. The simulation shortens paths in place
 // but replaces the array when the worker replans, e.g. after a gate closes.
 export class Itinerary {
+  resumeSpeed = false;
   private path?: Point[];
   line: Point[] = [];
   update(w: Worker) {
@@ -61,27 +62,35 @@ export function drawTrip(
     y: number,
   ) => { x: number; y: number; scale: number },
   level: (z: number) => number,
+  alternate?: Point[],
 ) {
   const ground = (p: Point) => project(p.x, p.z, level(p.z) + 0.17);
   const from = project(actor.x, actor.z, level(actor.z) + 0.88);
-  const [rim, flow, goal, focus] = layer.children;
+  const [border, option, rim, flow, goal, focus] = layer.children;
   const radius = Math.max(12, Math.min(34, from.scale * 0.62));
-  let d = "";
-  for (const point of path) {
-    const p = ground(point);
-    if (!d) {
-      const dx = p.x - from.x,
-        dy = p.y - from.y,
-        length = Math.hypot(dx, dy);
-      if (length <= radius) continue;
-      d =
-        "M" +
-        (from.x + (dx * radius) / length).toFixed(1) +
-        " " +
-        (from.y + (dy * radius) / length).toFixed(1);
+  function line(path: Point[]) {
+    let d = "";
+    for (const point of path) {
+      const p = ground(point);
+      if (!d) {
+        const dx = p.x - from.x,
+          dy = p.y - from.y,
+          length = Math.hypot(dx, dy);
+        if (length <= radius) continue;
+        d =
+          "M" +
+          (from.x + (dx * radius) / length).toFixed(1) +
+          " " +
+          (from.y + (dy * radius) / length).toFixed(1);
+      }
+      d += "L" + p.x.toFixed(1) + " " + p.y.toFixed(1);
     }
-    d += "L" + p.x.toFixed(1) + " " + p.y.toFixed(1);
+    return d;
   }
+  const d = line(path),
+    preview = alternate ? line(alternate) : "";
+  border.setAttribute("d", preview);
+  option.setAttribute("d", preview);
   rim.setAttribute("d", d);
   flow.setAttribute("d", d);
   const last = path.at(-1);

@@ -12,7 +12,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -508,6 +508,10 @@ $("ride").onclick = () => {
     returnGate = entry;
 };
 $("speed").onclick = () => {
+    if (slowChoice && trip) {
+        trip.resumeSpeed = true;
+        return;
+    }
     if (showing)
         showing.previousSpeed = undefined;
     pace(speed === 1 ? 3 : speed === 3 ? 6 : 1);
@@ -1088,6 +1092,23 @@ function visit(id) {
         pitch: 0.54,
     };
 }
+let slowChoice = false;
+let alternative, checkedTick = -1, checkedWorker = 0;
+$("divert").onclick = () => {
+    const w = s.workers.find((w) => w.id === follow);
+    if (!trip || !w || !alternative || checkedTick !== s.tick || bus.pending)
+        return;
+    trip.resumeSpeed = true;
+    const { avoid, via } = alternative;
+    bus.send({
+        type: "divert",
+        tick: s.tick,
+        worker: w.id,
+        job: w.job,
+        avoid,
+        via,
+    });
+};
 $("trail").onclick = () => {
     if (!follow || showing)
         return;
@@ -1382,7 +1403,32 @@ function ui(now) {
     }
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone");
+    if (!trip) {
+        checkedTick = -1;
+        alternative = undefined;
+    }
+    else if (checkedTick !== s.tick || checkedWorker !== follow) {
+        checkedTick = s.tick;
+        checkedWorker = follow;
+        alternative = otherGate(s, s.workers.find((w) => w.id === follow));
+        if (alternative) {
+            const { direction, extra } = alternative;
+            $("divert").textContent =
+                "Via " +
+                    direction.toLowerCase() +
+                    (extra ? " " + (extra > 0 ? "+" : "") + extra + "m" : "");
+            $("divert").title =
+                "Send this load through the other gate. Both gates stay open.";
+        }
+    }
+    const slow = !!(trip && alternative && !trip.resumeSpeed);
+    if (slow !== slowChoice) {
+        slowChoice = slow;
+        $("speed").textContent = slow ? "¼×" : speed + "×";
+        $("speed").title = slow ? "Resume normal pace" : "Change speed";
+    }
     const visible = {
+        divert: !!alternative,
         trail: !!follow && !showing,
         watch: !street &&
             !mode &&
@@ -1395,7 +1441,8 @@ function ui(now) {
         streets: !!h && !barrier && complete(h),
         cancel: !!street || !!mode || !!selected || !!follow,
         next: !!follow,
-        visit: !!follow &&
+        visit: !trip &&
+            !!follow &&
             !!residence(s, s.workers.find((w) => w.id === follow)),
         refocus: !!follow && !tracking,
         trace: mode === "wall" && !district,
@@ -2216,7 +2263,7 @@ function ui(now) {
         const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
         const bottom = $("controls").getBoundingClientRect().top;
         frameSection((top + bottom) / 2);
-        const frame = frameTrip(trip.line, innerWidth, innerHeight, bottom - top);
+        const frame = frameTrip(alternative ? [...trip.line, ...alternative.path] : trip.line, innerWidth, innerHeight, bottom - top);
         frame.yaw =
             cam.yaw +
                 Math.atan2(Math.sin(frame.yaw - cam.yaw), Math.cos(frame.yaw - cam.yaw));
@@ -2234,7 +2281,7 @@ function ui(now) {
     routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
     if (trip && cam.pitch > 1) {
         const i = s.workers.findIndex((w) => w.id === follow);
-        drawTrip(routeLine, people[i], s.workers[i].path, project, deck);
+        drawTrip(routeLine, people[i], s.workers[i].path, project, deck, alternative?.path);
     }
     const pins = gatePins($("gatePins"), actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined, exits, project);
     screened =
@@ -2360,7 +2407,7 @@ const arrival = document.getElementById("arrival");
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.min(250, now - last);
-    acc += speed * elapsed;
+    acc += (slowChoice && trip && !trip.resumeSpeed ? 0.25 : speed) * elapsed;
     last = now;
     while (acc >= 1000 / hz) {
         const error = bus.advance(s);

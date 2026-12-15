@@ -798,6 +798,18 @@ function command(s, c) {
         }
         return error;
     }
+    if (c.type === "divert") {
+        const w = s.workers.find((a) => a.id === c.worker);
+        const choice = w && otherGate(s, w);
+        if (!w ||
+            w.job !== c.job ||
+            !choice ||
+            choice.avoid !== c.avoid ||
+            choice.via !== c.via)
+            return "Route changed · check the next gate";
+        w.path = choice.path;
+        return "";
+    }
     if (c.type === "assign") {
         const w = s.workers.find((a) => a.id === c.worker);
         if (!w || !priorities.includes(c.priority))
@@ -1129,6 +1141,58 @@ export function crewRoute(s, from, goals) {
         });
     }
     return search(s, from, goals, new Set(), work);
+}
+// Only divert an existing load. Keep the current step and delivery point,
+// leaving every other worker's network and the doors themselves alone.
+export function otherGate(s, w) {
+    if (!(w.cargo || w.timber || w.stone || w.payment) ||
+        w.revision !== s.revision ||
+        w.path.length < 3)
+        return;
+    const gates = s.sites.filter((h) => h.kind === "gate" && complete(h) && h.open && h.hp && !h.closing);
+    if (gates.length < 2)
+        return;
+    function first(line) {
+        for (const p of line) {
+            const h = gates.find((h) => inLane(h, p.x, p.z));
+            if (h)
+                return h;
+        }
+    }
+    const avoid = first(w.path);
+    if (!avoid || gateCrew(s, avoid).includes(w))
+        return;
+    const mid = !!(w.x % 5 || w.z % 5);
+    const start = mid ? w.path[0] : position(w);
+    if (inLane(avoid, start.x, start.z))
+        return;
+    const closed = {
+        ...s,
+        sites: s.sites.map((h) => (h === avoid ? { ...h, open: false } : h)),
+    };
+    const path = crewRoute(closed, start, [w.path.at(-1)]);
+    if (!path)
+        return;
+    if (mid)
+        path.unshift(start);
+    const via = first(path);
+    if (!via || via === avoid)
+        return;
+    const x = via.x - avoid.x, z = via.z - avoid.z;
+    const direction = Math.abs(x) >= Math.abs(z)
+        ? x > 0
+            ? "East"
+            : "West"
+        : z > 0
+            ? "South"
+            : "North";
+    return {
+        avoid: avoid.id,
+        via: via.id,
+        path,
+        direction,
+        extra: path.length - w.path.length,
+    };
 }
 // Preserve the last metre of a cart's route in fifths, even on paving.
 // Gate occupancy and the visible axle use the same trail.

@@ -2,18 +2,26 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { restore, step } from "./build/sim.js";
 import { morning, close, west, east } from "./crossroads.mjs";
+const divert = process.argv.includes("--divert");
 const s = morning();
-while (s.tick < close) step(s);
-assert.equal(
-  step(s, { type: "closeWhenClear", tick: s.tick, id: west(s).id }),
-  "",
-);
-while (s.tick < close + 9) step(s);
+if (divert) {
+  while (s.tick < 3897) step(s);
+} else {
+  while (s.tick < close) step(s);
+  assert.equal(
+    step(s, { type: "closeWhenClear", tick: s.tick, id: west(s).id }),
+    "",
+  );
+  while (s.tick < close + 9) step(s);
+
+  assert.ok(
+    !west(s).open &&
+      s.workers[0].path.some(
+        (p) => p.z === 3 && Math.abs(p.x - east(s).x) <= 1,
+      ),
+  );
+}
 const raw = JSON.stringify(s);
-assert.ok(
-  !west(s).open &&
-    s.workers[0].path.some((p) => p.z === 3 && Math.abs(p.x - east(s).x) <= 1),
-);
 const b = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"] });
 try {
   for (const [width, height] of [
@@ -56,6 +64,25 @@ try {
       else await person.tap();
       await hit("trail");
       await p.locator('#trail[aria-pressed="true"]').waitFor();
+      if (divert) {
+        const button = p.locator("#divert");
+        await button.waitFor({ timeout: 2500 });
+        await p.waitForTimeout(1120);
+        assert.equal(await p.locator("#speed").innerText(), "¼×");
+        if (width === 390 || desktop) await shot("divert-" + width);
+        assert.match(await button.innerText(), /Via east/);
+        const box = await button.boundingBox();
+        assert.ok(
+          box.x >= 0 &&
+            box.y + box.height <= height &&
+            box.x + box.width <= width,
+        );
+        await hit("divert");
+        await p
+          .locator("#divert")
+          .filter({ hasText: "Via west" })
+          .waitFor({ timeout: 2500 });
+      }
       await p.waitForTimeout(1060);
       const inside = async () => {
         const frame = await p.evaluate(() => {
@@ -79,16 +106,30 @@ try {
         return frame;
       };
       const bounds = await inside();
-      if (desktop || width === 390) await shot("route-view-" + width);
+      if (!divert && (desktop || width === 390))
+        await shot("route-view-" + width);
       const start = await save();
       assert.ok(start.workers[0].cargo);
+      if (divert) {
+        assert.ok(
+          west(start).open &&
+            east(start).open &&
+            start.workers[0].path.some(
+              (p) => p.z === 3 && p.x >= 5 && p.x <= 7,
+            ),
+        );
+        if (!desktop) {
+          await hit("load");
+          await p.waitForTimeout(300);
+        }
+      }
       if (desktop) {
         await p.waitForTimeout(2700);
         await inside();
         await p.waitForTimeout(4010);
         await inside();
         await p.waitForTimeout(1160);
-      } else {
+      } else if (!divert) {
         await hit("next");
         await p.locator("#status").filter({ hasText: "Ivor" }).waitFor();
         assert.equal(
@@ -98,9 +139,11 @@ try {
         await p.waitForTimeout(930);
         await inside();
       }
-      await hit("trail");
-      await p.locator('#trail[aria-pressed="false"]').waitFor();
-      await p.waitForTimeout(880);
+      if (!divert || desktop) {
+        await hit("trail");
+        await p.locator('#trail[aria-pressed="false"]').waitFor();
+        await p.waitForTimeout(880);
+      }
       const final = await save();
       let crossed = false,
         delivered = false;
@@ -116,13 +159,15 @@ try {
       assert.deepEqual(errors, []);
       console.log(
         width,
-        "route margins, close-up and replay passed",
+        divert
+          ? "divert and replay passed"
+          : "route margins, close-up and replay passed",
         bounds,
         final.tick,
       );
       if (film) {
         await p.close();
-        await video.saveAs("route-view.webm");
+        await video.saveAs(divert ? "divert.webm" : "route-view.webm");
       }
     } finally {
       if (!p.isClosed()) await p.close();

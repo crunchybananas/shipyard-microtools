@@ -1,6 +1,7 @@
 // Keep a stable camera for a leg. The simulation shortens paths in place
 // but replaces the array when the worker replans, e.g. after a gate closes.
 export class Itinerary {
+    resumeSpeed = false;
     path;
     line = [];
     update(w) {
@@ -31,26 +32,32 @@ export function frameTrip(line, width, height, space) {
     const dist = Math.min(124, Math.max(18, ((right - left + 5) * focal) / Math.max(160, width - 30), (((near - far) * Math.sin(pitch) + 5) * focal) / Math.max(85, space - 12)) + Math.max(2, 0.23 * (near - far)));
     return { x: u * c + v * s, z: v * c - u * s, yaw, pitch, dist };
 }
-export function drawTrip(layer, actor, path, project, level) {
+export function drawTrip(layer, actor, path, project, level, alternate) {
     const ground = (p) => project(p.x, p.z, level(p.z) + 0.17);
     const from = project(actor.x, actor.z, level(actor.z) + 0.88);
-    const [rim, flow, goal, focus] = layer.children;
+    const [border, option, rim, flow, goal, focus] = layer.children;
     const radius = Math.max(12, Math.min(34, from.scale * 0.62));
-    let d = "";
-    for (const point of path) {
-        const p = ground(point);
-        if (!d) {
-            const dx = p.x - from.x, dy = p.y - from.y, length = Math.hypot(dx, dy);
-            if (length <= radius)
-                continue;
-            d =
-                "M" +
-                    (from.x + (dx * radius) / length).toFixed(1) +
-                    " " +
-                    (from.y + (dy * radius) / length).toFixed(1);
+    function line(path) {
+        let d = "";
+        for (const point of path) {
+            const p = ground(point);
+            if (!d) {
+                const dx = p.x - from.x, dy = p.y - from.y, length = Math.hypot(dx, dy);
+                if (length <= radius)
+                    continue;
+                d =
+                    "M" +
+                        (from.x + (dx * radius) / length).toFixed(1) +
+                        " " +
+                        (from.y + (dy * radius) / length).toFixed(1);
+            }
+            d += "L" + p.x.toFixed(1) + " " + p.y.toFixed(1);
         }
-        d += "L" + p.x.toFixed(1) + " " + p.y.toFixed(1);
+        return d;
     }
+    const d = line(path), preview = alternate ? line(alternate) : "";
+    border.setAttribute("d", preview);
+    option.setAttribute("d", preview);
     rim.setAttribute("d", d);
     flow.setAttribute("d", d);
     const last = path.at(-1);

@@ -1111,6 +1111,7 @@
       column-gap: 10px;
       padding: 5px 7px 5px 12px;
     }
+    #divert { color: #94fff5; border-color: #68d2cc; background: #163938; }
     #trail,
     #watch,
     #found,
@@ -1251,6 +1252,8 @@
   <canvas></canvas>
   <div id="gatePins" aria-hidden="true"></div>
   <svg id="routeLine" width="100%" height="100%" aria-hidden="true" style="display:none" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#112729" stroke-width="5"/>
+    <path stroke="#7bf3eb" stroke-width="2.8" stroke-dasharray="1 5"/>
     <path stroke="#14221de0" stroke-width="5"/>
     <path stroke="#ffcf64" stroke-width="2.6" stroke-dasharray="4 5" class="flow"/>
     <g stroke="#ffe4a2" stroke-width="2"><path d="M0 -11 10 0 0 11 -10 0Z" fill="#112d28"/><circle r="3" fill="#ffcf64" stroke="none"/></g>
@@ -1358,7 +1361,7 @@
         title="Pave the lanes around this building for faster travel"
       ></button
       ><button id="pave"></button><button id="remove">Remove</button
-      ><button id="refocus">Follow</button><button id="visit">Home</button
+      ><button id="refocus">Follow</button><button id="visit">Home</button><button id="divert" hidden></button
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>

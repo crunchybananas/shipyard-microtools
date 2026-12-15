@@ -5452,3 +5452,61 @@ await import("./sightlines.mjs");
   assert.ok(line.line.length > w.path.length);
   await import("./route-angle.mjs");
 }
+
+{
+  const { morning, east, west } = await import("./crossroads.mjs");
+  const { otherGate } = await import("./build/sim.js");
+  const s = morning();
+  while (s.tick < 3901) step(s);
+  let timings = 0;
+  while (s.tick < 3950) {
+    const w = s.workers[0],
+      alt = otherGate(s, w);
+    if (alt) {
+      assert.equal(alt.avoid, west(s).id);
+      assert.equal(alt.via, east(s).id);
+      assert.deepEqual(alt.path.at(-1), w.path.at(-1));
+      if (w.x % 5 || w.z % 5) assert.deepEqual(alt.path[0], w.path[0]);
+      const order = {
+        type: "divert",
+        tick: s.tick,
+        job: w.job,
+        worker: w.id,
+        avoid: alt.avoid,
+        via: alt.via,
+      };
+      const a = restore(JSON.stringify(s)),
+        stale = structuredClone(s),
+        normal = structuredClone(s);
+      assert.ok(step(stale, { ...order, via: alt.avoid }));
+      step(normal);
+      assert.deepEqual(normal, stale);
+      assert.equal(step(a, order), "");
+      assert.deepEqual(a.workers.slice(1), normal.workers.slice(1));
+      const b = restore(JSON.stringify(a));
+      const gateUsers = new Set();
+      const sales = (t) => t.sites.find((h) => h.id === order.job).output;
+      let carried = false;
+      for (let i = 0; i < 175; i++) {
+        for (const f of a.workers)
+          if (f.z === 15 && Math.abs(f.x + 30) <= 5) gateUsers.add(f.name);
+        const f = a.workers[0];
+        if (f.z === 15 && Math.abs(f.x - 30) <= 5 && f.cargo === 2)
+          carried = true;
+        assert.ok(east(a).open && west(a).open);
+        step(a);
+        step(b);
+      }
+      assert.ok(carried && !gateUsers.has(w.name) && gateUsers.size >= 2);
+      assert.equal(sales(a), sales(s) + 3);
+      assert.deepEqual(a, b);
+      timings++;
+    }
+    step(s);
+  }
+  assert.ok(timings >= 30);
+  console.log(
+    "Individual gate diversion, concurrent traffic, unchanged doors, restored payment and stale orders passed",
+    timings,
+  );
+}
