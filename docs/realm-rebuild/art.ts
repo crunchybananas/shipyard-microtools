@@ -455,6 +455,7 @@ const models = [
   "crest1",
   "crest2",
   "crest3",
+  "crestOak",
   "grove",
   "grove1",
   "framesaw",
@@ -1897,8 +1898,18 @@ export function animate(
         ? limit
         : Math.max(0.11, (h.work / duration) * (kind === "gate" ? 5.6 : 3.6));
       const courses = h.masonry ? hp : 3;
-      if (kind === "gate") model("stonegate", x, z, angle, height);
-      else if (h.masonry && hp === 0) model("rubble", x, z, angle);
+      if (kind === "gate") {
+        model("stonegate", x, z, angle, height);
+        if (courses === 3)
+          for (const side of [angle, angle + Math.PI]) {
+            if (
+              !heraldry
+                .read(s)
+                .some((f) => f.gate === h && Math.cos(f.angle - side) > 0.99)
+            )
+              model("crestOak", x, z, side, height);
+          }
+      } else if (h.masonry && hp === 0) model("rubble", x, z, angle);
       for (let i = kind === "gate" ? 1 : 0; i <= courses; i++)
         model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
     }

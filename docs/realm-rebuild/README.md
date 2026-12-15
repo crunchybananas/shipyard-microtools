@@ -6,6 +6,8 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 
 ## Play
 
+[Start with 15 workers](http://127.0.0.1:8743/realm-rebuild/?town) · [See the town](visit-1280.jpg) · [Phone](visit-390.jpg) · [Watch the third ward rise](visit-town.webm)
+
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). Use a browser with WebGL2 and native gzip DecompressionStream support. The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
 
 Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node startup.mjs 30` to start 30 pairs of fresh Chrome contexts together, load all assets and tap Croft. The paired test logs script and model timing, checks for failed requests and counts successful starts. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
@@ -16,6 +18,16 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 4. Select a gate to open or close it. **Send through** tests direct access. **Send around** sends a free worker along a detour. **Storm** damages one selected section. Two storms breach timber. Stone takes three. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes a manual snapshot on this browser origin. Refresh, then **Load** to open it. Tap the worker count and choose **Saves** to return to an earlier version.
+
+## Visit a working town
+
+Choose **Visit town** on the starting screen or open [the two wards](http://127.0.0.1:8743/realm-rebuild/?town) on the local server. Both open an editable settlement at 15:12 with 15 workers, 40 sites, three carts, a bakery, a paved square and a bell gate. Opening it leaves your manual saves untouched. **Save** records changes as usual. Refreshing the town link restarts the visit. Use **Load** to continue your save.
+
+To add a third ward, choose **Charter** and select market #6. Choose **Next ward → Edit plan → Build 12**. Workers fit a gate to the existing stone wall while others raise the cottages. Tap **1×** twice to speed up. Once the new market has opened, choose #42 in **Charter**. Pave its route and sign when the cottage has a resident and the croft has sent in grain. **Gate view** shows the new approach.
+
+[The extension](third-plan.jpg) · [Three wards](three-wards-1280.jpg) · [Mobile overview](three-wards-390.jpg) · [The shared passage](third-passage.jpg)
+
+Run `node visit.mjs` to reproduce the 7,150 ticks of construction, trade and settlement behind `town.json`. Add `--write` to regenerate it after a simulation change. Run `node visit-town.mjs --film --shot` to test both starting paths, the 51-site expansion, all three charters and an exact replay across save and load. Rebuild the detachable oak cloth on stone arches with `blender -b -t 4 --python-exit-code 1 -P models/craft.py -- --stone-only`.
 
 ## Try the mill gate
 

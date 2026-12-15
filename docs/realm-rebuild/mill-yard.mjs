@@ -21,7 +21,7 @@ export function receiving() {
 import { initial, complete, reason } from "./build/sim.js";
 import { Layout } from "./build/layout.js";
 import { annexes } from "./build/annex.js";
-export function twoWards() {
+export function twoWards(bells = false) {
   const s = initial();
   const l = new Layout();
   l.marketQuarter();
@@ -38,6 +38,7 @@ export function twoWards() {
   send("pave", m.id);
   send("charter", m.id);
   const [a] = annexes(s, m);
+  if (bells) for (const p of a.plans) if (p.kind === "gate") p.belfry = true;
   send("build", 0, { plans: a.plans, link: a.draft.link });
   wait(2400);
   send("pave", 24);

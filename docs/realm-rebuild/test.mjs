@@ -7321,3 +7321,5 @@ await import("./sightlines.mjs");
     "Shared gate colors, common suspension, reload, repair replay and legacy banners passed",
   );
 }
+
+await import("./visit.mjs");

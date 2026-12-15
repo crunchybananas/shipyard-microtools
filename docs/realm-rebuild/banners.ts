@@ -66,13 +66,13 @@ export class Standards {
 }
 export function crossbar(f: Standard, side: number) {
   const { gate, angle } = f;
-  const u = side * (gate.masonry ? 2.47 : 2.475),
-    v = gate.masonry ? 1.277 : 0.792;
+  const u = side * (gate.masonry ? (gate.hp ? 2.31 : 2.47) : 2.475),
+    v = gate.masonry ? (gate.hp ? 1.21 : 1.277) : 0.792;
   return {
     x: gate.x + u * Math.cos(angle) - v * Math.sin(angle),
     z: gate.z + u * Math.sin(angle) + v * Math.cos(angle),
     angle,
-    lift: gate.masonry ? 2.593 : 3.016,
+    lift: gate.masonry ? (gate.hp ? 4.37 : 2.593) : 3.016,
   };
 }
 

@@ -69,33 +69,33 @@ def arch():
                         limestone(x,4.817+k*.28,sign*.789,.562,.271,.515)
                     limestone(x,5.377,sign*.789,.64,.146,.619,0xd7c29c)
                     limestone(x,5.523,sign*.789,.559,.053,.552,0xa18870)
-        if level==3:
-            for faceAngle in [0,pi]:
-                with local(a=faceAngle):
-                    for side in [-1,1]:
-                        with local(side*2.407,4.59,1.194):
-                            beam((-.481,0,0),(.481,0,0),.046,.048,iron)
-                            for k in [-1,1]:
-                                oval(k*.462,0,0,.061,.061,.061,gold,8)
-                            # Gold-bound folded cloth with an embroidered oak sprig.
-                            def cloth(u,v,d=0):
-                                return (.366*u,-1.742*v-.23*(1-abs(u))*v**5,
-                                        .061*cos(u*6.4+v*.8)+.063*v*v+d)
-                            for j in range(10):
-                                for k in range(12):
-                                    a=j*.2-1;b=k/12
-                                    col=0xe8b050 if j in [0,9] or k in [0,11] else (0x8b1d18 if j%3==0 else 0xb42519)
-                                    stripface(cloth(a,b),cloth(a,b+1/12),cloth(a+.2,b+1/12),cloth(a+.2,b),col)
-                            for i in range(4):
-                                a=.219+i*.104
-                                beam(cloth(0,a,.049),cloth(0,a+.111,.049),.021,.021,gold)
-                                for sign in [-1,1]:
-                                    leaf=cloth(sign*.239,a,.069)
-                                    beam(cloth(0,a+.083,.049),leaf,.026,.018,gold)
-                                    oval(*leaf,.053,.089,.022,0xffda82,7)
-                            oval(*cloth(0,.718,.051),.1,.141,.041,0xffcf6d,9)
-                            oval(*cloth(0,.661,.068),.115,.063,.052,0xc38d38,9)
         bake("stonegate" if level==0 else "crest"+str(level),.006 if level!=3 else 0)
+    # Hang this pair only on approaches with no ward colors.
+    start()
+    for side in [-1,1]:
+        with local(side*2.407,4.59,1.194):
+            beam((-.481,0,0),(.481,0,0),.046,.048,iron)
+            for k in [-1,1]:
+                oval(k*.462,0,0,.061,.061,.061,gold,8)
+            # Gold-bound folded cloth with an embroidered oak sprig.
+            def cloth(u,v,d=0):
+                return (.366*u,-1.742*v-.23*(1-abs(u))*v**5,
+                        .061*cos(u*6.4+v*.8)+.063*v*v+d)
+            for j in range(10):
+                for k in range(12):
+                    a=j*.2-1;b=k/12
+                    col=0xe8b050 if j in [0,9] or k in [0,11] else (0x8b1d18 if j%3==0 else 0xb42519)
+                    stripface(cloth(a,b),cloth(a,b+1/12),cloth(a+.2,b+1/12),cloth(a+.2,b),col)
+            for i in range(4):
+                a=.219+i*.104
+                beam(cloth(0,a,.049),cloth(0,a+.111,.049),.021,.021,gold)
+                for sign in [-1,1]:
+                    leaf=cloth(sign*.239,a,.069)
+                    beam(cloth(0,a+.083,.049),leaf,.026,.018,gold)
+                    oval(*leaf,.053,.089,.022,0xffda82,7)
+            oval(*cloth(0,.718,.051),.1,.141,.041,0xffcf6d,9)
+            oval(*cloth(0,.661,.068),.115,.063,.052,0xc38d38,9)
+    bake("crestOak",0)
 arch()
 
 # Detached stones tumble out of the arch on the last storm.
