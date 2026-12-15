@@ -88,7 +88,31 @@ try {
       await p.waitForTimeout(film ? 1340 : 90);
       await hit("inspect");
       await p.locator("#hoists").waitFor({ state: "hidden" });
-      if (film) await p.waitForTimeout(1270);
+      await p.waitForTimeout(film ? 1270 : 930);
+      // Small plates on a distant overhead map may be edge-on. Approach the
+      // mill in a free orbit before picking a single numbered enamel face.
+      await hit("reset");
+      const plate = await p.evaluate(
+        async (side) => {
+          const { cam, groundProjector } = await import("./build/engine.js");
+          const { roundel } = await import("./build/picking.js");
+          Object.assign(cam, {
+            x: -6,
+            z: -3.8,
+            pitch: 0.58,
+            yaw: 0.08,
+            dist: innerHeight > innerWidth ? 21 : 13,
+          });
+          const { u, v, y } = roundel(side);
+          return groundProjector()(-6 + u, -6 + v, y);
+        },
+        width === 390 ? -1 : width === 320 ? 1 : 0,
+      );
+      await p.waitForTimeout(film ? 1100 : 220);
+      if (desktop) await p.mouse.click(plate.x, plate.y);
+      else await p.touchscreen.tap(plate.x, plate.y);
+      await p.locator("#hoists").waitFor({ timeout: 1600 });
+      if (film) await p.waitForTimeout(1380);
       await hit("load");
       await p.waitForTimeout(film ? 1710 : 1080);
       const end = await save();

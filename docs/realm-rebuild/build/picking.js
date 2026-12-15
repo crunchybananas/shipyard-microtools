@@ -370,8 +370,33 @@ export function cutaway(s, section, eye) {
 export function structure(s, ray, time = 0) {
     return sceneTarget(s, ray, time, []).site;
 }
+// Match the three enamel faces on the cantilever ends in models/hoist.py.
+export function roundel(side) {
+    const a = (side * Math.PI) / 4, reach = (side ? 3.48 : 3.13) - 0.116;
+    return {
+        u: Math.sin(a) * reach,
+        v: Math.cos(a) * reach,
+        angle: side * 0.207,
+        y: 2.552,
+    };
+}
+function enamel(ray, x, z) {
+    let closest = Infinity;
+    for (const side of [-1, 0, 1]) {
+        const { u, v, y, angle } = roundel(side), c = Math.cos(angle), s = Math.sin(angle);
+        const dx = ray.eye[0] - x - u, dz = ray.eye[2] - z - v;
+        const d = ray.d[0] * s + ray.d[2] * c;
+        if (Math.abs(d) < 1e-7)
+            continue;
+        const t = ((d < 0 ? 0.11 : -0.05) - dx * s - dz * c) / d;
+        if (t > 0 &&
+            Math.hypot((dx + ray.d[0] * t) * c - (dz + ray.d[2] * t) * s, ray.eye[1] + t * ray.d[1] - y) < 0.35)
+            closest = Math.min(closest, t);
+    }
+    return closest;
+}
 export function sceneTarget(s, ray, time, people, hidden) {
-    let distance = Infinity, selected = 0;
+    let distance = Infinity, sign = Infinity, selected = 0;
     for (const h of s.sites) {
         if (hidden?.has(h.id))
             continue;
@@ -477,8 +502,10 @@ export function sceneTarget(s, ray, time, people, hidden) {
         if (h.kind === "wood" && complete(h))
             for (const tree of coppice(s, h).trees)
                 t = Math.min(t, hit(ray, tree.x, tree.z, 0.36, 0.372 + (tree.height - 0.372) * tree.growth, 0.76 * Math.sqrt(tree.growth)));
+        if (h.kind === "mill" && s.sites.some((p) => p.cart))
+            sign = enamel(ray, h.x, h.z);
         if (h.kind === "mill")
-            t = Math.min(t, sails(ray, h.x, h.z, time), hit(ray, h.x, h.z, 6, 7.12, 1.38), hit(ray, h.x, h.z, 7.12, 8.35, 0.54));
+            t = Math.min(t, sign, sails(ray, h.x, h.z, time), hit(ray, h.x, h.z, 6, 7.12, 1.38), hit(ray, h.x, h.z, 7.12, 8.35, 0.54));
         if (h.kind === "hall" && top > 3.95) {
             const section = (base, cap, r, d) => {
                 if (top > base)
@@ -569,5 +596,9 @@ export function sceneTarget(s, ray, time, people, hidden) {
             distance = t;
         }
     }
-    return { site: worker < 0 ? selected : 0, worker };
+    return {
+        site: worker < 0 ? selected : 0,
+        worker,
+        ...(sign < Infinity && distance === sign ? { hoist: true } : {}),
+    };
 }

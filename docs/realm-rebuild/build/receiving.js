@@ -63,9 +63,9 @@ export class Hoists extends Receiving {
         this.rows(s, now).forEach(({ name, label, progress, paid, field }, i) => {
             const node = this.nodes[i];
             const lines = [
-                label + (field ? " · #" + field : ""),
+                field ? "Croft #" + field : label,
                 name ?? "Free",
-                progress ? "Lifting" : paid ? "+" + paid.amount + " grain" : "Waiting",
+                progress ? "Lifting" : paid ? "Stored +" + paid.amount : "Waiting",
             ];
             lines.forEach((v, k) => {
                 const el = node.children[k];

@@ -8,7 +8,7 @@ def tackle(side):
         return (x*cos(a)+z*sin(a),y,z*cos(a)-x*sin(a))
     def bar(x,y,z,X,Y,Z,w,d,color):
         beam(at(x,y,z),at(X,Y,Z),w,d,color)
-    c=0x216365 if side<=0 else 0x97452d
+    c=[0x087682,0xb1301d,0x433692][side+1]
     if side:
         # Shutter leaves folded against the plaster, deep lintel and brass lip.
         bar(-.458,1.768,1.606,.458,1.768,1.606,.656,.101,0x291c15)
@@ -41,6 +41,27 @@ def tackle(side):
     spool(.045,.13,iron)
     spool(.173,.057,0xc57634)
     spool(.19,.036,gold)
+    # Numbered enamel roundels face the road. The west and east brackets
+    # turn a little toward their respective approaches. Keep the centre sign
+    # outside the windshaft and leave the tackle clear below the finial.
+    b=side*.207
+    X,_,Z=at(0,0,length-.116)
+    def disk(u,v,t):
+        return (X+u*cos(b)+t*sin(b),2.552+v,Z+t*cos(b)-u*sin(b))
+    for k in [-1,1]:
+        beam(at(.102*k,2.171,length-.165),disk(.133*k,-.208,-.035),.051,.062,iron)
+        beam(at(.102*k,2.195,length-.363),disk(.161*k,-.119,-.056),.041,.027,gold)
+    for r,t,d,col in [(.341,-.051,.067,dark),(.321,.012,.044,0xf4b351),(.29,.051,.019,iron),(.271,.069,.022,c)]:
+        sweep([[disk(r*cos(i*pi/12),r*sin(i*pi/12),t+e) for i in range(24)] for e in [0,d]],col)
+    for k in [-1,1]:
+        for i in [-1,0,1]:
+            oval(*disk(i*.062,k*(.221-.011*abs(i)),.092),.018,.018,.012,gold,6)
+    # I, II, III in raised ivory. Tapered caps take the light.
+    for i in range(side+2):
+        x=(i-(side+1)*.5)*.119
+        for k in [-1,1]:
+            beam(disk(x-.053,k*.143,.101),disk(x+.053,k*.143,.101),.028,.021,cream)
+        beam(disk(x,-.137,.101),disk(x,.137,.101),.054,.021,0xfff6cb)
     # The planks lie flush with the approach. Shorter outer boards
     # leave soil between the three receiving aprons.
     middle=2 if not side else 2.828
@@ -50,6 +71,8 @@ def tackle(side):
         bar(u,.021,middle-.511,u,.021,edge,.155,.049,tint(0x9a6139,random.uniform(.79,1.18)))
         for v in [middle-.391,edge-.079]:
             lathe(*at(u,.045,v),[(0,.019),(.009,.014)],iron,7)
+    for v in [middle+.437,middle+.529]:
+        bar(-.318,.049,v,.318,.049,v,.064,.018,c)
     for s in [-1,1]:
         bar(s*.536,.049,middle-.476,s*.536,.049,middle+.456,.028,.024,gold)
     # Brass sheaf inlay indicates which end faces the mill

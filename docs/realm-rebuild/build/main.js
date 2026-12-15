@@ -965,11 +965,16 @@ function tap(x, y) {
         return;
     }
     const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : [], screened);
+    if (result.hoist && priorView && selected === result.site)
+        return;
     clear();
     if (result.worker >= 0)
         track(s.workers[result.worker].id);
-    else
+    else {
         selected = result.site;
+        if (result.hoist)
+            $("inspect").click();
+    }
 }
 let savedTimer = 0;
 function clearSaved() {
@@ -2432,7 +2437,7 @@ function ui(now) {
                     (priorView
                         ? " grain stored"
                         : " grain · " + saleGrain(s) + " for trade") +
-                    (s.sites.some((p) => p.cart)
+                    (!priorView && s.sites.some((p) => p.cart)
                         ? " · " + s.workers.filter(unloading).length + "/3 bays busy"
                         : "");
             $("hint").textContent =

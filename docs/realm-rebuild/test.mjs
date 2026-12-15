@@ -7116,3 +7116,38 @@ await import("./sightlines.mjs");
     "Three simultaneous receipts, last-tick cancellation, expiry and load passed",
   );
 }
+
+{
+  const { millRush } = await import("./mill-yard.mjs");
+  const { roundel, sceneTarget, shaft } = await import("./build/picking.js");
+  const s = millRush(),
+    h = s.sites[0];
+  const mesh = readMesh(new URL("./models/millhoist.bin", import.meta.url));
+  const centers = [-1, 0, 1].map(roundel);
+  const vertices = centers.map(() => 0);
+  for (let i = 0; i < mesh.length; i += 12) {
+    const x = mesh.readInt16LE(i) / 2048,
+      y = mesh.readInt16LE(i + 2) / 2048,
+      z = mesh.readInt16LE(i + 4) / 2048;
+    if (Math.abs(z - shaft.reach) < 0.25)
+      assert.ok(Math.hypot(x, y - shaft.height) > 3.3);
+    centers.forEach((pt, j) => {
+      if (Math.hypot(x - pt.u, y - pt.y, z - pt.v) < 0.36) vertices[j]++;
+    });
+  }
+  assert.ok(
+    vertices.every((n) => n > 150),
+    vertices.join(","),
+  );
+  for (const { u, v, y } of centers) {
+    const ray = { eye: [h.x + u, y, h.z + v + 2], d: [0, 0, -1] };
+    const picked = sceneTarget(s, ray, 0, []);
+    assert.equal(picked.site, h.id);
+    assert.equal(picked.hoist, true);
+    assert.equal(sceneTarget(initial(), ray, 0, []).hoist, undefined);
+    assert.equal(sceneTarget(s, ray, 0, [], new Set([h.id])).hoist, undefined);
+  }
+  console.log(
+    "Three enamel signs, locations, sail clearance and direct taps passed",
+  );
+}
