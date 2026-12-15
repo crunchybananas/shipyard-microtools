@@ -6716,3 +6716,74 @@ await import("./sightlines.mjs");
     low - high,
   );
 }
+
+{
+  const { forecast } = await import("./build/forecast.js");
+  const { morning, west, east } = await import("./crossroads.mjs");
+  const { court } = await import("./gate-access.mjs");
+  const single = court();
+  const sealed = forecast(single, single.sites[2]);
+  assert.deepEqual([sealed.workers, sealed.sites], [2, 1]);
+  const pair = court(true);
+  const [a, b] = pair.sites.filter((h) => h.kind === "gate");
+  assert.equal(forecast(pair, a).workers, 0);
+  assert.equal(step(pair, { type: "cross", id: b.id, tick: pair.tick }), "");
+  assert.equal(
+    step(pair, { type: "closeWhenClear", id: b.id, tick: pair.tick }),
+    "",
+  );
+  assert.ok(b.closing);
+  const second = forecast(pair, a);
+  assert.ok(second.queued);
+  assert.ok(second.sites > 0);
+  assert.equal(forecast(pair, b), undefined);
+  const s = morning();
+  for (const tick of [3714, 3726, 3750]) {
+    while (s.tick < tick) step(s);
+    const raw = JSON.stringify(s);
+    const r = forecast(s, west(s));
+    assert.equal(JSON.stringify(s), raw);
+    if (tick === 3726)
+      assert.deepEqual(
+        r.trips.map((t) => [t.name, t.delay]),
+        [
+          ["Brynne", 100],
+          ["Sibyl", 40],
+        ],
+      );
+    else assert.ok(r.crew.length && r.shut > 1);
+    for (const closed of [false, true]) {
+      const state = restore(raw);
+      const legs = r.trips.map((t) => (closed ? t.closed : t.open));
+      const actual = r.trips.map((t, i) => [legs[i].path[0]]);
+      for (let j = 1; j <= Math.max(...legs.map((t) => t.ticks)); j++) {
+        assert.equal(
+          step(
+            state,
+            closed && j === 1
+              ? { type: "closeWhenClear", id: r.id, tick: state.tick }
+              : undefined,
+          ),
+          "",
+        );
+        assert.equal(west(state).open, !closed || j < r.shut);
+        for (const [i, t] of r.trips.entries()) {
+          const leg = legs[i];
+          if (j > leg.ticks) continue;
+          const w = state.workers[t.id - 1];
+          const p = { x: w.x / 5, z: w.z / 5 },
+            last = actual[i].at(-1);
+          if (last.x !== p.x || last.z !== p.z) actual[i].push(p);
+          if (j === leg.ticks) {
+            assert.equal(w.phase, leg.endPhase);
+            assert.deepEqual(actual[i], leg.path);
+            if (closed) assert.ok(leg.via.includes(east(state).id));
+          }
+        }
+      }
+    }
+  }
+  console.log(
+    "Per-worker forecasts match both trajectories, exit ticks, time loss and queued access",
+  );
+}

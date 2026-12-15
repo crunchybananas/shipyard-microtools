@@ -392,6 +392,16 @@ Choose **Follow** beside a worker's name to leave the overlays and travel with t
 
 Run `node ride.mjs --film --shot` to close the west gate, follow an active delivery through the east gate and return to the overview using the in-game controls. The check replays the closure against the saved town, including the carried load and its delivery. The local camera and selected worker are outside the save.
 
+### Forecast a gate closure
+
+[Compare open and closed routes](forecast-1280.jpg) · [Phone view](forecast-390.jpg) · [Ivor takes the outer gate](forecast-route.jpg) · [The arrival](forecast-arrived.jpg) · [Watch the full trip](forecast.webm)
+
+Select an open gate and choose **Inspect → Traffic → Forecast**. The town pauses for review. Choose a worker already headed through this gate. The map compares the current route in mint with a dashed gold route if the gate closes. The red ring marks your gate. A hollow dot marks the worker’s starting point. Each trip has its own timing, including paving, carts and people already clearing the arch.
+
+**Keep open** resumes play unchanged. **Close & follow** queues a real closure and follows that worker. The arrival message compares the elapsed ticks and next activity with the prediction. **Back to gate** returns to the crossing. When nobody is approaching, the forecast still shows access losses and a **Close gate** option.
+
+The two simulations cover the current leg for up to 15 seconds of game time, assuming no additional orders. A new assignment, a blocked path or a longer trip can leave the time difference unknown. The access warning checks current connections with other pending closures applied. Camera and forecast state are local. Run `node forecast.mjs --shot --film` for a two-ward example with fifteen workers and an independent replay.
+
 [Watch the closure, storm, reload and repair](reroute.webm) · [Two workers turn east](reroute-1280-detour.jpg) · [Brynne takes the breach](reroute-1280-breach.jpg) · [Repairs under way](reroute-1280-crew.jpg) · [Juna reroutes](reroute-1280-restored.jpg)
 
 Run `node reroute.mjs --shot --film` to play this sequence in Chrome with mouse and emulated touch. It uses a 16-worker settlement built with ordinary commands. Close the western gate when Brynne and Sibyl approach, then use **Storm** twice. Brynne doubles back with the grain while Sibyl continues to the east gate. Save, load, inspect the gap and order a repair. Workers can pass through until the builder finishes. The closed gate then blocks the route again. The test checks the saved paths against the simulation and verifies that the east gate still carries traffic.

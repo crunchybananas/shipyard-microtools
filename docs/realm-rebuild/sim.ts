@@ -560,6 +560,16 @@ export function accessPlan(s: State, target: Destination) {
 // changes, but measure worker positions live without flooding the map again.
 export function previewGate(s: State, h: Site) {
   if (h.kind !== "gate" || !complete(h) || !h.hp) return;
+  // Account for doors waiting on traffic in every gate preview. A queued
+  // closing has no revision until the last person leaves the arch.
+  if (s.sites.some((a) => a !== h && a.closing)) {
+    s = {
+      ...s,
+      sites: s.sites.map((a) =>
+        a !== h && a.closing ? { ...a, open: false } : a,
+      ),
+    };
+  }
   const other = {
     ...s,
     sites: s.sites.map((a) => (a === h ? { ...a, open: !h.open } : a)),

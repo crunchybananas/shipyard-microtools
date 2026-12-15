@@ -77,6 +77,7 @@
       background:#401d19f5;
     }
     #gatePins span[data-state="Breached"] {color:#ffe29c;background:#3c2e1af5}
+    #gatePins:has([data-focus]) span:not([data-focus]){opacity:.72}
     #gatePins span[data-focus] { outline:2px solid #fff2ba;outline-offset:1px }
     #gatePins svg {width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
     #lotPins img {
@@ -341,6 +342,7 @@
     #remove {
       color: #ffb395;
     }
+    #forecastBook,
     #charterBook,
     #staffBook,
     #grainBook,
@@ -433,12 +435,29 @@
       }
     }
     :is(#wallBook, #accessBook)::backdrop,
+    #forecastBook::backdrop,
     #charterBook::backdrop,
     #staffBook::backdrop,
     #grainBook::backdrop,
     #roster::backdrop {
       background: #0c202577;
     }
+    #forecastBook{max-height:95dvh;padding:14px;width:min(95vw,470px);font:14px/1.42 system-ui}
+    #forecastBook h2{margin:0 0 4px;color:#ffe3a7;font:24px Georgia}
+    #forecastBook p{margin:5px 0}
+    #forecastBook select{width:100%;background:#20453e;color:#fff2cb;font-size:15px;padding:9px;border:1px solid #b1c8b787;border-radius:6px;min-height:42px}
+    #forkMap{display:block;width:100%;aspect-ratio:1.7;background:#0d2122;border-radius:8px;margin:8px 0}
+    #forkTimes:not([hidden]){display:flex;gap:4px 12px;flex-wrap:wrap}
+    #forkOpen{color:#84f5d8}
+    #forkClosed,#forkVia,#forkResult{color:#ffcf75}
+    #forkLoss.danger{color:#ff9974}
+    #forecastBook small{color:#d0dace;text-transform:none;font:12px system-ui;letter-spacing:0}
+    #forecastBook form{display:flex;gap:6px;margin-top:10px;clear:both}
+    #forecastBook button{padding:6px;flex:1}
+    #forkCommit{color:#17302c;background:#ffdb91;flex:1.6!important}
+    #review:not([hidden]){pointer-events:auto;color:#ffdb91;min-height:36px;padding:3px 7px;grid-column:2;grid-row:3}
+    aside:has(#review:not([hidden])) #flowReport{grid-column:1;grid-row:3}
+    @media(max-height:500px){#forecastBook{font-size:12px;padding:9px;width:min(96vw,650px)}#forecastBook h2{font-size:18px}#forkMap{float:left;width:44%;margin:6px 11px 6px 0}#forecastBook p{margin:3px 0}#forecastBook form{margin-top:4px}}
     #charterBook{max-height:94dvh;padding:14px;width:min(94vw,520px)}
     #charterBook h2{font:24px Georgia;color:#ffdfa3;margin:0 0 8px}
     #charterBook select{width:100%;background:#254744;color:#ffedd1;font:600 14px system-ui;border:1px solid var(--rim);padding:6px;min-height:40px;border-radius:6px}
@@ -1447,6 +1466,7 @@
         <button id="laneView">Back lane</button>
       </div>
       <div id="flowReport" hidden></div>
+      <button id="review" aria-haspopup="dialog" hidden>Forecast</button>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>
       <button id="milestone" aria-haspopup="dialog" hidden>Charter</button>
@@ -1499,6 +1519,18 @@
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="forecastBook" aria-labelledby="forkTitle">
+    <h2 id="forkTitle"></h2>
+    <small>Town paused · Next 15 seconds with no further orders</small>
+    <p id="forkCrew"></p>
+    <select id="tripList" aria-label="Worker and destination"></select>
+    <svg id="forkMap" role="img" aria-label="Current trip in mint and closing route in gold. Ring marks the selected gate."></svg>
+    <div id="forkTimes"><span id="forkOpen"></span><span id="forkClosed"></span><span id="forkVia"></span></div>
+    <p id="forkResult"></p><p id="forkLoss"></p>
+    <form method="dialog">
+      <button id="forkBack">Keep open</button><button type="button" id="forkCommit"></button>
+    </form>
+  </dialog>
   <dialog id="charterBook" aria-labelledby="charterState">
     <h2 id="charterState">Market charter</h2>
     <div id="wardChoice" hidden>
@@ -1638,7 +1670,7 @@
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
           "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
-          "annex", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
+          "annex", "forecast", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
           "freight", "crew", "itinerary", "audio", "lesson", "charter"
         ];
         for (let i = 0; i < order.length; i += 2)

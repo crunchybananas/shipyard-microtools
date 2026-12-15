@@ -111,16 +111,7 @@ export function gateMap(
     if (key !== signature) {
       key = signature;
       armed = "";
-      // A second closure must account for doors already waiting on traffic.
-      const town = all.some((h) => h !== selected && h.closing)
-        ? {
-            ...s,
-            sites: s.sites.map((h) =>
-              h !== selected && h.closing ? { ...h, open: false } : h,
-            ),
-          }
-        : s;
-      preview = selected ? previewGate(town, selected) : undefined;
+      preview = selected ? previewGate(s, selected) : undefined;
       const plan = siteMap(
         s,
         new Set(all.map((h) => h.id)),

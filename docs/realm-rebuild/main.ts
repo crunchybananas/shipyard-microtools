@@ -1,3 +1,4 @@
+import { ForecastBook, horizon, seconds, type Comparison } from "./forecast.js";
 import { occupied } from "./houses.js";
 import type { Annex } from "./annex.js";
 import { adjoining, ward } from "./ward.js";
@@ -136,6 +137,60 @@ let s = initial(),
   lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 let trip: Itinerary | undefined;
+const forecasts = new ForecastBook();
+let watching:
+  | { start: number; comparison: Comparison; receipt?: string; until?: number }
+  | undefined;
+$("review").onclick = () => {
+  const h = s.sites.find((a) => a.id === selected);
+  if (!traffic || !priorView || !h || bus.pending) return;
+  forecasts.open(s, h, (r, comparison) => {
+    if (s.tick !== r.tick || bus.pending || !priorView) return;
+    bus.send({ type: "closeWhenClear", id: h.id, tick: r.tick });
+    if (!comparison) return;
+    const entry = {
+      id: h.id,
+      prior: priorView,
+      view: { ...cam },
+      auto: !!target,
+    };
+    track(comparison.id);
+    returnGate = entry;
+    trip = new Itinerary();
+    trip.resumeSpeed = true;
+    watching = { start: r.tick, comparison };
+    until = 0;
+  });
+};
+function checkForecast(now: number) {
+  if (!watching) return;
+  const { start, comparison: t, receipt } = watching;
+  if (follow !== t.id || !trip || (watching.until && now >= watching.until)) {
+    watching = undefined;
+    return;
+  }
+  if (receipt) return;
+  const w = s.workers.find((a) => a.id === t.id)!;
+  const ticks = s.tick - start;
+  if (w.phase !== t.phase || w.job !== t.job || ticks >= t.closed.ticks) {
+    const end = t.closed.path.at(-1)!;
+    const match =
+      t.closed.state === "arrived" &&
+      w.x === end.x * 5 &&
+      w.z === end.z * 5 &&
+      w.phase === t.closed.endPhase &&
+      ticks === t.closed.ticks;
+    watching.receipt = match
+      ? "Arrived · " + seconds(ticks) + " · As forecast"
+      : w.blocked
+        ? "Route blocked"
+        : ticks >= horizon && w.phase === t.phase
+          ? "Still traveling"
+          : "Trip changed";
+    watching.until = now + 3200;
+  }
+}
+
 let bridgeView = false,
   cargoTick: number | undefined;
 let follow = 0,
@@ -662,6 +717,7 @@ $("laneView").onclick = () => {
   until = 0;
 };
 function clear() {
+  watching = undefined;
   rearView = false;
   lesson = undefined;
   stopShow();
@@ -1151,6 +1207,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
+  if (forecasts.dialog.open) return;
   if (
     charterBook.dialog.open ||
     staffBook.open ||
@@ -1943,7 +2000,14 @@ function ui(now: number) {
   const h = s.sites.find((h) => h.id === selected);
   const barrier = !!h && edge(h);
   const actions = barrier && complete(h!);
-  const quoteKey = selected + "/" + s.revision + "/" + s.next;
+  const queued =
+    h?.kind === "gate"
+      ? s.sites
+          .filter((a) => a.closing)
+          .map((a) => a.id)
+          .join(",")
+      : "";
+  const quoteKey = selected + "/" + s.revision + "/" + s.next + "/" + queued;
   if (quoteKey !== lastQuote) {
     wards = h ? adjoining(s, h) : undefined;
     court = h ? square(s, h) : null;
@@ -2019,7 +2083,7 @@ function ui(now: number) {
       (a) =>
         a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone",
     );
-  if (!trip) {
+  if (!trip || watching) {
     checkedTick = -1;
     alternative = undefined;
   } else if (checkedTick !== s.tick || checkedWorker !== follow) {
@@ -2087,6 +2151,13 @@ function ui(now: number) {
     boundary: !!layout,
     inspect: barrier,
     ride: traffic,
+    review:
+      traffic &&
+      actions &&
+      h?.kind === "gate" &&
+      !!h.hp &&
+      !!h.open &&
+      !h.closing,
     traffic: !!priorView && (!!aroundSection || !!passage || traffic),
     fill: !!layout && !editGates && (mode === "home" || mode === "farm"),
     gates: !!trace && !closed(trace.draft),
@@ -2812,6 +2883,17 @@ function ui(now: number) {
       .filter(Boolean)
       .join(" · ");
   }
+  if (watching && now >= until) {
+    const { comparison: t, receipt } = watching;
+    $("hint").textContent =
+      receipt ??
+      t.goal +
+        " · " +
+        (t.closed.state === "arrived"
+          ? "Expected " + seconds(t.closed.ticks)
+          : "Watching route");
+    $("hint").classList.add("access");
+  }
   $("status").parentElement!.classList.toggle("earned", !!showing?.finished);
   if (queuedSale !== undefined && now >= until)
     $("hint").textContent = waiting(s, queuedSale);
@@ -3297,14 +3379,16 @@ let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const elapsed = Math.min(250, now - last);
-  acc +=
-    (slowChoice &&
-    ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
-      ? 0.25
-      : speed) * elapsed;
+  if (!forecasts.dialog.open)
+    acc +=
+      (slowChoice &&
+      ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
+        ? 0.25
+        : speed) * elapsed;
   last = now;
   while (acc >= 1000 / hz) {
     const error = bus.advance(s);
+    checkForecast(now);
     if (error) note(error);
     lesson?.observe(s);
     acc -= 1000 / hz;
