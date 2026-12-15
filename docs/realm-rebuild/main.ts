@@ -69,6 +69,9 @@ import {
   bridgeOpen,
   guild,
   growthNeeds,
+  grainTargets,
+  incomingGrain,
+  harvestOpen,
   strength,
   stoneTarget,
   reserved,
@@ -711,7 +714,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-  if (roster.open || wallBook.open || accessBook.open) return;
+  if (grainBook.open || roster.open || wallBook.open || accessBook.open) return;
   if (
     (trace || layout || street) &&
     (e.key === "Backspace" ||
@@ -732,6 +735,70 @@ let lastQuote: string = "",
   court: ReturnType<typeof square> = null,
   quote: ReturnType<typeof road> = null;
 const roster = document.querySelector<HTMLDialogElement>("#roster")!;
+const grainBook = document.querySelector<HTMLDialogElement>("#grainBook")!;
+const choices = grainTargets.map((target) => {
+  const b = document.createElement("button");
+  b.textContent =
+    target === null ? "All" : target === 0 ? "Pause" : String(target);
+  b.setAttribute(
+    "aria-label",
+    target === null
+      ? "Unlimited harvest"
+      : target === 0
+        ? "Pause new harvests"
+        : "Target " + target + " grain",
+  );
+  b.onclick = () => {
+    if (bus.pending || s.grainTarget === target) return;
+    bus.send({ type: "grainTarget", id: 1, target, tick: s.tick });
+  };
+  $("grainChoices").append(b);
+  return b;
+});
+let grainTick = -1;
+function showGrain() {
+  grainTick = s.tick;
+  const target = s.grainTarget;
+  const due = incomingGrain(s);
+  $("grainHeld").textContent = String(s.grain);
+  $("grainDue").textContent = String(due);
+  $("grainSale").textContent = String(saleGrain(s));
+  $("grainTrack").hidden = !target;
+  if (target) {
+    const held = Math.min(s.grain, target);
+    $("stockFill").style.width = (100 * held) / target + "%";
+    $("dueFill").style.width =
+      (100 * Math.min(target - held, due)) / target + "%";
+  }
+  const stateLabel =
+    target === null
+      ? "Harvest every ripe croft"
+      : target === 0
+        ? "New harvests paused"
+        : harvestOpen(s)
+          ? "Gather " + (target - s.grain - due) + " more to reach " + target
+          : s.grain >= target
+            ? "Target met · " + target + " grain"
+            : "Target covered by incoming loads";
+  if ($("grainState").textContent !== stateLabel)
+    $("grainState").textContent = stateLabel;
+  $("grainHelp").textContent =
+    target === 0
+      ? "Workers finish their trips. Choose a target to resume harvesting, including for new arrivals."
+      : target === null
+        ? "Choose a target to free workers for other jobs. Each new resident needs four grain."
+        : "Workers finish full loads. Harvests resume when stored and expected grain fall below " +
+          target +
+          ".";
+  choices.forEach((b, i) => {
+    b.setAttribute("aria-pressed", String(target === grainTargets[i]));
+    b.disabled = !!bus.pending;
+  });
+}
+$("harvestPlan").onclick = () => {
+  showGrain();
+  grainBook.showModal();
+};
 const accessBook = document.querySelector<HTMLDialogElement>("#accessBook")!;
 function lostDestination(): Destination | undefined {
   if (follow) {
@@ -1021,7 +1088,9 @@ function refreshRoster() {
       : !space
         ? "Needs a connected bed"
         : s.grain < arrivalGrain
-          ? "Waiting for grain"
+          ? s.grainTarget === 0
+            ? "Harvest paused at mill"
+            : "Waiting for grain"
           : "Arrival in " +
             Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz) +
             "s";
@@ -1163,6 +1232,7 @@ function ui(now: number) {
   const lighting = look ? looks[look] : clock;
   if ($("light").textContent !== lighting) $("light").textContent = lighting;
 
+  if (grainBook.open && grainTick !== s.tick) showGrain();
   if (wallBook.open) showWallOrder();
   if (roster.open && s.tick !== rosterTick) refreshRoster();
   const list = plans(),
@@ -1250,6 +1320,7 @@ function ui(now: number) {
     gates: !!trace && !closed(trace.draft),
     enclose: mode === "wall" && !trace,
     redraw: !!district,
+    harvestPlan: h?.kind === "mill",
     reserveGrain: h?.kind === "mill",
     cart: h?.kind === "farm" && complete(h) && !h.cart,
     bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
@@ -1353,6 +1424,12 @@ function ui(now: number) {
   $("cross").title = passage
     ? "Send the nearest available worker to the other side"
     : "Open a gate or breach a wall first";
+  $("harvestPlan").textContent =
+    s.grainTarget === null
+      ? "Harvest"
+      : s.grainTarget === 0
+        ? "Paused"
+        : "Target · " + s.grainTarget;
   $("reserveGrain").textContent = s.reserveGrain
     ? "End reserve"
     : "Reserve " + arrivalGrain + " grain";
@@ -1643,7 +1720,11 @@ function ui(now: number) {
           ? courier.name + " · " + activity(courier)
           : remaining > 0
             ? "Ripe in " + remaining + "s"
-            : "Ready for harvest") +
+            : s.grainTarget === 0
+              ? "Harvest paused"
+              : !harvestOpen(s)
+                ? "Target covered"
+                : "Ready for harvest") +
         " · " +
         h.output +
         " grain delivered";

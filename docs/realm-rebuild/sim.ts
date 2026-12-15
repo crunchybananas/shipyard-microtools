@@ -14,6 +14,8 @@ export const breadPrice = 6;
 export const cartCost = 9;
 export const cartLoad = 6;
 export const unloadTicks = 16;
+export const grainTargets = [0, 12, 24, 48, null] as const;
+export type GrainTarget = (typeof grainTargets)[number];
 export const breadExport = 11;
 export type Point = { x: number; z: number };
 export type StreetPin = Point & { plaza?: true };
@@ -149,6 +151,7 @@ export function initial(seed = 935) {
     revision: 0,
     grain: 8,
     reserveGrain: false,
+    grainTarget: null as GrainTarget,
     stone: 0,
     coins: 0,
     ruts: {} as Record<number, number>,
@@ -183,6 +186,7 @@ export type Action =
 export const schedules = ["Normal", "Next", "Hold"] as const;
 export type Schedule = (typeof schedules)[number];
 export type Order = (
+  | { type: "grainTarget"; id: number; target: GrainTarget }
   | { type: "reconnect"; target: Destination; ids: number[] }
   | { type: "walls"; id: number; action: WallAction; ids: number[] }
   | { type: "schedule"; id: number; schedule: Schedule }
@@ -892,6 +896,12 @@ function command(s: State, c: Order) {
     if (!reachable(s, h)) return "Open a route to the mill";
     return buyRoad(s, q);
   }
+  if (c.type === "grainTarget") {
+    if (h?.kind !== "mill" || !grainTargets.includes(c.target))
+      return "Choose a mill harvest target";
+    s.grainTarget = c.target;
+    return "";
+  }
   if (c.type === "reserveGrain") {
     if (h?.kind !== "mill") return "Choose the mill";
     s.reserveGrain = !s.reserveGrain;
@@ -1402,7 +1412,33 @@ function project(s: State, onlyNext = false) {
 export function saleGrain(s: State) {
   return Math.max(0, s.grain - (s.reserveGrain ? arrivalGrain : 0));
 }
+// Committed harvests count for dispatch only. Workers finish complete
+// loads and the mill never spends anything until a delivery lands.
+function cropLoad(w: Worker) {
+  if (!w.job || w.blocked) return 0;
+  switch (w.phase) {
+    case "Fetching cart":
+      return cartLoad;
+    case "To the croft":
+    case "Harvesting":
+    case "Hauling grain":
+      return w.cart ? cartLoad : 3;
+    default:
+      return 0;
+  }
+}
+export function incomingGrain(s: State) {
+  return s.workers.reduce(
+    (n, w) =>
+      n + cropLoad(w) + (!w.job && !w.blocked && !w.bread ? w.cargo : 0),
+    0,
+  );
+}
+export function harvestOpen(s: State) {
+  return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
+}
 function service(s: State, kind?: Kind) {
+  const harvest = harvestOpen(s);
   const quarryRoom =
     s.stone +
       s.workers.filter(
@@ -1425,7 +1461,7 @@ function service(s: State, kind?: Kind) {
           (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
         ((h.kind === "quarry" && quarryRoom) ||
           (h.kind === "wood" && h.stock <= 1) ||
-          h.kind === "farm" ||
+          (h.kind === "farm" && harvest) ||
           (h.kind === "market" &&
             available >= 2 &&
             (!h.exporting || bridgeOpen(s)))) &&
@@ -1505,11 +1541,7 @@ function take(s: State, w: Worker, h: Site) {
 // a worker counts toward that target, but the mill gets grain only on delivery.
 export function growthNeeds(s: State) {
   const jobs = s.workers.filter((w) => w.job && !w.blocked);
-  const harvests = jobs.filter((w) =>
-    ["Fetching cart", "To the croft", "Harvesting", "Hauling grain"].includes(
-      w.phase,
-    ),
-  );
+  const harvests = jobs.filter(cropLoad);
   const crops = harvests.length;
   const building = (kind: Kind) =>
     s.sites.filter(
@@ -1518,12 +1550,7 @@ export function growthNeeds(s: State) {
     ).length;
   const homes = capacity(s) + 2 * building("home");
   const target = Math.min(names.length, s.workers.length + 2);
-  const grain =
-    s.grain +
-    harvests.reduce(
-      (n, w) => n + (w.cart || w.phase === "Fetching cart" ? cartLoad : 3),
-      0,
-    );
+  const grain = s.grain + harvests.reduce((n, w) => n + cropLoad(w), 0);
   return {
     target,
     homes,
@@ -1580,7 +1607,7 @@ function grow(s: State) {
       take(s, free.shift()!, home);
       continue;
     }
-    if (!need.needGrain || need.crops >= 2) break;
+    if (!need.needGrain || need.crops >= 2 || !harvestOpen(s)) break;
     const fields = s.sites.filter(
       (h) => h.kind === "farm" && complete(h) && reachable(s, h),
     );
@@ -2161,6 +2188,7 @@ export function restore(raw: string): State {
   const s: State = JSON.parse(raw);
   // Pre-road version 2 settlements have no surface history.
   s.stone ??= 0;
+  if (s.grainTarget === undefined) s.grainTarget = null;
   if (s.reserveGrain === undefined) s.reserveGrain = false;
   s.tracks ??= {};
   if (s.ruts === undefined) s.ruts = {};
@@ -2169,6 +2197,7 @@ export function restore(raw: string): State {
   if (
     s.version !== 2 ||
     typeof s.reserveGrain !== "boolean" ||
+    !grainTargets.includes(s.grainTarget) ||
     !Number.isSafeInteger(s.grain) ||
     s.grain < 0 ||
     !Number.isSafeInteger(s.stone) ||

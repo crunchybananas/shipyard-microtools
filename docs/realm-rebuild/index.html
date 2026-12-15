@@ -317,6 +317,7 @@
     #remove {
       color: #ffb395;
     }
+    #grainBook,
     :is(#wallBook, #accessBook),
     #roster {
       background: #142d2e;
@@ -406,8 +407,115 @@
       }
     }
     :is(#wallBook, #accessBook)::backdrop,
+    #grainBook::backdrop,
     #roster::backdrop {
       background: #0c202577;
+    }
+    #grainBook {
+      width: min(94vw, 396px);
+      max-height: 94dvh;
+      padding: 16px;
+      text-align: center;
+      background: linear-gradient(160deg, #234848, #112827 70%);
+    }
+    #grainBook h2 {
+      font: 24px Georgia;
+      margin: 0 0 12px;
+    }
+    #grainBook section {
+      display: flex;
+      gap: 4px;
+    }
+    #grainBook section button {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 1px;
+      min-height: 44px;
+    }
+    #grainBook button[aria-pressed="true"] {
+      background: #eac789;
+      color: #332815;
+      border-color: #f0d794;
+    }
+    #grainBook p {
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 9px 0;
+      color: #f0dbad;
+    }
+    #grainBook dl {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin: 0;
+      padding: 9px 0;
+      background: #091e2099;
+      border-radius: 9px;
+    }
+    #grainBook dl div + div {
+      border-left: 1px solid #e8ba6e50;
+    }
+    #grainBook dt {
+      font-size: 12px;
+      color: #dfcfad;
+    }
+    #grainBook dd {
+      font: 22px Georgia;
+      margin: 3px 0 0;
+    }
+    #grainBook #grainHeld {
+      color: #ffcd72;
+    }
+    #grainBook #grainDue {
+      color: #89ded4;
+    }
+    #grainBook #grainState {
+      color: #fff5dc;
+      font-weight: bold;
+    }
+    #grainTrack {
+      display: flex;
+      height: 9px;
+      background: #081c20;
+      margin: 9px 0;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #grainTrack[hidden] {
+      display: none;
+    }
+    #stockFill {
+      background: linear-gradient(#ffd580, #c88b36);
+    }
+    #dueFill {
+      background: repeating-linear-gradient(
+        -45deg,
+        #8fd9cc 0 5px,
+        #63afa5 5px 10px
+      );
+    }
+    #grainDone {
+      width: 100%;
+      min-height: 42px;
+    }
+    @media (max-height: 400px) {
+      #grainBook {
+        padding: 8px 12px;
+        width: min(94vw, 550px);
+      }
+      #grainBook h2 {
+        font-size: 19px;
+        margin: 0 0 5px;
+      }
+      #grainBook p {
+        margin: 4px 0;
+        font-size: 12px;
+      }
+      #grainBook dl {
+        padding: 5px 0;
+      }
+      #grainTrack {
+        margin: 4px 0;
+      }
     }
     #roster h2 {
       margin: 4px 0;
@@ -1195,6 +1303,7 @@
       ><button id="access" hidden aria-haspopup="dialog">Find route</button
       ><button id="orders" aria-haspopup="dialog">Projects</button
       ><button id="crew">Crew</button
+      ><button id="harvestPlan" aria-haspopup="dialog" hidden>Harvest</button
       ><button id="reserveGrain">Reserve 4 grain</button
       ><button id="cart" hidden>Handcart</button
       ><button id="bakehouse" hidden>Bakehouse</button
@@ -1210,6 +1319,30 @@
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="grainBook" aria-labelledby="grainTitle">
+    <h2 id="grainTitle">Harvest target</h2>
+    <dl>
+      <div>
+        <dt>In store</dt>
+        <dd id="grainHeld"></dd>
+      </div>
+      <div>
+        <dt>Expected</dt>
+        <dd id="grainDue"></dd>
+      </div>
+      <div>
+        <dt>For trade</dt>
+        <dd id="grainSale"></dd>
+      </div>
+    </dl>
+    <div id="grainTrack" aria-hidden="true">
+      <span id="stockFill"></span><span id="dueFill"></span>
+    </div>
+    <p id="grainState" aria-live="polite"></p>
+    <section id="grainChoices" aria-label="Grain target"></section>
+    <p id="grainHelp"></p>
+    <form method="dialog"><button id="grainDone">Done</button></form>
+  </dialog>
   <dialog id="accessBook" aria-labelledby="accessTitle">
     <h2 id="accessTitle">Mill access</h2>
     <p id="accessTarget"></p>

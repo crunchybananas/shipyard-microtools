@@ -4940,3 +4940,112 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Three occupied mill bays, simultaneous transfers, restored loads and farm removal passed",
   );
 }
+
+{
+  const { hauling } = await import("./cart-town.mjs");
+  const { plazaTown } = await import("./commons.mjs");
+  const { incomingGrain, harvestOpen, saleGrain, guild, LocalTransport } =
+    await import("./build/sim.js");
+  const copy = (s) => restore(JSON.stringify(s));
+  const set = (s, target) =>
+    assert.equal(
+      step(s, { type: "grainTarget", id: 1, tick: s.tick, target }),
+      "",
+    );
+  const s = hauling(8);
+  assert.equal(incomingGrain(s), 12);
+  assert.equal(s.grain, 2);
+  assert.equal(saleGrain(s), 2);
+  const bus = new LocalTransport();
+  bus.send({ type: "grainTarget", id: 1, tick: s.tick, target: 12 });
+  bus.send({ type: "reserveGrain", id: 1, tick: s.tick });
+  assert.equal(bus.advance(s), "");
+  assert.equal(bus.advance(s), "");
+  assert.equal(saleGrain(s), 0);
+  assert.equal(harvestOpen(s), false);
+  let replay = copy(s),
+    covered = false,
+    resumed = false;
+  for (let i = 0; i < 5000; i++) {
+    step(s);
+    step(replay);
+    if (i % 13 === 0) replay = copy(replay);
+    assert.ok(s.grain + incomingGrain(s) <= 17);
+    if (s.grain >= 12 && !incomingGrain(s)) covered = true;
+    if (covered && incomingGrain(s)) resumed = true;
+  }
+  assert.ok(resumed && s.coins > 12);
+  assert.deepEqual(s, replay);
+  const town = plazaTown(true);
+  const send = (c) => assert.equal(step(town, { tick: town.tick, ...c }), "");
+  const output = () =>
+    town.sites
+      .filter((h) => h.kind === "farm")
+      .reduce((n, h) => n + h.output, 0);
+  const initialOutput = output(),
+    due = incomingGrain(town);
+  assert.ok(due > 0);
+  set(town, 0);
+  send({ type: "growth", id: guild(town).id });
+  send({ type: "assign", worker: 1, priority: "Harvest" });
+  send({
+    type: "build",
+    plans: [
+      { kind: "home", x: 6, z: 18, vertical: false },
+      { kind: "home", x: 12, z: 12, vertical: false },
+    ],
+  });
+  for (let i = 0; i < 1700; i++) step(town);
+  assert.equal(output(), initialOutput + due);
+  assert.equal(incomingGrain(town), 0);
+  assert.ok(town.sites.every(complete));
+  set(town, null);
+  for (let i = 0; i < 600; i++) step(town);
+  assert.ok(output() > initialOutput + due);
+  // Exhaust the initial eight grain with new residents. A busy Guildhall
+  // must respect the pause even when beds and new construction are waiting.
+  const fresh = initial();
+  const plan = (kind, x, z) => ({ kind, x, z, vertical: false });
+  const issue = (c) =>
+    assert.equal(step(fresh, { ...c, tick: fresh.tick }), "");
+  set(fresh, 0);
+  issue({
+    type: "build",
+    plans: [
+      plan("hall", -6, 0),
+      plan("farm", 0, 0),
+      plan("home", 6, 6),
+      plan("home", -6, 6),
+      plan("home", 0, 6),
+    ],
+  });
+  for (let i = 0; i < 850; i++) step(fresh);
+  assert.equal(fresh.grain, 0);
+  assert.equal(fresh.workers.length, 5);
+  issue({ type: "growth", id: guild(fresh).id });
+  issue({ type: "build", plans: [plan("home", 6, 12)] });
+  for (let i = 0; i < 430; i++) {
+    step(fresh);
+    assert.equal(incomingGrain(fresh), 0);
+  }
+  assert.ok(fresh.sites.every(complete));
+  set(fresh, 12);
+  for (let i = 0; i < 4100; i++) step(fresh);
+  assert.equal(fresh.workers.length, 11);
+  assert.ok(fresh.grain >= 12 && fresh.grain < 15);
+  const old = initial();
+  delete old.grainTarget;
+  assert.equal(copy(old).grainTarget, null);
+  for (const target of [-1, 1, 11.5, false, {}, ["12"], "24"]) {
+    assert.throws(() => copy({ ...old, grainTarget: target }));
+    assert.ok(
+      step(town, { type: "grainTarget", id: 1, tick: town.tick, target }),
+    );
+  }
+  assert.ok(
+    step(town, { type: "grainTarget", id: 2, tick: town.tick, target: 12 }),
+  );
+  console.log(
+    "Harvest target, incoming cart loads, automatic restart, reserve, pause and guild priorities passed",
+  );
+}

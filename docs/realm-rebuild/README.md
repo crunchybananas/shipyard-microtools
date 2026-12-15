@@ -139,6 +139,12 @@ Run `node households.mjs --shot` to follow a new arrival, save on the walk, relo
 
 Select the mill or one of its moving sails and choose **Reserve 4 grain** to keep one new worker’s share off the market. The mill reports how much can be sold and whether a new villager has a bed. Arrivals are checked every ten simulation seconds. **End reserve** frees the stock for sale. The reserve persists through saves and applies to local and river sales. Older version 2 saves start with the reserve off.
 
+Choose **Harvest** at the mill to set a grain target of 12, 24 or 48. The gold bar shows grain in storage and the striped section shows expected deliveries. As long as these cover the target, workers leave ripe crops standing and can take other jobs. Trade and new residents use stored grain and can trigger fresh trips. A target is a dispatch rule, so a full load can put storage over the target.
+
+**Pause** stops new harvests, including guild growth orders and Harvest specialists. Current trips finish. This also means arrivals can stall if grain runs out. Choose a number or **All** to restart. All is the default for new and older towns. The four-grain reserve remains independent.
+
+[Setting a harvest target on a phone](grain-target.jpg) · Run `node harvest-target.mjs --shot` to check target changes, saving, reloading and pausing during a haul.
+
 The curved shelf beside the door has room for four sacks. Each stands for up to two grain. Blue ties mark the protected sacks. The count in the header includes grain beyond this display. A courier who already picked up a load can finish the trip. A courier who reaches the mill after the reserve changes leaves the grain there if a sale would dip into the reserve.
 
 [Windmill](mill.jpg) · [Lanterns at dusk](mill-sunset.jpg) · [Reserved sacks](stores.jpg) · [Phone view](mill-phone.jpg)

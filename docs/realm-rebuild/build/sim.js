@@ -14,6 +14,7 @@ export const breadPrice = 6;
 export const cartCost = 9;
 export const cartLoad = 6;
 export const unloadTicks = 16;
+export const grainTargets = [0, 12, 24, 48, null];
 export const breadExport = 11;
 export const labels = {
     hall: "Guildhall",
@@ -108,6 +109,7 @@ export function initial(seed = 935) {
         revision: 0,
         grain: 8,
         reserveGrain: false,
+        grainTarget: null,
         stone: 0,
         coins: 0,
         ruts: {},
@@ -779,6 +781,12 @@ function command(s, c) {
             return "Open a route to the mill";
         return buyRoad(s, q);
     }
+    if (c.type === "grainTarget") {
+        if (h?.kind !== "mill" || !grainTargets.includes(c.target))
+            return "Choose a mill harvest target";
+        s.grainTarget = c.target;
+        return "";
+    }
     if (c.type === "reserveGrain") {
         if (h?.kind !== "mill")
             return "Choose the mill";
@@ -1291,7 +1299,30 @@ function project(s, onlyNext = false) {
 export function saleGrain(s) {
     return Math.max(0, s.grain - (s.reserveGrain ? arrivalGrain : 0));
 }
+// Committed harvests count for dispatch only. Workers finish complete
+// loads and the mill never spends anything until a delivery lands.
+function cropLoad(w) {
+    if (!w.job || w.blocked)
+        return 0;
+    switch (w.phase) {
+        case "Fetching cart":
+            return cartLoad;
+        case "To the croft":
+        case "Harvesting":
+        case "Hauling grain":
+            return w.cart ? cartLoad : 3;
+        default:
+            return 0;
+    }
+}
+export function incomingGrain(s) {
+    return s.workers.reduce((n, w) => n + cropLoad(w) + (!w.job && !w.blocked && !w.bread ? w.cargo : 0), 0);
+}
+export function harvestOpen(s) {
+    return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
+}
 function service(s, kind) {
+    const harvest = harvestOpen(s);
     const quarryRoom = s.stone +
         s.workers.filter((w) => (w.stone && !w.job) ||
             ["To the quarry", "Cutting stone", "Hauling stone"].includes(w.phase)).length <
@@ -1307,7 +1338,7 @@ function service(s, kind) {
             (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
         ((h.kind === "quarry" && quarryRoom) ||
             (h.kind === "wood" && h.stock <= 1) ||
-            h.kind === "farm" ||
+            (h.kind === "farm" && harvest) ||
             (h.kind === "market" &&
                 available >= 2 &&
                 (!h.exporting || bridgeOpen(s)))) &&
@@ -1379,13 +1410,12 @@ function take(s, w, h) {
 // a worker counts toward that target, but the mill gets grain only on delivery.
 export function growthNeeds(s) {
     const jobs = s.workers.filter((w) => w.job && !w.blocked);
-    const harvests = jobs.filter((w) => ["Fetching cart", "To the croft", "Harvesting", "Hauling grain"].includes(w.phase));
+    const harvests = jobs.filter(cropLoad);
     const crops = harvests.length;
     const building = (kind) => s.sites.filter((h) => h.kind === kind && !complete(h) && jobs.some((w) => w.job === h.id)).length;
     const homes = capacity(s) + 2 * building("home");
     const target = Math.min(names.length, s.workers.length + 2);
-    const grain = s.grain +
-        harvests.reduce((n, w) => n + (w.cart || w.phase === "Fetching cart" ? cartLoad : 3), 0);
+    const grain = s.grain + harvests.reduce((n, w) => n + cropLoad(w), 0);
     return {
         target,
         homes,
@@ -1437,7 +1467,7 @@ function grow(s) {
             take(s, free.shift(), home);
             continue;
         }
-        if (!need.needGrain || need.crops >= 2)
+        if (!need.needGrain || need.crops >= 2 || !harvestOpen(s))
             break;
         const fields = s.sites.filter((h) => h.kind === "farm" && complete(h) && reachable(s, h));
         if (fields.length < 2) {
@@ -1993,6 +2023,8 @@ export function restore(raw) {
     const s = JSON.parse(raw);
     // Pre-road version 2 settlements have no surface history.
     s.stone ??= 0;
+    if (s.grainTarget === undefined)
+        s.grainTarget = null;
     if (s.reserveGrain === undefined)
         s.reserveGrain = false;
     s.tracks ??= {};
@@ -2003,6 +2035,7 @@ export function restore(raw) {
     s.trackVersion ??= 0;
     if (s.version !== 2 ||
         typeof s.reserveGrain !== "boolean" ||
+        !grainTargets.includes(s.grainTarget) ||
         !Number.isSafeInteger(s.grain) ||
         s.grain < 0 ||
         !Number.isSafeInteger(s.stone) ||
