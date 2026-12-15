@@ -13,6 +13,12 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
+## Listening to the valley
+
+Choose **Sound off** to enable audio. The note button toggles the music independently. **Sound on** (or **Mute** on narrow screens) suspends the whole mix. Reloading the page starts silent. Camera position, rotation and distance affect the stereo image and volume of the river, mill and work in town. Birds give way to crickets after dusk.
+
+The original sixteen-bar theme alternates plucked strings and a flute melody with quiet stretches. The mixer synthesizes all instruments and effects locally using Web Audio. It follows the settlement clock for day and night, but keeps music and wind at normal speed. Repeated strikes are limited when several crews work at 6×. Loading a snapshot resets the event history, so earlier repairs and trades stay silent.
+
 ## Changing light
 
 The clock next to Realm starts at 09:15. A day lasts 24 minutes at 1× speed. Tap the clock to cycle through Day, Dusk, Night and the live clock. A fixed view changes the lighting on this device only. The simulation and guildhall hands keep moving. Returning to live lighting follows the saved tick.
@@ -175,6 +181,8 @@ The detailed deck follows the same camber as courier feet. At close zoom the cam
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.
 
 ## Recorded evidence
+
+[The sounds of Oakmoot Vale](vale.webm) captures the WebGL canvas and the game’s stereo output at 1280 × 720. The camera moves from the mill to workers putting up a gate between two wall sections. The gate closes, takes storm damage, breaks and is repaired. The camera then follows the river at dusk. Orders use the game controls. The camera moves between scripted viewpoints. The recording excludes menus and pointer gestures. Run `node sound.mjs --film` to record it again or `node sound.mjs` to verify audio, the repaired gate, mute controls and eight viewport sizes without saving a video.
 
 [Trading across the river](toll.webm) follows Brynne and Petra on the route from three markets. The clip starts from a simulated save as the first courier reaches the bridge. The test uses the roster and camera controls, waits for all three deliveries, then checks each market earned seven crowns. Run `node toll.mjs --film --shot` in Chrome with the local server running. Omit both flags for a test without recording.
 

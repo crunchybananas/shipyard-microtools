@@ -1797,3 +1797,64 @@ import { axis, terrainMesh, orbitPitch } from "./build/terrain.js";
     low,
   );
 }
+
+import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
+{
+  const v = { x: 0, z: 0, yaw: 0, dist: 12 };
+  const east = { x: 6, z: 0 };
+  assert.ok(spatial(v, east).pan > 0);
+  assert.ok(spatial({ ...v, yaw: Math.PI }, east).pan < 0);
+  assert.ok(spatial({ ...v, dist: 77 }, east).gain < spatial(v, east).gain);
+  assert.ok(
+    riverSource({ ...v, x: -16, z: -20 }).gain > riverSource(v).gain * 4,
+  );
+  for (const voice of [
+    "wind",
+    "water",
+    "sails",
+    "bird",
+    "cricket",
+    "lute",
+    "pipe",
+    "mallet",
+    "finished",
+    "trade",
+    "latch",
+    "storm",
+    "collapse",
+    "harvest",
+    "pick",
+  ]) {
+    const data = synth(voice);
+    assert.deepEqual(synth(voice), data);
+    assert.ok(data.every((a) => Number.isFinite(a) && Math.abs(a) < 1.2));
+    assert.ok(data.reduce((sum, a) => sum + a * a, 0) / data.length > 0.0005);
+    assert.ok(Math.abs(data.at(-1)) < 0.001 && data[0] === 0);
+  }
+  const s = initial();
+  const sounds = new TownSounds();
+  assert.deepEqual(sounds.read(s), []);
+  const send = (type, data) => {
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+    const snapshot = JSON.stringify(s);
+    const events = sounds.read(s).map((a) => a.cue);
+    assert.deepEqual(sounds.read(s), []);
+    assert.equal(JSON.stringify(s), snapshot);
+    return events;
+  };
+  send("build", { plans: [{ x: 0, z: 3, vertical: false, kind: "gate" }] });
+  const cues = [];
+  for (let i = 0; i < 500; i++) {
+    step(s);
+    cues.push(...sounds.read(s).map((e) => e.cue));
+  }
+  assert.deepEqual(cues, [...Array(5).fill("mallet"), "finished"]);
+  assert.deepEqual(send("toggle", { id: 3 }), ["latch"]);
+  assert.deepEqual(send("weather", { id: 3 }), ["storm"]);
+  assert.deepEqual(send("weather", { id: 3 }), ["collapse"]);
+  assert.deepEqual(send("repair", { id: 3 }), []);
+  assert.deepEqual(sounds.read(restore(JSON.stringify(s))), []);
+  console.log(
+    "Stereo positioning, 15 generated voices, gate sounds, replay silence and state isolation passed",
+  );
+}

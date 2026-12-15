@@ -1,3 +1,4 @@
+import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
 import { structure } from "./picking.js";
@@ -347,37 +348,36 @@ $("load").onclick = () => {
     }
 };
 let audio;
-$("sound").onclick = async () => {
-    if (!audio) {
-        audio = new AudioContext();
-        const buf = audio.createBuffer(1, audio.sampleRate * 5, audio.sampleRate), a = buf.getChannelData(0);
-        for (let i = 1; i < a.length; i++)
-            a[i] = a[i - 1] * 0.976 + (Math.random() - 0.5) * 0.022;
-        const wind = audio.createBufferSource();
-        wind.buffer = buf;
-        wind.loop = true;
-        wind.connect(audio.destination);
-        wind.start();
-        for (const [i, hz] of [
-            146.83, 220, 293.66, 369.99, 440, 659.25,
-        ].entries()) {
-            const osc = audio.createOscillator(), gain = audio.createGain(), pulse = audio.createOscillator(), depth = audio.createGain();
-            osc.frequency.value = hz;
-            gain.gain.value = 0.012;
-            depth.gain.value = 0.011;
-            pulse.frequency.value = 0.047 + i * 0.021;
-            pulse.connect(depth).connect(gain.gain);
-            osc.connect(gain).connect(audio.destination);
-            pulse.start();
-            osc.start();
+const soundButton = $("sound"), musicButton = $("music");
+function showAudio() {
+    const active = !!audio?.running;
+    soundButton.textContent = active ? "Sound on" : "Sound off";
+    soundButton.setAttribute("aria-pressed", String(active));
+    musicButton.hidden = !active;
+    musicButton.setAttribute("aria-pressed", String(!!audio?.music));
+    musicButton.title = audio?.music ? "Mute music" : "Play music";
+}
+soundButton.onclick = async () => {
+    soundButton.disabled = true;
+    try {
+        if (!audio) {
+            const context = new AudioContext();
+            audio = new Soundscape(context);
+            context.onstatechange = showAudio;
         }
-        await audio.resume();
+        await audio.toggle();
     }
-    else if (audio.state === "running")
-        await audio.suspend();
-    else
-        await audio.resume();
-    $("sound").textContent = audio.state === "running" ? "Sound on" : "Sound off";
+    catch {
+        note("Audio unavailable on this device");
+    }
+    finally {
+        soundButton.disabled = false;
+        showAudio();
+    }
+};
+musicButton.onclick = () => {
+    audio?.toggleMusic();
+    showAudio();
 };
 function zoom(k) {
     target = undefined;
@@ -1157,6 +1157,7 @@ function frame(now) {
                 (target[k] - cam[k]) *
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     ui(now);
+    audio?.update(s, cam, now / 1000, look);
     render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
     if (arrival?.isConnected)
         arrival.remove();

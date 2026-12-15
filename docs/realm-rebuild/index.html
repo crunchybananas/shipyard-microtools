@@ -158,6 +158,24 @@
       background: #08171888;
       border: 1px solid #f0c58838;
     }
+    #music {
+      font-size: 19px;
+      padding: 0 5px;
+      color: var(--brass);
+    }
+    #music[aria-pressed="false"] {
+      text-decoration: line-through;
+      color: #b0b8ab;
+    }
+    @media (max-width: 640px) {
+      #sound[aria-pressed="true"] {
+        font-size: 0;
+      }
+      #sound[aria-pressed="true"]::after {
+        content: "Mute";
+        font-size: 11px;
+      }
+    }
     #controls {
       position: fixed;
       bottom: max(14px, env(safe-area-inset-bottom));
@@ -416,6 +434,7 @@
       }
       #stores {
         white-space: normal;
+        text-wrap: balance;
         font-size: 10px;
       }
     }
@@ -543,6 +562,31 @@
       #stores {
         min-height: 21px;
         padding-top: 3px;
+      }
+    }
+    @media (max-width: 940px) and (min-width: 601px) {
+      nav {
+        gap: 1px;
+        padding: 3px;
+      }
+      nav button {
+        min-width: 33px;
+        padding: 5px;
+        font-size: 11px;
+      }
+    }
+    @media (max-width: 700px) and (min-width: 601px) {
+      header {
+        max-width: calc(100vw - 356px);
+      }
+      #stores {
+        white-space: normal;
+        text-wrap: balance;
+      }
+    }
+    @media (max-height: 500px) and (min-width: 540px) and (max-width: 600px) {
+      header {
+        max-width: calc(100vw - 318px);
       }
     }
     #ledgerTabs {
@@ -772,7 +816,16 @@
   </header>
   <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
-    ><button id="vista">Bridge</button><button id="sound">Sound off</button
+    ><button id="vista">Bridge</button
+    ><button id="sound" aria-pressed="false">Sound off</button
+    ><button
+      id="music"
+      hidden
+      aria-label="Music"
+      aria-pressed="true"
+      title="Mute music"
+    >
+      ♫</button
     ><button id="save">Save</button><button id="load">Load</button
     ><button id="reset">⌂ View</button>
   </nav>
