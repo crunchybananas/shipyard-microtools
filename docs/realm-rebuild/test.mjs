@@ -6901,3 +6901,57 @@ await import("./sightlines.mjs");
     "All 21 project forecasts matched every tick before and after reprioritizing a gate and restoring",
   );
 }
+
+{
+  const { survey, clearance } = await import("./build/survey.js");
+  const { withLink } = await import("./build/layout.js");
+  const { annexes } = await import("./build/annex.js");
+  const l = new Layout();
+  l.marketQuarter();
+  const s = initial(),
+    plans = l.plans(s),
+    before = structuredClone(s);
+  const planned = survey(s, plans);
+  assert.deepEqual(before, s);
+  assert.equal(planned.find((p) => p.x === -6 && p.z === 3).uses, 8);
+  assert.ok(
+    !planned.some((p) => Math.abs(p.x + 6) < 2 && Math.abs(p.z - 12) < 2),
+  );
+  assert.deepEqual(
+    survey(
+      s,
+      plans.map((p) => (p.kind === "gate" ? { ...p, kind: "wall" } : p)),
+    ),
+    [],
+  );
+  assert.equal(step(s, { type: "build", tick: 0, plans }), "");
+  assert.deepEqual(survey(s), planned);
+  assert.equal(clearance(s.sites[2], 0), 0);
+  assert.equal(clearance(s.sites[3], 2), 0);
+  while (s.tick < 3490) step(s);
+  assert.deepEqual(survey(s), []);
+  assert.equal(clearance(s.sites[3], 2), 94);
+  for (const type of ["pave", "charter"])
+    assert.equal(step(s, { type, id: 6, tick: s.tick }), "");
+  const a = annexes(s, s.sites[5])[0];
+  const pass = ({ x, z }) => x === 3 && Math.abs(z - 6) <= 1;
+  assert.ok(!survey(s, a.plans).some(pass));
+  const linked = survey(withLink(s, a.shared), a.plans);
+  assert.equal(
+    linked.filter(pass).reduce((sum, r) => sum + r.uses, 0),
+    7,
+  );
+  assert.equal(
+    step(s, {
+      type: "build",
+      tick: s.tick,
+      plans: a.plans,
+      link: a.draft.link,
+    }),
+    "",
+  );
+  assert.deepEqual(survey(restore(JSON.stringify(s))), linked);
+  console.log(
+    "Survey lanes, sealed perimeter, shared route, clearance and restored 19-order expansion passed",
+  );
+}

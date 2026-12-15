@@ -491,6 +491,9 @@ const models = [
   ...houses.map((_, i) => "worksTruss" + i),
   "worksDeck",
   "worksRail",
+  ...["Line", "Gate", "Home", "Stall", "Hall", "Croft"].map(
+    (name) => "survey" + name,
+  ),
   "worksRibs",
   "worksRafters",
   "worksNarrow",
@@ -789,22 +792,6 @@ function makeYards() {
     flush(mesh);
     kit.set(name, mesh);
   }
-  for (const narrow of [true, false]) {
-    const width = narrow ? 2.76 : 2.42,
-      depth = narrow ? 0.31 : 2.44;
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        const x = side * width,
-          z = end * depth;
-        box(x, 0, z, 0.103, 0.49, 0.103, wood);
-        for (const y of [0.292, 0.336]) box(x, y, z, 0.138, 0.034, 0.138, rope);
-        const middle: V = [0, 0.246, z];
-        beam([x, 0.305, z], middle, 0.027, rope);
-        beam([x, 0.305, z], [x, 0.246, 0], 0.027, rope);
-      }
-    }
-    save(narrow ? "setLine" : "setLot");
-  }
   for (const c of [linen, 0xe19e2d, 0xb53a26, 0x387f77, 0x7653a4, 0x33c8dc]) {
     box(0, 0, 0, 0.094, 1.68, 0.094, wood);
     cone(0, 1.68, 0, 0.088, 0.133, sap, 7);
@@ -848,7 +835,22 @@ function yard(s: State, h: State["sites"][number], angle: number) {
     job?.phase !== "Building" &&
     job?.phase !== "Delivering"
   )
-    fit(narrow ? "setLine" : "setLot", 0, 0);
+    fit(
+      "survey" +
+        (h.kind === "gate"
+          ? "Gate"
+          : narrow
+            ? "Line"
+            : h.kind === "farm"
+              ? "Croft"
+              : h.kind === "market"
+                ? "Stall"
+                : h.kind === "hall"
+                  ? "Hall"
+                  : "Home"),
+      0,
+      0,
+    );
   if (!h.work) {
     const flag =
       h.schedule === "Hold"
@@ -862,7 +864,8 @@ function yard(s: State, h: State["sites"][number], angle: number) {
               : job.phase === "Delivering"
                 ? 0x387f77
                 : 0xe19e2d;
-    fit("marker" + flag, narrow ? -2.51 : -2.33, narrow ? 0.54 : 2.25);
+    if (!narrow || flag !== linen)
+      fit("marker" + flag, narrow ? -2.51 : -1.84, narrow ? 0.54 : 1.75);
   }
   if (!h.work && job?.phase !== "Building" && job?.phase !== "Delivering")
     return;

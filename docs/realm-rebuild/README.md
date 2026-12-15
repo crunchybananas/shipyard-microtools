@@ -43,6 +43,18 @@ Before placing your first order, choose **Town plan**. The plan reserves an open
 
 Run `node quarter.mjs --shot --film` with the local server running to test the opening screen, build, refresh and reload on desktop and three emulated touch layouts. The desktop run waits for the sale of grain. The touch runs edit the draft and reload during construction. The simulation suite follows the crew to seven workers with repeated restores.
 
+### Read a new district
+
+[Preview lanes](survey-plan-1280.jpg) · [After placing](survey-yard-1280.jpg) · [Phone plan](survey-plan-390.jpg) · [Phone works](survey-yard-390.jpg) · [Watch the quarter grow](survey.webm)
+
+The lighter strips of earth mark possible routes from the mill to unfinished plots, assuming the whole plan gets built. Shared approaches stand out. A disconnected plot gets no route. Workers can still take shorter paths while a wall is unfinished. These temporary guides confer no speed bonus and leave the saved wear map untouched. Foot traffic and purchased paving remain after the job ends.
+
+Look for furrows at crofts, rolled canvas at markets and a pair of blue and gold pennants marking a new gate. The openings in the footing strings face the chosen frontage. A survey uses the same timber footing for cottages, yards and quarries.
+
+[Shared gate plan](survey-ward-1280.jpg) · [Phone expansion](survey-ward-390.jpg) · [East ward under construction](survey-link.jpg)
+
+Run `node quarter.mjs --survey --shot --film` and `node annex.mjs --survey` for both layouts, undo, placement and saved replay. Bake the six survey meshes with `blender -b -t 4 -P models/craft.py -- --survey-only`.
+
 ### Follow a builder
 
 [Three founding workers](builders-1280.jpg) · [Choose on a phone](builders-390.jpg) · [Timber from the mill](builders-load.jpg) · [Arch ribs](builders-ribs.jpg) · [Roof trusses](builders-frame.jpg) · [Finished gate](builders-done-1280.jpg) · [Small screen](builders-done-320.jpg) · [Watch delivery and construction](builders.webm)

@@ -241,7 +241,7 @@ function footprint(h) {
                 cells.add(key(h.x + a, h.z + b));
     return cells;
 }
-function approach(h) {
+export function approach(h) {
     if (h.bakery === "ready" || h.bakery === "building")
         return [yardPoint(h, 0, 2)];
     if (h.kind === "quarry" && complete(h))

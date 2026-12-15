@@ -1,3 +1,4 @@
+import { survey } from "./survey.js";
 import { ProjectBook } from "./timeline.js";
 import { Builders, buildState, siteView, task, currentBuild, } from "./builders.js";
 import { ForecastBook, horizon, seconds } from "./forecast.js";
@@ -442,6 +443,7 @@ $("found").onclick = () => {
     foundingView = { ...cam };
     overview();
 };
+let planLanes;
 let layoutKey = "", report;
 let filling = false, corner;
 function endFill() {
@@ -639,6 +641,7 @@ function clear() {
     layout = undefined;
     layoutKey = "";
     report = undefined;
+    planLanes = undefined;
     trace = undefined;
     forecastKey = "";
     mode = undefined;
@@ -2764,6 +2767,7 @@ function ui(now) {
             layoutKey = key;
             const predicted = withLink(s, link);
             report = layoutReport(predicted, list);
+            planLanes = survey(predicted, list);
             impact =
                 list.length && layout.draft.enclosed
                     ? accessLoss(predicted, list)
@@ -3256,7 +3260,7 @@ function frame(now) {
             ? people[s.workers.findIndex((w) => w.id === follow)]
             : cargoTick !== undefined && s.tick - cargoTick < 1250
                 ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-                : undefined, draft, screened, screened === freeView.hidden);
+                : undefined, draft, screened, screened === freeView.hidden, layout ? planLanes : undefined);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

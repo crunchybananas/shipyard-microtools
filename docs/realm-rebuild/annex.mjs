@@ -87,6 +87,11 @@ try {
       await check("place", "Build 19");
       await p.waitForTimeout(1330);
       if (desktop) await shot("ward-plan");
+      if (process.argv.includes("--survey") && (desktop || width === 390))
+        await p.screenshot({
+          path: "survey-ward-" + width + ".jpg",
+          quality: 94,
+        });
       await hit("gate");
       const { x, y } = await p.evaluate(async () =>
         (await import("./build/engine.js")).groundProjector()(3, 6),
@@ -101,6 +106,8 @@ try {
       await wait(620);
       await hit("place");
       await wait(680);
+      if (process.argv.includes("--survey") && desktop)
+        await p.screenshot({ path: "survey-link.jpg", quality: 94 });
       const started = await save();
       const seam = (s) => s.sites.find((h) => h.id === 14);
       assert.ok(seam(started).fittingGate);

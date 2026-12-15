@@ -53,6 +53,7 @@ try {
       };
       await p.goto("http://127.0.0.1:8743/realm-rebuild/");
       await ready();
+      const survey = process.argv.includes("--survey");
       await hit("found");
       const check = async (n) =>
         p
@@ -60,7 +61,10 @@ try {
           .filter({ hasText: "Build " + n })
           .waitFor();
       await check(20);
-      if (width === 390) await shot("quarter-plan");
+      if (survey && (width === 390 || desktop)) {
+        await p.waitForTimeout(950);
+        await shot("survey-plan-" + width);
+      } else if (width === 390) await shot("quarter-plan");
       if (!desktop) {
         await hit("boundary");
         await check(8);
@@ -81,6 +85,10 @@ try {
           document.querySelector("#found").hidden &&
           document.querySelector("#place").hidden,
       );
+      if (survey && (desktop || width === 390)) {
+        await p.waitForTimeout(1430);
+        await shot("survey-yard-" + width);
+      }
       const built = await save();
       const l = new Layout();
       l.marketQuarter();
@@ -95,7 +103,7 @@ try {
         await hit("speed");
         await hit("speed");
         await p.waitForTimeout(14200);
-        await shot("quarter");
+        if (!survey) await shot("quarter");
         const town = await save();
         assert.ok(town.sites.every(complete));
         assert.ok(town.coins > 0);
@@ -116,7 +124,7 @@ try {
       );
       if (film) {
         await p.close();
-        await video.saveAs("quarter.webm");
+        await video.saveAs(survey ? "survey.webm" : "quarter.webm");
       }
     } finally {
       if (!p.isClosed()) await p.close();

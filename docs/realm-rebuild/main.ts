@@ -1,3 +1,4 @@
+import { survey, type Survey } from "./survey.js";
 import { ProjectBook } from "./timeline.js";
 import {
   Builders,
@@ -599,6 +600,7 @@ $("found").onclick = () => {
   foundingView = { ...cam };
   overview();
 };
+let planLanes: Survey | undefined;
 let layoutKey = "",
   report: ReturnType<typeof layoutReport> | undefined;
 let filling = false,
@@ -803,6 +805,7 @@ function clear() {
   layout = undefined;
   layoutKey = "";
   report = undefined;
+  planLanes = undefined;
   trace = undefined;
   forecastKey = "";
   mode = undefined;
@@ -2995,6 +2998,7 @@ function ui(now: number) {
       layoutKey = key;
       const predicted = withLink(s, link);
       report = layoutReport(predicted, list);
+      planLanes = survey(predicted, list);
       impact =
         list.length && layout.draft.enclosed
           ? accessLoss(predicted, list)
@@ -3607,6 +3611,7 @@ function frame(now: number) {
     draft,
     screened,
     screened === freeView.hidden,
+    layout ? planLanes : undefined,
   );
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);

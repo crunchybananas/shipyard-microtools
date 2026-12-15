@@ -79,6 +79,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--survey-only" in sys.argv and not name.startswith("survey"):return
  if "--badge-only" in sys.argv and name not in ("gate","gatebadge"):return
  if "--centring-only" in sys.argv and name not in ("worksRibs","worksRafters"):return
  if '--linen-only' in sys.argv and not name.startswith('linen'):return
@@ -1621,6 +1622,10 @@ if full or "--stone-only" in sys.argv:
 if full or "--tower-only" in sys.argv:
     path=root/"lookout.py"
     exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--survey-only" in sys.argv:
+    path=root/"survey.py"
+    exec(compile(path.read_text(),str(path),"exec"))
 
 if full or "--centring-only" in sys.argv:
     path=root/"centring.py"

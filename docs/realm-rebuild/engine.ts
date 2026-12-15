@@ -1,3 +1,4 @@
+import { survey, clearance, type Survey } from "./survey.js";
 import { foundations } from "./mesh.js";
 import { finish } from "./surfaces.js";
 import { fieldPaths } from "./fields.js";
@@ -1281,15 +1282,30 @@ gl.activeTexture(gl.TEXTURE0);
 let lastState: State | undefined,
   lastVersion = -1,
   lastRevision = -1,
-  lastSites = -1;
-function uploadPaths(state: State) {
+  lastSites = -1,
+  lastStaked = -1;
+let lastPreview: Survey | undefined,
+  lanes: Survey = [];
+function uploadPaths(state: State, preview?: Survey) {
+  const staked = state.sites.reduce((n, h) => n + Number(!h.work), 0);
   if (
     state === lastState &&
+    preview === lastPreview &&
+    staked === lastStaked &&
     state.trackVersion === lastVersion &&
     lastRevision === state.revision &&
     state.sites.length === lastSites
   )
     return;
+  if (
+    state !== lastState ||
+    lastRevision !== state.revision ||
+    state.sites.length !== lastSites ||
+    preview !== lastPreview
+  )
+    lanes = preview ?? survey(state);
+  lastPreview = preview;
+  lastStaked = staked;
   uploadRuts(state);
   pixels.fill(0);
   for (let z = -10; z <= 22; z++)
@@ -1312,6 +1328,8 @@ function uploadPaths(state: State) {
     const idx = ((z + 11) * 48 + x + 23) * 4;
     pixels[idx] = Math.max(pixels[idx], wear);
   }
+  for (const { x, z, uses } of lanes)
+    stamp(x, z, (preview ? 168 : 132) + Math.min(66, (uses - 1) * 22));
   // Stamp foundations and fence lines, including a half-strength verge.
   for (const h of state.sites) {
     fieldPaths(state, h, stamp);
@@ -1328,10 +1346,7 @@ function uploadPaths(state: State) {
         const idx = ((z + 11) * 48 + x + 23) * 4 + 2;
         if (court && radius <= 2) pixels[idx + 1] = 255;
         if (radius <= border)
-          pixels[idx] = Math.max(
-            pixels[idx],
-            radius === border ? (edge(h) ? 0 : 94) : 255,
-          );
+          pixels[idx] = Math.max(pixels[idx], clearance(h, radius));
       }
   }
   // Encode the medallion at the plot centre. The remaining texels
@@ -1477,6 +1492,7 @@ export function render(
   draft: Plan[] = [],
   hidden?: ReadonlySet<number>,
   freeOrbit = false,
+  preview?: Survey,
 ) {
   if (watch)
     gl.uniform4f(
@@ -1510,7 +1526,7 @@ export function render(
   );
   gl.uniform3f(loc("weather"), day, dusk, night);
   updateLights(state, day < 1, people, hidden);
-  uploadPaths(state);
+  uploadPaths(state, preview);
   const scale = Math.min(
     devicePixelRatio,
     1.5,

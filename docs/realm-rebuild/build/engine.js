@@ -1,3 +1,4 @@
+import { survey, clearance } from "./survey.js";
 import { foundations } from "./mesh.js";
 import { finish } from "./surfaces.js";
 import { fieldPaths } from "./fields.js";
@@ -1106,13 +1107,24 @@ for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 gl.uniform1i(loc("paths"), 1);
 gl.activeTexture(gl.TEXTURE0);
-let lastState, lastVersion = -1, lastRevision = -1, lastSites = -1;
-function uploadPaths(state) {
+let lastState, lastVersion = -1, lastRevision = -1, lastSites = -1, lastStaked = -1;
+let lastPreview, lanes = [];
+function uploadPaths(state, preview) {
+    const staked = state.sites.reduce((n, h) => n + Number(!h.work), 0);
     if (state === lastState &&
+        preview === lastPreview &&
+        staked === lastStaked &&
         state.trackVersion === lastVersion &&
         lastRevision === state.revision &&
         state.sites.length === lastSites)
         return;
+    if (state !== lastState ||
+        lastRevision !== state.revision ||
+        state.sites.length !== lastSites ||
+        preview !== lastPreview)
+        lanes = preview ?? survey(state);
+    lastPreview = preview;
+    lastStaked = staked;
     uploadRuts(state);
     pixels.fill(0);
     for (let z = -10; z <= 22; z++)
@@ -1135,6 +1147,8 @@ function uploadPaths(state) {
         const idx = ((z + 11) * 48 + x + 23) * 4;
         pixels[idx] = Math.max(pixels[idx], wear);
     }
+    for (const { x, z, uses } of lanes)
+        stamp(x, z, (preview ? 168 : 132) + Math.min(66, (uses - 1) * 22));
     // Stamp foundations and fence lines, including a half-strength verge.
     for (const h of state.sites) {
         fieldPaths(state, h, stamp);
@@ -1152,7 +1166,7 @@ function uploadPaths(state) {
                 if (court && radius <= 2)
                     pixels[idx + 1] = 255;
                 if (radius <= border)
-                    pixels[idx] = Math.max(pixels[idx], radius === border ? (edge(h) ? 0 : 94) : 255);
+                    pixels[idx] = Math.max(pixels[idx], clearance(h, radius));
             }
     }
     // Encode the medallion at the plot centre. The remaining texels
@@ -1256,7 +1270,7 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
     instances.length = 0;
     return canvas.toDataURL();
 }
-export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false) {
+export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false, preview) {
     if (watch)
         gl.uniform4f(loc("watching"), watch.x, (watch.y ?? deck(watch.z)) + 0.92, watch.z, 1);
     else
@@ -1278,7 +1292,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform3f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)), -snapLight(sun));
     gl.uniform3f(loc("weather"), day, dusk, night);
     updateLights(state, day < 1, people, hidden);
-    uploadPaths(state);
+    uploadPaths(state, preview);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
     if (canvas.width !== w || canvas.height !== h) {
