@@ -2290,6 +2290,7 @@ export function animate(
     }
   }
   for (const [index, w] of s.workers.entries()) {
+    const actorStart = instances.length;
     const { x, z } = people[index];
     if (w.id === follow && !routeView) {
       const p = (i: number, r: number): V => [
@@ -2635,6 +2636,10 @@ export function animate(
           focus: w.id === follow,
         });
     }
+    // Never clip a passing villager into fragments to reveal the focus.
+    // Keep their hands, tools and loads in the same depth-tested group.
+    for (let i = actorStart; i < instances.length; i++)
+      instances[i].actor = true;
     if (
       (!routeView && w.id === follow) ||
       (!follow && selected && selected === w.job)

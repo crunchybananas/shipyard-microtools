@@ -28,7 +28,8 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff,dissolve;uniform bool preview,inFocus,gatePreview,cold,limestone;
+uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff,dissolve;uniform bool preview,gatePreview,cold,limestone;
+uniform int subject; // 0 scenery, 1 tracked, 2 other workers and carried goods
 uniform highp int mode;
 uniform highp sampler2D paths,oldRoad,grooves;
 float wheelWear(vec2 p){return texture(grooves,(p+vec2(23.5,11.5))/vec2(48.,36.)).r;}
@@ -275,7 +276,7 @@ void main(){
  if(mode==1){frag=vec4(1);return;}
  // Give the entire tracked figure a clear window, from boots to headwear.
  // Only the rim is stippled. Elongate it along the projected vertical axis.
- if(mode==0&&watching.w>.5&&!inFocus&&P.y>watching.y-.40){
+ if(mode==0&&watching.w>.5&&subject==0&&P.y>watching.y-.40){
    // The chevron is the one unlit object that should stay in the window.
    bool chevron=C.r>1. && P.y>watching.y+1. && distance(P.xz,watching.xz)<.21;
    vec3 aim=watching.xyz-eye;
@@ -641,7 +642,7 @@ void main(){
  if(mode!=4 && C.r>=0. && floraKind==0 && !isGround)
    occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
  // Soft bounce in the shade keeps the tracked villager's dyes readable.
- if(mode==0&&inFocus)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
+ if(mode==0&&subject==1)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
@@ -1022,8 +1023,8 @@ export function pick(x, y, level = 0) {
     return { x: at(0), z: at(2) };
 }
 export const instances = [];
-function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0, growth = 2, reaped = -1, preview = false, hinge = 0, bend = 0, focus = false, coat) {
-    gl.uniform1i(loc("inFocus"), Number(focus));
+function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift = 0, growth = 2, reaped = -1, preview = false, hinge = 0, bend = 0, focus = false, actor = false, coat) {
+    gl.uniform1i(loc("subject"), focus ? 1 : actor ? 2 : 0);
     gl.uniform1i(loc("preview"), Number(!!preview));
     gl.uniform1i(loc("gatePreview"), Number(preview === "gate"));
     gl.uniform2f(loc("growth"), growth, reaped);
@@ -1042,7 +1043,7 @@ function drawAll(meshes, shadow = false, contact = false) {
     for (const m of instances) {
         if (shadow && m.preview)
             continue;
-        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.reaped, m.preview, m.hinge, m.bend, m.focus, m.coat);
+        pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.reaped, m.preview, m.hinge, m.bend, m.focus, m.actor, m.coat);
         if (m.dissolve)
             gl.uniform1f(loc("dissolve"), m.dissolve);
         if (m.cold)

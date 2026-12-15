@@ -6787,3 +6787,52 @@ await import("./sightlines.mjs");
     "Per-worker forecasts match both trajectories, exit ticks, time loss and queued access",
   );
 }
+
+{
+  const { builderList, stage, task, buildState, siteView } =
+    await import("./build/builders.js");
+  const { Layout } = await import("./build/layout.js");
+  const s = initial(),
+    l = new Layout();
+  l.marketQuarter();
+  assert.equal(step(s, { type: "build", tick: 0, plans: l.plans(s) }), "");
+  assert.deepEqual(
+    builderList(s, 0).map(({ w, h }) => [w.name, task(h)]),
+    [
+      ["Brynne", "Gate"],
+      ["Ivor", "Cottage"],
+      ["Petra", "Croft"],
+    ],
+  );
+  const watch = { worker: 1, site: 3 };
+  assert.equal(buildState(s, watch), "on foot");
+  const copy = restore(JSON.stringify(s));
+  assert.equal(step(copy, { type: "remove", tick: copy.tick, id: 3 }), "");
+  assert.equal(buildState(copy, watch), "lost");
+  const states = new Set();
+  while (s.tick < 245) {
+    const group = builderList(s, 3);
+    if (group.length) {
+      const [{ w, h }] = group;
+      states.add(stage(w, h));
+      if (w.phase === "Building") {
+        assert.equal(buildState(s, watch), "site");
+        const pose = siteView(h, { x: w.x / 5, z: w.z / 5 }, 17, 320, 568);
+        assert.ok(Math.abs(pose.yaw - 17) <= Math.PI);
+        assert.ok(pose.dist > 13);
+        assert.ok((pose.z - h.z) * (w.z / 5 - h.z) > 0);
+      }
+    }
+    step(s);
+  }
+  assert.ok(
+    ["Fetching", "Hauling", "Unloading", "50% built"].every((k) =>
+      states.has(k),
+    ),
+  );
+  assert.equal(buildState(s, watch), "finished");
+  assert.equal(builderList(s, 3).length, 0);
+  console.log(
+    "Three simultaneous builders, interruption, supply stages and site camera passed",
+  );
+}

@@ -1,3 +1,4 @@
+import { Builders, buildState, siteView, task, currentBuild, } from "./builders.js";
 import { ForecastBook, horizon, seconds } from "./forecast.js";
 import { occupied } from "./houses.js";
 import { adjoining, ward } from "./ward.js";
@@ -113,6 +114,53 @@ function reset() {
     }
 }
 let target;
+let raising;
+const builderStrip = new Builders((worker, site) => {
+    const w = s.workers.find((a) => a.id === worker);
+    const h = w && currentBuild(s, w);
+    if (!w || !h || h.id !== site)
+        return;
+    const show = {
+        worker,
+        site,
+        selected,
+        view: { ...cam },
+        pace: speed,
+        name: w.name,
+        kind: task(h),
+    };
+    track(worker);
+    if (!target)
+        return;
+    raising = show;
+    pace(1);
+    until = 0;
+});
+function buildFrame(now) {
+    if (!raising)
+        return;
+    if (raising.finished) {
+        if (now >= raising.finished)
+            back();
+        return;
+    }
+    const state = buildState(s, raising);
+    if (state === "lost") {
+        back();
+        note("Builder reassigned or waiting for access");
+        return;
+    }
+    if (state === "finished") {
+        raising.finished = now + 2300;
+        return;
+    }
+    if (state === "site" && !raising.atSite && target) {
+        const h = s.sites.find((h) => h.id === raising.site);
+        const p = people[s.workers.findIndex((w) => w.id === raising.worker)];
+        Object.assign(target, siteView(h, p, cam.yaw, innerWidth, innerHeight));
+        raising.atSite = true;
+    }
+}
 let queuedSale;
 let showing;
 function pace(value) {
@@ -120,6 +168,9 @@ function pace(value) {
     $("speed").textContent = value + "×";
 }
 function stopShow() {
+    if (raising?.pace)
+        pace(raising.pace);
+    raising = undefined;
     queuedSale = undefined;
     if (showing?.previousSpeed)
         pace(showing.previousSpeed);
@@ -648,6 +699,13 @@ $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 function back() {
+    if (raising) {
+        const old = raising;
+        clear();
+        target = old.view;
+        selected = s.sites.some((a) => a.id === old.selected) ? old.selected : 0;
+        return;
+    }
     if (cargoTick !== undefined) {
         $("vista").click();
         return;
@@ -699,6 +757,8 @@ $("speed").onclick = () => {
         trip.resumeSpeed = true;
         return;
     }
+    if (raising)
+        raising.pace = undefined;
     if (showing)
         showing.previousSpeed = undefined;
     pace(speed === 1 ? 3 : speed === 3 ? 6 : 1);
@@ -1990,6 +2050,8 @@ function ui(now) {
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
     };
+    if (raising)
+        visible.next = visible.trail = visible.visit = false;
     if (priorView) {
         visible.remove =
             visible.pave =
@@ -2004,11 +2066,8 @@ function ui(now) {
     $("watch").textContent =
         queuedSale !== undefined ? "Stop watch" : "Watch sale";
     $("watch").setAttribute("aria-pressed", String(queuedSale !== undefined));
-    $("cancel").textContent = showing
-        ? "Return"
-        : returnGate
-            ? "Back to gate"
-            : "Back";
+    $("cancel").textContent =
+        showing || raising ? "Return" : returnGate ? "Back to gate" : "Back";
     $("traffic").textContent = traffic ? "Close-up" : "Traffic";
     if (cue)
         for (const key of Object.keys(visible))
@@ -2820,6 +2879,40 @@ function ui(now) {
                     (corner ? "Tap opposite corner" : "Tap first corner");
         $("hint").textContent = "Only empty plots · Undo removes the fill";
     }
+    builderStrip.show(s, !!builders &&
+        !mode &&
+        !street &&
+        !follow &&
+        !lesson &&
+        !priorView &&
+        !traffic &&
+        !cargoTick &&
+        !bridgeView &&
+        !blocked.length &&
+        queuedSale === undefined &&
+        (!selected || (!!h && !complete(h))), selected, portraits);
+    if (raising && now >= until) {
+        const site = s.sites.find((a) => a.id === raising.site), worker = s.workers.find((w) => w.id === raising.worker);
+        $("status").textContent = raising.finished
+            ? raising.kind + " complete · " + raising.name
+            : raising.name + " · " + worker.phase;
+        $("hint").textContent = raising.finished
+            ? "Returning to town"
+            : raising.kind +
+                " #" +
+                site.id +
+                " · " +
+                (site.work
+                    ? Math.floor((site.work / 60) * 100) + "% built"
+                    : worker.timber
+                        ? "Timber on board"
+                        : worker.stone
+                            ? "Carrying stone"
+                            : worker.source
+                                ? "From the yard"
+                                : "From the mill");
+        $("hint").classList.add("access");
+    }
     drawPins();
     let labelTop = 0;
     if (priorView && h) {
@@ -2878,6 +2971,11 @@ function ui(now) {
             ((innerHeight < 480 ? 0.29 : 0.36) +
                 arrive * (innerHeight < 480 ? 0.241 : 0.216)));
     }
+    else if (raising?.atSite) {
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        frameSection(top + (bottom - top) * 0.605);
+    }
     else if (follow && tracking) {
         // Leave space for feet and the selection ring above the action bar.
         const shift = innerHeight < 480 ? 0.114 : 0.055;
@@ -2919,7 +3017,9 @@ function ui(now) {
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
-    if ((returnGate || (showing && !showing.finished)) &&
+    if ((returnGate ||
+        (raising && !raising.atSite) ||
+        (showing && !showing.finished)) &&
         tracking &&
         target &&
         follow &&
@@ -2927,7 +3027,7 @@ function ui(now) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         screened = laneCutaway(s, p, pointerRay(innerWidth / 2, innerHeight / 2).eye);
     }
-    const free = !screened && !follow && !priorView && !traffic;
+    const free = !screened && (!follow || raising?.atSite) && !priorView && !traffic;
     freeView.update(s, now, free && cam.dist < 18
         ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
         : free && freeView.opacity.size
@@ -2957,7 +3057,11 @@ function ui(now) {
         complete(h) &&
         cam.dist < 20 &&
         Math.hypot(cam.x - h.x, cam.z - h.z) < 2;
-    animate(s, now / 1000, list, !why, closeTour || visiting ? 0 : selected, lesson || visiting ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+    animate(s, now / 1000, list, !why, closeTour || visiting ? 0 : selected, lesson || visiting ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic
+        ? (journeys.worker?.id ?? 0)
+        : showing?.finished || raising?.finished
+            ? 0
+            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, closeTour ? undefined : gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
@@ -3074,6 +3178,7 @@ function frame(now) {
     }
     people = crowd.update(s, elapsed, (acc * hz) / 1000);
     saleFrame(now);
+    buildFrame(now);
     if (cargoTick !== undefined) {
         const load = s.freight.find((f) => f.tick === cargoTick);
         if (!load) {
@@ -3111,7 +3216,7 @@ function frame(now) {
     }
     if (trip && follow)
         trip.update(s.workers.find((w) => w.id === follow));
-    else if (follow && tracking && !showing?.finished) {
+    else if (follow && tracking && !showing?.finished && !raising?.atSite) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         if (target) {
             target.x = p.x;

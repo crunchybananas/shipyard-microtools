@@ -43,6 +43,14 @@ Before placing your first order, choose **Town plan**. The plan reserves an open
 
 Run `node quarter.mjs --shot --film` with the local server running to test the opening screen, build, refresh and reload on desktop and three emulated touch layouts. The desktop run waits for the sale of grain. The touch runs edit the draft and reload during construction. The simulation suite follows the crew to seven workers with repeated restores.
 
+### Follow a builder
+
+[Three founding workers](builders-1280.jpg) · [Choose on a phone](builders-390.jpg) · [Timber from the mill](builders-load.jpg) · [Raising the arch](builders-frame.jpg) · [Finished gate](builders-done-1280.jpg) · [Small screen](builders-done-320.jpg) · [Watch delivery and construction](builders.webm)
+
+Choose a name above the palette to follow a builder at 1×. The camera follows their supply run and then moves to the working side of the site. It stays there briefly after completion and returns to the previous view and speed. Choose **Return** to leave early. Changing the speed yourself keeps your new speed. You can also pan to leave the guided camera.
+
+Up to three active builders appear in crew order when no project needs an access warning. Select a specific unfinished site to see its builder. Loading a save keeps the assignment and any cargo. Choose the name again to resume watching. Run `node builders.mjs --shot --film` for a desktop recording and reload checks on three touch layouts.
+
 ### Watch a grain sale
 
 [The first delivery in play](sale.webm) · [Through the gate](sale-gate.jpg) · [Payment](sale-counter.jpg) · [On a phone](sale-phone.jpg)
