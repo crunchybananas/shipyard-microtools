@@ -1021,7 +1021,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
@@ -1556,7 +1556,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     }
     for (const [index, w] of s.workers.entries()) {
         const { x, z } = people[index];
-        if (w.id === follow) {
+        if (w.id === follow && !routeView) {
             const p = (i, r) => [
                 x + r * Math.sin((i * Math.PI) / 16),
                 deck(z) + 0.08,
@@ -1838,7 +1838,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     focus: w.id === follow,
                 });
         }
-        if (w.id === follow || (!follow && selected && selected === w.job))
+        if ((!routeView && w.id === follow) ||
+            (!follow && selected && selected === w.job))
             for (const p of w.path) {
                 cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
                 cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);

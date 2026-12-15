@@ -5420,3 +5420,35 @@ await import("./sightlines.mjs");
     "Bell gate swing, restored sound cues, both spires and clear sky picking passed",
   );
 }
+
+{
+  const { Itinerary, frameTrip, destination } =
+    await import("./build/itinerary.js");
+  const { morning, west, east, close } = await import("./crossroads.mjs");
+  const s = morning();
+  while (s.tick < close) step(s);
+  const line = new Itinerary(),
+    w = s.workers[0];
+  line.update(w);
+  const through = (h) =>
+    line.line.some((p) => p.z === h.z && Math.abs(p.x - h.x) < 2);
+  assert.ok(through(west(s)));
+  assert.equal(destination(w), "To mill");
+  step(s, { tick: s.tick, id: west(s).id, type: "closeWhenClear" });
+  for (let i = 0; i < 10; i++) {
+    step(s);
+    line.update(w);
+  }
+  assert.ok(through(east(s)) && !through(west(s)));
+  const route = line.line;
+  const framing = () => frameTrip(line.line, 1280, 800, 500);
+  const original = framing();
+  for (let i = 0; i < 80; i++) {
+    step(s);
+    line.update(w);
+  }
+  assert.deepEqual(framing(), original);
+  assert.equal(route, line.line);
+  assert.ok(line.line.length > w.path.length);
+  await import("./route-angle.mjs");
+}

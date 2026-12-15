@@ -1,3 +1,5 @@
+import { deck } from "./terrain.js";
+import { Itinerary, frameTrip, drawTrip, destination } from "./itinerary.js";
 import { firstMarket, localStall, delivery, outcome, waiting, } from "./trade-watch.js";
 import { Traffic, gatePins } from "./traffic.js";
 import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
@@ -14,9 +16,11 @@ import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, 
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
+let trip;
 let follow = 0, people = crowd.update(s, 0), tracking = false;
 const origin = { ...cam };
 let beforeLoad;
+const routeLine = document.querySelector("#routeLine");
 const journeys = new Traffic(document.querySelector("#journeys"));
 let traffic = false;
 let priorView;
@@ -29,6 +33,7 @@ function reset() {
     traffic = false;
     priorView = undefined;
     screened = undefined;
+    trip = undefined;
     follow = 0;
     tracking = false;
     target = undefined;
@@ -106,6 +111,7 @@ function overview() {
     traffic = false;
     priorView = undefined;
     screened = undefined;
+    trip = undefined;
     follow = 0;
     tracking = false;
     target = undefined;
@@ -388,6 +394,7 @@ function clear() {
     traffic = false;
     priorView = undefined;
     screened = undefined;
+    trip = undefined;
     follow = 0;
     tracking = false;
     district = undefined;
@@ -727,7 +734,15 @@ musicButton.onclick = () => {
     audio?.toggleMusic();
     showAudio();
 };
+function leaveRoute() {
+    if (!trip)
+        return;
+    trip = undefined;
+    tracking = false;
+    target = undefined;
+}
 function zoom(k) {
+    leaveRoute();
     stopShow();
     target = undefined;
     cam.dist = Math.min(124, Math.max(4.1, cam.dist * k));
@@ -753,6 +768,7 @@ canvas.onpointermove = (e) => {
         return;
     stopShow();
     target = undefined;
+    leaveRoute();
     drag = true;
     const other = [...points.values()].find((a) => a !== p);
     if (other) {
@@ -1028,6 +1044,7 @@ $("wallApply").onclick = () => {
     clear();
 };
 function track(id, resume = false) {
+    const wide = resume && !!trip;
     const gate = resume ? returnGate : undefined;
     if (roster.open)
         roster.close();
@@ -1039,6 +1056,10 @@ function track(id, resume = false) {
     returnGate = gate;
     follow = id;
     tracking = true;
+    if (wide) {
+        trip = new Itinerary();
+        return;
+    }
     const dist = innerWidth < innerHeight ? 8.6 : 6.8;
     target = {
         x: p.x,
@@ -1067,6 +1088,19 @@ function visit(id) {
         pitch: 0.54,
     };
 }
+$("trail").onclick = () => {
+    if (!follow || showing)
+        return;
+    if (trip) {
+        trip = undefined;
+        track(follow, true);
+    }
+    else {
+        until = 0;
+        trip = new Itinerary();
+        tracking = true;
+    }
+};
 $("visit").onclick = () => visit(follow);
 $("refocus").onclick = () => track(follow, true);
 $("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id, true);
@@ -1349,6 +1383,7 @@ function ui(now) {
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone");
     const visible = {
+        trail: !!follow && !showing,
         watch: !street &&
             !mode &&
             !follow &&
@@ -1414,6 +1449,8 @@ function ui(now) {
                             false;
         visible.cancel = false;
     }
+    $("trail").textContent = trip ? "Close-up" : "Route";
+    $("trail").setAttribute("aria-pressed", String(!!trip));
     $("watch").textContent =
         queuedSale !== undefined ? "Stop watch" : "Watch sale";
     $("watch").setAttribute("aria-pressed", String(queuedSale !== undefined));
@@ -1987,24 +2024,30 @@ function ui(now) {
                         ? "Waiting for access"
                         : activity(w));
         $("hint").textContent = [
-            job
-                ? job.bakery === "ready"
-                    ? "Bakehouse"
-                    : labels[job.kind]
-                : !residence(s, w)
-                    ? "Needs a bed"
-                    : w.phase === "At home" || w.phase === "Going home"
-                        ? w.id === 1
-                            ? "Mill"
-                            : designs[residence(s, w).paint & 3]
-                        : "",
+            trip && w.path.length && destination(w)
+                ? destination(w)
+                : job
+                    ? job.bakery === "ready"
+                        ? "Bakehouse"
+                        : labels[job.kind]
+                    : !residence(s, w)
+                        ? "Needs a bed"
+                        : w.phase === "At home" || w.phase === "Going home"
+                            ? w.id === 1
+                                ? "Mill"
+                                : designs[residence(s, w).paint & 3]
+                            : "",
             cargo,
             cutOff
                 ? "Find route to reconnect"
                 : w.blocked
                     ? "Open a route"
                     : tracking
-                        ? "Following · drag to pan"
+                        ? trip
+                            ? w.path.length
+                                ? w.path.length + " m left"
+                                : "At stop"
+                            : "Following · drag to pan"
                         : "Camera free",
         ]
             .filter(Boolean)
@@ -2169,6 +2212,16 @@ function ui(now) {
         else if (target)
             target.dist = Math.max(14.4, (8.6 * innerHeight) / innerWidth, (7.95 * innerHeight) / available);
     }
+    else if (trip && follow) {
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        frameSection((top + bottom) / 2);
+        const frame = frameTrip(trip.line, innerWidth, innerHeight, bottom - top);
+        frame.yaw =
+            cam.yaw +
+                Math.atan2(Math.sin(frame.yaw - cam.yaw), Math.cos(frame.yaw - cam.yaw));
+        target = frame;
+    }
     else if (follow && tracking) {
         // Leave space for feet and the selection ring above the action bar.
         const shift = innerHeight < 480 ? 0.114 : 0.055;
@@ -2178,6 +2231,11 @@ function ui(now) {
     else
         frameSection(innerHeight / 2);
     const project = groundProjector();
+    routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
+    if (trip && cam.pitch > 1) {
+        const i = s.workers.findIndex((w) => w.id === follow);
+        drawTrip(routeLine, people[i], s.workers[i].path, project, deck);
+    }
     const pins = gatePins($("gatePins"), actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined, exits, project);
     screened =
         traffic && h
@@ -2215,7 +2273,7 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined, !!trip);
     return list;
 }
 const { styles, stalls, belfry, ...icons } = buildingIcons();
@@ -2312,7 +2370,9 @@ function frame(now) {
     }
     people = crowd.update(s, elapsed, (acc * hz) / 1000);
     saleFrame(now);
-    if (follow && tracking && !showing?.finished) {
+    if (trip && follow)
+        trip.update(s.workers.find((w) => w.id === follow));
+    else if (follow && tracking && !showing?.finished) {
         const p = people[s.workers.findIndex((w) => w.id === follow)];
         if (target) {
             target.x = p.x;
@@ -2328,7 +2388,8 @@ function frame(now) {
         for (const k of Object.keys(cam))
             cam[k] +=
                 (target[k] - cam[k]) *
-                    (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
+                    (1 -
+                        Math.exp(-elapsed * (trip?.line.length ? 0.008 : follow ? 0.018 : 0.0067)));
     const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
     render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow && !showing?.finished

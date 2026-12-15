@@ -1364,6 +1364,7 @@ export function animate(
   gateChange?: GateChange,
   hidden?: ReadonlySet<number>,
   opacity?: ReadonlyMap<number, number>,
+  routeView = false,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1993,7 +1994,7 @@ export function animate(
   }
   for (const [index, w] of s.workers.entries()) {
     const { x, z } = people[index];
-    if (w.id === follow) {
+    if (w.id === follow && !routeView) {
       const p = (i: number, r: number): V => [
         x + r * Math.sin((i * Math.PI) / 16),
         deck(z) + 0.08,
@@ -2337,7 +2338,10 @@ export function animate(
           focus: w.id === follow,
         });
     }
-    if (w.id === follow || (!follow && selected && selected === w.job))
+    if (
+      (!routeView && w.id === follow) ||
+      (!follow && selected && selected === w.job)
+    )
       for (const p of w.path) {
         cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
         cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);

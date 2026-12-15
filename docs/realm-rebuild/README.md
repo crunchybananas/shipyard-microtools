@@ -373,6 +373,12 @@ Run `node districts.mjs` to build all 420 possible rectangular enclosures and wa
 
 ## Following villagers
 
+[Grain delivery through the east gate](route-view.webm) · [Desktop](route-view-1280.jpg) · [Phone](route-view-390.jpg)
+
+Tap a worker in a close view or use **Follow** in the crew list. Choose **Route** to see the journey from above. The ring marks the worker, the gold line follows their remaining steps and the diamond marks the stop. Lines stay visible over roofs. The camera holds its view while the worker walks and reframes when a new path is assigned. **Next worker** keeps the wide view. **Close-up** returns to street level. Dragging or zooming releases the camera.
+
+Run `node route-view.mjs --shot --film` to load a two-district town just after the west gate closes. Chrome follows Brynne to the mill and checks that the framing clears the controls. Replay confirms the grain physically crossed the east gate. Three emulated phone sizes check the controls and switching workers. `node route-angle.mjs` compares 204 carrying positions with the standard angled town view. Building selection shapes intercepted 188 sightlines in that view and 99 with the new angle. This measures camera geometry before the renderer clears the worker’s silhouette. It does not measure final visible pixels.
+
 Select a project to see the route of its assigned worker. Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
 
 Follow chooses a view along the street using nearby buildings, the worker’s heading and up to twelve cells of the current route. The heading stays fixed until you orbit or select a worker again. The camera can still pass behind a building when the worker rounds a corner. A cutaway clears the immediate sight line while leaving low plants and the ground visible.
