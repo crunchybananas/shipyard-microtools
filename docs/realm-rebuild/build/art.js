@@ -8,7 +8,7 @@ import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft, marketMesh, wallMesh } from "./picking.js";
 import { pennant, lookouts, posts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
-import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
+import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
@@ -1558,8 +1558,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             (goal
                 ? Math.atan2((w.path.length ? w.x / 5 : x) - goal.x, goal.z - (w.path.length ? w.z / 5 : z))
                 : last);
-        const angle = last +
+        const turned = last +
             0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
+        const angle = towing ? steer(s, x, z, turned, last) : turned;
         faces.set(w.id, angle);
         const c = Math.cos(angle), d = Math.sin(angle);
         // Drive footfall from the distance the figure actually covers, including
@@ -1620,7 +1621,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 instances.push({ ...base, mesh: kit.get("cartgrain") });
         }
         const lean = towing
-            ? (w.cargo ? .182 : .096) * gait.pace + .018 * Math.sin(gait.cycle * 2)
+            ? (w.cargo ? 0.182 : 0.096) * gait.pace + 0.018 * Math.sin(gait.cycle * 2)
             : home || plaza
                 ? 0.014 * Math.sin(t * 2.01 + w.id) +
                     speaking * 0.028 * Math.cos(t * 5.2)

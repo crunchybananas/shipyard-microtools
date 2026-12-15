@@ -15,7 +15,14 @@ import {
   type Fence,
 } from "./trace.js";
 import { planting } from "./flora.js";
-import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
+import {
+  steer,
+  reaping,
+  features,
+  dyes,
+  walkPose,
+  strideLength,
+} from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
@@ -2003,9 +2010,10 @@ export function animate(
             goal.z - (w.path.length ? w.z / 5 : z),
           )
         : last);
-    const angle =
+    const turned =
       last +
       0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
+    const angle = towing ? steer(s, x, z, turned, last) : turned;
     faces.set(w.id, angle);
     const c = Math.cos(angle),
       d = Math.sin(angle);
@@ -2082,7 +2090,7 @@ export function animate(
       if (wagon.full) instances.push({ ...base, mesh: kit.get("cartgrain")! });
     }
     const lean = towing
-      ? (w.cargo ? .182 : .096) * gait.pace + .018 * Math.sin(gait.cycle * 2)
+      ? (w.cargo ? 0.182 : 0.096) * gait.pace + 0.018 * Math.sin(gait.cycle * 2)
       : home || plaza
         ? 0.014 * Math.sin(t * 2.01 + w.id) +
           speaking * 0.028 * Math.cos(t * 5.2)

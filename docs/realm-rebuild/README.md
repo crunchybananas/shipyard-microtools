@@ -157,7 +157,7 @@ At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for 
 
 [Loaded handcart](handcart.jpg) · [Harvest, detour and delivery after reload](handcart.webm)
 
-Gate closure accounts for the last metre behind the driver. The simulation saves this trail and distance travelled in fifths of a metre. A stationary driver can draw the cart out of the threshold on the apron. The wheel rotation and the sway of the handles are local animation. Workers share the road and carts do not reserve exclusive lanes. The camera can still show overlap in a busy junction.
+Gate closure accounts for the last metre behind the driver. The simulation saves this trail and distance travelled in fifths of a metre. A stationary driver can draw the cart out of the threshold on the apron. The wheel rotation and the sway of the handles are local animation. Workers share the road and carts do not reserve exclusive lanes. Pedestrians give the cart bed room and try to pass on the same side from frame to frame. The driver turns the shafts with the axle around building corners. The camera can still show overlap in a busy junction. Run `node cart-clearance.mjs` after building to check approximate centre distances over 5,000 ticks with five cart upgrades and three animation samples per tick. This measures positions, so it cannot rule out mesh intersections.
 
 [Wheel tracks after a detour](cart-tracks.jpg) show how the route changes with the gate. Empty and loaded carts wear unpaved ground at different rates. Each metre records up to seven units of wear per pair of entry and exit edges. These marks survive saving, including at crossings. Paving covers them. Tracks have no speed bonus. Older saves start with unmarked soil and keep existing footpaths.
 

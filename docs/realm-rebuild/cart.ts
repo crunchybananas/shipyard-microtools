@@ -1,4 +1,5 @@
 import type { State, Point } from "./sim.js";
+export const shaftReach = 1.06;
 type Worker = State["workers"][number];
 // With the axle behind the shafts, the previous metre sets the bearing
 // through a corner. An empty trail occurs while collecting or parking.
@@ -40,8 +41,8 @@ export class Wheels {
       angle = Math.atan2(x - field.x, field.z - z);
       // The worker's entry is fixed, even as the reaping pose moves.
     }
-    const x = parked ? w.x / 5 : p.x + Math.sin(angle) * 1.06;
-    const z = parked ? w.z / 5 : p.z - Math.cos(angle) * 1.06;
+    const x = parked ? w.x / 5 : p.x + Math.sin(angle) * shaftReach;
+    const z = parked ? w.z / 5 : p.z - Math.cos(angle) * shaftReach;
     return { x, z, angle, spin: distance / (5 * 0.322), full: !!w.cargo };
   }
 }

@@ -1,3 +1,4 @@
+import { shaftReach, pullAngle } from "./cart.js";
 import { avoidPanels, opening } from "./gate.js";
 import { sawyer } from "./coppice.js";
 import { harvestTicks, toll, complete, residence, edge, } from "./sim.js";
@@ -26,6 +27,22 @@ export function room(s, x, z) {
         }
     }
     return true;
+}
+// Keep the axle on the apron while hitching and when turning around
+// a building corner. Rotate the team together to preserve hand contact.
+export function steer(s, x, z, angle, previous = angle) {
+    const clear = (a) => room(s, x + Math.sin(a) * shaftReach, z - Math.cos(a) * shaftReach);
+    if (clear(angle))
+        return angle;
+    const side = Math.sin(previous - angle) < 0 ? -1 : 1;
+    for (let i = 1; i <= 12; i++) {
+        const da = (side * i * Math.PI) / 24;
+        if (clear(angle + da))
+            return angle + da;
+        if (clear(angle - da))
+            return angle - da;
+    }
+    return angle;
 }
 const slots = [{ x: 0, z: 0 }];
 for (let ring = 1; ring <= 3; ring++) {
@@ -61,8 +78,9 @@ export function reaping(s, w, fraction = 0) {
         cut: [0, 1, 2, 3].map((i) => cut[(i - entry + 4) % 4]),
     };
 }
-export function standing(s) {
-    const placed = [];
+export function standing(s, previous) {
+    const placed = [], beds = [];
+    const order = s.workers.map((_, i) => i);
     // Keep the last step to a counter clear even when an earlier worker
     // happens to be resting on the same simulation cell.
     const arrivals = s.workers.flatMap((w) => {
@@ -76,11 +94,20 @@ export function standing(s) {
     const line = s.workers
         .filter((w) => w.phase === "Waiting for scales")
         .sort((a, b) => b.time - a.time || a.id - b.id);
-    for (const w of s.workers) {
+    // Place fixed carts first, then teams, then pedestrians. Restore the
+    // worker order at the end so that names and follow targets stay stable.
+    if (s.workers.some((w) => w.cart)) {
+        const rank = (i) => !s.workers[i].cart ? 2 : s.workers[i].phase === "Harvesting" ? 0 : 1;
+        order.sort((a, b) => rank(a) - rank(b));
+    }
+    for (const index of order) {
+        const w = s.workers[index];
         const bed = w.phase === "Baking"
             ? { x: w.x / 5, z: w.z / 5 }
             : (reaping(s, w) ?? sawyer(s, w));
         if (bed) {
+            if (w.cart)
+                beds.push({ x: w.x / 5, z: w.z / 5 });
             placed.push({ x: bed.x, z: bed.z });
             continue;
         }
@@ -138,7 +165,12 @@ export function standing(s) {
                     }
                 }
             }
-        let best = { x, z }, clearance = 0;
+        const aim = pullAngle(w);
+        const heading = aim === undefined ? undefined : steer(s, x, z, aim);
+        const dx = heading === undefined ? 0 : shaftReach * Math.sin(heading);
+        const dz = heading === undefined ? 0 : -shaftReach * Math.cos(heading);
+        let best = { x, z }, clearance = -Infinity;
+        const prior = previous?.[index];
         for (const delta of slots) {
             const u = x + delta.x, v = z + delta.z;
             // An endpoint across a wall is never a valid place to stand.
@@ -148,19 +180,40 @@ export function standing(s) {
             let d = 0.63;
             for (const q of placed)
                 d = Math.min(d, Math.hypot(u - q.x, v - q.z));
+            for (const b of beds)
+                d = Math.min(d, 0.81 * Math.hypot(u - b.x, v - b.z));
+            if (heading !== undefined) {
+                const bx = u + dx, bz = v + dz;
+                if (delta !== slots[0] && !room(s, bx, bz))
+                    continue;
+                for (const b of beds)
+                    d = Math.min(d, 0.62 * Math.hypot(bx - b.x, bz - b.z));
+                for (const q of placed)
+                    d = Math.min(d, 0.81 * Math.hypot(bx - q.x, bz - q.z));
+            }
             for (const a of arrivals)
                 if (a.id !== w.id)
                     d = Math.min(d, Math.hypot(u - a.x, v - a.z) * 0.75);
-            if (d > clearance) {
+            // Prefer the same side of a passing neighbour until the lane clears.
+            const score = prior
+                ? d -
+                    0.12 * Math.hypot(u - prior.x, v - prior.z) -
+                    0.065 * Math.hypot(delta.x, delta.z)
+                : d;
+            if (score > clearance) {
                 best = { x: u, z: v };
-                clearance = d;
-                if (d >= 0.63)
+                clearance = score;
+                if (d >= 0.63 && (!prior || delta === slots[0]))
                     break;
             }
         }
+        if (heading !== undefined)
+            beds.push({ x: best.x + dx, z: best.z + dz });
         placed.push(best);
     }
-    return placed;
+    const result = [];
+    order.forEach((idx, i) => (result[idx] = placed[i]));
+    return result;
 }
 export class Crowd {
     world;
@@ -169,9 +222,9 @@ export class Crowd {
     goals = [];
     update(s, elapsed, subtick = 0) {
         if (s !== this.world || s.tick !== this.tick) {
-            this.goals = standing(s);
             if (this.world !== s)
                 this.poses = [];
+            this.goals = standing(s, this.poses);
             this.tick = s.tick;
             this.world = s;
         }
