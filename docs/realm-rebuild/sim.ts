@@ -1,3 +1,4 @@
+import { roll } from "./ruts.js";
 import { counter, tradeTicks, marketRest, stowTicks } from "./exchange.js";
 import { duration, workZone } from "./staging.js";
 import { swingTicks } from "./gate.js";
@@ -88,7 +89,7 @@ function worker(
   z: number,
 ): ReturnType<typeof newWorker> & {
   visit?: Point;
-  cart?: { trail: Point[]; travel: number };
+  cart?: { trail: Point[]; travel: number; entry?: number };
 } {
   return newWorker(id, x, z);
 }
@@ -144,6 +145,7 @@ export function initial(seed = 935) {
     reserveGrain: false,
     stone: 0,
     coins: 0,
+    ruts: {} as Record<number, number>,
     tracks: {} as Record<number, number>,
     plazas: [] as Point[],
     trackVersion: 0,
@@ -1178,6 +1180,30 @@ function moveBy(w: Worker, dx: number, dz: number) {
   w.x += dx;
   w.z += dz;
 }
+// The axle crosses the previous node as the puller reaches the next one.
+function rollCart(s: State, w: Worker) {
+  const cart = w.cart;
+  const p = cart?.trail[0];
+  if (
+    !cart ||
+    !p ||
+    p.x % 5 ||
+    p.z % 5 ||
+    Math.abs(w.x - p.x) + Math.abs(w.z - p.z) !== 5
+  )
+    return;
+  const out = w.x > p.x ? 1 : w.x < p.x ? 3 : w.z > p.z ? 2 : 0;
+  const k = key(p.x / 5, p.z / 5);
+  if (cart.entry !== undefined && s.tracks[k] && s.tracks[k] !== paved) {
+    const before = s.ruts[k] ?? 0,
+      after = roll(before, cart.entry, out, !!w.cargo);
+    if (before !== after) {
+      s.ruts[k] = after;
+      s.trackVersion++;
+    }
+  }
+  cart.entry = (out + 2) % 4;
+}
 function walk(s: State, w: Worker, goals: Point[]) {
   const p = position(w);
   if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
@@ -1208,6 +1234,7 @@ function walk(s: State, w: Worker, goals: Point[]) {
     moveBy(w, move(a.x * 5 - w.x), move(a.z * 5 - w.z));
     if (same(position(w), a)) {
       w.path.shift();
+      if (w.cart) rollCart(s, w);
       if (a.z >= -10 && (s.tracks[k] ?? 0) < 12) {
         s.tracks[k] = (s.tracks[k] ?? 0) + 1;
         s.trackVersion++;
@@ -1787,7 +1814,10 @@ function update(s: State, w: Worker) {
       break;
     case "To the croft":
       if (walk(s, w, approach(h))) {
-        if (w.cart) w.cart.trail = [];
+        if (w.cart) {
+          w.cart.trail = [];
+          delete w.cart.entry;
+        }
         phase(w, "Harvesting");
       }
       break;
@@ -2103,6 +2133,7 @@ export function restore(raw: string): State {
   s.stone ??= 0;
   if (s.reserveGrain === undefined) s.reserveGrain = false;
   s.tracks ??= {};
+  if (s.ruts === undefined) s.ruts = {};
   if (s.plazas === undefined) s.plazas = [];
   s.trackVersion ??= 0;
   if (
@@ -2114,6 +2145,17 @@ export function restore(raw: string): State {
     s.stone < 0 ||
     typeof s.tracks !== "object" ||
     Array.isArray(s.tracks) ||
+    !s.ruts ||
+    typeof s.ruts !== "object" ||
+    Array.isArray(s.ruts) ||
+    Object.entries(s.ruts).some(
+      ([k, v]) =>
+        String(+k) !== k ||
+        !s.tracks[+k] ||
+        !Number.isInteger(v) ||
+        v < 1 ||
+        v >= 1 << 18,
+    ) ||
     !Number.isSafeInteger(s.trackVersion) ||
     Object.entries(s.tracks).some(([k, v]) => {
       const x = Number(k) - 64 * Math.round(Number(k) / 64);
@@ -2178,6 +2220,7 @@ export function restore(raw: string): State {
       if (
         !a ||
         !count(a.travel) ||
+        (a.entry !== undefined && (!count(a.entry) || a.entry > 3)) ||
         !Array.isArray(a.trail) ||
         a.trail.length > Math.min(5, a.travel) ||
         a.trail.some((p, j) => {

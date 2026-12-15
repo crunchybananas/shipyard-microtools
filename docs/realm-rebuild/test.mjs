@@ -4829,3 +4829,51 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Five simultaneous croft carts, earlier basket delivery and 5000 ticks of restored trade passed",
   );
 }
+
+{
+  const { hauling } = await import("./cart-town.mjs");
+  const { RutMap, roll } = await import("./build/ruts.js");
+  const direct = hauling(8),
+    diverted = restore(JSON.stringify(direct));
+  const west = -6 + 64 * 3,
+    east = -1 + 64 * 3;
+  const empty = roll(0, 0, 2, false);
+  assert.equal(direct.ruts[west], empty);
+  assert.equal(
+    step(diverted, { type: "closeWhenClear", tick: diverted.tick, id: 10 }),
+    "",
+  );
+  for (let i = 0; i < 155; i++) {
+    step(diverted);
+    step(direct);
+  }
+  assert.equal(direct.ruts[west], roll(empty, 2, 0, true));
+  assert.equal(direct.ruts[east], undefined);
+  assert.equal(diverted.ruts[west], empty);
+  assert.equal(diverted.ruts[east], roll(0, 2, 0, true));
+  const map = new RutMap();
+  map.sync(diverted.ruts);
+  assert.equal(map.sync(diverted.ruts), undefined);
+  assert.ok(map.pixels.some(Boolean));
+  map.sync({});
+  assert.ok(!map.pixels.some(Boolean));
+  let code = 0;
+  for (let n = 0; n < 12; n++)
+    for (let i = 0; i < 4; i++)
+      for (let j = i + 1; j < 4; j++) code = roll(code, i, j, true);
+  assert.equal(code, (1 << 18) - 1);
+  for (const ruts of [
+    null,
+    [],
+    { [west]: code + 1 },
+    { [west]: 0 },
+    { "01": 2 },
+    { 1500: 7 },
+  ])
+    assert.throws(() => restore(JSON.stringify({ ...direct, ruts })));
+  delete direct.ruts;
+  assert.deepEqual(restore(JSON.stringify(direct)).ruts, {});
+  console.log(
+    "Wheel wear through alternate crossings, saturation, atlas reset and legacy saves passed",
+  );
+}

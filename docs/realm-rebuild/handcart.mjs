@@ -123,7 +123,16 @@ try {
     }
     assert.deepEqual(mid, final);
     assert.ok(final.sites[2].output >= amount + cartLoad);
-    if (desktop) assert.ok(crossing);
+    if (desktop) {
+      assert.ok(crossing);
+      assert.ok(final.ruts[-1 + 64 * 3]);
+      assert.ok(final.ruts[-6 + 64 * 3]);
+      if (process.argv.includes("--tracks")) {
+        await aim(-3, 4.9, 0.24, 10.8, 0.97);
+        await p.waitForTimeout(500);
+        await p.screenshot({ path: "cart-tracks.jpg", quality: 94 });
+      }
+    }
     assert.deepEqual(errors, []);
     console.log(
       width,

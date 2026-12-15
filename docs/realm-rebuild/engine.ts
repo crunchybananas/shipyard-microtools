@@ -1,3 +1,4 @@
+import { RutMap } from "./ruts.js";
 import { bakeRoad, roadWidth, roadHeight, spacing } from "./cartroad.js";
 import { plotRays, revealPlots } from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
@@ -33,7 +34,8 @@ uniform vec3 eye,R,U,F;
 uniform vec4 watching;
 uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold,limestone;
 uniform highp int mode;
-uniform highp sampler2D paths,oldRoad;
+uniform highp sampler2D paths,oldRoad,grooves;
+float wheelWear(vec2 p){return texture(grooves,(p+vec2(23.5,11.5))/vec2(48.,36.)).r;}
 vec4 road(vec2 p){
  vec2 uv=.5+p*${spacing}./vec2(${roadWidth}.,${roadHeight}.);
  vec4 r=texture(oldRoad,clamp(uv,.0,1.));
@@ -115,6 +117,7 @@ void main(){
      vec4 lane=road(root.xz);
      float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
      float strip=smoothstep(.36,.55,lane.r);
+     cleared=max(cleared,smoothstep(.04,.43,wheelWear(root.xz)));
      cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
@@ -314,6 +317,20 @@ void main(){
     normalLit=normalize(normalLit-vec3(across.x,0.,across.y)*slope*rutLight*.43);
     dust*=1.+rutLight*(.085*shoulder-.39*rut-.055*roadbed+.25*(flank-.5));
     sheen+=.11*rut*rutLight;
+  }
+  vec2 wander=vec2(noise(P.xz*.87),noise(P.zx*1.16+43.))-.5;
+  vec2 grooveAt=P.xz+wander*.24+vec2(grain-.5,rough-.135)*vec2(.046,.21);
+  float groove=wheelWear(grooveAt);
+  if(groove>.02){
+    float rut=smoothstep(.04,.81,groove)*(1.-smoothstep(.18,.72,traffic.g))*(1.-.84*smoothstep(.3,1.,traffic.b));
+    wear=max(wear,rut);
+    float bank=noise(P.xz*3.24);
+    float depth=rut*(1.-smoothstep(.46,.84,.49*grain+.51*bank));
+    dust*=1.+.12*(rut-depth)-.46*depth;
+    vec2 grade=vec2(wheelWear(grooveAt+vec2(.04,0.))-wheelWear(grooveAt-vec2(.04,0.)),
+                    wheelWear(grooveAt+vec2(0.,.04))-wheelWear(grooveAt-vec2(0.,.04)));
+    normalLit=normalize(normalLit+vec3(grade.x,0.,grade.y)*depth*.82);
+    sheen+=.1*rut;
   }
   albedo=mix(albedo,dust,max(wear,smoothstep(.25,.76,traffic.b-rough)*.63));
   if(wear>.01&&traffic.g<.92&&length(P-eye)<24.){
@@ -969,6 +986,35 @@ for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 gl.uniform1i(loc("oldRoad"), 5);
 gl.activeTexture(gl.TEXTURE0);
+const grooves = gl.createTexture(),
+  ruts = new RutMap();
+gl.activeTexture(gl.TEXTURE6);
+gl.bindTexture(gl.TEXTURE_2D, grooves);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, ruts.width, ruts.height);
+for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+  gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.uniform1i(loc("grooves"), 6);
+function uploadRuts(state: State) {
+  const dirty = ruts.sync(state.ruts);
+  if (!dirty) return;
+  const { x, y, width, height } = dirty;
+  gl.activeTexture(gl.TEXTURE6);
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH, ruts.width);
+  gl.texSubImage2D(
+    gl.TEXTURE_2D,
+    0,
+    x,
+    y,
+    width,
+    height,
+    gl.RED,
+    gl.UNSIGNED_BYTE,
+    ruts.pixels,
+    y * ruts.width + x,
+  );
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+}
 // One border texel on each side keeps the paths from bleeding onto the hills.
 const pathMap = gl.createTexture(),
   pixels = new Uint8Array(48 * 36 * 4);
@@ -992,6 +1038,7 @@ function uploadPaths(state: State) {
     state.sites.length === lastSites
   )
     return;
+  uploadRuts(state);
   pixels.fill(0);
   for (let z = -10; z <= 22; z++)
     for (let x = -22; x <= 22; x++) {
