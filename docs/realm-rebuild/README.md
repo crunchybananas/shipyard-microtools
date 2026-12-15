@@ -17,6 +17,16 @@ Loopback launches stagger module requests to avoid overwhelming the local Python
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes a manual snapshot on this browser origin. Refresh, then **Load** to open it. Tap the worker count and choose **Saves** to return to an earlier version.
 
+## Founding a market district
+
+[Watch the founding crew build](quarter.webm) · [Phone plan](quarter-plan.jpg) · [Finished quarter](quarter.jpg)
+
+Before placing your first order, choose **Town plan**. The plan reserves an open space between two markets, just inside a gate facing the mill. Use the building palette to replace lots, tap a wall to move the gate or choose **No wall** to keep only the eight buildings. **Undo** reverses one change. **Back** leaves the meadow untouched.
+
+**Build 20** sends the original plan to the three founding workers. Tap **1×** twice for the fastest speed. Watch for deliveries through the gate and new workers as the cottages fill. The draft gives you no extra funds, supplies or workers. Once the markets have earned enough crowns, try **Streets** from the mill and use **Plaza** on the empty plot.
+
+Run `node quarter.mjs --shot --film` with the local server running to test the opening screen, build, refresh and reload on desktop and three emulated touch layouts. The desktop run waits for the sale of grain. The touch runs edit the draft and reload during construction. The simulation suite follows the crew to seven workers with repeated restores.
+
 ## Street-level orbit
 
 [Street view across the crofts](street-orbit.jpg)

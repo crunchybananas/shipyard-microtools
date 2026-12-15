@@ -32,6 +32,24 @@ export class Layout {
     this.history.push(next);
     if (this.history.length > 128) this.history.shift();
   }
+  // These are ordinary draft lots. Keep the plot just inside the mill gate
+  // empty so a public plaza and a three-wide approach fit later.
+  marketQuarter() {
+    this.revise({
+      enclosed: true,
+      entrance: { x: -6, z: 3 },
+      lots: [
+        { kind: "home", x: 0, z: 12, facing: 1, paint: 2, vertical: false },
+        { kind: "farm", x: -6, z: 12, vertical: false },
+        { kind: "market", x: 0, z: 6, facing: 1, paint: 2, vertical: false },
+        { kind: "wood", x: -6, z: 18, vertical: true },
+        { kind: "home", x: -12, z: 12, facing: 3, paint: 1, vertical: false },
+        { kind: "farm", x: -12, z: 18, vertical: false },
+        { kind: "farm", x: 0, z: 18, vertical: false },
+        { kind: "market", x: -12, z: 6, facing: 3, paint: 1, vertical: false },
+      ],
+    });
+  }
   surround() {
     const { lots, enclosed } = this.draft;
     if (lots.length) this.revise({ lots, enclosed: !enclosed });

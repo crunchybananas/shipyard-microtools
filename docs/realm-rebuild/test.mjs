@@ -5197,3 +5197,44 @@ await import("./sightlines.mjs");
     "Wide market avenue, shared shoulders, narrow forecast, gate closure and breach replay passed",
   );
 }
+
+{
+  const { Layout, layoutReport } = await import("./build/layout.js");
+  const { streetPlan } = await import("./build/sim.js");
+  const { avenue } = await import("./avenue-town.mjs");
+  const l = new Layout(),
+    s = initial();
+  l.marketQuarter();
+  const plans = l.plans(s);
+  assert.deepEqual(layoutReport(s, plans), {
+    cut: [],
+    homes: 2,
+    walls: 11,
+    gate: true,
+  });
+  assert.equal(plans.length, 20);
+  assert.equal(l.tap(s, { x: 3, z: 12 }, "farm", 0, 0), "");
+  assert.deepEqual([l.plans(s)[0].x, l.plans(s)[0].z], [3, 12]);
+  l.undo();
+  assert.deepEqual(l.plans(s), plans);
+  l.undo();
+  assert.equal(l.plans(s).length, 0);
+  assert.equal(step(s, { type: "build", plans, tick: 0 }), "");
+  const replay = restore(JSON.stringify(s));
+  let saved = replay;
+  for (let i = 1; i < 3600; i++) {
+    step(s);
+    step(saved);
+    if (i % 189 === 0) saved = restore(JSON.stringify(saved));
+  }
+  assert.deepEqual(s, saved);
+  assert.ok(s.sites.every(complete));
+  assert.equal(s.workers.length, 7);
+  const q = streetPlan(s, avenue, true);
+  assert.equal(q.error, "");
+  assert.equal(q.cells.length, 63);
+  assert.ok(s.coins >= q.cost);
+  console.log(
+    "Market district, editable perimeter, saved construction, crew growth and plaza budget passed",
+  );
+}

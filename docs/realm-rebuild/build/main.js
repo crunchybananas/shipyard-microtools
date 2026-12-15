@@ -128,6 +128,22 @@ $("streets").onclick = () => {
 };
 let trace;
 let layout;
+let founding;
+let foundingView;
+$("found").onclick = () => {
+    if (s.next !== 3 || bus.pending)
+        return;
+    clear();
+    mode = "market";
+    facing = 1;
+    paint = 2;
+    vertical = false;
+    layout = new Layout();
+    layout.marketQuarter();
+    founding = layout.draft;
+    foundingView = { ...cam };
+    overview();
+};
 let layoutKey = "", report;
 let filling = false, corner;
 function endFill() {
@@ -277,6 +293,8 @@ function clear() {
     street = undefined;
     streetQuote = undefined;
     endFill();
+    foundingView = undefined;
+    founding = undefined;
     layout = undefined;
     layoutKey = "";
     report = undefined;
@@ -332,6 +350,8 @@ $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 function back() {
     const entry = returnGate;
+    if (foundingView)
+        target = foundingView;
     clear();
     if (!entry || !s.sites.some((h) => h.id === entry.id && edge(h)))
         return;
@@ -391,8 +411,19 @@ $("place").onclick = () => {
         return;
     if (!list.length || list.some((p) => reason(s, p)) || bus.pending)
         return;
+    const tour = founding && layout?.draft === founding;
     bus.send({ type: "build", plans: list, tick: s.tick });
     clear();
+    if (tour) {
+        target = {
+            x: -6,
+            z: 13,
+            pitch: 0.91,
+            yaw: 0.13,
+            dist: Math.min(124, Math.max(38, (25 * innerHeight) / innerWidth, (22 * innerHeight) / Math.max(95, innerHeight - 230))),
+        };
+        note("Market quarter · construction started");
+    }
 };
 for (const type of [
     "square",
@@ -1188,6 +1219,7 @@ function ui(now) {
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone");
     const visible = {
+        found: s.next === 3 && !bus.pending && !street && !mode && !selected && !follow,
         place: !!mode || !!street,
         plaza: !!street,
         wide: !!street,
@@ -1872,6 +1904,17 @@ function ui(now) {
                 : layout.draft.enclosed
                     ? "Tap the perimeter to move the gold gate · Undo reverses one edit"
                     : "Tap again to remove · switch buildings to replace · Enclose adds walls";
+    }
+    if (founding &&
+        layout?.draft === founding &&
+        now >= until &&
+        !filling &&
+        mode === "market" &&
+        facing === 1 &&
+        paint === 2) {
+        $("status").textContent = "Market quarter · 8 plots · 1 gate";
+        $("hint").textContent =
+            "3 crofts · 2 cottages · 2 markets · yard · 11 walls";
     }
     if (street && streetQuote) {
         const { cells, cost, shared, error, plazas } = streetQuote;
