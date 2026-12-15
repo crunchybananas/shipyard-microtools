@@ -1827,6 +1827,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "cricket",
     "lute",
     "pipe",
+    "bell",
     "mallet",
     "finished",
     "trade",
@@ -1866,7 +1867,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   assert.deepEqual(send("repair", { id: 3 }), []);
   assert.deepEqual(sounds.read(restore(JSON.stringify(s))), []);
   console.log(
-    "Stereo positioning, 15 generated voices, gate sounds, replay silence and state isolation passed",
+    "Stereo positioning, 16 generated voices, gate sounds, replay silence and state isolation passed",
   );
 }
 {
@@ -2415,5 +2416,79 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   assert.equal(lamps(s).at(-1).radius, 3.35);
   console.log(
     "Resident fires, first arrival, lantern spill and removal in 16 cottage orientations passed",
+  );
+}
+
+{
+  const { clockwork, axle, strike } = await import("./build/clocktower.js");
+  const { TownSounds } = await import("./build/audio.js");
+  const { readFileSync } = await import("node:fs");
+  const bell = readFileSync(new URL("./models/guildbell.bin", import.meta.url));
+  const vertices = new Map();
+  for (let i = 0; i < bell.length; i += 12) {
+    const x = bell.readInt16LE(i) / 2048,
+      y = bell.readInt16LE(i + 2) / 2048,
+      z = bell.readInt16LE(i + 4) / 2048;
+    vertices.set([x, y, z].join(), [x, y, z]);
+  }
+  let low = Infinity,
+    peak = -Infinity,
+    extent = 0;
+  for (let i = -80; i <= 640; i++) {
+    const { swing } = clockwork(900 + i / 10);
+    const c = Math.cos(swing),
+      sn = Math.sin(swing);
+    for (const [x, y, z] of vertices.values()) {
+      const height = axle + (y - axle) * c - z * sn;
+      const side = (y - axle) * sn + z * c;
+      low = Math.min(low, height);
+      peak = Math.max(peak, height);
+      extent = Math.max(extent, Math.abs(side));
+      assert.ok(Math.abs(x) < 0.6 || Math.abs(side) < 0.5);
+    }
+  }
+  assert.ok(
+    low > 7.131 && peak < 8.227 && extent < 0.853,
+    JSON.stringify({ low, peak, extent }),
+  );
+  const hall = initial();
+  assert.equal(
+    step(hall, {
+      type: "build",
+      tick: 0,
+      plans: [{ kind: "hall", x: 0, z: 6, vertical: false }],
+    }),
+    "",
+  );
+  while (hall.tick < 894) step(hall);
+  const sound = new TownSounds();
+  assert.deepEqual(sound.read(hall), []);
+  while (hall.tick < 902) step(hall);
+  assert.deepEqual(sound.read(hall), [{ cue: "bell", x: 0, z: 6 }]);
+  assert.deepEqual(sound.read(hall), []);
+  assert.deepEqual(sound.read(restore(JSON.stringify(hall))), []);
+  const atTen = clockwork(900);
+  assert.equal(atTen.minuteAngle, 0);
+  assert.equal(atTen.swing, 0.47);
+  assert.ok(Math.abs(atTen.hourAngle - (5 * Math.PI) / 3) < 1e-8);
+  for (let i = 0; i < 28800; i++) {
+    const phase = (i + 11100) % 1200;
+    assert.equal(strike(i, i + 1), phase === 1199);
+    assert.equal(strike(i, i + 16), phase >= 1184);
+    assert.deepEqual(clockwork(i), clockwork(i + 28800));
+  }
+  assert.equal(strike(790, 901), false);
+  for (const [x, y, expected] of [
+    [0, 6.136, 3],
+    [1.299, 8.441, 3],
+    [1.28, 10.21, 3],
+    [0.895, 9.66, 0],
+    [1.43, 6.01, 0],
+  ]) {
+    assert.equal(structure(hall, { eye: [x, y, 10], d: [0, 0, -1] }), expected);
+  }
+  console.log(
+    "Guildhall clock, midnight, audible strikes, reload, 721 bell poses and roof picking passed",
+    { low, peak, extent },
   );
 }

@@ -105,7 +105,7 @@ export function lamps(s: State) {
       for (const k of [-1, 1]) put(k * 1.68, 2.06, 1.48, 3);
     if (h.kind === "hall")
       for (const k of [-1, 1])
-        for (const j of [-1, 1]) put(k * 0.65, 1.92, j * 2.21, 3.4, j < 0);
+        for (const j of [-1, 1]) put(k * 0.65, 1.92, j * 2.065, 3.4, j < 0);
   }
   streets(s, lights);
   return lights;

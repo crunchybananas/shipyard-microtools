@@ -59,7 +59,7 @@ export function structure(s, ray, time = 0) {
     for (const h of s.sites) {
         const high = {
             home: houses[h.paint & 3].height,
-            hall: 10.5,
+            hall: 10.76,
             market: 3.84,
             wood: 3.55,
             quarry: 4.58,
@@ -72,7 +72,7 @@ export function structure(s, ray, time = 0) {
         const w = edge(h) ? (h.vertical ? 0.78 : 3) : 2.15;
         const depth = edge(h) ? (h.vertical ? 3 : 0.78) : 2.15;
         let t = hit(ray, h.x, h.z, 0, h.kind === "hall"
-            ? Math.min(top, 5)
+            ? Math.min(top, 3.95)
             : h.kind === "gate" && !h.masonry
                 ? Math.min(top, 4.56)
                 : top, w, depth);
@@ -120,8 +120,22 @@ export function structure(s, ray, time = 0) {
                 t = Math.min(t, hit(ray, tree.x, tree.z, 0.36, 0.372 + (tree.height - 0.372) * tree.growth, 0.76 * Math.sqrt(tree.growth)));
         if (h.kind === "mill")
             t = Math.min(t, sails(ray, h.x, h.z, time), hit(ray, h.x, h.z, 6, 7.12, 1.38), hit(ray, h.x, h.z, 7.12, 8.35, 0.54));
-        if (h.kind === "hall" && top > 5)
-            t = Math.min(t, hit(ray, h.x, h.z, 5, top, 1.1, 1.1));
+        if (h.kind === "hall" && top > 3.95) {
+            const section = (base, cap, r, d) => {
+                if (top > base)
+                    t = Math.min(t, hit(ray, h.x, h.z, base, Math.min(top, cap), r, d));
+            };
+            section(3.95, 4.28, 2.29, 2.18);
+            section(4.28, 4.82, 1.91, 1.87);
+            section(4.82, 5.32, 1.33, 1.22);
+            section(5.32, 8.32, 1.035, 1.035);
+            section(8.32, 8.75, 1.513);
+            section(8.75, 9.44, 0.95);
+            section(9.44, 9.84, 0.522);
+            section(9.84, 10.78, 0.178);
+            if (complete(h))
+                t = Math.min(t, hit(ray, h.x + 0.74, h.z + 0.17, 9.79, 10.51, 0.78, 0.27));
+        }
         if (h.kind === "market" && h.exporting)
             t = Math.min(t, hit(ray, h.x - 0.96, h.z - 0.26, 4.11, 6.01, 0.96, 0.31));
         if (t < distance) {

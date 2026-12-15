@@ -10,7 +10,13 @@ try {
       viewport: { width, height: 820 },
       hasTouch: true,
     });
+    p.setDefaultTimeout(12000);
     const errors = [];
+    p.on("requestfailed", (r) => console.error(r.url(), r.failure()));
+    p.on("console", (m) => {
+      if (m.type() === "error") console.error(m.text());
+    });
+    p.on("pageerror", (e) => console.error(e.message));
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("http://127.0.0.1:8743/realm-rebuild/");
     await p.getByText("Choose a building", { exact: false }).waitFor();

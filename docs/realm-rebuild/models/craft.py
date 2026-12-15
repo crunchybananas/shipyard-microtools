@@ -60,7 +60,23 @@ def roof(x,y,z,w,h,d,color):
   for k in [-d/2,d/2]:
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
+# A local server may still be streaming the last version during an export.
+from contextlib import contextmanager
+@contextmanager
+def output_mesh(name,count):
+ target=root/(name+'.bin')
+ temp=target.with_suffix('.bin.'+str(os.getpid())+'.tmp')
+ try:
+  with temp.open('xb') as out:
+   yield out
+  if count==0 or temp.stat().st_size!=36*count:
+   raise ValueError('Incomplete mesh: '+name)
+  temp.replace(target)
+ finally:
+  temp.unlink(missing_ok=True)
+
 def bake(name,bevel=.022):
+ if "--guild-only" in sys.argv and name not in ("hall","guildbell"):return
  if "--houses-only" in sys.argv and name not in ("cottage","loft","gallery","porch"):return
  if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','leaf1','leaf2','return1','return2'):return
  if '--street-only' in sys.argv and name!="streetlamp":return
@@ -80,7 +96,7 @@ def bake(name,bevel=.022):
  mod.limit_method='ANGLE';mod.angle_limit=1.2 if name in ('gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
- with open(root/(name+'.bin'),'wb') as out:
+ with output_mesh(name,len(m.loop_triangles)) as out:
   for tri in m.loop_triangles:
    c=palette[tri.material_index];n=tri.normal
    for i in tri.vertices:
@@ -268,85 +284,6 @@ oval(.042,.639,.064,.024,.036,.031,oak)
 for j,(x,y,z) in enumerate(vs):
  vs[j]=(x-.031*max(0,min(1,(.99-y)/.26)),y,z)
 bake('arm',.002)
-
-# Guildhall. A lime-plastered arcade under an oxidised copper clock lantern.
-start()
-copper=0x317874
-trim=0xf6c361
-sand=0xd3b28c
-board(0,.04,0,4.11,3.77,3.51,0xf0c583)
-for i in range(3):
- board(0,i*.125,1.93-i*.16,2.1-i*.14,.13,.53,0xaa9482)
-for y,w,h,d,c in [(0,4.32,.34,3.62,0x77645a),(.32,4.27,.12,3.72,sand),(2.2,4.31,.22,3.83,wood),(2.43,4.42,.11,3.88,oak),(3.69,4.33,.24,3.86,dark)]:
- board(0,y,0,w,h,d,c)
-def arch(x,y,z,r,depth):
- # Individual wedge-shaped voussoirs with a projecting keystone.
- for j in range(13):
-  a=j*pi/13+.009;b=(j+1)*pi/13-.009
-  rr=r+(.28 if j==6 else .18)
-  sweep([[(x+cos(t)*rad,y+sin(t)*rad,Z) for rad,t in [(r,a),(rr,a),(rr,b),(r,b)]] for Z in [z-depth/2,z+depth/2+(.06 if j==6 else 0)]],tint(sand,random.uniform(.89,1.11)))
-for side in [-1,1]:
- for i in [-1,0,1]:
-  x=i*1.31;z=1.78*side
-  board(x,.36,z,1.11,1.18,.12,dark)
-  for k in range(-5,6):
-   board(x+k*.095,.4,z+.07*side,.088,1.04+math.sqrt(.55**2-(.095*k)**2),.102,wood if i==0 else 0x393942)
-  arch(x,1.45,z,.547,.29)
-  if i!=0:
-   for k in [-1,0,1]:
-    board(x+k*.268,.61,z+.134*side,.22,1.01,.048,0xffaf47)
-    board(x+k*.268,.92,z+.162*side,.24,.056,.04,wood)
-  else:
-   for k in [-1,1]:
-    board(k*.13,1.03,z+.15*side,.073,.073,.078,gold)
-    board(k*.34,.54,z+.143*side,.33,.066,.059,iron)
-  for k in range(-1,2):
-   board(x+.292*k,2.63,z,.235,.82,.15,slate)
-   board(x+.292*k,2.69,z+.091*side,.181,.68,.05,0xffbd5d)
-   board(x+.292*k,3.01,z+.116*side,.2,.047,.035,wood)
-  board(x,2.59,z,1.06,.086,.34,wood)
-  board(x,3.49,z,1.03,.08,.26,wood)
- for x in [-1.98,-.65,.65,1.98]:
-  board(x,.32,side*1.796,.224,1.14,.33,sand)
-  for y in [.39,1.36]:board(x,y,side*1.796,.307,.139,.39,cream)
-  board(x,2.38,side*1.796,.139,1.41,.21,wood)
- for i in [-1,0,1]:
-  for y in [.44,2.52]:
-   board(side*2.06,y,i*1.14,.122,1.23,.132,wood)
-   if i:beam((side*2.07,y+.06,0),(side*2.07,y+1.12,i*1.14),.121,.138,wood)
-  for z in [-1.61,1.61]:board(side*2.078,.28,z,.19,3.59,.23,wood)
- for x in [-1.32,1.32]:
-  board(x,1.88,side*2.1,.53,.99,.072,0xa32c2a)
-  board(x,2.72,side*2.1,.63,.068,.1,gold)
-  for k in [-1,1]:beam((x+.19*k,2.42,side*2.15),(x,2.16,side*2.15),.068,.046,trim)
-# Hipped courses and projecting seams
-for j in range(10):
- w=2.41-j*.152;d=2.09-j*.145
- sweep([[(i*(w-.184*k),3.87+(j+k)*.159,l*(d-.165*k)) for i,l in [(-1,1),(1,1),(1,-1),(-1,-1)]] for k in [0,1.2]],tint(copper,random.uniform(.86,1.1)))
-for i in [-1,1]:
- for j in [-1,1]:beam((i*2.45,3.89,j*2.11),(i*.81,5.53,j*.62),.113,.108,0x224a4c)
-board(0,5.02,0,1.68,1.99,1.68,wood)
-for y in [5.24,6.85,7.94]:
- board(0,y,0,1.98,.129,1.98,dark)
- board(0,y+.12,0,1.89,.073,1.89,gold)
-for side in [-1,1]:
- for i in [-1,1]:
-  board(i*.731,5.25,side*.736,.163,2.69,.164,oak)
-  beam((i*.721,7.41,side*.741),(i*.26,7.94,side*.741),.095,.095,oak)
- for radius,z,c in [(.68,.863,trim),(.61,.91,0x192e3d)]:
-  sweep([[(radius*cos(a*pi/18),6.136+radius*sin(a*pi/18),Z) for a in range(36)] for Z in [side*z-.036,side*z+.036]],c)
- for i in range(12):
-  a=i*pi/6
-  beam((.463*sin(a),6.136+.463*cos(a),side*.97),(.552*sin(a),6.136+.552*cos(a),side*.97),.053,.064,trim)
- board(side*.86,5.65,0,.091,.96,.66,0x382d2b)
- for k in range(4):board(side*.91,5.75+k*.198,0,.09,.11,.65,slate)
-lathe(0,7.09,0,[(0,.114),(.123,.114),(.15,.526),(.26,.46),(.52,.34),(.63,.29),(.69,.09),(.88,.086)],gold,24)
-for i in range(9):
- y=8.1+.205*i
- r=1.48*(1-i/9)**1.6+.09
- lathe(0,y,0,[(0,r),(.075,r-.04),(.27,max(.074,r-.31))],tint(copper,1.04-.021*i),8)
-lathe(0,9.74,0,[(0,.12),(.155,.161),(.27,.071),(.87,.04)],gold)
-bake('hall',.011)
 
 # Coppice and seasoning shed. Independent log bundles occupy four bays.
 start()
@@ -1720,7 +1657,15 @@ for hp in [1,2]:
                 lathe(.035,y+.119,0,[(0,.108),(.046,.108)],0xad7337,8)
         bake(("return" if outer else "leaf")+str(hp),.003)
 
-# Housing styles have separate baked silhouettes, including the street preview.
-if "--houses-only" in sys.argv or not any(arg.endswith("-only") for arg in sys.argv):
+# Shared joinery includes a local coordinate frame for each facade.
+full=not any(arg.endswith("-only") for arg in sys.argv)
+if full or "--houses-only" in sys.argv or "--guild-only" in sys.argv:
+    path=root/"joinery.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+if full or "--houses-only" in sys.argv:
     path=root/"houses.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--guild-only" in sys.argv:
+    path=root/"guild.py"
     exec(compile(path.read_text(), str(path), "exec"))

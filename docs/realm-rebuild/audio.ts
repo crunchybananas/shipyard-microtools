@@ -1,3 +1,4 @@
+import { strike } from "./clocktower.js";
 import { complete, type State, type Point } from "./sim.js";
 import { daylight } from "./lighting.js";
 import { shaft } from "./picking.js";
@@ -29,6 +30,7 @@ export function riverSource(cam: Listener) {
 }
 
 type Cue =
+  | "bell"
   | "mallet"
   | "finished"
   | "trade"
@@ -47,6 +49,7 @@ export class TownSounds {
     const fresh = s !== this.world || this.tick > s.tick;
     if (!fresh && s.tick === this.tick) return [];
     if (fresh) this.marks.clear();
+    const chime = !fresh && strike(this.tick, s.tick);
     this.world = s;
     this.tick = s.tick;
     const events: Event[] = [];
@@ -55,7 +58,9 @@ export class TownSounds {
       const { x, z, hp, work, open, output } = h;
       let cue: Cue | undefined;
       if (prev) {
-        if (hp < prev.hp) cue = hp ? "storm" : "collapse";
+        if (chime && h.kind === "hall" && complete(h) && prev.work === work)
+          cue = "bell";
+        else if (hp < prev.hp) cue = hp ? "storm" : "collapse";
         else if (work > prev.work) {
           if (complete(h)) cue = "finished";
           else if (
@@ -99,6 +104,7 @@ const durations: Record<Voice, number> = {
   cricket: 0.69,
   lute: 3.45,
   pipe: 1.59,
+  bell: 4.31,
   mallet: 0.41,
   finished: 1.9,
   trade: 0.73,
@@ -195,6 +201,19 @@ export function synth(voice: Voice, seed = 9837) {
             0.078 * (soft - mid)) *
           Math.sin(Math.PI * clamp(t / length)) ** 0.78;
         break;
+      case "bell":
+        // Cast bronze hum, prime and minor third with slow beating partials.
+        v =
+          0.212 * pluck(146.62, 1.14) +
+          0.231 * pluck(293.66, 1.22) +
+          0.121 * pluck(295.1, 1.32) +
+          0.126 * pluck(351.3, 1.68) +
+          0.092 * pluck(438.94, 1.8) +
+          0.102 * pluck(588.42, 2.54) +
+          0.079 * pluck(795.13, 3.98) +
+          0.046 * pluck(1161, 5.2) +
+          soft * 0.37 * Math.exp(-66 * t);
+        break;
       case "mallet":
         v =
           0.52 * pluck(187, 23) +
@@ -290,6 +309,7 @@ const bars = [
 ];
 const melody = [0, 0, 0, 69, 74, 72, 67, 70, 69, 65, 67, 64, 65, 67, 69, 62];
 const limit: Record<Cue, number> = {
+  bell: 3,
   mallet: 0.17,
   pick: 0.19,
   finished: 0.36,
@@ -300,6 +320,7 @@ const limit: Record<Cue, number> = {
   harvest: 0.18,
 };
 const levels: Record<Cue, number> = {
+  bell: 0.272,
   mallet: 0.34,
   pick: 0.241,
   finished: 0.173,
@@ -474,13 +495,13 @@ export class Soundscape {
       const { gain, pan } = spatial(
         cam,
         event,
-        cue === "collapse" || cue === "storm" ? 26 : 16,
+        cue === "bell" ? 34 : cue === "collapse" || cue === "storm" ? 26 : 16,
       );
       this.play(
         cue,
         gain * levels[cue],
         pan,
-        1 + 0.067 * Math.sin(event.x + event.z + now * 5),
+        cue === "bell" ? 1 : 1 + 0.067 * Math.sin(event.x + event.z + now * 5),
       );
       if (cue === "trade") this.play(cue, gain * 0.094, pan, 1.332, 0.096);
       this.next.set(cue, now + limit[cue]);

@@ -9,6 +9,22 @@ try {
   await p.goto(url);
   await p.getByRole("button", { name: "Reload" }).tap();
   await p.getByText("Choose a building", { exact: false }).waitFor();
+  for (const n of [0, 48]) {
+    await p.route(
+      "**/models/hall.bin",
+      (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: "application/octet-stream",
+          body: Buffer.alloc(n),
+        }),
+      { times: 1 },
+    );
+    await p.reload();
+    await p.getByRole("button", { name: "Reload" }).tap();
+    await p.getByText("Choose a building", { exact: false }).waitFor();
+  }
+  console.log("Missing, empty and partial model recovery passed");
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   for (const [width, height] of [

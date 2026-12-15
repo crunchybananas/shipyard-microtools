@@ -5,7 +5,8 @@ import { shaft } from "./picking.js";
 import { lookouts, posts, closed } from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
-import { lamps, localTick } from "./lighting.js";
+import { axle, clockwork } from "./clocktower.js";
+import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, edge, reachable, ripenTicks, residence, complete, duration, } from "./sim.js";
@@ -249,6 +250,7 @@ const models = [
     "market",
     "marketstaff",
     "hall",
+    "guildbell",
 ];
 // Avoid flooding a small static server with simultaneous mesh requests.
 await Promise.all(Array.from({ length: 4 }, async () => {
@@ -260,6 +262,9 @@ async function loadModel(name) {
     if (!res.ok)
         throw Error("Missing model " + name);
     const bytes = new DataView(await res.arrayBuffer()), vertices = [];
+    if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
+        throw Error("Incomplete triangle data for " + name);
+    }
     for (let i = 0; i < bytes.byteLength; i += 12) {
         for (let j = 0; j < 6; j += 2)
             vertices.push(bytes.getInt16(i + j, true) / 2048);
@@ -1182,20 +1187,52 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             riverBanner(x - 1.83, z - 0.26, t);
         }
         if (kind === "hall" && complete(h)) {
-            for (const side of [-1, 1])
-                for (const [period, radius] of [
-                    [1200, 0.432],
-                    [14400, 0.29],
+            const { swing, minuteAngle, hourAngle } = clockwork(s.tick + subtick);
+            instances.push({
+                mesh: kit.get("guildbell"),
+                x,
+                z,
+                angle: 0,
+                limit: 500,
+                swing,
+                pivot: axle,
+            });
+            for (let j = 0; j < 4; j++) {
+                const c = Math.cos((j * Math.PI) / 2), sn = Math.sin((j * Math.PI) / 2);
+                for (const [a, radius, d] of [
+                    [minuteAngle, 0.491, 1.016],
+                    [hourAngle, 0.323, 0.982],
                 ]) {
-                    const a = (2 * Math.PI * localTick(s.tick)) / period;
-                    beam([x, 6.136, z + side * 0.99], [
-                        x + side * radius * Math.sin(a),
-                        6.136 + radius * Math.cos(a),
-                        z + side * 0.99,
-                    ], 0.051, 0xffda7b);
+                    function hand(r, width = 0) {
+                        const u = r * Math.sin(a) + width * Math.cos(a);
+                        return [
+                            x + c * u - sn * d,
+                            6.136 + r * Math.cos(a) - width * Math.sin(a),
+                            z + sn * u + c * d,
+                        ];
+                    }
+                    beam(hand(-0.112), hand(radius * 0.78), 0.038, lit ? 0x1ffca68 : 0xffdc86);
+                    quad(hand(radius * 0.49), hand(radius * 0.73, 0.053), hand(radius), hand(radius * 0.73, -0.053), lit ? 0x1ffda82 : 0xffe6a2);
                 }
-            const tip = [x + 1.38, 10.38, z + Math.sin(t * 2.4) * 0.167];
-            tri([x, 10.56, z], [x, 9.98, z], tip, 0xc63828);
+            }
+            // The two tails flutter independently above the crown.
+            for (let i = 0; i < 16; i++)
+                for (let j = 0; j < 6; j++) {
+                    function silk(u, v) {
+                        const r = u * (1.54 - 0.49 * (1 - Math.abs(v * 2 - 1)));
+                        const wave = Math.sin(t * 4.1 - 5.7 * r + v * 0.75);
+                        return [
+                            x + r,
+                            10.479 - v * 0.574 - 0.098 * u + 0.071 * r * wave,
+                            z +
+                                r * (0.24 + 0.104 * wave + 0.056 * Math.sin(v * 6.1 - t * 3.2)),
+                        ];
+                    }
+                    const a = i / 16, b = a + 1 / 16, k = j / 6, l = k + 1 / 6;
+                    quad(silk(a, k), silk(a, l), silk(b, l), silk(b, k), i === 14 || i === 3 || (i === 6 && (j === 2 || j === 3))
+                        ? 0xf5b849
+                        : 0xb42f25);
+                }
         }
         if (kind === "quarry" && complete(h)) {
             const cutter = s.workers.find((w) => w.job === h.id && w.phase === "Cutting stone");
