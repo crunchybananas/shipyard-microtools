@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-async function measureTown({ night, streets }) {
+async function measureTown({ night, streets, squares }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
   const { cam } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
@@ -87,7 +87,7 @@ async function measureTown({ night, streets }) {
     !town.sites.every(complete)
   )
     throw Error("Incomplete town");
-  if (streets) {
+  if (streets || squares) {
     const { lamps } = await import("./build/lighting.js");
     const { paved } = await import("./build/sim.js");
     const pins = [
@@ -109,6 +109,25 @@ async function measureTown({ night, streets }) {
       tick: town.tick,
     });
     if (why) throw Error(why);
+    if (squares) {
+      const { square } = await import("./build/sim.js");
+      result.squares = 0;
+      for (const site of town.sites) {
+        const q = square(town, site);
+        if (!q) continue;
+        if (q.cost) {
+          while (town.coins < q.cost && town.tick < 15000) advance(100);
+          const issue = step(town, {
+            type: "square",
+            id: site.id,
+            tick: town.tick,
+          });
+          if (issue) throw Error(issue);
+        }
+        result.squares++;
+      }
+      if (result.squares !== 18) throw Error("Missing squares");
+    }
     result.streetLights = lamps(town).filter((l) => l.post).length;
     result.paved = Object.values(town.tracks).filter((v) => v === paved).length;
     if (!result.streetLights || result.paved < 100)
@@ -210,6 +229,7 @@ try {
   console.log(
     await p.evaluate(measureTown, {
       night,
+      squares: process.argv.includes("--squares"),
       streets: process.argv.includes("--streets"),
     }),
   );

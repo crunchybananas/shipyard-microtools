@@ -65,6 +65,7 @@ import {
   LocalTransport,
   reason,
   road,
+  square,
   streetPlan,
   route,
   reachable,
@@ -374,6 +375,7 @@ $("place").onclick = () => {
   clear();
 };
 for (const type of [
+  "square",
   "reserveGrain",
   "tradeRoute",
   "bakehouse",
@@ -587,6 +589,7 @@ window.onkeydown = (e) => {
 let lastQuote: string = "",
   gateChange: ReturnType<typeof previewGate>,
   passage: Point[] | null = null,
+  court: ReturnType<typeof square> = null,
   quote: ReturnType<typeof road> = null;
 const roster = document.querySelector<HTMLDialogElement>("#roster")!;
 const accessBook = document.querySelector<HTMLDialogElement>("#accessBook")!;
@@ -986,6 +989,7 @@ function ui(now: number) {
   const actions = barrier && complete(h!);
   const quoteKey = selected + "/" + s.revision + "/" + s.next;
   if (quoteKey !== lastQuote) {
+    court = h ? square(s, h) : null;
     quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
     gateChange = h ? previewGate(s, h) : undefined;
     passage = null;
@@ -1067,6 +1071,7 @@ function ui(now: number) {
     access: !!lostDestination(),
     orders: !!h && projectDue(h),
     crew: h?.kind === "hall" && complete(h),
+    square: !!court?.cost && !!h && (h.kind === "mill" || !!quote),
     pave: !!quote?.cost,
     remove: !!h && h.kind !== "mill",
   };
@@ -1105,6 +1110,8 @@ function ui(now: number) {
   $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
   $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
   $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
+  $("square").textContent = "Square · " + (court?.cost ?? 0) + " crowns";
+  $("square").disabled = !court || s.coins < court.cost || !!bus.pending;
   $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
   $("pave").disabled = !quote || s.coins < quote.cost;
   $("remove").textContent =

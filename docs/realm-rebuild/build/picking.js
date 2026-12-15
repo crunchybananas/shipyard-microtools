@@ -36,6 +36,47 @@ function hit({ eye, d }, x, z, base, top, w, depth) {
     }
     return near <= far ? near : Infinity;
 }
+// The striped fabric hides only what it actually covers. Keep the market's
+// packed triangles once for all stalls; run this test only on taps whose
+// rays intersect the outer bounds. Accept both sides of the canvas.
+let stall;
+export function marketMesh(data) {
+    stall = data;
+}
+function booth({ eye, d }, x, z, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const u = eye[0] - x, v = eye[2] - z;
+    const ox = c * u + s * v, oy = eye[1], oz = c * v - s * u;
+    const dx = c * d[0] + s * d[2], dy = d[1], dz = c * d[2] - s * d[0];
+    const local = { eye: [ox, oy, oz], d: [dx, dy, dz] };
+    const outer = hit(local, 0, 0, 0, 4.3, 2.24, 1.88);
+    if (!stall || !Number.isFinite(outer))
+        return outer;
+    const bytes = stall;
+    const at = (i) => bytes.getInt16(i, true) / 2048;
+    let nearest = hit(local, 0, 0, 0, 1.13, 1.84, 1.48);
+    for (let i = 0; i < bytes.byteLength; i += 36) {
+        const ax = at(i), ay = at(i + 2), az = at(i + 4);
+        const bx = at(i + 12) - ax, by = at(i + 14) - ay, bz = at(i + 16) - az;
+        const cx = at(i + 24) - ax, cy = at(i + 26) - ay, cz = at(i + 28) - az;
+        const px = dy * cz - dz * cy, py = dz * cx - dx * cz, pz = dx * cy - dy * cx;
+        const det = bx * px + by * py + bz * pz;
+        if (Math.abs(det) < 1e-10)
+            continue;
+        const tx = ox - ax, ty = oy - ay, tz = oz - az;
+        const a = (tx * px + ty * py + tz * pz) / det;
+        if (a < 0 || a > 1)
+            continue;
+        const qx = ty * bz - tz * by, qy = tz * bx - tx * bz, qz = tx * by - ty * bx;
+        const b = (dx * qx + dy * qy + dz * qz) / det;
+        if (b < 0 || a + b > 1)
+            continue;
+        const t = (cx * qx + cy * qy + cz * qz) / det;
+        if (t >= 0 && t < nearest)
+            nearest = t;
+    }
+    return nearest;
+}
 export const shaft = { height: 5.548, reach: 2.139, speed: 0.57 };
 // Rotate the ray into the mill's frame so the gaps between sails stay open.
 function sails(ray, x, z, time) {
@@ -158,6 +199,8 @@ export function structure(s, ray, time = 0) {
             if (complete(h))
                 t = Math.min(t, hit(ray, h.x + 0.74, h.z + 0.17, 9.79, 10.51, 0.78, 0.27));
         }
+        if (h.kind === "market" && complete(h) && h.bakery !== "ready")
+            t = booth(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2);
         if (h.bakery === "ready" || (h.bakery === "building" && h.work)) {
             const cap = h.bakery === "ready" ? 5.6 : (h.work / duration) * 5.66;
             const upper = (u, v, low, high, w, d) => cap <= low

@@ -457,6 +457,22 @@ export function road(s, h) {
     const cells = [mill, ...path].filter((a) => s.tracks[key(a.x, a.z)] !== paved);
     return { path, cells, cost: Math.ceil(cells.length / 3) };
 }
+// The sixteen walkable cells around a 3 by 3 foundation. A square
+// survives demolition in the same way as any other piece of street.
+export function square(s, h) {
+    if (edge(h) || !complete(h))
+        return null;
+    const cells = [];
+    for (let i = -2; i <= 2; i++)
+        for (let j = -2; j <= 2; j++) {
+            if (Math.max(Math.abs(i), Math.abs(j)) !== 2)
+                continue;
+            const x = h.x + i, z = h.z + j;
+            if (s.tracks[key(x, z)] !== paved)
+                cells.push({ x, z });
+        }
+    return { cells, cost: Math.ceil(cells.length / 3) };
+}
 // Draw successive legs against the finished district. Returning to an
 // earlier point starts a branch there, without buying a shortcut back.
 export function streetPlan(s, pins) {
@@ -653,6 +669,16 @@ function command(s, c) {
         return "";
     }
     const h = s.sites.find((a) => a.id === c.id);
+    if (c.type === "square") {
+        const q = h && square(s, h);
+        if (!q)
+            return "Choose a finished building";
+        if (!q.cost)
+            return "Square already paved";
+        if (!reachable(s, h))
+            return "Open a route to the mill";
+        return buyRoad(s, q);
+    }
     if (c.type === "reserveGrain") {
         if (h?.kind !== "mill")
             return "Choose the mill";

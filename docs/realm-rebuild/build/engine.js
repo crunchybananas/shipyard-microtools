@@ -1,7 +1,7 @@
 import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
-import { edge, paved } from "./sim.js";
+import { edge, paved, square } from "./sim.js";
 import { orbitPitch } from "./terrain.js";
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const cross = (a, b) => [
@@ -23,7 +23,7 @@ uniform vec4 watching;
 uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold;
 uniform highp int mode;
 uniform highp sampler2D paths;
-vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
+vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform vec2 shadowOrigin;
@@ -89,7 +89,7 @@ void main(){
    // Wind propagates across the valley in overlapping bands. Roots stay fixed.
    float wave=sin(dot(root.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
    if(floraKind==1){
-     vec3 soil=surface(root.xz);
+     vec3 soil=surface(root.xz).rgb;
      float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
@@ -237,7 +237,7 @@ void main(){
  if(distance(C,vec3(143.,165.,68.)/255.)<.001){
   float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
   albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
-  vec3 traffic=surface(P.xz);
+  vec4 traffic=surface(P.xz);
   float rough=noise(P.xz*4.)*.19+grain*.08;
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
   vec3 dust=mix(vec3(.56,.38,.21),vec3(.85,.68,.44),grain*.43+noise(P.xz*2.)*.57);
@@ -264,6 +264,38 @@ void main(){
     stone*=.876+.226*noise(P.xz*26.);
     stone=mix(stone,grout,joint);
     stone=mix(vec3(.49,.448,.378),stone,nearSetts);
+    // Insets in the courtyard paving. A folded octant gives the eight
+    // points of each compass rose; the two bands meet at mitred corners.
+    if(traffic.a>.25){
+      vec2 lot=abs(mod(P.xz+3.,6.)-3.);
+      float r=max(lot.x,lot.y),along=min(lot.x,lot.y);
+      float aa=clamp(length(P-eye)*.00074,.003,.049);
+      vec2 delta=abs(lot-2.);
+      float major=max(delta.x,delta.y),minor=min(delta.x,delta.y);
+      vec2 oct=vec2(major,minor);
+      if(minor>major*.41421)oct=vec2(major+minor,major-minor)*.707107;
+      float star=oct.x+oct.y*2.12;
+      float radius=length(delta);
+      float rail=abs(abs(r-2.)-.383);
+      float edgeTrim=1.-smoothstep(.061-aa,.061+aa,rail);
+      float rim=1.-smoothstep(.058-aa,.058+aa,abs(radius-.458));
+      float panel=1.-smoothstep(.409-aa,.409+aa,radius);
+      float diamond=abs(fract((along+.19)/.38)-.5)*.38+abs(r-2.);
+      float lace=1.-smoothstep(.124-aa,.124+aa,diamond);
+      vec3 amber=vec3(.94,.559,.14);
+      vec3 deep=vec3(.046,.211,.245);
+      vec3 ivory=vec3(.98,.853,.615);
+      vec3 border=mix(deep,amber,1.-smoothstep(.016-aa,.016+aa,rail));
+      vec3 inlay=mix(border,mix(deep,ivory,step(.073,diamond)),lace);
+      inlay=mix(inlay,mix(amber,deep,smoothstep(.026-aa,.026+aa,abs(radius-.458))),rim);
+      vec3 rose=mix(deep,mix(amber,ivory,step(.0,minor-major*.41421)),1.-smoothstep(.396-aa,.396+aa,star));
+      rose=mix(rose,deep,1.-smoothstep(.11-aa,.11+aa,radius));
+      rose=mix(rose,amber,1.-smoothstep(.071-aa,.071+aa,radius));
+      inlay=mix(inlay,rose,panel);
+      float pattern=max(max(edgeTrim,lace),max(rim,panel));
+      float tesserae=hash(floor(P.xz*16.));
+      stone=mix(stone,inlay*(.79+.18*grain+.18*tesserae),pattern*traffic.a*(.39+.61*nearSetts));
+    }
     vec2 slope=sign(uv)*bevel*4.37+uv*.19;
     vec3 relief=normalize(vec3(slope.x,1.,slope.y));
     normalLit=mix(normalLit,relief,nearSetts*cover*(1.-joint));
@@ -605,6 +637,7 @@ function uploadPaths(state) {
         }
     // Stamp foundations and fence lines, including a half-strength verge.
     for (const h of state.sites) {
+        const court = square(state, h)?.cost === 0;
         for (let j = -3; j <= 3; j++)
             for (let i = -3; i <= 3; i++) {
                 const x = h.x + i, z = h.z + j;
@@ -615,6 +648,8 @@ function uploadPaths(state) {
                     : Math.max(Math.abs(i), Math.abs(j));
                 const border = edge(h) ? 1 : 2;
                 const idx = ((z + 11) * 48 + x + 23) * 4 + 2;
+                if (court && radius <= 2)
+                    pixels[idx + 1] = 255;
                 if (radius <= border)
                     pixels[idx] = Math.max(pixels[idx], radius === border ? (edge(h) ? 0 : 94) : 255);
             }

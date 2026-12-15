@@ -2,7 +2,7 @@ import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
 import { fallenArch, panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
-import { shaft } from "./picking.js";
+import { shaft, marketMesh } from "./picking.js";
 import { pennant, lookouts, posts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
@@ -273,6 +273,8 @@ async function loadModel(name) {
     if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
         throw Error("Incomplete triangle data for " + name);
     }
+    if (name === "market")
+        marketMesh(bytes);
     for (let i = 0; i < bytes.byteLength; i += 12) {
         for (let j = 0; j < 6; j += 2)
             vertices.push(bytes.getInt16(i + j, true) / 2048);

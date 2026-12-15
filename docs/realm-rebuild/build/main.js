@@ -8,7 +8,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, line, labels, complete, snap, } from "./sim.js";
+import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -280,6 +280,7 @@ $("place").onclick = () => {
     clear();
 };
 for (const type of [
+    "square",
     "reserveGrain",
     "tradeRoute",
     "bakehouse",
@@ -502,7 +503,7 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === "r")
         rotate();
 };
-let lastQuote = "", gateChange, passage = null, quote = null;
+let lastQuote = "", gateChange, passage = null, court = null, quote = null;
 const roster = document.querySelector("#roster");
 const accessBook = document.querySelector("#accessBook");
 function lostDestination() {
@@ -900,6 +901,7 @@ function ui(now) {
     const actions = barrier && complete(h);
     const quoteKey = selected + "/" + s.revision + "/" + s.next;
     if (quoteKey !== lastQuote) {
+        court = h ? square(s, h) : null;
         quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
         gateChange = h ? previewGate(s, h) : undefined;
         passage = null;
@@ -971,6 +973,7 @@ function ui(now) {
         access: !!lostDestination(),
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
+        square: !!court?.cost && !!h && (h.kind === "mill" || !!quote),
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
     };
@@ -1010,6 +1013,8 @@ function ui(now) {
     $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
     $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
     $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
+    $("square").textContent = "Square · " + (court?.cost ?? 0) + " crowns";
+    $("square").disabled = !court || s.coins < court.cost || !!bus.pending;
     $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
     $("pave").disabled = !quote || s.coins < quote.cost;
     $("remove").textContent =

@@ -33,6 +33,12 @@ Select the mill or any finished building and choose **Streets**. Start at the mi
 
 The planner accounts for the finished footprints of queued buildings and walls, including pending gate conversions. Each leg prefers fast travel along earlier paving. Shared ground counts once, with a single round-up to the next crown. A new lot or a change to access invalidates an earlier quote. A later building can cover an existing street. Paving beneath it becomes usable again if the building is removed.
 
+Choose **Square** at a connected building to pave the sixteen spaces around its foundation. Six crowns buys the full ring. Existing street stones count toward the price at one crown per three missing stones, rounded up. The finished ring adds four compass roses and a double band of ochre and teal. Workers take 24 ticks to circle halfway around the mill instead of 40. Paving stays after demolition and a replacement building restores the inlay.
+
+[Mill court](square.jpg) · [Portrait phone](square-phone.jpg)
+
+Run `node square.mjs --shot` to earn six crowns at the market, select the mill behind the awning, buy the square and reload the result on desktop and two phone layouts. The game tests taps against the market’s actual cloth triangles so that the space above a sloping eave stays clear. Run `node benchmark.mjs --night --squares` for a town with eighteen finished rings.
+
 Run `node streets.mjs --shot` on the local server to draw a seven-stop route through the gate, undo, purchase it and compare every paved cell after a page reload at four sizes. The fixture earns its crowns through the market.
 
 [Sandstone paving](cobbles.jpg) · [Street lanterns](streetlights.jpg)

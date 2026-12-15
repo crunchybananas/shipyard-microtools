@@ -3318,3 +3318,107 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     tries,
   );
 }
+
+{
+  const { square } = await import("./build/sim.js");
+  const buy = (s, id = 1) => step(s, { type: "square", tick: s.tick, id });
+  const s = initial();
+  assert.match(buy(s), /crowns/);
+  assert.equal(s.trackVersion, 0);
+  s.coins = 20;
+  const q = square(s, s.sites[0]);
+  assert.equal(q.cells.length, 16);
+  assert.equal(q.cost, 6);
+  assert.equal(buy(s), "");
+  assert.equal(s.coins, 14);
+  assert.equal(square(s, s.sites[0]).cost, 0);
+  assert.match(buy(s), /already/);
+  assert.equal(s.coins, 14);
+  const trip = (town) => {
+    const w = town.workers[0];
+    w.x = -30;
+    w.z = -40;
+    step(town, {
+      tick: town.tick,
+      type: "build",
+      plans: [{ kind: "farm", x: 0, z: 6, vertical: false }],
+    });
+    let ticks = 1;
+    while (w.x !== mill.x * 5 || w.z !== mill.z * 5) {
+      step(town);
+      assert.ok(++ticks < 100);
+    }
+    return ticks;
+  };
+  assert.equal(trip(initial()), 40);
+  assert.equal(trip(restore(JSON.stringify(s))), 24);
+  const mixed = initial();
+  mixed.coins = 40;
+  assert.equal(step(mixed, { tick: 0, type: "pave", id: 2 }), "");
+  const prev = mixed.coins;
+  const shared = square(mixed, mixed.sites[1]);
+  assert.ok(shared.cells.length < 16);
+  assert.equal(buy(mixed, 2), "");
+  assert.equal(mixed.coins, prev - shared.cost);
+  assert.equal(step(mixed, { type: "remove", id: 2, tick: mixed.tick }), "");
+  assert.ok(shared.cells.every((p) => mixed.tracks[p.x + p.z * 64] === paved));
+  assert.match(buy(mixed, 2), /finished/);
+  for (const [x, z] of [
+    [-18, -6],
+    [18, -6],
+    [-18, 18],
+    [18, 18],
+  ]) {
+    const a = initial();
+    a.coins = 12;
+    step(a, {
+      type: "build",
+      tick: 0,
+      plans: [{ kind: "market", x, z, vertical: false }],
+    });
+    assert.match(buy(a, 3), /finished/);
+    while (!complete(a.sites[2])) {
+      step(a);
+      assert.ok(a.tick < 2000);
+    }
+    assert.equal(buy(a, 3), "");
+    assert.equal(square(restore(JSON.stringify(a)), a.sites[2]).cost, 0);
+  }
+  console.log(
+    "Across mill court 40 → 24 ticks, street credit, removal and four boundary squares passed",
+  );
+}
+
+{
+  const { marketMesh } = await import("./build/picking.js");
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(new URL("./models/market.bin", import.meta.url));
+  marketMesh(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  const s = initial();
+  step(s, {
+    type: "build",
+    plans: [{ kind: "market", x: 0, z: 6, vertical: false }],
+    tick: 0,
+  });
+  for (let i = 0; i < 400; i++) step(s);
+  assert.ok(complete(s.sites[2]));
+  for (let turn = 0; turn < 4; turn++) {
+    s.sites[2].facing = turn;
+    const c = Math.cos((turn * Math.PI) / 2),
+      sn = Math.sin((turn * Math.PI) / 2);
+    const at = (x, y, z, dy) =>
+      structure(s, {
+        eye: [x * c - z * sn, y, 6 + x * sn + z * c],
+        d: [0, dy, 0],
+      });
+    for (let i = -10; i <= 10; i++) {
+      assert.equal(at(i * 0.21, 5, 1.32, -1), 3);
+      assert.equal(at(i * 0.21, 3.45, 1.32, 1), 0);
+      assert.equal(at(i * 0.21, 5, -1.98, -1), 0);
+    }
+    assert.equal(at(1.83, 4.03, -0.26, 1), 3);
+  }
+  console.log(
+    "Market awning, finials and empty corners selected across four rotations",
+  );
+}
