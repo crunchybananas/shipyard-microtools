@@ -1,5 +1,6 @@
-import { charterReport, charterCost, complete, edge, mill, trackAt, paved, } from "./sim.js";
-function map(s, h, r) {
+import { annexes } from "./annex.js";
+import { charterReport, charterCost, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
+function map(s, h, r, expansion) {
     const elements = [];
     const tile = (x, z, half, c) => elements.push(`<rect x="${x - half}" y="${z - half}" width="${2 * half}" height="${2 * half}" rx=".5" fill="${c}"/>`);
     const dot = (x, z, radius, c) => elements.push(`<circle cx="${x}" cy="${z}" r="${radius}" fill="${c}"/>`);
@@ -38,7 +39,28 @@ function map(s, h, r) {
         if (a.kind === "gate" || !a.hp)
             dot(a.x, a.z, 0.88, color);
     }
-    if (r.street)
+    if (expansion) {
+        const mint = "#8ef8dc", amber = "#ffce76";
+        for (const lot of expansion.plans) {
+            if (!edge(lot)) {
+                tile(lot.x, lot.z, 2.74, "#615336");
+                tile(lot.x, lot.z, lot.kind === "market" ? 1.7 : 1, lot.kind === "market" ? "#efbada" : "#e6c991");
+                continue;
+            }
+            const dx = lot.vertical ? 0 : 3, dz = lot.vertical ? 3 : 0;
+            elements.push(`<path d="M${lot.x - dx} ${lot.z - dz}l${2 * dx} ${2 * dz}" stroke="${amber}" stroke-width=".54"/>`);
+            if (lot.kind === "gate")
+                dot(lot.x, lot.z, 1, amber);
+        }
+        dot(expansion.shared.x, expansion.shared.z, 1, mint);
+        for (const [route, c, off] of [
+            [expansion.outerRoad, amber, 0.21],
+            [expansion.linkRoad, mint, -0.21],
+        ])
+            for (const p of [mill, ...route.path])
+                dot(p.x + off, p.z + off, 0.29, c);
+    }
+    else if (r.street)
         for (const p of [mill, ...r.street.path])
             dot(p.x, p.z, 0.34, trackAt(s, p.x, p.z) === paved ? "#affeee" : "#ffb753");
     elements.push(`<circle cx="${h.x}" cy="${h.z}" r="2" stroke-width=".4" fill="none" stroke="#ffdd87"/>`);
@@ -49,6 +71,7 @@ export class CharterBook {
     pending;
     send;
     focus;
+    expand;
     dialog = document.querySelector("#charterBook");
     markets = document.querySelector("#charterMarkets");
     previous = -1;
@@ -57,11 +80,14 @@ export class CharterBook {
     current;
     paving = 0;
     revision = -1;
-    constructor(get, pending, send, focus) {
+    constructor(get, pending, send, focus, expand) {
         this.get = get;
         this.pending = pending;
         this.send = send;
         this.focus = focus;
+        this.expand = expand;
+        this.button("extendWard").onclick = () => this.preview();
+        this.button("wardBack").onclick = () => this.reset();
         this.markets.onchange = () => this.update(true);
         for (const type of ["pave", "charter"])
             this.button(type === "pave" ? "paveCharter" : "signCharter").onclick =
@@ -85,6 +111,72 @@ export class CharterBook {
             this.focus(site, this.current);
         }
     }
+    reset() {
+        this.button("wardChoice").hidden = true;
+        this.button("existingWard").hidden = false;
+        this.update(true);
+        this.dialog.scrollTop = 0;
+    }
+    preview() {
+        const h = this.current, s = this.get();
+        if (!h)
+            return;
+        const choices = annexes(s, h), revision = s.revision, next = s.next;
+        const side = document.querySelector("#wardSide");
+        const text = (id, value) => (this.button(id).textContent = value);
+        this.button("existingWard").hidden = true;
+        this.button("wardChoice").hidden = false;
+        text("charterState", "Next ward");
+        side.replaceChildren(...choices.map((a) => new Option(a.name + " · " + a.draft.lots.length + " plots · 2 gates", a.name)));
+        const draw = () => {
+            const a = choices[side.selectedIndex];
+            for (const el of [
+                side,
+                ...[
+                    "wardMap",
+                    "wardSupply",
+                    "wardVia",
+                    "wardOuter",
+                    "wardCost",
+                    "wardEdit",
+                ].map((id) => this.button(id)),
+            ])
+                el.hidden = !a;
+            if (!a) {
+                text("wardSummary", "No space for a connected ward here. Try another market or lay out plots by hand.");
+                return;
+            }
+            this.button("wardMap").innerHTML = map(s, h, charterReport(s, h), a);
+            const counts = new Map();
+            for (const lot of a.draft.lots) {
+                const label = labels[lot.kind];
+                counts.set(label, (counts.get(label) ?? 0) + 1);
+            }
+            text("wardSummary", Array.from(counts, ([label, n]) => n === 1 ? label : n + " " + label.toLowerCase() + "s").join(" · "));
+            text("wardSupply", a.beds +
+                " beds · +" +
+                a.places +
+                " crew capacity · " +
+                (a.plans.length + Number(!!a.draft.link)) +
+                " timber runs");
+            const via = (r) => " · " + r.path.length + " m · " + r.cost + " crowns";
+            text("wardVia", (a.draft.link ? "Fit gate in wall" : "Use gate") +
+                " #" +
+                a.shared.id +
+                via(a.linkRoad));
+            text("wardOuter", "New outer gate" + via(a.outerRoad));
+            this.button("wardEdit").onclick = () => {
+                const now = this.get();
+                if (this.pending() || now.revision !== revision || now.next !== next)
+                    return this.preview();
+                this.dialog.close();
+                this.expand(a);
+            };
+        };
+        side.onchange = draw;
+        draw();
+        this.dialog.scrollTop = 0;
+    }
     open(site) {
         this.signing = 0;
         const s = this.get();
@@ -100,13 +192,15 @@ export class CharterBook {
             return;
         if (site)
             this.markets.value = String(site.id);
-        this.update(true);
+        this.reset();
         this.dialog.showModal();
         this.dialog.scrollTop = 0;
     }
     update(force = false) {
         const s = this.get();
         if (!force && (!this.dialog.open || this.previous === s.tick))
+            return;
+        if (!this.button("wardChoice").hidden)
             return;
         this.previous = s.tick;
         const h = s.sites.find((a) => a.id === Number(this.markets.value));
@@ -209,6 +303,7 @@ export class CharterBook {
         const button = this.button("signCharter");
         const pave = this.button("paveCharter");
         text("charterFee", signed ? "Charter fee paid" : "Fee · " + charterCost + " crowns");
+        this.button("extendWard").hidden = !r.sealed;
         button.hidden = signed;
         button.disabled =
             this.pending() || signed || !r.active || s.coins < charterCost;

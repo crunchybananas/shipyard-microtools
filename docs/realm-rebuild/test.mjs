@@ -6571,3 +6571,79 @@ await import("./sightlines.mjs");
     "Irregular charter boundary, shared gate, interior spur and four hanging sign picks passed",
   );
 }
+
+{
+  const { annexes } = await import("./build/annex.js");
+  const { Layout } = await import("./build/layout.js");
+  const { charterReport, premium } = await import("./build/sim.js");
+  const s = initial();
+  const l = new Layout();
+  l.marketQuarter();
+  const send = (type, id, data = {}) =>
+    assert.equal(step(s, { type, id, tick: s.tick, ...data }), "");
+  const wait = (n) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+  send("build", 0, { plans: l.plans(s) });
+  wait(3489);
+  const market = s.sites.find((h) => h.kind === "market");
+  send("pave", market.id);
+  send("charter", market.id);
+  const before = JSON.stringify(s);
+  const [a, b] = annexes(s, market);
+  assert.equal(JSON.stringify(s), before);
+  assert.deepEqual(
+    [a.name, b.name, a.beds, a.places, a.linkRoad.cost, a.outerRoad.cost],
+    ["East", "North", 8, 8, 4, 5],
+  );
+  const draft = new Layout();
+  draft.extend(a.draft);
+  assert.equal(draft.link(s), a.shared);
+  draft.surround();
+  assert.equal(draft.link(s), undefined);
+  draft.undo();
+  assert.equal(draft.toggleGate(s, a.shared), "");
+  assert.equal(draft.link(s), undefined);
+  draft.undo();
+  assert.equal(draft.link(s), a.shared);
+  for (const bad of [
+    { plans: a.plans, link: market.id },
+    { plans: a.plans, link: b.shared.id },
+    { plans: [...a.plans, a.plans[0]], link: a.shared.id },
+  ]) {
+    const attempt = restore(before),
+      expected = restore(before);
+    assert.ok(step(attempt, { type: "build", tick: s.tick, ...bad }));
+    step(expected);
+    assert.deepEqual(attempt, expected);
+  }
+  send("build", 0, { plans: draft.plans(s), link: draft.link(s).id });
+  assert.ok(a.shared.fittingGate);
+  const replay = restore(JSON.stringify(s));
+  wait(2400);
+  for (let i = 0; i < 2400; i++) step(replay);
+  assert.deepEqual(s, replay);
+  assert.equal(s.workers.length, 15);
+  assert.ok(s.sites.every(complete));
+  assert.ok(a.shared.open);
+  const east = s.sites.find((h) => h.x === 6 && h.z === 6);
+  const quote = () => charterReport(s, east).street;
+  assert.deepEqual(quote(), a.linkRoad);
+  send("toggle", a.shared.id);
+  wait(100);
+  assert.deepEqual(quote(), a.outerRoad);
+  send("toggle", a.shared.id);
+  wait(10);
+  assert.deepEqual(quote(), a.linkRoad);
+  send("pave", east.id);
+  send("charter", east.id);
+  wait(500);
+  for (const shop of [market, east]) {
+    assert.equal(premium(s, shop), 1);
+    assert.ok(shop.charter > 0);
+  }
+  assert.deepEqual(s, restore(JSON.stringify(s)));
+  console.log(
+    "Two wards, atomic gate fit, alternate road quotes, replay and 15 residents passed",
+  );
+}

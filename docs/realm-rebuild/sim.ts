@@ -218,7 +218,7 @@ export type Order = (
       revision: number;
       next: number;
     }
-  | { type: "build"; plans: Plan[] }
+  | { type: "build"; plans: Plan[]; link?: number }
   | { type: "divert"; worker: number; avoid: number; via: number; job: number }
   | { type: "staff"; worker: number; id: number }
   | { type: "assign"; worker: number; priority: Priority }
@@ -1000,6 +1000,16 @@ function beginWork(s: State, h: Site, stone: boolean) {
   h.repair = true;
   h.work = 0;
 }
+// A linked layout retrofits one shared section in the same order as its
+// new perimeter. Validate both sides before allocating any IDs or timber.
+export function linkError(s: State, id: number) {
+  const h = s.sites.find((a) => a.id === id);
+  if (!h || h.kind !== "wall" || !h.hp || h.request || !complete(h))
+    return "Choose a finished wall for the link";
+  if (s.workers.some((w) => w.job === id))
+    return "Wait for the crossing to finish";
+  return "";
+}
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (c.type === "reconnect") {
@@ -1069,6 +1079,21 @@ function command(s: State, c: Order) {
       )
     )
       return "Choose vacant plots inside the meadow";
+    if (c.link !== undefined) {
+      const error = linkError(s, c.link);
+      if (error) return error;
+      const wall = s.sites.find((h) => h.id === c.link)!;
+      if (
+        !c.plans.some(
+          (p) =>
+            !edge(p) && Math.abs(p.x - wall.x) + Math.abs(p.z - wall.z) === 3,
+        )
+      )
+        return "Choose a wall beside a new plot";
+      wall.fittingGate = true;
+      beginWork(s, wall, false);
+      s.revision++;
+    }
     for (const p of c.plans) {
       s.seed = nextSeed(s.seed);
       s.sites.push(site(s.next++, p, p.paint ?? s.seed >>> 30, 0));

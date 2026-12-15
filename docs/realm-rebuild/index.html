@@ -90,6 +90,7 @@
       border-color: #ffd876;
       background: #68441b;
     }
+    #lotPins .link {border:2px solid #77ffde;background:#0f5345;box-shadow:0 0 0 2px #0c2b28,0 0 10px #7bffe2}
     #lotPins .blocked {
       border-color: #ffb198;
       background: #832d1f;
@@ -440,6 +441,18 @@
     #charterBook menu button:disabled{cursor:default;opacity:1}
     #charterBook form{display:flex;gap:6px;margin-top:10px}
     #charterBook form button{flex:1;padding:6px}
+    #extendWard{width:100%;margin-top:7px;color:#ffe7a9;border-color:#c59d61;background:#163837}
+    #wardEdit{color:#17302c;background:#ffdb91}
+    #wardChoice svg{margin:10px auto;width:min(100%,342px)}
+    #wardChoice p{margin:5px 0}
+    #wardVia{color:#8ef8dc}
+    #wardOuter{color:#ffce76}
+    #wardCost{color:#c5d7c9}
+    @media(max-height:500px){
+      #wardChoice svg{width:40%;float:left;margin:6px 12px 0 0}
+      #wardChoice p{font-size:12px}
+      #wardChoice form{clear:both}
+    }
     #paveCharter{color:#9de6cb}
     #signCharter{color:#17302c;background:#ffdb91}
     #charterFunds{float:right;color:var(--brass);font:600 13px system-ui}
@@ -1472,6 +1485,20 @@
   </section>
   <dialog id="charterBook" aria-labelledby="charterState">
     <h2 id="charterState">Market charter</h2>
+    <div id="wardChoice" hidden>
+      <select id="wardSide" aria-label="Choose expansion direction"></select>
+      <svg id="wardMap" role="img" viewBox="-22 -10 44 32" aria-label="Expansion and routes through the shared and outer gates"></svg>
+      <p id="wardSummary"></p>
+      <p id="wardSupply"></p>
+      <p id="wardVia"></p>
+      <p id="wardOuter"></p>
+      <p id="wardCost">Each route is priced separately. Build first and pave later.</p>
+      <form method="dialog">
+        <button id="wardBack" type="button">Back</button>
+        <button id="wardEdit" type="button">Edit plan</button>
+      </form>
+    </div>
+    <div id="existingWard">
     <select id="charterMarkets" aria-label="Choose a market"></select>
     <p id="charterPay"></p>
     <section>
@@ -1495,6 +1522,8 @@
       <button id="paveCharter" type="button">Pave</button>
       <button id="signCharter" type="button">Sign</button>
     </form>
+    <button id="extendWard" hidden>Next ward</button>
+    </div>
   </dialog>
   <dialog id="staffBook" aria-labelledby="staffTitle">
     <small>GUILDHALL · FIRST CHOICE</small>
@@ -1593,7 +1622,7 @@
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
           "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
-          "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
+          "annex", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
           "freight", "crew", "itinerary", "audio", "lesson", "charter"
         ];
         for (let i = 0; i < order.length; i += 2)

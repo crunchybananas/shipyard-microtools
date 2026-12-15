@@ -11,7 +11,7 @@ import { firstMarket, localStall, delivery, outcome, waiting, } from "./trade-wa
 import { Traffic, gatePins } from "./traffic.js";
 import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
-import { Layout, layoutReport } from "./layout.js";
+import { Layout, layoutReport, withLink } from "./layout.js";
 import { workList } from "./projects.js";
 import { sceneTarget, foreground, ForegroundFade, cutaway, streetView, crossingView, laneCutaway, } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
@@ -19,7 +19,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -302,6 +302,20 @@ $("tour").onclick = () => {
         dist: Math.max(21, (23 * innerHeight) / innerWidth, innerHeight < 480 ? 29 : 0),
     };
 };
+let annex;
+function startAnnex(a) {
+    clear();
+    mode = "market";
+    vertical = false;
+    const first = a.draft.lots[0];
+    facing = first.facing ?? 0;
+    paint = first.paint ?? 0;
+    layout = new Layout();
+    layout.extend(a.draft);
+    annex = a;
+    foundingView = { ...cam };
+    overview();
+}
 let founding;
 let foundingView;
 $("found").onclick = () => {
@@ -483,6 +497,7 @@ function clear() {
     endFill();
     foundingView = undefined;
     founding = undefined;
+    annex = undefined;
     editGates = false;
     palette.classList.remove("editingGates");
     plotView = undefined;
@@ -634,7 +649,15 @@ $("place").onclick = () => {
     if (!list.length || list.some((p) => reason(s, p)) || bus.pending)
         return;
     const tour = founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
-    bus.send({ type: "build", plans: list, tick: s.tick });
+    const link = layout?.link(s), expansion = annex;
+    if (link && linkError(s, link.id))
+        return note(linkError(s, link.id));
+    bus.send({
+        type: "build",
+        plans: list,
+        tick: s.tick,
+        ...(link ? { link: link.id } : {}),
+    });
     if (lesson) {
         lesson.placed = true;
         mode = undefined;
@@ -642,6 +665,19 @@ $("place").onclick = () => {
         return;
     }
     clear();
+    if (expansion) {
+        const p = link ?? list[0];
+        target = {
+            x: p.x,
+            z: p.z,
+            pitch: 0.88,
+            yaw: -0.21,
+            dist: Math.max(35, (20 * innerHeight) / innerWidth),
+        };
+        note(expansion.name +
+            " ward · " +
+            (link ? "Fitting gate #" + link.id : "Construction started"));
+    }
     if (tour) {
         target = {
             x: -6,
@@ -968,7 +1004,7 @@ const charterBook = new CharterBook(() => s, () => !!bus.pending, (type, id) => 
         target.dist =
             innerHeight < 480 ? 22 : Math.max(14, (7.8 * innerHeight) / innerWidth);
     }
-});
+}, startAnnex);
 $("charter").onclick = () => charterBook.open(s.sites.find((h) => h.id === selected));
 $("milestone").onclick = () => charterBook.open(s.sites.find((h) => h.charter !== undefined && complete(h) && !premium(s, h)) ??
     s.sites.find((h) => h.kind === "market" && complete(h) && h.charter === undefined));
@@ -1679,7 +1715,8 @@ function ui(now) {
         showWallOrder();
     if (roster.open && s.tick !== rosterTick)
         refreshRoster();
-    const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
+    const list = plans(), link = layout?.link(s), count = list.length + Number(!!link), why = (link && linkError(s, link.id)) ||
+        list.map((p) => reason(s, p)).find(Boolean);
     const h = s.sites.find((h) => h.id === selected);
     const barrier = !!h && edge(h);
     const actions = barrier && complete(h);
@@ -1921,7 +1958,7 @@ function ui(now) {
             !!bus.pending ||
             !!(district && !district.b);
     $("place").textContent =
-        "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
+        "Build" + (count > 1 ? (layout ? " " : " × ") + count : "");
     if (street) {
         if (streetQuote?.revision !== s.revision || streetQuote.next !== s.next)
             streetQuote = streetPlan(s, street, wide);
@@ -2399,7 +2436,7 @@ function ui(now) {
             " " +
             (gates === 1 ? "gate" : "gates") +
             (reused ? " · " + reused + " reused" : "");
-        const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
+        const key = s.revision + "/" + s.next + "/" + link?.id + "/" + JSON.stringify(list);
         if (key !== forecastKey) {
             forecastKey = key;
             impact = list.length ? accessLoss(s, list) : { lots: 0, bridge: false };
@@ -2520,10 +2557,11 @@ function ui(now) {
         const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
         if (key !== layoutKey) {
             layoutKey = key;
-            report = layoutReport(s, list);
+            const predicted = withLink(s, link);
+            report = layoutReport(predicted, list);
             impact =
                 list.length && layout.draft.enclosed
-                    ? accessLoss(s, list)
+                    ? accessLoss(predicted, list)
                     : { lots: 0, bridge: false };
         }
         const n = layout.draft.lots.length;
@@ -2534,7 +2572,7 @@ function ui(now) {
                 : mode === "farm"
                     ? grains[crop]
                     : labels[mode];
-        const gateCount = list.filter((p) => p.kind === "gate").length;
+        const gateCount = list.filter((p) => p.kind === "gate").length + Number(!!link);
         const status = [
             editGates ? "Gate" : brush,
             n + " " + (n === 1 ? "plot" : "plots"),
@@ -2551,15 +2589,21 @@ function ui(now) {
             .filter(Boolean)
             .join(" · ");
         if (now >= until)
-            $("status").textContent = risk || status;
+            $("status").textContent = why || risk || status;
         $("hint").textContent = risk
             ? status
             : !n
                 ? "Tap empty plots to plan · switch buildings below"
                 : layout.draft.enclosed
                     ? editGates
-                        ? "Tap a wall to add a gate · tap a gate to remove it"
-                        : "Tap a wall to move the first gate · Gate adds more"
+                        ? "Tap a wall to fit a gate · tap again to cancel"
+                        : link
+                            ? "Fit gate #" +
+                                link.id +
+                                " · " +
+                                count +
+                                " timber runs · Gate to edit"
+                            : "Tap a wall to move the first gate · Gate adds more"
                     : "Tap again to remove · switch buildings to replace · Enclose adds walls";
     }
     if (founding &&
@@ -2785,11 +2829,16 @@ function drawPins() {
     }
     const project = groundProjector();
     let i = 0;
-    for (const lot of layout.plans(s)) {
+    const shared = layout.link(s);
+    const gate = shared ? { ...shared, kind: "gate" } : undefined;
+    const pins = layout.plans(s).slice();
+    if (gate)
+        pins.push(gate);
+    for (const lot of pins) {
         if (lot.kind === "mill" || (editGates ? !edge(lot) : lot.kind === "wall"))
             continue;
         const { x, y, scale } = project(lot.x, lot.z);
-        const alpha = Math.min(1, (cam.pitch - 1) * 5, editGates ? 1 : (124 - 6 * scale) / 30);
+        const alpha = Math.min(1, (cam.pitch - 1) * 5, editGates || lot === gate ? 1 : (124 - 6 * scale) / 30);
         if (alpha <= 0 || scale <= 0)
             continue;
         let img = layer.children[i++];
@@ -2818,9 +2867,12 @@ function drawPins() {
                                 : icons[lot.kind];
             img.dataset.kind = kind;
         }
-        img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
-            ? "blocked"
-            : lot.kind;
+        img.className =
+            lot === gate
+                ? "link"
+                : report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
+                    ? "blocked"
+                    : lot.kind;
         const size = Math.min(47, Math.max(editGates ? 17 : 13, scale * (editGates ? 3.95 : lot.kind === "gate" ? 2.55 : 3.75)));
         Object.assign(img.style, {
             left: x + "px",

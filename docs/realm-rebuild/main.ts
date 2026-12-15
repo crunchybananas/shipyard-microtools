@@ -1,3 +1,4 @@
+import type { Annex } from "./annex.js";
 import { ward } from "./ward.js";
 import { CharterBook } from "./charter.js";
 import { Lesson, starter, approachPlans } from "./lesson.js";
@@ -25,7 +26,7 @@ import {
   type Entry,
 } from "./saves.js";
 import { Soundscape } from "./audio.js";
-import { Layout, layoutReport, type Brush } from "./layout.js";
+import { Layout, layoutReport, withLink, type Brush } from "./layout.js";
 import { workList } from "./projects.js";
 import {
   sceneTarget,
@@ -115,6 +116,7 @@ import {
   center,
   enclosure,
   accessLoss,
+  linkError,
   previewGate,
   gateCrew,
   line,
@@ -457,6 +459,20 @@ $("tour").onclick = () => {
     ),
   };
 };
+let annex: Annex | undefined;
+function startAnnex(a: Annex) {
+  clear();
+  mode = "market";
+  vertical = false;
+  const first = a.draft.lots[0];
+  facing = first.facing ?? 0;
+  paint = first.paint ?? 0;
+  layout = new Layout();
+  layout.extend(a.draft);
+  annex = a;
+  foundingView = { ...cam };
+  overview();
+}
 let founding: Layout["draft"] | undefined;
 let foundingView: typeof cam | undefined;
 $("found").onclick = () => {
@@ -639,6 +655,7 @@ function clear() {
   endFill();
   foundingView = undefined;
   founding = undefined;
+  annex = undefined;
   editGates = false;
   palette.classList.remove("editingGates");
   plotView = undefined;
@@ -781,7 +798,15 @@ $("place").onclick = () => {
   if (!list.length || list.some((p) => reason(s, p)) || bus.pending) return;
   const tour =
     founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
-  bus.send({ type: "build", plans: list, tick: s.tick });
+  const link = layout?.link(s),
+    expansion = annex;
+  if (link && linkError(s, link.id)) return note(linkError(s, link.id));
+  bus.send({
+    type: "build",
+    plans: list,
+    tick: s.tick,
+    ...(link ? { link: link.id } : {}),
+  });
   if (lesson) {
     lesson.placed = true;
     mode = undefined;
@@ -789,6 +814,21 @@ $("place").onclick = () => {
     return;
   }
   clear();
+  if (expansion) {
+    const p = link ?? list[0];
+    target = {
+      x: p.x,
+      z: p.z,
+      pitch: 0.88,
+      yaw: -0.21,
+      dist: Math.max(35, (20 * innerHeight) / innerWidth),
+    };
+    note(
+      expansion.name +
+        " ward · " +
+        (link ? "Fitting gate #" + link.id : "Construction started"),
+    );
+  }
   if (tour) {
     target = {
       x: -6,
@@ -1139,6 +1179,7 @@ const charterBook = new CharterBook(
         innerHeight < 480 ? 22 : Math.max(14, (7.8 * innerHeight) / innerWidth);
     }
   },
+  startAnnex,
 );
 $("charter").onclick = () =>
   charterBook.open(s.sites.find((h) => h.id === selected));
@@ -1856,7 +1897,11 @@ function ui(now: number) {
   if (wallBook.open) showWallOrder();
   if (roster.open && s.tick !== rosterTick) refreshRoster();
   const list = plans(),
-    why = list.map((p) => reason(s, p)).find(Boolean);
+    link = layout?.link(s),
+    count = list.length + Number(!!link),
+    why =
+      (link && linkError(s, link.id)) ||
+      list.map((p) => reason(s, p)).find(Boolean);
   const h = s.sites.find((h) => h.id === selected);
   const barrier = !!h && edge(h);
   const actions = barrier && complete(h!);
@@ -2126,7 +2171,7 @@ function ui(now: number) {
     !!bus.pending ||
     !!(district && !district.b);
   $("place").textContent =
-    "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
+    "Build" + (count > 1 ? (layout ? " " : " × ") + count : "");
   if (street) {
     if (streetQuote?.revision !== s.revision || streetQuote.next !== s.next)
       streetQuote = streetPlan(s, street, wide);
@@ -2611,7 +2656,8 @@ function ui(now: number) {
       " " +
       (gates === 1 ? "gate" : "gates") +
       (reused ? " · " + reused + " reused" : "");
-    const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
+    const key =
+      s.revision + "/" + s.next + "/" + link?.id + "/" + JSON.stringify(list);
     if (key !== forecastKey) {
       forecastKey = key;
       impact = list.length ? accessLoss(s, list) : { lots: 0, bridge: false };
@@ -2732,10 +2778,11 @@ function ui(now: number) {
     const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
     if (key !== layoutKey) {
       layoutKey = key;
-      report = layoutReport(s, list);
+      const predicted = withLink(s, link);
+      report = layoutReport(predicted, list);
       impact =
         list.length && layout.draft.enclosed
-          ? accessLoss(s, list)
+          ? accessLoss(predicted, list)
           : { lots: 0, bridge: false };
     }
     const n = layout.draft.lots.length;
@@ -2747,7 +2794,8 @@ function ui(now: number) {
           : mode === "farm"
             ? grains[crop]
             : labels[mode];
-    const gateCount = list.filter((p) => p.kind === "gate").length;
+    const gateCount =
+      list.filter((p) => p.kind === "gate").length + Number(!!link);
     const status = [
       editGates ? "Gate" : brush,
       n + " " + (n === 1 ? "plot" : "plots"),
@@ -2763,15 +2811,21 @@ function ui(now: number) {
     ]
       .filter(Boolean)
       .join(" · ");
-    if (now >= until) $("status").textContent = risk || status;
+    if (now >= until) $("status").textContent = why || risk || status;
     $("hint").textContent = risk
       ? status
       : !n
         ? "Tap empty plots to plan · switch buildings below"
         : layout.draft.enclosed
           ? editGates
-            ? "Tap a wall to add a gate · tap a gate to remove it"
-            : "Tap a wall to move the first gate · Gate adds more"
+            ? "Tap a wall to fit a gate · tap again to cancel"
+            : link
+              ? "Fit gate #" +
+                link.id +
+                " · " +
+                count +
+                " timber runs · Gate to edit"
+              : "Tap a wall to move the first gate · Gate adds more"
           : "Tap again to remove · switch buildings to replace · Enclose adds walls";
   }
   if (
@@ -3076,14 +3130,18 @@ function drawPins() {
   }
   const project = groundProjector();
   let i = 0;
-  for (const lot of layout.plans(s)) {
+  const shared = layout.link(s);
+  const gate = shared ? { ...shared, kind: "gate" as const } : undefined;
+  const pins = layout.plans(s).slice();
+  if (gate) pins.push(gate);
+  for (const lot of pins) {
     if (lot.kind === "mill" || (editGates ? !edge(lot) : lot.kind === "wall"))
       continue;
     const { x, y, scale } = project(lot.x, lot.z);
     const alpha = Math.min(
       1,
       (cam.pitch - 1) * 5,
-      editGates ? 1 : (124 - 6 * scale) / 30,
+      editGates || lot === gate ? 1 : (124 - 6 * scale) / 30,
     );
     if (alpha <= 0 || scale <= 0) continue;
     let img = layer.children[i++] as HTMLImageElement;
@@ -3113,9 +3171,12 @@ function drawPins() {
                 : icons[lot.kind];
       img.dataset.kind = kind;
     }
-    img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
-      ? "blocked"
-      : lot.kind;
+    img.className =
+      lot === gate
+        ? "link"
+        : report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
+          ? "blocked"
+          : lot.kind;
     const size = Math.min(
       47,
       Math.max(

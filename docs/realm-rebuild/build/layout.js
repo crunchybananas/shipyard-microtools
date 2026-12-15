@@ -1,4 +1,12 @@
-import { edge, paved, trackAt, enclosure, forecastTown, reachable, reason, same, snap, } from "./sim.js";
+import { edge, linkError, paved, trackAt, enclosure, forecastTown, reachable, reason, same, snap, } from "./sim.js";
+export function withLink(s, link) {
+    return link
+        ? {
+            ...s,
+            sites: s.sites.map((h) => h === link ? { ...h, kind: "gate", open: true } : h),
+        }
+        : s;
+}
 // A layout belongs to the local player. Only Build commits it as one order.
 export class Layout {
     history = [{ lots: [], enclosed: false }];
@@ -35,6 +43,18 @@ export class Layout {
             ],
         });
     }
+    extend(draft) {
+        this.revise(draft);
+    }
+    link(s) {
+        if (!this.draft.link)
+            return;
+        const h = this.boundary(s)?.existing.find((a) => a.id === this.draft.link && a.kind === "wall");
+        return h &&
+            this.draft.lots.some((a) => Math.abs(a.x - h.x) + Math.abs(a.z - h.z) === 3)
+            ? h
+            : undefined;
+    }
     surround() {
         const { lots, enclosed } = this.draft;
         if (lots.length)
@@ -66,8 +86,20 @@ export class Layout {
         const side = [...rim.plans, ...rim.existing].sort((a, b) => distance(a) - distance(b))[0];
         if (!side || distance(side) > 2.9)
             return "Tap a section along the perimeter";
-        if (!rim.plans.includes(side))
-            return "Shared edge · fit a gate after building";
+        if (!rim.plans.includes(side)) {
+            const h = rim.existing.find((q) => q === side);
+            if (h.id === this.draft.link) {
+                this.revise({ ...this.draft, link: undefined });
+                return "";
+            }
+            const error = linkError(s, h.id);
+            if (error)
+                return error;
+            if (!this.draft.lots.some((a) => Math.abs(a.x - h.x) + Math.abs(a.z - h.z) === 3))
+                return "Place a lot beside the link first";
+            this.revise({ ...this.draft, link: h.id });
+            return "";
+        }
         const gates = rim.plans.filter((q) => q.kind === "gate" && q !== side);
         if (side.kind === "wall")
             gates.push(side);
@@ -177,8 +209,11 @@ export class Layout {
                 });
             return "";
         }
-        if (rim?.existing.some(onEdge))
-            return "Shared edge · fit a gate after building";
+        const shared = rim?.existing.find(onEdge);
+        if (shared)
+            return shared.kind === "gate"
+                ? "Shared gate · already connected"
+                : "Shared wall · choose Gate to link";
         const lot = snap(point, kind, (kind === "quarry" || kind === "wood") && vertical);
         if (kind === "home" || kind === "market")
             Object.assign(lot, { paint, facing });

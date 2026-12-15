@@ -185,6 +185,18 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Grain ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill by hand, or six with a handcart. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
+### Growing a second ward
+
+[Compare roads](ward-choice.jpg) · [Edit the extension](ward-plan.jpg) · [Visit the shared gate](ward-built.jpg) · [Watch the expansion](annex.webm)
+
+Open **Charter** at a market inside a finished enclosure and choose **Next ward**. The planner tries rectangular groups of four to nine free plots facing a shared border. It skips occupied squares, streets through a building footprint and plans that would cut access. If there is no room, keep building by hand. The valley has 35 building plots and supports up to 16 workers.
+
+Choose a direction to see the proposed buildings, beds, additional worker capacity and timber trips. Mint marks a crossing into the existing ward. Gold marks a new outer entrance. Each road estimate assumes the other way into the new ward is shut. Paving is separate and shared paving is counted only once when bought. Actual routes can change as the town grows.
+
+**Edit plan** opens the usual lot editor. Choose **Gate** and tap the mint marker to cancel fitting an existing wall, or tap another finished wall beside a new plot to move the link. **Undo** restores the previous choice. **Build** commits the new lots, perimeter and optional conversion together. The wall keeps its number and blocks movement until the crew finishes the opening. Saving during the conversion preserves the work.
+
+Run `node annex.mjs --shot --film` with the local server running. It starts from a developed market quarter, compares two directions, changes and restores the crossing, builds, reloads and checks the result against fixed-tick replay. The deterministic suite also closes the link, checks both quoted routes against real paths and earns both charter bonuses.
+
 ### Market charters
 
 [View the district on a phone](charter-map.jpg) · [The gilded scales](charter-stall.jpg) · [Suspended after a breach](charter-breach.jpg) · [Watch signing, sale, breach, reload and repair](charter.webm)
