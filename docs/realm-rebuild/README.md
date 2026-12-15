@@ -167,7 +167,7 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 ## Settlement economy
 
-Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill by hand, or six with a handcart. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
+Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Grain ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill by hand, or six with a handcart. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
 ### Households
 
@@ -207,11 +207,17 @@ Use `node mill.mjs --shot` to select the mill on the opening screen with mouse a
 
 ### Fields and timber
 
+Choose **Croft → Crop** to cycle between wheat, red millet, pale oats and bearded barley. In **Layout** the same control changes the brush. Tap a planned croft to switch its crop or choose **Fill** to plant a whole block. Completed crofts replant the same seed after every harvest. The four varieties share timing, yield and storage. Older saves without a crop choice grow wheat.
+
+[Mixed crofts](cropland.jpg) · [Red millet](millet.jpg) · [Phone layout](cropland-plan.jpg) · [Watch the harvest](cropland.webm)
+
+Run `node layout.mjs --grains --shot` to check the four brushes, Fill, Undo and restore. Run `node cropland.mjs --film --shot` to record a town grown from orders. The fixture pauses new harvests until all four fields ripen and resumes them before loading. The test checks the saved game against a replay. The recording uses camera cuts and switches to 3× for regrowth.
+
 Each **Croft** has four raised beds, woven hazel corners and crossing paths. Wheat grows from stubble through green shoots to gold. The harvester enters at the approach cell, works the near and far beds down one side, turns and collects the other two beds before leaving with a basket. The pass takes 64 ticks (3.2 seconds at 1×). The worker's position in the field and the visible cut come from the saved job timer. For pathfinding the worker stays at the approach during this animation. Removing a croft before pickup yields no grain.
 
 [Harvesting in the croft](croft.jpg) · [First delivery](harvest.webm)
 
-Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and one reusable patch of 50 stalks. The renderer turns four copies around the center, with wind and the harvesting pass shared across colour, shadow and reflection views.
+Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and one reusable patch of 50 wheat stalks. Use `--grains-only` for the three other patches in models/grains.py. The renderer turns four copies around the center, with wind and the harvesting pass shared across colour, shadow and reflection views.
 
 At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for that field. A trip already underway finishes normally. On each subsequent job the driver fetches an empty cart at the mill, parks at the field entrance, harvests and returns six grain. The mill and the croft record delivery once the sacks have been unloaded. Removing the croft sends the cart back with whatever it already holds.
 

@@ -56,6 +56,42 @@ try {
       await tap(x, z);
       await hit("undo");
     }
+    if (process.argv.includes("--grains")) {
+      await hit("farm");
+      const icons = new Set();
+      for (const [i, name] of ["Wheat", "Millet", "Oats", "Barley"].entries()) {
+        if (i) await hit("design");
+        await status(name);
+        icons.add(await p.locator("#farm img").getAttribute("src"));
+        await tap(i * 6 - 12, 6);
+      }
+      assert.equal(icons.size, 4);
+      await status("4 plots");
+      await hit("fill");
+      await tap(-12, 12);
+      await tap(6, 12);
+      await status("8 plots");
+      await hit("undo");
+      await status("4 plots");
+      if (width === 390 && process.argv.includes("--shot"))
+        await p.screenshot({ path: "cropland-plan.jpg", quality: 94 });
+      await hit("place");
+      await p.waitForFunction(() => document.querySelector("#place").hidden);
+      const check = async () =>
+        assert.deepEqual(
+          (await saved()).sites.slice(2).map((h) => h.crop ?? 0),
+          [0, 1, 2, 3],
+        );
+      await check();
+      await p.reload();
+      await ready();
+      await hit("load");
+      await check();
+      assert.deepEqual(errors, []);
+      console.log(width, "four crops, fill, undo, save and reload passed");
+      await p.close();
+      continue;
+    }
     if (process.argv.includes("--fill")) {
       await hit("hall");
       await tap(0, 0);

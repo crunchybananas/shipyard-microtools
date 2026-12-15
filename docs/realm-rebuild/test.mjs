@@ -6063,3 +6063,48 @@ await import("./sightlines.mjs");
   assert.deepEqual(restore(JSON.stringify(s)), s);
   console.log("Ring road grain crossings", both, "after west closure", single);
 }
+
+{
+  const { Layout } = await import("./build/layout.js");
+  const { avenueTown } = await import("./avenue-town.mjs");
+  const { reason } = await import("./build/sim.js");
+  const l = new Layout(),
+    town = initial();
+  assert.equal(l.fill(town, { x: -12, z: 6 }, { x: 6, z: 6 }, "farm", 2), "");
+  assert.deepEqual(
+    l.plans(town).map((p) => p.crop),
+    [2, 2, 2, 2],
+  );
+  assert.equal(l.tap(town, { x: 0, z: 6 }, "farm", 1, 0), "");
+  assert.deepEqual(
+    l.plans(town).map((p) => p.crop),
+    [2, 2, 1, 2],
+  );
+  const plan = l.plans(town)[0];
+  for (const crop of [-1, 4, 0.5, "1", null])
+    assert.match(reason(town, { ...plan, crop }), /Invalid/);
+  assert.match(reason(town, { ...plan, kind: "home" }), /Invalid/);
+  const s = avenueTown(true, true);
+  const crops = (t) => t.sites.filter((h) => h.kind === "farm");
+  assert.deepEqual(
+    crops(s).map((h) => h.crop),
+    [1, 2, 3, 0],
+  );
+  assert.ok(crops(s).every((h) => h.output > 0));
+  const corrupt = structuredClone(s);
+  crops(corrupt)[1].crop = 4;
+  assert.throws(() => restore(JSON.stringify(corrupt)), /Invalid site/);
+  const control = avenueTown(true),
+    replay = restore(JSON.stringify(s));
+  for (let i = 0; i < 1600; i++) {
+    step(s);
+    step(control);
+    step(replay);
+  }
+  assert.deepEqual(s, replay);
+  for (const h of crops(s)) delete h.crop;
+  assert.deepEqual(s, control);
+  console.log(
+    "Four crop types, cart harvests, identical economy, replay and old wheat saves passed",
+  );
+}

@@ -386,6 +386,7 @@ export function landscape() {
   for (const patch of channel) quad(...patch, -1);
   flush(land);
 }
+const fields = ["wheat", "millet", "oats", "barley"];
 const booths = ["market", "market1", "market2", "market3"];
 const cottages = houses.map((h) => h.mesh);
 const kit = new Map<string, Mesh>();
@@ -458,7 +459,7 @@ const models = [
   "tollkeeper",
   "weighpan",
   "purse",
-  "wheat",
+  ...fields,
   "dove",
   "doveRest",
   "doveL",
@@ -629,8 +630,11 @@ export function buildingIcons() {
   }
   const styles = cottages.map((name) => icon(name, 8.25, 2.45));
   const home = styles[0];
-  for (let i = 0; i < 4; i++) model("wheat", 0, 0, (i * Math.PI) / 2);
-  const farm = icon("farm", 6.6, 0.52);
+  const crops = fields.map((name) => {
+    for (let i = 0; i < 4; i++) model(name, 0, 0, (i * Math.PI) / 2);
+    return icon("farm", 6.6, 0.52);
+  });
+  const farm = crops[0];
   for (const tree of stools) model(tree.name, tree.x, tree.z);
   model("bundle", 0, 0);
   const wood = icon("wood", 8.1, 2.25);
@@ -657,6 +661,7 @@ export function buildingIcons() {
   const belfry = icon("belfry", 12.7, 4.38);
   return {
     styles,
+    crops,
     stalls,
     belfry,
     home,
@@ -2048,7 +2053,7 @@ export function animate(
         }
       for (let i = 0; i < 4; i++) {
         instances.push({
-          mesh: kit.get("wheat")!,
+          mesh: kit.get(fields[h.crop ?? 0])!,
           x,
           z,
           angle: (i * Math.PI) / 2,
@@ -2136,7 +2141,7 @@ export function animate(
       if (p.kind === "farm")
         for (let i = 0; i < 4; i++)
           instances.push({
-            mesh: kit.get("wheat")!,
+            mesh: kit.get(fields[p.crop ?? 0])!,
             x: p.x,
             z: p.z,
             angle: (i * Math.PI) / 2,

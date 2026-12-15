@@ -40,11 +40,11 @@ export class Layout {
       entrances: [{ x: -6, z: 3 }],
       lots: [
         { kind: "home", x: 0, z: 12, facing: 1, paint: 2, vertical: false },
-        { kind: "farm", x: -6, z: 12, vertical: false },
+        { kind: "farm", crop: 1, x: -6, z: 12, vertical: false },
         { kind: "market", x: 0, z: 6, facing: 1, paint: 2, vertical: false },
         { kind: "wood", x: -6, z: 18, vertical: true },
         { kind: "home", x: -12, z: 12, facing: 3, paint: 1, vertical: false },
-        { kind: "farm", x: -12, z: 18, vertical: false },
+        { kind: "farm", crop: 2, x: -12, z: 18, vertical: false },
         { kind: "farm", x: 0, z: 18, vertical: false },
         { kind: "market", x: -12, z: 6, facing: 3, paint: 1, vertical: false },
       ],
@@ -184,6 +184,7 @@ export class Layout {
             }
           }
         }
+        if (kind === "farm" && style) p.crop = style;
         lots.push(p);
       }
     if (lots.length === this.draft.lots.length)
@@ -230,6 +231,7 @@ export class Layout {
     );
     if (kind === "home" || kind === "market")
       Object.assign(lot, { paint, facing });
+    if (kind === "farm" && paint) lot.crop = paint;
     const why = reason(s, lot);
     if (why) return why;
     const lots = draft.lots.slice();
@@ -239,6 +241,7 @@ export class Layout {
       old &&
       old.kind === kind &&
       old.vertical === lot.vertical &&
+      (old.crop ?? 0) === (lot.crop ?? 0) &&
       old.paint === lot.paint &&
       old.facing === lot.facing
     )

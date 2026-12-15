@@ -32,7 +32,18 @@ export const labels = {
   mill: "Mill",
 };
 export type Kind = keyof typeof labels;
+export const grains = ["Wheat", "Millet", "Oats", "Barley"] as const;
+function validCrop(p: Plan) {
+  return (
+    p.crop === undefined ||
+    (p.kind === "farm" &&
+      Number.isInteger(p.crop) &&
+      p.crop >= 0 &&
+      p.crop < grains.length)
+  );
+}
 export type Plan = Point & {
+  crop?: number;
   kind: Kind;
   vertical: boolean;
   paint?: number;
@@ -132,6 +143,7 @@ function site(id: number, p: Plan, paint = 0, work = duration): Site {
     z: p.z,
     kind: p.kind,
     vertical: p.vertical,
+    ...(p.crop !== undefined ? { crop: p.crop } : {}),
     ...(p.belfry ? { belfry: true as const } : {}),
     ...(p.facing === undefined ? {} : { facing: p.facing }),
     id,
@@ -279,6 +291,7 @@ export const nextSeed = (seed: number) =>
   (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 export function reason(s: State, p: Plan) {
   if (
+    !validCrop(p) ||
     !Object.hasOwn(labels, p.kind) ||
     p.kind === "mill" ||
     typeof p.vertical !== "boolean" ||
@@ -2541,6 +2554,7 @@ export function restore(raw: string): State {
       typeof h.open !== "boolean" ||
       typeof h.repair !== "boolean" ||
       (h.belfry !== undefined && (h.kind !== "gate" || h.belfry !== true)) ||
+      !validCrop(h) ||
       !count(h.paint) ||
       h.paint > 3 ||
       (h.facing !== undefined && (!count(h.facing) || h.facing > 3)) ||

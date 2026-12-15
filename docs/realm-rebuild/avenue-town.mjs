@@ -9,7 +9,7 @@ export const avenue = [
   { x: -6, z: 6 },
   { x: -6, z: 12 },
 ];
-export function avenueTown(pave = false) {
+export function avenueTown(pave = false, mixed = false) {
   const s = initial();
   const plans = [
     ["farm", -6, 12],
@@ -35,6 +35,10 @@ export function avenueTown(pave = false) {
     vertical: false,
     ...(facing === undefined ? {} : { facing, paint }),
   }));
+  if (mixed)
+    plans
+      .filter((p) => p.kind === "farm")
+      .forEach((p, i) => (p.crop = [1, 2, 3, 0][i]));
   assert.equal(step(s, { tick: 0, type: "build", plans }), "");
   for (let t = 0; t < 7200; t++) step(s);
   assert.ok(s.sites.every(complete));

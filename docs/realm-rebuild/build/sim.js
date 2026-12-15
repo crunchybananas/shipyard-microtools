@@ -28,6 +28,14 @@ export const labels = {
     gate: "Gate",
     mill: "Mill",
 };
+export const grains = ["Wheat", "Millet", "Oats", "Barley"];
+function validCrop(p) {
+    return (p.crop === undefined ||
+        (p.kind === "farm" &&
+            Number.isInteger(p.crop) &&
+            p.crop >= 0 &&
+            p.crop < grains.length));
+}
 export const edge = (p) => p.kind === "wall" || p.kind === "gate";
 export { duration };
 export const strength = (h) => (h.masonry ? 3 : 2);
@@ -89,6 +97,7 @@ function site(id, p, paint = 0, work = duration) {
         z: p.z,
         kind: p.kind,
         vertical: p.vertical,
+        ...(p.crop !== undefined ? { crop: p.crop } : {}),
         ...(p.belfry ? { belfry: true } : {}),
         ...(p.facing === undefined ? {} : { facing: p.facing }),
         id,
@@ -180,7 +189,8 @@ export const canopies = ["Madder", "Jade", "Sunburst", "Plum"];
 export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
 export const nextSeed = (seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 export function reason(s, p) {
-    if (!Object.hasOwn(labels, p.kind) ||
+    if (!validCrop(p) ||
+        !Object.hasOwn(labels, p.kind) ||
         p.kind === "mill" ||
         typeof p.vertical !== "boolean" ||
         (p.belfry !== undefined && (p.kind !== "gate" || p.belfry !== true)) ||
@@ -2343,6 +2353,7 @@ export function restore(raw) {
             typeof h.open !== "boolean" ||
             typeof h.repair !== "boolean" ||
             (h.belfry !== undefined && (h.kind !== "gate" || h.belfry !== true)) ||
+            !validCrop(h) ||
             !count(h.paint) ||
             h.paint > 3 ||
             (h.facing !== undefined && (!count(h.facing) || h.facing > 3)) ||

@@ -15,7 +15,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -195,6 +195,7 @@ $("vista").onclick = () => {
         : "Toll bridge · no route from the mill");
 };
 let bellGate = false;
+let crop = 0;
 let paint = 0, facing = 0, vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
 const kinds = [
     "home",
@@ -306,7 +307,7 @@ $("layout").onclick = () => {
         return;
     layout = new Layout();
     if (touched)
-        layout.tap(s, lot, mode, paint, facing, vertical);
+        layout.tap(s, lot, mode, mode === "farm" ? crop : paint, facing, vertical);
     until = 0;
     overview();
 };
@@ -389,11 +390,13 @@ const plans = () => layout
             ? (ring()?.plans ?? [])
             : mode === "home" || mode === "market"
                 ? [{ ...snap(lot, mode), paint, facing }]
-                : mode === "gate" && bellGate
-                    ? [{ ...snap(lot, mode, vertical), belfry: true }]
-                    : mode
-                        ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-                        : [];
+                : mode === "farm" && crop
+                    ? [{ ...snap(lot, mode), crop }]
+                    : mode === "gate" && bellGate
+                        ? [{ ...snap(lot, mode, vertical), belfry: true }]
+                        : mode
+                            ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                            : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !edge(h))
@@ -490,6 +493,11 @@ for (const kind of kinds)
                 }
     };
 $("design").onclick = () => {
+    if (mode === "farm") {
+        crop = (crop + 1) % grains.length;
+        $("farm").querySelector("img").src = crops[crop];
+        return;
+    }
     if (mode === "gate") {
         bellGate = !bellGate;
         return;
@@ -661,7 +669,7 @@ function tap(x, y) {
                     corner = p;
                     return;
                 }
-                const why = layout.fill(s, corner, p, mode, paint);
+                const why = layout.fill(s, corner, p, mode, mode === "farm" ? crop : paint);
                 if (why) {
                     note(why);
                     return;
@@ -669,7 +677,7 @@ function tap(x, y) {
                 endFill();
                 return;
             }
-            const why = layout.tap(s, point, mode, paint, facing, vertical);
+            const why = layout.tap(s, point, mode, mode === "farm" ? crop : paint, facing, vertical);
             if (why)
                 note(why);
             return;
@@ -1581,7 +1589,11 @@ function ui(now) {
         tradeRoute: h?.kind === "market" && complete(h),
         wallCrew: barrier && (actions || !!h?.repair),
         fitGate: actions && !h?.request && h?.kind === "wall",
-        design: !editGates && (mode === "home" || mode === "market" || mode === "gate"),
+        design: !editGates &&
+            (mode === "farm" ||
+                mode === "home" ||
+                mode === "market" ||
+                mode === "gate"),
         rotate: !editGates &&
             !trace &&
             !district &&
@@ -1654,15 +1666,20 @@ function ui(now) {
     $("gates").setAttribute("aria-pressed", String(!!trace?.gates));
     $("gates").textContent = trace?.gates ? "Posts" : "Gates";
     $("enclose").textContent = district ? "Line" : "Enclose";
-    $("design").textContent = layout
-        ? "Style"
-        : mode === "gate"
-            ? bellGate
-                ? "Design · Bell"
-                : "Design · Oak"
-            : mode === "market"
-                ? "Cloth · " + canopies[paint]
-                : "Design · " + designs[paint];
+    $("design").textContent =
+        mode === "farm"
+            ? layout
+                ? "Crop"
+                : "Crop · " + grains[crop]
+            : layout
+                ? "Style"
+                : mode === "gate"
+                    ? bellGate
+                        ? "Design · Bell"
+                        : "Design · Oak"
+                    : mode === "market"
+                        ? "Cloth · " + canopies[paint]
+                        : "Design · " + designs[paint];
     $("place").disabled =
         filling ||
             !list.length ||
@@ -1768,7 +1785,7 @@ function ui(now) {
                     : mode === "wood"
                         ? "Crews cut 3 bundles here · place near future projects"
                         : mode === "farm"
-                            ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
+                            ? grains[crop] + " · 10 seconds to ripen · 3 grain per harvest"
                             : mode === "market"
                                 ? "Facing " +
                                     ["south", "west", "north", "east"][facing] +
@@ -1981,6 +1998,8 @@ function ui(now) {
             const remaining = Math.ceil((h.ready - s.tick) / hz);
             $("status").textContent =
                 "Croft · " +
+                    grains[h.crop ?? 0] +
+                    " · " +
                     (courier
                         ? courier.name + " · " + activity(courier)
                         : remaining > 0
@@ -2249,7 +2268,9 @@ function ui(now) {
             ? designs[paint] + " · " + ["South", "West", "North", "East"][facing]
             : mode === "market"
                 ? canopies[paint] + " · " + ["South", "West", "North", "East"][facing]
-                : labels[mode];
+                : mode === "farm"
+                    ? grains[crop]
+                    : labels[mode];
         const gateCount = list.filter((p) => p.kind === "gate").length;
         const status = [
             editGates ? "Gate" : brush,
@@ -2349,7 +2370,7 @@ function ui(now) {
     if (filling) {
         if (now >= until)
             $("status").textContent =
-                (mode === "farm" ? "Crofts" : "Mixed cottages") +
+                (mode === "farm" ? grains[crop] : "Mixed cottages") +
                     " · " +
                     (corner ? "Tap opposite corner" : "Tap first corner");
         $("hint").textContent = "Only empty plots · Undo removes the fill";
@@ -2461,7 +2482,7 @@ function ui(now) {
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
 landscape();
-const { styles, stalls, belfry, ...icons } = buildingIcons();
+const { styles, stalls, crops, belfry, ...icons } = buildingIcons();
 let pinKey = "";
 function drawPins() {
     const key = layout && cam.pitch > 1
@@ -2500,20 +2521,24 @@ function drawPins() {
             img.alt = "";
             layer.append(img);
         }
-        const kind = lot.kind === "home" || lot.kind === "market"
-            ? lot.kind + lot.paint
-            : lot.belfry
-                ? "belfry"
-                : lot.kind;
+        const kind = lot.kind === "farm"
+            ? "farm" + (lot.crop ?? 0)
+            : lot.kind === "home" || lot.kind === "market"
+                ? lot.kind + lot.paint
+                : lot.belfry
+                    ? "belfry"
+                    : lot.kind;
         if (img.dataset.kind !== kind) {
             img.src =
-                lot.kind === "home"
-                    ? styles[lot.paint ?? 0]
-                    : lot.kind === "market"
-                        ? stalls[lot.paint ?? 0]
-                        : lot.belfry
-                            ? belfry
-                            : icons[lot.kind];
+                lot.kind === "farm"
+                    ? crops[lot.crop ?? 0]
+                    : lot.kind === "home"
+                        ? styles[lot.paint ?? 0]
+                        : lot.kind === "market"
+                            ? stalls[lot.paint ?? 0]
+                            : lot.belfry
+                                ? belfry
+                                : icons[lot.kind];
             img.dataset.kind = kind;
         }
         img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
