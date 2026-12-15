@@ -190,7 +190,29 @@ void main(){
     stone=mix(stone,vec3(.3,.24,.19),smoothstep(.11,.18,lip));
     albedo=mix(albedo,stone,smoothstep(.20,.46,traffic.g-rough*.36));
   }
-  albedo=mix(vec3(.57,.51,.36),albedo,smoothstep(-.48,-.07,P.y));
+  // Sand and gravel in the tidal strip. Grass retreats from steep faces.
+  float bankNoise=noise(P.xz*1.31)*.19;
+  vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
+  albedo=mix(gravel,albedo,smoothstep(-.51,-.06,P.y-bankNoise));
+  if(P.y>.24){
+    vec3 facet=normalize(N);
+    float slope=1.-clamp(facet.y,0.,1.);
+    float outcrop=noise(P.xz*.24+P.y*.29);
+    float treeline=smoothstep(8.,18.,P.y+outcrop*4.);
+    float bare=smoothstep(.115,.417,slope+outcrop*.24+treeline*.28-.106);
+    float erosion=noise(P.xz*1.22+P.y*.83)*.33+outcrop*.67;
+    float bed=P.y+.18*P.x+.055*P.z+erosion*.94;
+    float cracks=1.-smoothstep(.012,.16,abs(fract(bed*.67)-.5));
+    float shelf=noise(vec2(P.x+P.z*.63,bed*4.7));
+    vec3 rock=mix(vec3(.192,.222,.25),vec3(.663,.575,.45),erosion*.64+shelf*.36);
+    rock*=1.05-.185*cracks+.095*(grain-.5);
+    rock=mix(rock,rock*vec3(.73,.91,1.11),treeline*.88);
+    albedo=mix(albedo,albedo*vec3(.51,.8,.83),smoothstep(1.,9.,P.y));
+    albedo=mix(albedo,rock,bare);
+    float snow=smoothstep(20.,25.6,P.y-slope*15.+(erosion-.5)*13.+4.*sin(P.x*.21+P.z*.1));
+    snow*=1.-smoothstep(.49,.87,slope);
+    albedo=mix(albedo,vec3(.87,.93,1.)*(.83+.22*pasture),snow);
+  }
  }else if(floraKind!=0){
    albedo*=.88+grain*.22;
  }else{
@@ -201,7 +223,7 @@ void main(){
  ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
- vec3 col=albedo*(ambient+direct*max(dot(N,L),0.)*sh);
+ vec3 col=albedo*(ambient+direct*max(dot(normalize(N),L),0.)*sh);
  if(floraKind!=0){
     float through=pow(max(0.,dot(d,L)),3.);
     col+=albedo*day*sh*(.065+.25*through);

@@ -1,4 +1,4 @@
-import { height } from "./terrain.js";
+import { groundAt } from "./terrain.js";
 const { sin, cos, PI, abs, sqrt } = Math;
 const turn = 2 * PI;
 const polar = (p, a, r, y) => [
@@ -17,14 +17,6 @@ const normal = (a, b) => {
     const d = Math.hypot(...n) || 1;
     return n.map((v) => v / d);
 };
-// Sample the two triangles actually drawn in each terrain square, including
-// the steep shore. Plant bases must stay glued to the surface.
-export function groundAt(x, z) {
-    const a = 2 * Math.floor(x / 2), b = 2 * Math.floor(z / 2), u = (x - a) / 2, v = (z - b) / 2;
-    return (height(a, b) * (1 - Math.max(u, v)) +
-        height(a + 2, b + 2) * Math.min(u, v) +
-        (v > u ? (v - u) * height(a, b + 2) : (u - v) * height(a + 2, b)));
-}
 export function planting(seed = 8321) {
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const range = (a, b) => a + (b - a) * random();

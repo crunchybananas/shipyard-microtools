@@ -121,55 +121,69 @@ export function landscape() {
     [210, -0.55, -210],
     -1,
   );
-  const point = (x: number, z: number): V => [x, height(x, z), z];
-  for (let x = -72; x < 72; x += 2)
-    for (let z = -66; z < 66; z += 2) {
-      const y = height(x, z);
-      const palette =
-        y < 0
-          ? [0xd4b473, 0xceb67d]
-          : y > 6
-            ? [0x59736a, 0x677969, 0x627566]
-            : [0x9eb847, 0xa4bc49, 0x99b347, 0xa6ba4b, 0x95b048];
-      quad(
-        point(x, z),
-        point(x, z + 2),
-        point(x + 2, z + 2),
-        point(x + 2, z),
-        y > 6 ? choose(palette) : 0x8fa544,
+  // A shared normal at each sample keeps slopes continuous. Preserve the
+  // same diagonal as groundAt() for the trees, flower beds and river edge.
+  const column = (x: number) =>
+    Array.from({ length: 133 }, (_, i) => {
+      const z = i - 66;
+      const n = unit([
+        height(x - 1, z) - height(x + 1, z),
+        2,
+        height(x, z - 1) - height(x, z + 1),
+      ]);
+      return [x, height(x, z), z, ...n, 143 / 255, 165 / 255, 68 / 255];
+    });
+  let left = column(-72);
+  for (let x = -72; x < 72; x++) {
+    const right = column(x + 1);
+    for (let i = 0; i < 132; i++) {
+      data.push(
+        ...left[i],
+        ...left[i + 1],
+        ...right[i + 1],
+        ...left[i],
+        ...right[i + 1],
+        ...right[i],
       );
     }
+    left = right;
+  }
   // Ridged mountain bowls with eroded saddles and snow catching on ledges.
+  const around = 512,
+    levels = 18;
   for (let band = 0; band < 2; band++) {
     const ring: V[][] = [];
-    for (let i = 0; i < 360; i++) {
-      const a = (2 * Math.PI * i) / 360;
+    for (let i = 0; i < around; i++) {
+      const a = (i * 2 * Math.PI) / around;
+      const base = 57 + band * 36 + 5 * Math.cos(7 * a) + 3 * Math.sin(11 * a);
       const relief =
-        7 * Math.cos(9 * a + band * 3) +
-        6 * Math.sin(16 * a) +
-        4 * Math.sin(23 * a + band) +
-        3 * Math.sin(49 * a) +
-        rand() * 2;
-      const base = 67 + band * 33 + 8 * Math.cos(a * 7);
+        6 * Math.cos(8 * a + band * 3) +
+        5 * Math.sin(13 * a) +
+        3 * Math.sin(22 * a + band) +
+        2 * Math.sin(41 * a);
       const profile: V[] = [];
-      for (let j = 0; j <= 10; j++) {
-        const f = j / 10,
-          r = base + f * 27 + rand() * 3 + 2 * Math.cos(a * 52);
-        profile.push([
-          Math.sin(a) * r,
-          -5 + (28 + band * 14 + relief) * f + rand() * 2,
-          Math.cos(a) * r,
-        ]);
+      for (let j = 0; j <= levels; j++) {
+        const f = j / levels;
+        const spur = Math.abs(
+          Math.cos(a * 29 + 1.43 * Math.sin(7 * a) + 1.8 * f),
+        );
+        const r = base + f * 34 + spur * 3 + rand() * 0.63;
+        const shelf = Math.sin(f * 26 + 1.3 * Math.cos(12 * a));
+        const y =
+          -5 +
+          (25 + band * 19 + relief) * f +
+          (spur - 0.5) * 5.2 +
+          1.28 * shelf +
+          rand() * 1.1;
+        profile.push([Math.sin(a) * r, y, Math.cos(a) * r]);
       }
       ring.push(profile);
     }
-    for (let i = 0; i < 360; i++)
-      for (let j = 0; j < 10; j++) {
+    for (let i = 0; i < around; i++)
+      for (let j = 0; j < levels; j++) {
         const a = ring[i],
-          b = ring[(i + 1) % 360],
-          h = a[j][1];
-        const c = h > 23 + rand() * 5 ? 0xe3ecf1 : h > 16 ? 0x586478 : 0x425e65;
-        quad(a[j], a[j + 1], b[j + 1], b[j], c);
+          b = ring[(i + 1) % around];
+        quad(a[j], a[j + 1], b[j + 1], b[j], 0x8fa544);
       }
   }
   for (const patch of planting())

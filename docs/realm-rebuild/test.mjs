@@ -752,7 +752,8 @@ console.log(
   "Checked 1,440 poses for a grounded foot and matching ankle targets",
 );
 
-import { planting, groundAt } from "./build/flora.js";
+import { planting } from "./build/flora.js";
+import { groundAt, height } from "./build/terrain.js";
 {
   const forest = planting();
   assert.deepEqual(forest, planting());
@@ -796,3 +797,11 @@ import { planting, groundAt } from "./build/flora.js";
     "source triangles",
   );
 }
+
+for (let x = -22; x <= 22; x++)
+  for (let z = -10; z <= 22; z++) assert.equal(height(x, z), 0);
+for (let x = -21; x <= -11; x++)
+  for (let z = -38; z <= -33; z++) assert.ok(groundAt(x, z) <= 0.180001);
+for (let x = -60; x <= 60; x++)
+  assert.ok(groundAt(x, -24 - 5 * Math.sin(x * 0.12)) < -0.55);
+console.log("Meadow, bridge landing and river channel elevations passed");

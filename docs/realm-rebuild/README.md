@@ -74,7 +74,11 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 - Send a versioned snapshot plus subsequent ordered events on join or reconnect. Compare canonical state hashes at intervals, resync from authority on mismatch and keep presentation local. Cap queues and handle disconnects explicitly.
 - Before claiming support, test two browsers behind separate networks with a real gateway and host, including failed authentication, delayed messages, duplicate sends, disconnection mid-build and replay across a breach and repair.
 
-## Valley vegetation
+## Valley terrain and vegetation
+
+[Across the basin](basin.jpg) · [The charter crossing](woodland.jpg) · [Street level](meadow.jpg)
+
+The valley surface uses a one-meter grid. The settlement stays level and the approach to the toll towers is graded. Shared vertex normals soften the hillside lighting. A rock shader uses slope, altitude, bands of strata and erosion noise to blend ground cover into exposed cliff and high snow. The distant ridges are scenery. Navigation stops at the meadow boundary except for the crossing.
 
 The local seed in `flora.ts` places firs, maples, birches, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
 
