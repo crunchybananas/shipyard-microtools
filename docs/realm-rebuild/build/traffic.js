@@ -1,15 +1,30 @@
+import { complete, edge } from "./sim.js";
 // Annotate only actual journeys through this section or its bypass.
 // A path can change a few steps after the door closes at a cell boundary.
 export function crossings(s, gate, around) {
-    const onSection = (p) => gate.vertical
-        ? p.x === gate.x && Math.abs(p.z - gate.z) < 2
-        : p.z === gate.z && Math.abs(p.x - gate.x) < 2;
-    const bypass = new Set(around
-        .filter((p) => (gate.vertical ? p.x === gate.x : p.z === gate.z))
-        .map((p) => (gate.vertical ? p.z : p.x)));
-    const onRoute = (p) => onSection(p) ||
-        ((gate.vertical ? p.x === gate.x : p.z === gate.z) &&
-            bypass.has(gate.vertical ? p.z : p.x));
+    const inOpening = (p, h) => h.vertical
+        ? p.x === h.x && Math.abs(p.z - h.z) < 2
+        : p.z === h.z && Math.abs(p.x - h.x) < 2;
+    const onSection = (p) => inOpening(p, gate);
+    // A route forecast chooses one cell across a three-cell opening.
+    // Include all lanes of every alternate gate or breach on that detour.
+    const bypass = new Set();
+    const key = (p) => p.x + 64 * p.z;
+    for (const p of around)
+        if (gate.vertical ? p.x === gate.x : p.z === gate.z)
+            bypass.add(key(p));
+    for (const h of s.sites) {
+        if (h === gate ||
+            !edge(h) ||
+            !complete(h) ||
+            (h.hp && !(h.kind === "gate" && h.open)))
+            continue;
+        if (!around.some((p) => inOpening(p, h)))
+            continue;
+        for (const d of [-1, 0, 1])
+            bypass.add(key(h) + d * (h.vertical ? 64 : 1));
+    }
+    const onRoute = (p) => onSection(p) || bypass.has(key(p));
     return s.workers.flatMap((w, index) => {
         const end = w.path.findIndex(onRoute);
         if (end < 0)

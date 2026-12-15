@@ -125,7 +125,13 @@ Select **Cottage** or **Croft** in Layout, choose **Fill** beside the plot count
 
 **Enclose** surrounds the planned plots with a rectangle. Tap an unbuilt edge to move the gold entrance. A shared gate can serve two adjoining blocks. An extra entrance on a free side can restore access if the shared gate is shut. Red marks show orders that would be unreachable after construction. Existing sections stay in place. For other shapes, use **Wall → Trace** separately.
 
-**Build** submits the whole order, beginning with a new gate if needed. The crew can work several jobs at once. Save after submitting to retain work in progress. Unsubmitted edits are local to the planner and disappear on exit or reload.
+[Edit entrances on a phone](entrances.jpg) · [Build and close one gate](two-gates.webm) · [Watch traffic reroute](two-gates.jpg)
+
+Choose **Gate** while the perimeter is visible. Tap teal wall icons to add entrances and gold gates to remove them. A free-standing ring keeps at least one gate. **Undo** backs out one edit. Choose **Gate** again or **Done** on a short screen to return to your plots. If you resize the district, entrances move to the nearest available sections. The planner leaves shared walls untouched.
+
+To try this from the opening screen, choose **Town plan → Gate**. Tap the wall immediately right of the gold gate. Build the order and wait for the ring to finish. Close the first gate and select **Inspect → Traffic**. The bypass is 12 m long. Traffic highlights workers approaching any lane of the other gate. Run `node two-gates.mjs --shot --film` to record the desktop sequence and test all twelve entrance positions with emulated touch at three sizes.
+
+**Build** submits the whole order, beginning with the new gates. The crew can work several jobs at once. Save after submitting to retain work in progress. Unsubmitted edits are local to the planner and disappear on exit or reload.
 
 [Desktop plan](layout.jpg) · [Phone plan](layout-phone.jpg) · [Finished district](district.jpg)
 

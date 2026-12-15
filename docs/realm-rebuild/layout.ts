@@ -15,7 +15,7 @@ import {
 } from "./sim.js";
 
 export type Brush = Exclude<Kind, "mill" | "wall" | "gate">;
-type Draft = { lots: Plan[]; enclosed: boolean; entrance?: Point };
+type Draft = { lots: Plan[]; enclosed: boolean; entrances?: Point[] };
 // A layout belongs to the local player. Only Build commits it as one order.
 export class Layout {
   private history: Draft[] = [{ lots: [], enclosed: false }];
@@ -37,7 +37,7 @@ export class Layout {
   marketQuarter() {
     this.revise({
       enclosed: true,
-      entrance: { x: -6, z: 3 },
+      entrances: [{ x: -6, z: 3 }],
       lots: [
         { kind: "home", x: 0, z: 12, facing: 1, paint: 2, vertical: false },
         { kind: "farm", x: -6, z: 12, vertical: false },
@@ -52,19 +52,53 @@ export class Layout {
   }
   surround() {
     const { lots, enclosed } = this.draft;
-    if (lots.length) this.revise({ lots, enclosed: !enclosed });
+    if (lots.length) this.revise({ ...this.draft, enclosed: !enclosed });
   }
   private boundary(s: State) {
-    const { lots, enclosed, entrance } = this.draft;
+    const { lots, enclosed, entrances } = this.draft;
     if (!lots.length || !enclosed) return;
     const xs = lots.map((a) => a.x),
       zs = lots.map((a) => a.z);
-    return enclosure(
+    const rim = enclosure(
       s,
       { x: Math.min(...xs), z: Math.min(...zs) },
       { x: Math.max(...xs), z: Math.max(...zs) },
-      entrance,
+      entrances?.[0],
     );
+    // Preserve each added exit on the nearest unused section as the
+    // district grows. Never convert a neighbour's existing wall or gate.
+    for (const p of entrances?.slice(1) ?? []) {
+      const cost = (q: Plan) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+      const section = rim.plans
+        .filter((q) => q.kind === "wall")
+        .sort((a, b) => cost(a) - cost(b))[0];
+      if (section) section.kind = "gate";
+    }
+    return rim;
+  }
+  toggleGate(s: State, point: Point) {
+    const rim = this.boundary(s);
+    if (!rim) return "Enclose the plots first";
+    const distance = (q: Point) => Math.hypot(q.x - point.x, q.z - point.z);
+    const side = [...rim.plans, ...rim.existing].sort(
+      (a, b) => distance(a) - distance(b),
+    )[0];
+    if (!side || distance(side) > 2.9)
+      return "Tap a section along the perimeter";
+    if (!rim.plans.includes(side))
+      return "Shared edge · fit a gate after building";
+    const gates = rim.plans.filter((q) => q.kind === "gate" && q !== side);
+    if (side.kind === "wall") gates.push(side);
+    if (
+      !gates.length &&
+      !rim.existing.some((h) => h.kind === "gate" || h.fittingGate)
+    )
+      return "Keep one gate · add another first";
+    this.revise({
+      ...this.draft,
+      entrances: gates.map(({ x, z }) => ({ x, z })),
+    });
+    return "";
   }
   plans(s: State) {
     const rim = this.boundary(s)?.plans ?? [];
@@ -173,7 +207,16 @@ export class Layout {
     const side = rim?.plans.find(onEdge);
     if (side) {
       if (side.kind !== "gate")
-        this.revise({ ...draft, entrance: { x: side.x, z: side.z } });
+        this.revise({
+          ...draft,
+          entrances: [
+            { x: side.x, z: side.z },
+            ...rim!.plans
+              .filter((p) => p.kind === "gate")
+              .slice(1)
+              .map(({ x, z }) => ({ x, z })),
+          ],
+        });
       return "";
     }
     if (rim?.existing.some(onEdge))

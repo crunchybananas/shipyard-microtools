@@ -5269,3 +5269,86 @@ await import("./sightlines.mjs");
     "First watched sale, interrupted gate trip, restored receipt and exact payment passed",
   );
 }
+
+{
+  const { previewGate, perimeter, edge } = await import("./build/sim.js");
+  const l = new Layout(),
+    s = initial();
+  l.marketQuarter();
+  const gateCount = () => l.plans(s).filter((p) => p.kind === "gate").length;
+  const north = { x: -6, z: 3 },
+    east = { x: 0, z: 3 };
+  assert.match(l.toggleGate(s, north), /Keep one/);
+  assert.match(l.toggleGate(s, { x: -6, z: 12 }), /perimeter/);
+  const ring = perimeter({ x: -12, z: 6 }, { x: 0, z: 18 });
+  for (const section of ring)
+    if (section.x !== -6 || section.z !== 3) {
+      assert.equal(l.toggleGate(s, section), "");
+      assert.equal(gateCount(), 2);
+      assert.equal(l.toggleGate(s, north), "");
+      assert.equal(gateCount(), 1);
+      assert.deepEqual(l.plans(s)[0], { ...section, kind: "gate" });
+      l.undo();
+      l.undo();
+    }
+  l.toggleGate(s, east);
+  const plans = l.plans(s);
+  assert.equal(plans.length, 20);
+  assert.equal(gateCount(), 2);
+  assert.deepEqual(layoutReport(s, plans).cut, []);
+  l.surround();
+  assert.equal(gateCount(), 0);
+  l.surround();
+  assert.deepEqual(l.plans(s), plans);
+  l.tap(s, { x: 12, z: 0 }, "farm", 0, 0);
+  assert.equal(gateCount(), 2);
+  assert.ok(
+    l
+      .plans(s)
+      .filter((p) => p.kind === "gate")
+      .every((p) => p.z === -3),
+  );
+  l.undo();
+  for (const p of plans.filter((p) => p.kind === "wall")) l.toggleGate(s, p);
+  assert.equal(gateCount(), 12);
+  for (let i = 0; i < 10; i++) l.undo();
+  assert.deepEqual(l.plans(s), plans);
+  assert.equal(step(s, { type: "build", plans, tick: s.tick }), "");
+  while (s.tick < 1950) step(s);
+  assert.ok(s.sites.every(complete));
+  const [a, b] = s.sites.slice(2, 4);
+  const through = ({ x, z }, gate) => z === gate.z && Math.abs(x - gate.x) <= 1;
+  const detour = previewGate(s, a).detour;
+  assert.equal(detour.length, 13);
+  assert.ok(detour.some((p) => through(p, b)));
+  const coins = s.coins;
+  assert.equal(step(s, { type: "toggle", id: a.id, tick: s.tick }), "");
+  let saved = restore(JSON.stringify(s));
+  const { crossings } = await import("./build/traffic.js");
+  const seen = new Set();
+  let samples = 0;
+  for (let i = 0; i < 500; i++) {
+    step(s);
+    step(saved);
+    const shown = crossings(s, a, detour);
+    for (const [j, w] of s.workers.entries()) {
+      if (w.path.some((p) => through(p, b))) {
+        samples++;
+        assert.ok(shown.some((r) => r.index === j && !r.direct));
+      }
+      const pos = { x: w.x / 5, z: w.z / 5 };
+      assert.ok(!through(pos, a));
+      if (through(pos, b)) seen.add(w.id);
+    }
+    if (i % 43 === 0) saved = restore(JSON.stringify(saved));
+  }
+  assert.ok(samples > 0);
+  assert.ok(seen.size >= 2 && s.coins > coins);
+  assert.deepEqual(s, saved);
+  assert.equal(s.sites.filter(edge).length, 12);
+  console.log(
+    "Twelve entrance slots, resize, paired gate detour and restored deliveries passed",
+    seen.size,
+    samples,
+  );
+}

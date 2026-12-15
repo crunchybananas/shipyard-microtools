@@ -1180,6 +1180,22 @@
       grid-template-columns: repeat(6, minmax(0, 1fr));
       width: min(550px, 98vw);
     }
+    footer.layout:has(#gate:not([hidden])) {
+      grid-template-columns: repeat(7,minmax(0,1fr));
+      width:min(630px,98vw);
+    }
+    footer.layout:has(#gate:not([hidden])) #place {grid-column:span 2}
+    footer.layout:has(#gate:not([hidden])):has(#design[hidden]) #place {grid-column:span 3}
+    @media(max-height:500px) {
+      footer.layout.editingGates {display:flex;flex-wrap:nowrap}
+      footer.layout.editingGates .lot:not(#gate),
+      footer.layout.editingGates #rotate,
+      footer.layout.editingGates #design {display:none}
+      footer.layout.editingGates #gate {font-size:0}
+      footer.layout.editingGates #gate img {display:none}
+      footer.layout.editingGates #gate::after {content:"Done";font-size:12px}
+    }
+    #lotPins .wall {background:#1e5145;border-color:#a1ffe1}
     footer.layout button,
     footer.layout #place {
       width: 100%;

@@ -191,6 +191,40 @@ $("streets").onclick = () => {
 };
 let trace;
 let layout;
+let editGates = false;
+let plotView;
+function gateBrush(on) {
+    if (on === editGates)
+        return;
+    editGates = on;
+    palette.classList.toggle("editingGates", on);
+    if (!on) {
+        if (plotView)
+            Object.assign(cam, plotView);
+        plotView = undefined;
+        return;
+    }
+    plotView = { ...cam };
+    const lots = layout.draft.lots;
+    const bounds = (axis) => {
+        const v = lots.map((p) => p[axis]);
+        const low = Math.min(...v), high = Math.max(...v);
+        return { center: (low + high) / 2, span: high - low + 11 };
+    };
+    const across = bounds("x"), down = bounds("z");
+    const focal = innerHeight * 1.05;
+    const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
+    const bottom = $("controls").getBoundingClientRect().top;
+    const dist = Math.min(124, Math.max(15, (across.span * focal) / (innerWidth - 20), (down.span * focal) / Math.max(88, bottom - top - 6)) + 2);
+    target = undefined;
+    Object.assign(cam, {
+        x: across.center,
+        z: down.center + ((innerHeight - bottom - top) * dist) / (2 * focal) + 0.5,
+        dist,
+        pitch: 1.44,
+        yaw: 0,
+    });
+}
 let founding;
 let foundingView;
 $("found").onclick = () => {
@@ -231,6 +265,7 @@ $("layout").onclick = () => {
 };
 $("boundary").onclick = () => {
     until = 0;
+    gateBrush(false);
     layout?.surround();
 };
 let impact = { lots: 0, bridge: false };
@@ -261,6 +296,8 @@ $("undo").onclick = () => {
         return;
     }
     layout?.undo();
+    if (!layout?.draft.enclosed)
+        gateBrush(false);
 };
 let district;
 function ring() {
@@ -359,6 +396,9 @@ function clear() {
     endFill();
     foundingView = undefined;
     founding = undefined;
+    editGates = false;
+    palette.classList.remove("editingGates");
+    plotView = undefined;
     layout = undefined;
     layoutKey = "";
     report = undefined;
@@ -373,6 +413,7 @@ for (const kind of kinds)
     $(kind).onclick = () => {
         if (layout) {
             endFill();
+            gateBrush(kind === "gate" && layout.draft.enclosed && !editGates);
             if (kind !== "wall" && kind !== "gate")
                 mode = kind;
             until = 0;
@@ -399,7 +440,7 @@ $("design").onclick = () => {
     paint = (paint + 1) % designs.length;
 };
 function rotate() {
-    if (trace || district || filling)
+    if (trace || district || filling || editGates)
         return;
     if (mode === "home" || mode === "market")
         facing = (facing + 1) % 4;
@@ -483,7 +524,7 @@ $("place").onclick = () => {
         return;
     if (!list.length || list.some((p) => reason(s, p)) || bus.pending)
         return;
-    const tour = founding && layout?.draft === founding;
+    const tour = founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
     bus.send({ type: "build", plans: list, tick: s.tick });
     clear();
     if (tour) {
@@ -547,6 +588,13 @@ function tap(x, y) {
     if (mode) {
         const point = pick(x, y);
         if (layout) {
+            if (editGates) {
+                until = 0;
+                const why = layout.toggleGate(s, point);
+                if (why)
+                    note(why);
+                return;
+            }
             if (filling && (mode === "home" || mode === "farm")) {
                 const p = snap(point, mode);
                 if (Math.abs(p.x) > 18 || p.z < -6 || p.z > 18)
@@ -1283,10 +1331,10 @@ function ui(now) {
     palette.classList.toggle("layout", !!layout);
     for (const k of kinds) {
         $(k).hidden = layout
-            ? k === "wall" || k === "gate"
+            ? k === "wall" || (k === "gate" && !layout.draft.enclosed)
             : !!street || !!mode || !!selected || !!follow;
         if (layout)
-            $(k).setAttribute("aria-pressed", String(mode === k));
+            $(k).setAttribute("aria-pressed", String(editGates ? k === "gate" : mode === k));
         else
             $(k).removeAttribute("aria-pressed");
     }
@@ -1314,7 +1362,7 @@ function ui(now) {
         inspect: barrier,
         ride: traffic,
         traffic: !!priorView && (!!gateChange?.detour || traffic),
-        fill: !!layout && (mode === "home" || mode === "farm"),
+        fill: !!layout && !editGates && (mode === "home" || mode === "farm"),
         gates: !!trace && !closed(trace.draft),
         enclose: mode === "wall" && !trace,
         redraw: !!district,
@@ -1325,8 +1373,9 @@ function ui(now) {
         tradeRoute: h?.kind === "market" && complete(h),
         wallCrew: barrier && (actions || !!h?.repair),
         fitGate: actions && !h?.request && h?.kind === "wall",
-        design: mode === "home" || mode === "market",
-        rotate: !trace &&
+        design: !editGates && (mode === "home" || mode === "market"),
+        rotate: !editGates &&
+            !trace &&
             !district &&
             (mode === "wall" ||
                 mode === "gate" ||
@@ -1981,11 +2030,12 @@ function ui(now) {
             : mode === "market"
                 ? canopies[paint] + " · " + ["South", "West", "North", "East"][facing]
                 : labels[mode];
+        const gateCount = list.filter((p) => p.kind === "gate").length;
         const status = [
-            brush,
+            editGates ? "Gate" : brush,
             n + " " + (n === 1 ? "plot" : "plots"),
             report?.walls ? report.walls + " walls" : "",
-            report?.gate ? "1 gate" : "",
+            gateCount ? gateCount + (gateCount === 1 ? " gate" : " gates") : "",
         ]
             .filter(Boolean)
             .join(" · ");
@@ -2003,10 +2053,13 @@ function ui(now) {
             : !n
                 ? "Tap empty plots to plan · switch buildings below"
                 : layout.draft.enclosed
-                    ? "Tap the perimeter to move the gold gate · Undo reverses one edit"
+                    ? editGates
+                        ? "Tap a wall to add a gate · tap a gate to remove it"
+                        : "Tap a wall to move the first gate · Gate adds more"
                     : "Tap again to remove · switch buildings to replace · Enclose adds walls";
     }
     if (founding &&
+        !editGates &&
         layout?.draft === founding &&
         now >= until &&
         !filling &&
@@ -2159,6 +2212,7 @@ function drawPins() {
     const key = layout && cam.pitch > 1
         ? [
             layoutKey,
+            editGates,
             cam.x,
             cam.z,
             cam.yaw,
@@ -2179,10 +2233,10 @@ function drawPins() {
     const project = groundProjector();
     let i = 0;
     for (const lot of layout.plans(s)) {
-        if (lot.kind === "wall" || lot.kind === "mill")
+        if (lot.kind === "mill" || (editGates ? !edge(lot) : lot.kind === "wall"))
             continue;
         const { x, y, scale } = project(lot.x, lot.z);
-        const alpha = Math.min(1, (cam.pitch - 1) * 5, (124 - 6 * scale) / 30);
+        const alpha = Math.min(1, (cam.pitch - 1) * 5, editGates ? 1 : (124 - 6 * scale) / 30);
         if (alpha <= 0 || scale <= 0)
             continue;
         let img = layer.children[i++];
@@ -2206,7 +2260,7 @@ function drawPins() {
         img.className = report?.cut.some((p) => p.x === lot.x && p.z === lot.z)
             ? "blocked"
             : lot.kind;
-        const size = Math.min(47, Math.max(13, scale * (lot.kind === "gate" ? 2.55 : 3.75)));
+        const size = Math.min(47, Math.max(editGates ? 17 : 13, scale * (editGates ? 3.95 : lot.kind === "gate" ? 2.55 : 3.75)));
         Object.assign(img.style, {
             left: x + "px",
             top: y + "px",
