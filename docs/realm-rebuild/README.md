@@ -13,6 +13,16 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
 6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
 
+## Laying out streets
+
+[Desktop plan](streets-1280.jpg) · [Phone plan](streets-390.jpg)
+
+Select the mill or any finished building and choose **Streets**. Start at the mill, then tap buildings, open gates or ground in sequence. Tap a point on the line to branch from it. Gold shows new cobbles, mint shows existing paving and the large ring marks the next starting point. **Undo** or Backspace reverses a stop. **Pave** spends the displayed crowns once for the whole network. **Back** discards the draft. A save includes purchased paving and foot traffic. It omits unfinished drawings.
+
+The planner accounts for the finished footprints of queued buildings and walls, including pending gate conversions. Each leg prefers fast travel along earlier paving. Shared ground counts once, with a single round-up to the next crown. A new lot or a change to access invalidates an earlier quote. A later building can cover an existing street. Paving beneath it becomes usable again if the building is removed.
+
+Run `node streets.mjs --shot` on the local server to draw a seven-stop route through the gate, undo, purchase it and compare every paved cell after a page reload at four sizes. The fixture earns its crowns through the market.
+
 ## Listening to the valley
 
 Choose **Sound off** to enable audio. The note button toggles the music independently. **Sound on** (or **Mute** on narrow screens) suspends the whole mix. Reloading the page starts silent. Camera position, rotation and distance affect the stereo image and volume of the river, mill and work in town. Birds give way to crickets after dusk.

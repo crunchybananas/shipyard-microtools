@@ -1255,6 +1255,48 @@ let lastWorld: State | undefined;
 const gates = new Map<number, number>();
 export const guide = new Mesh();
 let lastGuide: { x: number; z: number }[] | null = null;
+function disk(p: { x: number; z: number }, r: number, color: number) {
+  const at = (i: number): V => [
+    p.x + r * Math.sin((i * Math.PI) / 8),
+    0,
+    p.z + r * Math.cos((i * Math.PI) / 8),
+  ];
+  for (let i = 0; i < 16; i++) tri([p.x, 0, p.z], at(i), at(i + 1), color);
+}
+
+type StreetGuide = ReturnType<typeof import("./sim.js").streetPlan>;
+let lastStreet: StreetGuide | undefined;
+function drawStreet({ cells, stops, shared }: StreetGuide) {
+  const dark = 0x103335;
+  const filled = new Set([...cells, ...shared].map((p) => p.x + 64 * p.z));
+  for (const outline of [true, false]) {
+    for (const points of [cells, shared]) {
+      const color = outline ? dark : points === cells ? 0xffc445 : 0x55ffcf;
+      const r = outline ? 0.28 : 0.17;
+      for (const { x, z } of points) {
+        const k = x + z * 64;
+        const at = (dx: number, dz: number): V => [x + dx, 0, z + dz];
+        const end = outline ? 0.59 : 0.5;
+        const a = filled.has(k - 1) ? -end : -r,
+          b = filled.has(k + 1) ? end : r;
+        const c = filled.has(k - 64) ? -end : -r,
+          d = filled.has(k + 64) ? end : r;
+        quad(at(a, -r), at(b, -r), at(b, r), at(a, r), color);
+        quad(at(-r, c), at(r, c), at(r, d), at(-r, d), color);
+      }
+    }
+  }
+  for (const p of stops) {
+    disk(p, 0.52, dark);
+    disk(p, 0.38, 0xffffd3);
+    disk(p, 0.2, dark);
+  }
+  const head = stops.at(-1)!;
+  disk(head, 0.77, dark);
+  disk(head, 0.62, 0xffc445);
+  disk(head, 0.42, dark);
+  disk(head, 0.26, 0xffffd3);
+}
 function drawPassage(path: NonNullable<typeof lastGuide>) {
   for (const darkEdge of [true, false]) {
     const color = darkEdge ? 0x113035 : 0x50ffda;
@@ -1289,14 +1331,6 @@ function drawTrace(trace: Trace) {
   const dark = 0x143734,
     teal = 0x55ffcf,
     gold = 0xffc944;
-  function disk(p: { x: number; z: number }, r: number, color: number) {
-    const at = (i: number): V => [
-      p.x + r * Math.sin((i * Math.PI) / 8),
-      0,
-      p.z + r * Math.cos((i * Math.PI) / 8),
-    ];
-    for (let i = 0; i < 16; i++) tri([p.x, 0, p.z], at(i), at(i + 1), color);
-  }
   for (const outline of [true, false]) {
     for (const h of sections) {
       const w = outline ? 0.174 : 0.104;
@@ -1420,6 +1454,7 @@ export function animate(
   subtick = 0,
   trace?: Trace,
   cut?: Plan[],
+  street?: StreetGuide,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1429,13 +1464,16 @@ export function animate(
     lastWorld = s;
   }
   if (
+    lastStreet !== street ||
     lastLayout !== cut ||
     lastGuide !== passage ||
     lastTrace !== trace?.draft ||
     editingGates !== !!trace?.gates
   ) {
     lastLayout = cut;
-    if (cut) drawLayout(s, plans, cut);
+    lastStreet = street;
+    if (street) drawStreet(street);
+    else if (cut) drawLayout(s, plans, cut);
     else if (trace) drawTrace(trace);
     else if (passage) drawPassage(passage);
     lastTrace = trace?.draft;

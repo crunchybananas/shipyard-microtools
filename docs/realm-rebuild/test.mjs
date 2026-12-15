@@ -1858,3 +1858,80 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "Stereo positioning, 15 generated voices, gate sounds, replay silence and state isolation passed",
   );
 }
+{
+  const { streetTown, pins } = await import("./street-town.mjs");
+  const { streetPlan, paved } = await import("./build/sim.js");
+  const s = streetTown();
+  const { revision, next } = s;
+  const makeOrder = (pins) => ({
+    type: "street",
+    revision,
+    next,
+    pins,
+    tick: s.tick,
+  });
+  const q = streetPlan(s, pins);
+  assert.equal(q.error, "");
+  assert.equal(q.cost, 15);
+  assert.equal(q.cells.length, 43);
+  assert.equal(new Set(q.cells.map((p) => p.x + 64 * p.z)).size, 43);
+  assert.ok(q.cells.some((p) => p.x === 0 && p.z === 3));
+  const t = restore(JSON.stringify(s));
+  assert.equal(step(s, makeOrder(pins)), "");
+  assert.equal(step(t, { ...makeOrder(pins), tick: t.tick }), "");
+  assert.deepEqual(s, t);
+  assert.equal(s.coins, 42);
+  assert.equal(s.tracks[192], paved);
+  assert.equal(streetPlan(s, pins).cost, 0);
+  // Reusing a street pays only for the branch beyond its last stop.
+  const extra = streetPlan(s, [...pins, { x: 7, z: 14 }]);
+  assert.equal(extra.shared.length, 43);
+  assert.equal(extra.cost, Math.ceil(extra.cells.length / 3));
+  assert.ok(extra.cells.length > 0);
+  const reject = (town, pins, reason) => {
+    const reference = restore(JSON.stringify(town));
+    step(reference);
+    assert.match(step(town, { ...makeOrder(pins), tick: town.tick }), reason);
+    assert.deepEqual(town, reference);
+  };
+  for (const bad of [
+    null,
+    [],
+    [null],
+    [{ x: 2, z: 22.5 }],
+    [{ x: 23, z: 0 }],
+    [{ x: -16, z: -34 }],
+    Array(49).fill(pins[0]),
+    [pins[0], pins[0]],
+    [pins[0], { x: 6, z: 3 }],
+  ])
+    reject(streetTown(), bad, /stop|meadow|passage|complete/);
+  const poor = streetTown();
+  poor.coins = 14;
+  reject(poor, pins, /crowns/);
+  const changed = streetTown();
+  const gate = changed.sites.find((h) => h.kind === "gate");
+  for (let i = 0; i < 300 && gate.open; i++)
+    step(changed, { type: "toggle", id: gate.id, tick: changed.tick });
+  assert.equal(gate.open, false);
+  assert.match(streetPlan(changed, pins).error, /passage/);
+  reject(changed, pins, /Town changed/);
+  const planned = streetTown();
+  assert.equal(
+    step(planned, {
+      type: "build",
+      plans: [{ kind: "home", x: 0, z: 0, vertical: false }],
+      tick: planned.tick,
+    }),
+    "",
+  );
+  reject(planned, pins, /Town changed/);
+  assert.ok(
+    streetPlan(planned, pins).cells.every(
+      (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > 1,
+    ),
+  );
+  console.log(
+    "Branched streets, 43 m paved through gate, shared route, stale and invalid orders passed",
+  );
+}

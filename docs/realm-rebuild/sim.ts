@@ -139,6 +139,7 @@ export const schedules = ["Normal", "Next", "Hold"] as const;
 export type Schedule = (typeof schedules)[number];
 export type Order = (
   | { type: "schedule"; id: number; schedule: Schedule }
+  | { type: "street"; pins: Point[]; revision: number; next: number }
   | { type: "build"; plans: Plan[] }
   | { type: "assign"; worker: number; priority: Priority }
   | { type: Action; id: number }
@@ -368,6 +369,94 @@ export function road(s: State, h: Site) {
   );
   return { path, cells, cost: Math.ceil(cells.length / 3) };
 }
+// Draw successive legs against the finished district. Returning to an
+// earlier point starts a branch there, without buying a shortcut back.
+export function streetPlan(s: State, pins: Point[]) {
+  const town = forecastTown(s);
+  town.tracks = { ...s.tracks };
+  const stops = [mill],
+    cells: Point[] = [],
+    network = new Map<number, Point>();
+  let error = "";
+  function add(p: Point) {
+    const k = key(p.x, p.z);
+    network.set(k, p);
+    if (town.tracks[k] !== paved) {
+      town.tracks[k] = paved;
+      cells.push(p);
+    }
+  }
+  if (!Array.isArray(pins) || pins.length > 48)
+    error = "Limit of 48 street stops";
+  else
+    for (const p of pins) {
+      if (
+        !p ||
+        !Number.isInteger(p.x) ||
+        !Number.isInteger(p.z) ||
+        Math.abs(p.x) > 22 ||
+        p.z < -10 ||
+        p.z > 22
+      ) {
+        error = "Choose a stop inside the meadow";
+        break;
+      }
+      const site = town.sites.find(
+        (h) => !edge(h) && Math.abs(h.x - p.x) <= 1 && Math.abs(h.z - p.z) <= 1,
+      );
+      const goals = site
+        ? site.kind === "mill"
+          ? [mill]
+          : approach(site)
+        : [p];
+      const start = stops.at(-1)!;
+      const junction = goals.find((g) => network.has(key(g.x, g.z)));
+      if (junction) {
+        if (same(start, junction)) {
+          error = "Choose another stop";
+          break;
+        }
+        stops.push(junction);
+        continue;
+      }
+      const leg = route(town, start, goals);
+      if (!leg) {
+        error = "No passage · try an open gate";
+        break;
+      }
+      if (!leg.length) {
+        error = "Choose another stop";
+        break;
+      }
+      add(start);
+      for (const point of leg) add(point);
+      stops.push(leg.at(-1)!);
+    }
+  const shared = Array.from(network.values()).filter(
+    (p) => s.tracks[key(p.x, p.z)] === paved,
+  );
+  return {
+    stops,
+    shared,
+    cells,
+    error,
+    cost: Math.ceil(cells.length / 3),
+    revision: s.revision,
+    next: s.next,
+  };
+}
+function buyRoad(
+  s: State,
+  quote: Pick<ReturnType<typeof streetPlan>, "cells" | "cost">,
+) {
+  if (!quote.cost) return "Road complete";
+  if (s.coins < quote.cost) return "Earn crowns at a market first";
+  s.coins -= quote.cost;
+  for (const a of quote.cells) s.tracks[key(a.x, a.z)] = paved;
+  s.trackVersion++;
+  s.revision++;
+  return "";
+}
 function position(w: Worker) {
   return { x: w.x / 5, z: w.z / 5 };
 }
@@ -391,6 +480,12 @@ function phase(w: Worker, p: string) {
 }
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
+  if (c.type === "street") {
+    if (c.revision !== s.revision || c.next !== s.next)
+      return "Town changed · review your street";
+    const quote = streetPlan(s, c.pins);
+    return quote.error || buyRoad(s, quote);
+  }
   if (c.type === "assign") {
     const w = s.workers.find((a) => a.id === c.worker);
     if (!w || !priorities.includes(c.priority)) return "Unknown assignment";
@@ -438,14 +533,7 @@ function command(s: State, c: Order) {
   }
   if (c.type === "pave") {
     const quote = road(s, h);
-    if (!quote) return "No route to the mill";
-    if (!quote.cost) return "Road complete";
-    if (s.coins < quote.cost) return "Earn crowns at a market first";
-    s.coins -= quote.cost;
-    for (const a of quote.cells) s.tracks[key(a.x, a.z)] = paved;
-    s.trackVersion++;
-    s.revision++;
-    return "";
+    return quote ? buyRoad(s, quote) : "No route to the mill";
   }
   if (c.type === "remove") {
     if (h.upgrade === "reserved") s.stone++;

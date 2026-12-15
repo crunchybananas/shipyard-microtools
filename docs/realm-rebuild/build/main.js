@@ -7,7 +7,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, nextSeed, initial, capacity, arrivalGrain, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
+import { designs, nextSeed, initial, capacity, arrivalGrain, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -42,8 +42,8 @@ function overview() {
                 ? 60
                 : 49,
     });
-    if (trace || layout) {
-        if (layout)
+    if (trace || layout || street) {
+        if (layout || street)
             cam.pitch = 1.44;
         // Fit the complete grid between the command bars. Leave room for a
         // two-line hint and perspective expansion of the near row.
@@ -92,6 +92,13 @@ const kinds = [
     "wall",
     "gate",
 ];
+let street;
+let streetQuote;
+$("streets").onclick = () => {
+    clear();
+    street = [];
+    overview();
+};
 let trace;
 let layout;
 let layoutKey = "", report;
@@ -130,6 +137,8 @@ $("gates").onclick = () => {
 };
 $("undo").onclick = () => {
     until = 0;
+    street?.pop();
+    streetQuote = undefined;
     trace?.undo();
     layout?.undo();
 };
@@ -186,6 +195,8 @@ function clear() {
     tracking = false;
     district = undefined;
     touched = false;
+    street = undefined;
+    streetQuote = undefined;
     layout = undefined;
     layoutKey = "";
     report = undefined;
@@ -241,6 +252,20 @@ $("speed").onclick = () => {
     $("speed").textContent = speed + "×";
 };
 $("place").onclick = () => {
+    if (street) {
+        if (!streetQuote ||
+            bus.pending ||
+            streetQuote.error ||
+            !streetQuote.cost ||
+            streetQuote.cost > s.coins)
+            return;
+        const { revision, next } = streetQuote;
+        if (s.revision !== revision || s.next !== next)
+            return note("Town changed · review your street");
+        bus.send({ type: "street", pins: street, revision, next, tick: s.tick });
+        clear();
+        return;
+    }
     const list = plans();
     if (district && !district.b)
         return;
@@ -274,6 +299,16 @@ for (const type of [
     };
 function tap(x, y) {
     until = 0;
+    if (street) {
+        const p = pick(x, y);
+        const pins = [...street, { x: Math.round(p.x), z: Math.round(p.z) }];
+        const q = streetPlan(s, pins);
+        if (q.error)
+            return note(q.error);
+        street = pins;
+        streetQuote = q;
+        return;
+    }
     if (mode) {
         const point = pick(x, y);
         if (layout) {
@@ -435,7 +470,7 @@ canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
     if (roster.open)
         return;
-    if ((trace || layout) &&
+    if ((trace || layout || street) &&
         (e.key === "Backspace" ||
             ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"))) {
         e.preventDefault();
@@ -625,7 +660,7 @@ function ui(now) {
     for (const k of kinds) {
         $(k).hidden = layout
             ? k === "wall" || k === "gate"
-            : !!mode || !!selected || !!follow;
+            : !!street || !!mode || !!selected || !!follow;
         if (layout)
             $(k).setAttribute("aria-pressed", String(mode === k));
         else
@@ -634,12 +669,13 @@ function ui(now) {
     const stoneTrade = s.stone > 0 ||
         s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry);
     const visible = {
-        place: !!mode,
-        cancel: !!mode || !!selected || !!follow,
+        place: !!mode || !!street,
+        streets: !!h && !barrier && complete(h),
+        cancel: !!street || !!mode || !!selected || !!follow,
         next: !!follow,
         refocus: !!follow && !tracking,
         trace: mode === "wall" && !district,
-        undo: !!trace || !!layout,
+        undo: !!street || !!trace || !!layout,
         layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
         boundary: !!layout,
         gates: !!trace && !closed(trace.draft),
@@ -671,7 +707,7 @@ function ui(now) {
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
     $("trace").textContent = trace ? "Line" : "Trace";
-    $("undo").disabled = !(trace?.canUndo || layout?.canUndo);
+    $("undo").disabled = !(street?.length || trace?.canUndo || layout?.canUndo);
     $("boundary").disabled = !layout?.draft.lots.length;
     $("boundary").setAttribute("aria-pressed", String(!!layout?.draft.enclosed));
     $("boundary").textContent = layout?.draft.enclosed ? "No wall" : "Enclose";
@@ -684,6 +720,14 @@ function ui(now) {
         !list.length || !!why || !!bus.pending || !!(district && !district.b);
     $("place").textContent =
         "Build" + (list.length > 1 ? (layout ? " " : " × ") + list.length : "");
+    if (street) {
+        if (streetQuote?.revision !== s.revision || streetQuote.next !== s.next)
+            streetQuote = streetPlan(s, street);
+        const q = streetQuote;
+        $("place").disabled =
+            !!q.error || !q.cost || s.coins < q.cost || !!bus.pending;
+        $("place").textContent = "Pave · " + q.cost;
+    }
     $("toggle").textContent = h?.open ? "Close gate" : "Open gate";
     $("reserveGrain").textContent = s.reserveGrain
         ? "End reserve"
@@ -1056,8 +1100,31 @@ function ui(now) {
                     ? "Tap the perimeter to move the gold gate · Undo reverses one edit"
                     : "Tap again to remove · switch buildings to replace · Enclose adds walls";
     }
+    if (street && streetQuote) {
+        const { cells, cost, shared, error } = streetQuote;
+        if (now >= until)
+            $("status").textContent =
+                error ||
+                    (!street.length
+                        ? "Streets · start at the mill"
+                        : cells.length +
+                            " m new" +
+                            (shared.length ? " · " + shared.length + " m paved" : "") +
+                            " · " +
+                            cost +
+                            (cost === 1 ? " crown" : " crowns"));
+        $("hint").textContent = error
+            ? "Undo to redraw this street"
+            : !street.length
+                ? "Tap buildings or ground · 1 crown per 3 m"
+                : s.coins < cost
+                    ? "Earn " +
+                        (cost - s.coins) +
+                        " more at a market · Undo shortens the route"
+                    : "Tap the line to branch · gold is new · mint is free";
+    }
     drawPins();
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote);
 }
 const icons = buildingIcons();
 let pinKey = "";
