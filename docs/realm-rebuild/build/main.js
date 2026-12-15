@@ -1,4 +1,4 @@
-import { Traffic } from "./traffic.js";
+import { Traffic, gatePins } from "./traffic.js";
 import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
@@ -592,7 +592,7 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === "r")
         rotate();
 };
-let lastQuote = "", gateChange, passage = null, court = null, quote = null;
+let lastQuote = "", gateChange, exits = [], passage = null, court = null, quote = null;
 const roster = document.querySelector("#roster");
 const accessBook = document.querySelector("#accessBook");
 function lostDestination() {
@@ -1030,6 +1030,7 @@ function ui(now) {
         court = h ? square(s, h) : null;
         quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
         gateChange = h ? previewGate(s, h) : undefined;
+        exits = [];
         passage = null;
         if (h && actions) {
             const side = (i) => ({
@@ -1039,6 +1040,15 @@ function ui(now) {
             const path = route(s, side(1), [side(-1)]);
             if (path)
                 passage = [side(1), ...path];
+            const around = gateChange?.detour ?? passage;
+            if (around)
+                exits = s.sites.filter((a) => a !== h &&
+                    edge(a) &&
+                    complete(a) &&
+                    (!a.hp || (a.kind === "gate" && a.open)) &&
+                    around.some((p) => a.vertical
+                        ? p.x === a.x && Math.abs(p.z - a.z) < 2
+                        : p.z === a.z && Math.abs(p.x - a.x) < 2));
         }
         lastQuote = quoteKey;
     }
@@ -1170,6 +1180,15 @@ function ui(now) {
             ? "Close gate"
             : "Open gate";
     $("toggle").disabled = !!bus.pending;
+    $("cross").disabled = !passage || !!bus.pending;
+    $("cross").textContent = !passage
+        ? "No passage"
+        : passage.length > 3
+            ? "Send around"
+            : "Send through";
+    $("cross").title = passage
+        ? "Send the nearest available worker to the other side"
+        : "Open a gate or breach a wall first";
     $("reserveGrain").textContent = s.reserveGrain
         ? "End reserve"
         : "Reserve " + arrivalGrain + " grain";
@@ -1206,7 +1225,12 @@ function ui(now) {
                             : !h.hp
                                 ? "Breached"
                                 : h.hp < strength(h)
-                                    ? "Damaged"
+                                    ? "Damaged" +
+                                        (h.kind === "gate"
+                                            ? h.open
+                                                ? " · Open"
+                                                : " · Closed"
+                                            : "")
                                     : h.kind === "gate"
                                         ? h.open
                                             ? "Open"
@@ -1241,7 +1265,7 @@ function ui(now) {
                                     : blocked.length
                                         ? "Open a gate or clear a route"
                                         : barrier
-                                            ? "Cross tests passage · Storm damages this section"
+                                            ? "Storm damages this section"
                                             : active.length
                                                 ? active
                                                     .map((w) => w.name + " · " + w.phase)
@@ -1275,8 +1299,8 @@ function ui(now) {
             : !passage
                 ? "Open a gate or breach a section"
                 : passage.length > 3
-                    ? "Cross uses the detour"
-                    : "Cross sends a free worker";
+                    ? "Send a worker on the detour"
+                    : "Send a worker across";
         $("hint").textContent = path + " · " + help;
         if (gateChange) {
             const { closing, sites, bridge, detour } = gateChange;
@@ -1777,19 +1801,20 @@ function ui(now) {
     }
     else
         frameSection(innerHeight / 2);
-    if (traffic && h) {
-        screened = new Set();
-        journeys.draw(s, h, gateChange?.detour ?? [], people, groundProjector());
-    }
-    else
-        screened =
-            priorView &&
+    const project = groundProjector();
+    const pins = gatePins($("gatePins"), actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined, exits, project);
+    screened =
+        traffic && h
+            ? new Set()
+            : priorView &&
                 h &&
                 Math.hypot(cam.x - h.x, cam.z - h.z) < 3.5 &&
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
-    if (!traffic || !h)
+    if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
+        journeys.draw(s, h, gateChange?.detour ?? [], people, project, pins, !traffic);
+    else
         journeys.clear();
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened);
     return list;

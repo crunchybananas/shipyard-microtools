@@ -56,7 +56,13 @@ try {
     await p.goto("http://127.0.0.1:8743/realm-rebuild/");
     await p.getByText("Choose a building", { exact: false }).waitFor();
     await aim(one);
+    const pin = (state) =>
+      p.locator('#gatePins [data-focus][data-state="' + state + '"]').waitFor();
+    const action = async (text) =>
+      assert.equal(await p.innerText("#cross"), text);
     await check("Cuts off 2 workers · Cottage");
+    await pin("Open");
+    await action("Send through");
     assert.ok(
       await p.locator("#toggle").evaluate((e) => e.classList.contains("risk")),
     );
@@ -64,6 +70,9 @@ try {
       await p.screenshot({ path: "gate-loss.jpg", quality: 94 });
     await click("toggle");
     await check("Reconnects 2 workers · Cottage");
+    await pin("Closed");
+    await action("No passage");
+    assert.ok(await p.isDisabled("#cross"));
     const closed = await save();
     assert.equal(closed.sites[2].open, false);
     await p.reload();
@@ -82,17 +91,34 @@ try {
     if (process.argv.includes("--shot") && width === 1280)
       await p.screenshot({ path: "gate-detour.jpg", quality: 94 });
     await click("toggle");
-    await check("12 m around · Cross");
+    await check("12 m around · Send");
+    await pin("Closed");
+    await action("Send around");
+    await p.locator('#gatePins [data-state="Open"]').waitFor();
+    if (process.argv.includes("--shot") && (width === 390 || width === 1280))
+      await p.screenshot({ path: "gate-pins-" + width + ".jpg", quality: 94 });
     await click("cross");
     await p.waitForFunction(
       () =>
         document.querySelector("#status").textContent.split(" · ").length >= 3,
     );
+    await p.locator('#journeys g[stroke="#ffce63"] text').first().waitFor();
+    if (width === 1280 && process.argv.includes("--shot"))
+      await p.screenshot({ path: "sent-around.jpg", quality: 94 });
     await click("speed");
     await click("speed");
     await p.waitForTimeout(1700);
     const result = await save();
     assert.ok(result.workers.every((w) => w.job === 0));
+    assert.equal(await p.locator("#journeys text").count(), 0);
+    await click("weather");
+    await p
+      .locator("#status")
+      .filter({ hasText: "Damaged · Closed" })
+      .waitFor();
+    await click("weather");
+    await pin("Breached");
+    await action("Send through");
     assert.deepEqual(errors, []);
     console.log(width, "isolation, reload, detour and crossing passed");
     await p.close();

@@ -26,7 +26,8 @@ try {
   const click = (id) => p.click("#" + id),
     shot = async (name) => {
       await p.waitForTimeout(360);
-      await p.screenshot({ path: name + ".jpg", quality: 91 });
+      if (!process.argv.includes("--check"))
+        await p.screenshot({ path: name + ".jpg", quality: 91 });
     };
   await p.getByText("Choose a building", { exact: false }).waitFor();
   await shot("opening");
@@ -80,8 +81,8 @@ try {
   await click("toggle");
   await p.getByText("Gate · Closed").waitFor();
   await p.waitForTimeout(700);
-  await click("cross");
   await p.getByText(/No passage/).waitFor();
+  assert.ok(await p.isDisabled("#cross"));
   await p.waitForTimeout(700);
   await click("toggle");
   await p.getByText("Gate · Open").waitFor();

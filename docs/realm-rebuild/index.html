@@ -30,6 +30,7 @@
       height: 100%;
       touch-action: none;
     }
+    #gatePins,
     #journeys,
     #lotPins {
       position: fixed;
@@ -37,6 +38,39 @@
       overflow: hidden;
       pointer-events: none;
     }
+    #gatePins span {
+      position:absolute;
+      left:0;
+      top:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:5px;
+      height:23px;
+      width:86px;
+      font: bold 12px system-ui;
+      color:#91ffe0;
+      background:#0d2825f5;
+      border:1px solid currentColor;
+      border-radius:7px;
+      box-shadow:0 2px 6px #12151088;
+    }
+    #gatePins span::after {
+      content:"";
+      position:absolute;
+      width:0;
+      height:0;
+      border:5px solid transparent;
+      border-top-color:currentColor;
+      top:100%;
+    }
+    #gatePins span[data-state="Closed"], #gatePins span[data-state="Closing"] {
+      color:#ffba95;
+      background:#401d19f5;
+    }
+    #gatePins span[data-state="Breached"] {color:#ffe29c;background:#3c2e1af5}
+    #gatePins span[data-focus] { outline:2px solid #fff2ba;outline-offset:1px }
+    #gatePins svg {width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
     #lotPins img {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -1053,6 +1087,7 @@
     ><span>Preparing the valley…</span>
   </section>
   <canvas></canvas>
+  <div id="gatePins" aria-hidden="true"></div>
   <svg id="journeys" width="100%" height="100%" aria-hidden="true"></svg>
   <div id="lotPins" aria-hidden="true"></div>
   <div id="anchor" hidden></div>
@@ -1133,7 +1168,7 @@
       ><button id="rotate">Rotate</button>
       <button id="design" hidden>Design</button><button id="place">Build</button
       ><button id="traffic" hidden>Traffic</button
-      ><button id="cross">Cross</button><button id="toggle"></button
+      ><button id="cross">Send worker</button><button id="toggle"></button
       ><button id="weather">Storm</button><button id="repair">Repair</button
       ><button id="access" hidden aria-haspopup="dialog">Find route</button
       ><button id="orders" aria-haspopup="dialog">Projects</button

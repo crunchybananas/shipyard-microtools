@@ -127,7 +127,7 @@ try {
   await hit("cancel");
   await load();
   await tap(-6, 3);
-  await p.getByText(/Breached/).waitFor();
+  await p.locator("#status").filter({ hasText: "Breached" }).waitFor();
   await shot("ashlar-gap", -5.8, 3, 0.315, 9.9, 0.205);
   await shot("stonegap", -4.1, 3, -0.11, 13.6, 0.31);
   await hit("repair");

@@ -1,4 +1,4 @@
-import { Traffic } from "./traffic.js";
+import { Traffic, gatePins } from "./traffic.js";
 import {
   checkpoint,
   siteMap,
@@ -86,6 +86,7 @@ import {
   complete,
   snap,
   type Kind,
+  type Site,
   type Point,
 } from "./sim.js";
 const $ = (id: string) => document.getElementById(id) as HTMLButtonElement;
@@ -686,6 +687,7 @@ window.onkeydown = (e) => {
 };
 let lastQuote: string = "",
   gateChange: ReturnType<typeof previewGate>,
+  exits: Site[] = [],
   passage: Point[] | null = null,
   court: ReturnType<typeof square> = null,
   quote: ReturnType<typeof road> = null;
@@ -1127,6 +1129,7 @@ function ui(now: number) {
     court = h ? square(s, h) : null;
     quote = h && (!barrier || h.kind === "gate") ? road(s, h) : null;
     gateChange = h ? previewGate(s, h) : undefined;
+    exits = [];
     passage = null;
     if (h && actions) {
       const side = (i: number) => ({
@@ -1135,6 +1138,20 @@ function ui(now: number) {
       });
       const path = route(s, side(1), [side(-1)]);
       if (path) passage = [side(1), ...path];
+      const around = gateChange?.detour ?? passage;
+      if (around)
+        exits = s.sites.filter(
+          (a) =>
+            a !== h &&
+            edge(a) &&
+            complete(a) &&
+            (!a.hp || (a.kind === "gate" && a.open)) &&
+            around.some((p) =>
+              a.vertical
+                ? p.x === a.x && Math.abs(p.z - a.z) < 2
+                : p.z === a.z && Math.abs(p.x - a.x) < 2,
+            ),
+        );
     }
     lastQuote = quoteKey;
   }
@@ -1278,6 +1295,15 @@ function ui(now: number) {
       ? "Close gate"
       : "Open gate";
   $("toggle").disabled = !!bus.pending;
+  $("cross").disabled = !passage || !!bus.pending;
+  $("cross").textContent = !passage
+    ? "No passage"
+    : passage.length > 3
+      ? "Send around"
+      : "Send through";
+  $("cross").title = passage
+    ? "Send the nearest available worker to the other side"
+    : "Open a gate or breach a wall first";
   $("reserveGrain").textContent = s.reserveGrain
     ? "End reserve"
     : "Reserve " + arrivalGrain + " grain";
@@ -1314,7 +1340,12 @@ function ui(now: number) {
               : !h.hp
                 ? "Breached"
                 : h.hp < strength(h)
-                  ? "Damaged"
+                  ? "Damaged" +
+                    (h.kind === "gate"
+                      ? h.open
+                        ? " · Open"
+                        : " · Closed"
+                      : "")
                   : h.kind === "gate"
                     ? h.open
                       ? "Open"
@@ -1349,7 +1380,7 @@ function ui(now: number) {
                   : blocked.length
                     ? "Open a gate or clear a route"
                     : barrier
-                      ? "Cross tests passage · Storm damages this section"
+                      ? "Storm damages this section"
                       : active.length
                         ? active
                             .map((w) => w.name + " · " + w.phase)
@@ -1386,8 +1417,8 @@ function ui(now: number) {
       : !passage
         ? "Open a gate or breach a section"
         : passage.length > 3
-          ? "Cross uses the detour"
-          : "Cross sends a free worker";
+          ? "Send a worker on the detour"
+          : "Send a worker across";
     $("hint").textContent = path + " · " + help;
     if (gateChange) {
       const { closing, sites, bridge, detour } = gateChange;
@@ -1908,18 +1939,33 @@ function ui(now: number) {
         (0.5 - shift * Math.min(1, Math.max(0, (15 - cam.dist) / 6))),
     );
   } else frameSection(innerHeight / 2);
-  if (traffic && h) {
-    screened = new Set();
-    journeys.draw(s, h, gateChange?.detour ?? [], people, groundProjector());
-  } else
-    screened =
-      priorView &&
-      h &&
-      Math.hypot(cam.x - h.x, cam.z - h.z) < 3.5 &&
-      cam.dist < 29
+  const project = groundProjector();
+  const pins = gatePins(
+    $("gatePins"),
+    actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined,
+    exits,
+    project,
+  );
+  screened =
+    traffic && h
+      ? new Set()
+      : priorView &&
+          h &&
+          Math.hypot(cam.x - h.x, cam.z - h.z) < 3.5 &&
+          cam.dist < 29
         ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
         : undefined;
-  if (!traffic || !h) journeys.clear();
+  if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
+    journeys.draw(
+      s,
+      h,
+      gateChange?.detour ?? [],
+      people,
+      project,
+      pins,
+      !traffic,
+    );
+  else journeys.clear();
   animate(
     s,
     now / 1000,

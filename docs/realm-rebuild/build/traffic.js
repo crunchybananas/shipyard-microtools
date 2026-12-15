@@ -19,11 +19,72 @@ export function crossings(s, gate, around) {
         ];
     });
 }
+// Keep the selected section and exits on the bypass distinct from worker
+// labels. Pin the roof in plan views and leave the close-up unobstructed.
+export function gatePins(layer, selected, exits, project) {
+    const tags = [];
+    if (selected)
+        for (const h of [selected, ...exits]) {
+            if (h.hp && h.kind !== "gate")
+                continue;
+            const p = project(h.x, h.z, h.hp ? 5.45 : 1.3);
+            if (p.scale <= 0 ||
+                p.x < 0 ||
+                p.x > innerWidth ||
+                p.y < 0 ||
+                p.y > innerHeight)
+                continue;
+            const x = Math.max(48, Math.min(innerWidth - 48, p.x));
+            const lane = project(h.x, h.z, 0.12);
+            let y = Math.min(p.y - 20, lane.y - lane.scale * 1.36 - 24);
+            const collides = () => tags.some(([u, v]) => Math.abs(u - x) < 94 && Math.abs(v - y) < 32);
+            if (collides())
+                y -= 34;
+            if (y < 14 || collides())
+                continue;
+            let tag = layer.children[tags.length];
+            if (!tag) {
+                tag = document.createElement("span");
+                layer.append(tag);
+            }
+            tags.push([x, y]);
+            const state = !h.hp
+                ? "Breached"
+                : h.closing
+                    ? "Closing"
+                    : h.swing !== undefined
+                        ? h.open
+                            ? "Opening"
+                            : "Closing"
+                        : h.open
+                            ? "Open"
+                            : "Closed";
+            if (tag.dataset.state !== state) {
+                tag.dataset.state = state;
+                const symbol = !h.hp
+                    ? "M2 3v10h4l-2-4 2-3-2-3zM14 3v10h-4l2-4-2-3 2-3z"
+                    : h.closing || h.swing !== undefined
+                        ? "M3 2h10M3 14h10M4 2v3l8 6v3M12 2v3l-8 6v3"
+                        : h.open
+                            ? "M2 2v12l3-3V5zM14 2v12l-3-3V5zM8 13V3m-2 2 2-2 2 2"
+                            : "M2 6h12v8H2zM5 6V4a3 3 0 016 0v2M8 9v2";
+                tag.innerHTML =
+                    '<svg viewBox="0 0 16 16"><path d="' + symbol + '"/></svg>' + state;
+            }
+            tag.toggleAttribute("data-focus", h === selected);
+            tag.style.transform =
+                "translate(" + Math.round(x - 43) + "px," + Math.round(y - 12) + "px)";
+        }
+    while (layer.childElementCount > tags.length)
+        layer.lastChild.remove();
+    return tags;
+}
 export class Traffic {
     layer;
     marks = new Map();
     world;
     selected = 0;
+    dispatch = false;
     constructor(layer) {
         this.layer = layer;
     }
@@ -34,12 +95,28 @@ export class Traffic {
         this.world = undefined;
         this.marks.clear();
     }
-    draw(s, gate, around, people, project) {
+    draw(s, gate, around, people, project, reserved = [], dispatchOnly = false) {
         if (this.world !== s || gate.id !== this.selected)
             this.clear();
         this.world = s;
         this.selected = gate.id;
-        const group = crossings(s, gate, around);
+        // Outside Traffic, mark only workers the player explicitly dispatched.
+        // Keep their whole planned approach visible until the route is finished.
+        if (dispatchOnly || this.dispatch)
+            this.marks.clear();
+        this.dispatch = dispatchOnly;
+        const group = dispatchOnly
+            ? s.workers.flatMap((w, index) => w.job === gate.id &&
+                ["Approaching", "Crossing", "Crossing out"].includes(w.phase)
+                ? [
+                    {
+                        index,
+                        path: w.path,
+                        direct: !gate.hp || (gate.kind === "gate" && gate.open),
+                    },
+                ]
+                : [])
+            : crossings(s, gate, around);
         const routes = new Map(group.map((r) => [r.index, r.path]));
         for (const { index, direct } of group)
             this.marks.set(index, { until: s.tick + 28, direct });
@@ -75,7 +152,8 @@ export class Traffic {
             const color = direct ? "#78ffe0" : "#ffce63";
             const x = Math.max(34, Math.min(innerWidth - 34, p.x));
             let y = p.y - Math.min(66, Math.max(27, 1.06 * p.scale));
-            while (tags.some(([u, v]) => Math.abs(x - u) < 65 && Math.abs(y - v) < 23))
+            while (tags.some(([u, v]) => Math.abs(x - u) < 65 && Math.abs(y - v) < 23) ||
+                reserved.some(([u, v]) => Math.abs(x - u) < 80 && Math.abs(y - v) < 28))
                 y -= 23;
             tags.push([x, y]);
             const route = routes.get(i) ?? [];
