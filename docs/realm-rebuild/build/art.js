@@ -339,7 +339,11 @@ const models = [
     "worksNarrowRail",
 ];
 // Avoid flooding a small static server with simultaneous mesh requests.
-await Promise.all(Array.from({ length: 4 }, async () => {
+await Promise.all(Array.from({
+    length: ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
+        ? 2
+        : 4,
+}, async () => {
     for (let name = models.shift(); name; name = models.shift())
         await loadModel(name);
 }));

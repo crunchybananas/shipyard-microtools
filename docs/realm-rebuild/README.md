@@ -8,7 +8,7 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
 
-Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
+Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node startup.mjs 30` to start 30 pairs of fresh Chrome contexts together, load all assets and tap Croft. The paired test logs script and model timing, checks for failed requests and counts successful starts. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
 
 1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
 2. Pick **Cottage**, **Croft**, **Yard** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.

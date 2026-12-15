@@ -1490,15 +1490,19 @@
       // A small HTTP/1 development server can reset a burst of module
       // connections. Warm the same module graph in groups on loopback.
       if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
-        for (const group of [
-          ["sim", "terrain", "gate"],
-          ["houses", "trace", "coppice", "quarry"],
-          ["lighting", "layout", "projects", "flora"],
-          ["clocktower", "engine", "crowd", "picking"],
-          ["trade-watch","avenue","traffic","gate-map"],
-        ])
+        // Load dependencies first so a single import cannot fan out into
+        // several more requests while another window is loading the town.
+        const order = [
+          "ruts", "exchange", "staging", "gate", "passroad", "crags",
+          "sim", "terrain", "houses", "trace", "coppice", "quarry",
+          "lighting", "layout", "projects", "flora", "clocktower", "foliage",
+          "avenue", "cartroad", "cart", "picking", "crowd", "engine",
+          "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
+          "freight", "crew", "itinerary", "audio"
+        ];
+        for (let i = 0; i < order.length; i += 2)
           await Promise.all(
-            group.map((name) => import("./build/" + name + ".js")),
+            order.slice(i, i + 2).map(name => import("./build/" + name + ".js"))
           );
       }
       await import("./build/main.js");
