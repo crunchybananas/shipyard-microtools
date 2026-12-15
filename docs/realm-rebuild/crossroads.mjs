@@ -42,3 +42,11 @@ export function ringRoad() {
   ];
   return { s, pins };
 }
+
+export function restDay() {
+  const s = morning();
+  const why = step(s, { tick: s.tick, type: "grainTarget", id: 1, target: 0 });
+  if (why) throw Error(why);
+  for (let i = 0; i < 510; i++) step(s);
+  return s;
+}

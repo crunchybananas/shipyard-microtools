@@ -467,6 +467,18 @@ Run `node crew-access.mjs --shot` to close two gates in a 16-worker town, strand
 
 Build one guildhall, connect it to the mill and select **Crew**. Each villager can prefer building, harvesting or trading. They claim matching work before general dispatch and help with other jobs when free. Priorities persist in saves. The guildhall raises the worker limit to sixteen while connected. Cottages still supply the beds. The four faces of the [guild clock](guild-clock.jpg) advance with simulation time. At the top of each hour the bronze bell swings in the open belfry. With sound enabled you hear one chime. A reload restores the moving hands and bell without replaying the strike. [Illuminated hands](guild-night.jpg) remain legible when the street goes dark.
 
+### Assigning a workplace
+
+With a connected guildhall, select a finished croft, market, bakehouse, quarry or woodyard. Choose **Staff**, pick a villager and tap **Assign**. Their name replaces Staff. Tap it to change the assignment, follow them or choose **No preference → Clear**. In Villagers, tap the workplace below the home address to visit the job site.
+
+[Choosing Lilian on a phone](staff-choice.jpg) · [Harvesting barley](staff-harvest.jpg) · [Watch the assignment, reload and delivery](staff.webm)
+
+A villager has first choice of one workplace. Reassigning someone transfers that preference. Each workplace can have one preferred worker. A project marked **Next** takes precedence. When the site is ready, a free worker at a cell boundary gets their preferred job before trade priorities. Everyone else can cover if the worker is busy, between cells or cut off. Workers keep their regular priorities and can take other work while a crop grows. A disconnected guildhall suspends preferences. Removing a workplace clears its assignment. The mill still enforces its harvest target and reserve.
+
+Run `node staff.mjs --shot --film` to test assigning the sixteenth villager to a field, saving, reloading, finding the workplace in the roster and clearing it on desktop and three emulated phone layouts. The desktop test also resumes the harvest from the mill, follows Lilian and compares the delivery against replay. The simulation suite tests transfers while carrying a load and coverage when both gates close.
+
+### Guild dispatch
+
 The roster shows how long each villager has been home in game time. When a connected villager has been home for an hour, the guildhall matches routine work to nearby available workers and favors those who have rested longer. Specialists, construction orders and the growth policy still go first. The guild estimates walking distance by counting streets across and down, allowing an extra metre for each 25 ticks beyond the first hour at home. Actual paths still use the road network. This rule shares work without promising an equal number of assignments, and does not interrupt trips.
 
 In a 59-site town with six crofts, a quarry, a yard and a market, all 16 villagers took work within five simulated minutes at 1×. Over 24,000 ticks starting at tick 3,000, the same town delivered 1,389 grain and earned 369 crowns, up from 1,293 and 351 before the change. Active trips took 66,274 worker ticks with a remaining path, down from 70,499. These figures depend on the layout and starting state. Run `npm test` for the full comparison against the recorded baseline. Run `node shifts.mjs` for the phone test. It saves while Dahlia is home, reloads, then follows her through a harvest and a three-grain delivery. While following a worker, successful saves briefly show a check mark on **Save** so the trip stays visible.

@@ -16,7 +16,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -96,6 +96,7 @@ function saleFrame(now) {
     if (queuedSale === undefined)
         return;
     if (roster.open ||
+        staffBook.open ||
         grainBook.open ||
         wallBook.open ||
         accessBook.open ||
@@ -873,7 +874,11 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-    if (grainBook.open || roster.open || wallBook.open || accessBook.open)
+    if (staffBook.open ||
+        grainBook.open ||
+        roster.open ||
+        wallBook.open ||
+        accessBook.open)
         return;
     if ((trace || layout || street) &&
         (e.key === "Backspace" ||
@@ -891,6 +896,88 @@ window.onkeydown = (e) => {
 };
 let lastQuote = "", gateChange, exits = [], passage = null, court = null, quote = null;
 const roster = document.querySelector("#roster");
+const staffBook = document.querySelector("#staffBook");
+const staffNames = document.querySelector("#staffNames");
+const staffFace = document.querySelector("#staffFace");
+const workplaceTitle = (h) => h.bakery === "ready"
+    ? "Bakehouse"
+    : h.kind === "farm"
+        ? grains[h.crop ?? 0] + " croft"
+        : labels[h.kind];
+let staffTick = -1;
+function showStaff() {
+    staffTick = s.tick;
+    const site = s.sites.find((h) => h.id === selected);
+    if (!site)
+        return;
+    for (const w of s.workers)
+        if (!staffNames.options[w.id])
+            staffNames.add(new Option(w.name + " · " + w.priority, String(w.id)));
+    const w = s.workers.find((w) => w.id === Number(staffNames.value));
+    const old = s.workers.find((w) => w.post === selected);
+    const before = w && s.sites.find((h) => h.id === w.post && h !== site);
+    const active = s.workers.find((w) => w.job === selected);
+    const same = old === w;
+    $("staffTitle").textContent = workplaceTitle(site) + " #" + site.id;
+    $("staffPlan").textContent = [
+        same
+            ? w
+                ? w.name + " has first choice"
+                : "Open to everyone"
+            : w
+                ? w.name + " gets first choice"
+                : "Clear first choice",
+        before ? "Leaves " + workplaceTitle(before) + " #" + before.id : "",
+        old && !same ? old.name + " returns to regular duty" : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    $("staffLive").textContent = [
+        w
+            ? w.name + " · " + (isolated(s, w) ? "Cut off from mill" : activity(w))
+            : "",
+        active !== w && active ? "Covered by " + active.name : "",
+        !guild(s)
+            ? "Reconnect the guildhall"
+            : !reachable(s, site)
+                ? "Workplace cut off"
+                : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    staffFace.hidden = !w;
+    if (w && staffFace.src !== portraits[w.id - 1])
+        staffFace.src = portraits[w.id - 1];
+    $("staffWatch").hidden = !w;
+    $("staffSet").textContent = same ? "Assigned" : w ? "Assign" : "Clear";
+    if (same && !w)
+        $("staffSet").textContent = "Open";
+    $("staffSet").disabled =
+        same || !!bus.pending || !guild(s) || !complete(site);
+}
+$("staff").onclick = () => {
+    staffNames.replaceChildren(new Option("No preference", "0"));
+    showStaff();
+    staffNames.value = String(s.workers.find((w) => w.post === selected)?.id ?? 0);
+    showStaff();
+    staffBook.showModal();
+};
+staffNames.onchange = showStaff;
+$("staffWatch").onclick = () => {
+    staffBook.close();
+    track(Number(staffNames.value));
+};
+$("staffSet").onclick = () => {
+    if (bus.pending)
+        return;
+    bus.send({
+        type: "staff",
+        id: selected,
+        worker: Number(staffNames.value),
+        tick: s.tick,
+    });
+    staffBook.close();
+};
 const grainBook = document.querySelector("#grainBook");
 const choices = grainTargets.map((target) => {
     const b = document.createElement("button");
@@ -1353,6 +1440,14 @@ function refreshRoster() {
             address.onclick = () => visit(w.id);
             address.setAttribute("aria-label", "Visit " + w.name + "'s home");
             name.append(address);
+            const post = document.createElement("button");
+            post.className = "post";
+            post.onclick = () => {
+                const site = s.sites.find((h) => h.id === w.post);
+                if (site)
+                    inspectSite(site);
+            };
+            name.append(post);
             const select = document.createElement("select");
             select.setAttribute("aria-label", w.name + " priority");
             for (const priority of priorities)
@@ -1389,6 +1484,14 @@ function refreshRoster() {
         if (address.textContent !== label)
             address.textContent = label;
         address.disabled = !home;
+        const post = row.querySelector(".post");
+        const site = s.sites.find((h) => h.id === w.post);
+        post.hidden = !site;
+        if (site) {
+            const label = labels[site.kind] + " #" + site.id + " ›";
+            if (post.textContent !== label)
+                post.textContent = label;
+        }
         const cutOff = isolated(s, w);
         const action = cutOff
             ? "Cut off from mill"
@@ -1491,6 +1594,8 @@ function ui(now) {
     const lighting = look ? looks[look] : clock;
     if ($("light").textContent !== lighting)
         $("light").textContent = lighting;
+    if (staffBook.open && staffTick !== s.tick)
+        showStaff();
     if (grainBook.open && grainTick !== s.tick)
         showGrain();
     if (wallBook.open)
@@ -1648,6 +1753,7 @@ function ui(now) {
         access: !!lostDestination(),
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
+        staff: !!h && workplace(h) && complete(h) && !!guild(s),
         square: !!court?.cost && !!h && (h.kind === "mill" || !!quote),
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
@@ -1737,6 +1843,9 @@ function ui(now) {
             ? "Close gate"
             : "Open gate";
     $("weather").disabled = !!bus.pending;
+    if (visible.staff)
+        $("staff").textContent =
+            s.workers.find((w) => w.post === selected)?.name ?? "Staff";
     $("toggle").disabled = !!bus.pending;
     $("cross").disabled = !passage || !!bus.pending;
     $("cross").textContent = !passage

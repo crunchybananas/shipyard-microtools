@@ -6210,3 +6210,82 @@ await import("./sightlines.mjs");
     "Farm paths, breach, shelf picking, verge wear and parked cart clearance passed",
   );
 }
+
+{
+  const { restDay, west, east } = await import("./crossroads.mjs");
+  const { isolated } = await import("./build/sim.js");
+  const s = restDay(),
+    fields = s.sites.filter((h) => h.kind === "farm");
+  const paused = JSON.stringify(s),
+    w = s.workers.at(-1);
+  const send = (s, type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  const staff = (s, id, worker) => send(s, "staff", { id, worker });
+  const resume = (s) => send(s, "grainTarget", { id: 1, target: null });
+  const [field, other] = fields;
+  const out = field.output;
+  assert.equal(w.phase, "At home");
+  staff(s, field.id, w.id);
+  assert.equal(w.job, 0);
+  resume(s);
+  assert.equal(w.job, field.id);
+  assert.equal(s.workers.filter((a) => a.job === field.id).length, 1);
+  while (!w.cargo && s.tick < 4600) step(s);
+  assert.equal(w.cargo, 3);
+  staff(s, other.id, w.id);
+  assert.equal(w.job, field.id);
+  assert.equal(w.post, other.id);
+  assert.equal(w.cargo, 3);
+  const replay = restore(JSON.stringify(s));
+  for (let i = 0; i < 145; i++) {
+    step(s);
+    step(replay);
+  }
+  assert.deepEqual(s, replay);
+  assert.equal(field.output, out + 3);
+  staff(s, other.id, 1);
+  assert.equal(w.post, undefined);
+  assert.equal(s.workers[0].post, other.id);
+  const invalid = structuredClone(s);
+  invalid.workers[2].post = other.id;
+  assert.throws(() => restore(JSON.stringify(invalid)), /workplace/);
+  for (const id of [0, 1, 2, 999999, null]) {
+    invalid.workers[2].post = id;
+    assert.throws(() => restore(JSON.stringify(invalid)), /workplace/);
+  }
+  staff(s, other.id, 0);
+  assert.ok(s.workers.every((a) => !a.post));
+  staff(s, other.id, w.id);
+  send(s, "remove", { id: other.id });
+  assert.equal(w.post, undefined);
+  assert.deepEqual(restore(JSON.stringify(s)), s);
+  const t = restore(paused);
+  const north = fields[4].id;
+  staff(t, north, w.id);
+  for (const g of [west(t), east(t)]) send(t, "closeWhenClear", { id: g.id });
+  assert.ok(isolated(t, t.workers.at(-1)));
+  resume(t);
+  const cover = t.workers.find((a) => a.job === north);
+  assert.ok(cover && cover.id !== w.id);
+  assert.equal(t.workers.at(-1).post, north);
+  send(t, "toggle", { id: west(t).id });
+  assert.equal(cover.job, north);
+  for (const [id, worker] of [
+    [1, 2],
+    [2, 1],
+    [north, 55],
+    [west(t).id, 3],
+  ])
+    assert.ok(step(t, { type: "staff", tick: t.tick, id, worker }));
+  for (const kind of ["market", "wood", "quarry"])
+    staff(t, t.sites.find((h) => h.kind === kind).id, w.id);
+  send(t, "remove", { id: t.sites.find((h) => h.kind === "hall").id });
+  assert.match(
+    step(t, { type: "staff", tick: t.tick, id: north, worker: w.id }),
+    /guildhall/,
+  );
+  assert.deepEqual(restore(JSON.stringify(t)), t);
+  console.log(
+    "Workplace choice, mid-delivery transfer, replacement, dismissal, disconnected cover, removal and replay passed",
+  );
+}

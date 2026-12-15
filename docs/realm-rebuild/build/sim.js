@@ -863,6 +863,22 @@ function command(s, c) {
         w.path = choice.path;
         return "";
     }
+    if (c.type === "staff") {
+        const site = s.sites.find((h) => h.id === c.id);
+        const villager = s.workers.find((w) => w.id === c.worker);
+        if (!site || !workplace(site) || !complete(site))
+            return "Choose a finished workplace";
+        if (!guild(s))
+            return "Connect a finished guildhall to the mill";
+        if (c.worker !== 0 && !villager)
+            return "Unknown villager";
+        for (const w of s.workers)
+            if (w.post === c.id)
+                delete w.post;
+        if (villager)
+            villager.post = c.id;
+        return "";
+    }
     if (c.type === "assign") {
         const w = s.workers.find((a) => a.id === c.worker);
         if (!w || !priorities.includes(c.priority))
@@ -982,6 +998,9 @@ function command(s, c) {
         return quote ? buyRoad(s, quote) : "No route to the mill";
     }
     if (c.type === "remove") {
+        for (const w of s.workers)
+            if (w.post === h.id)
+                delete w.post;
         if (h.bakery === "ordered")
             s.coins += ovenCost;
         if (h.upgrade === "reserved")
@@ -1488,7 +1507,13 @@ export function incomingGrain(s) {
 export function harvestOpen(s) {
     return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
 }
-function service(s, kind) {
+export function workplace(h) {
+    return (h.kind === "market" ||
+        h.kind === "farm" ||
+        h.kind === "wood" ||
+        h.kind === "quarry");
+}
+function service(s, kind, post) {
     const harvest = harvestOpen(s);
     const quarryRoom = s.stone +
         s.workers.filter((w) => (w.stone && !w.job) ||
@@ -1499,6 +1524,7 @@ function service(s, kind) {
     return s.sites
         .filter((h) => complete(h) &&
         h.bakery !== "ordered" &&
+        (!post || post === h.id) &&
         h.ready <= s.tick &&
         (!kind ||
             h.kind === kind ||
@@ -1674,6 +1700,25 @@ function dispatch(s) {
     const hall = guild(s);
     if (!hall)
         return;
+    // A post is first refusal on one ready site. Never leave it reserved
+    // while its regular worker is busy, walking between cells or cut off.
+    for (const w of s.workers) {
+        if (!w.post ||
+            w.job ||
+            w.cargo ||
+            w.payment ||
+            w.timber ||
+            w.stone ||
+            w.cart ||
+            w.x % 5 ||
+            w.z % 5 ||
+            !available(w) ||
+            !connected(s, position(w)))
+            continue;
+        const h = project(s, true) ?? service(s, undefined, w.post);
+        if (h)
+            take(s, w, h);
+    }
     for (const w of s.workers) {
         if (w.priority === "General" ||
             !available(w) ||
@@ -2330,6 +2375,10 @@ export function restore(raw) {
                 }))
                 throw Error("Invalid cart trail");
         }
+        if (w.post !== undefined &&
+            (!s.sites.some((h) => h.id === w.post && workplace(h)) ||
+                s.workers.some((other) => other !== w && w.post === other.post)))
+            throw Error("Invalid workplace");
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");
     }

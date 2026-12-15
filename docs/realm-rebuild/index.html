@@ -329,6 +329,7 @@
     #remove {
       color: #ffb395;
     }
+    #staffBook,
     #grainBook,
     :is(#wallBook, #accessBook),
     #roster {
@@ -419,9 +420,27 @@
       }
     }
     :is(#wallBook, #accessBook)::backdrop,
+    #staffBook::backdrop,
     #grainBook::backdrop,
     #roster::backdrop {
       background: #0c202577;
+    }
+    #staffBook {width:min(94vw,384px);max-height:94dvh}
+    #staffBook h2 {margin:3px 0 10px;font:24px Georgia}
+    #staffBook small {color:var(--brass);font-weight:650;letter-spacing:1px}
+    #staffBook p {font-size:13px;margin:9px 0;line-height:1.4}
+    #staffBook section {display:flex;align-items:center;gap:10px}
+    #staffBook img {width:53px;height:53px;border-radius:50%;background:#425850}
+    #staffBook select {width:100%;min-width:0;min-height:44px;border-radius:7px;background:#214544;border:1px solid #8da495;color:var(--vellum);padding:5px;font:15px system-ui}
+    #staffPlan {color:#ffda90}
+    #staffBook form {display:flex;gap:6px}
+    #staffBook button {flex:1;padding:6px 8px}
+    #staffBook #staffSet {background:#f4cf89;color:var(--ink)}
+    #roster .member button.post:not([hidden]) {color:#94efd6}
+    @media(max-height:390px) {
+      #staffBook {padding:10px 14px}
+      #staffBook h2 {font-size:20px}
+      #staffBook p {font-size:12px;margin:6px 0}
     }
     #grainBook {
       width: min(94vw, 396px);
@@ -815,7 +834,7 @@
       flex: 1;
       padding-left: 7px;
     }
-    #roster .member .address {
+    #roster .member :is(.address,.post):not([hidden]) {
       display: block;
       background: none;
       border: 0;
@@ -1395,6 +1414,7 @@
       ><button id="access" hidden aria-haspopup="dialog">Find route</button
       ><button id="orders" aria-haspopup="dialog">Projects</button
       ><button id="crew">Crew</button
+      ><button id="staff" hidden aria-haspopup="dialog">Staff</button
       ><button id="harvestPlan" aria-haspopup="dialog" hidden>Harvest</button
       ><button id="reserveGrain">Reserve 4 grain</button
       ><button id="cart" hidden>Handcart</button
@@ -1413,6 +1433,19 @@
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="staffBook" aria-labelledby="staffTitle">
+    <small>GUILDHALL · FIRST CHOICE</small>
+    <h2 id="staffTitle"></h2>
+    <section><img id="staffFace" alt="" hidden><select id="staffNames" aria-label="First choice for this workplace"></select></section>
+    <p id="staffPlan"></p>
+    <p id="staffLive"></p>
+    <p>Workers finish their trips. If your first choice is busy or cut off, another villager can cover.</p>
+    <form method="dialog">
+      <button>Back</button>
+      <button type="button" id="staffWatch">Follow</button>
+      <button type="button" id="staffSet">Assign</button>
+    </form>
+  </dialog>
   <dialog id="grainBook" aria-labelledby="grainTitle">
     <h2 id="grainTitle">Harvest target</h2>
     <dl>

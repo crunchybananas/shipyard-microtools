@@ -36,7 +36,7 @@ try {
     await click("crew");
     const priority = p.getByLabel("Petra priority");
     await priority.selectOption("Build");
-    await p.getByText("Done", { exact: true }).click();
+    await p.locator("#roster form button").click();
     await click("save");
     await p.reload();
     await p.getByText("Choose a building", { exact: false }).waitFor();
