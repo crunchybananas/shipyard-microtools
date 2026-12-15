@@ -58,6 +58,7 @@ import {
   residence,
   arrivalGrain,
   cartCost,
+  unloading,
   cartLoad,
   ovenCost,
   bakeTicks,
@@ -1107,7 +1108,7 @@ function refreshRoster() {
           ? w.bread
             ? "Returning bread"
             : "Returning grain"
-          : w.phase;
+          : activity(w);
     const status = row.querySelector("span")!;
     status.classList.toggle("cutOff", cutOff);
     if (status.textContent !== action) status.textContent = action;
@@ -1143,6 +1144,9 @@ $("savesTab").onclick = () => {
   refreshRoster();
   roster.scrollTop = 0;
 };
+function activity(w: (typeof s.workers)[number]) {
+  return unloading(w) ? "Unloading grain" : w.phase;
+}
 let look = 0;
 $("light").onclick = () => {
   look = (look + 1) % looks.length;
@@ -1430,7 +1434,7 @@ function ui(now: number) {
                       ? "Storm damages this section"
                       : active.length
                         ? active
-                            .map((w) => w.name + " · " + w.phase)
+                            .map((w) => w.name + " · " + activity(w))
                             .slice(0, 3)
                             .join(" / ")
                         : navigator.maxTouchPoints
@@ -1576,7 +1580,14 @@ function ui(now: number) {
             ? arrivalGrain - s.grain + " more grain needed"
             : "Next arrival in " + wait + "s";
       $("status").textContent =
-        "Mill · " + s.grain + " grain · " + saleGrain(s) + " for trade";
+        "Mill · " +
+        s.grain +
+        " grain · " +
+        saleGrain(s) +
+        " for trade" +
+        (s.sites.some((p) => p.cart)
+          ? " · " + s.workers.filter(unloading).length + "/3 bays busy"
+          : "");
       $("hint").textContent =
         forecast +
         " · " +
@@ -1629,7 +1640,7 @@ function ui(now: number) {
       $("status").textContent =
         "Croft · " +
         (courier
-          ? courier.name + " · " + courier.phase
+          ? courier.name + " · " + activity(courier)
           : remaining > 0
             ? "Ripe in " + remaining + "s"
             : "Ready for harvest") +
@@ -1830,7 +1841,7 @@ function ui(now: number) {
         ? "Cut off from mill"
         : w.blocked
           ? "Waiting for access"
-          : w.phase);
+          : activity(w));
     $("hint").textContent = [
       job
         ? job.bakery === "ready"

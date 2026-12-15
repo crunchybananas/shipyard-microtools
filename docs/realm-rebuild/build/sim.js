@@ -13,6 +13,7 @@ export const bakeTicks = 88;
 export const breadPrice = 6;
 export const cartCost = 9;
 export const cartLoad = 6;
+export const unloadTicks = 16;
 export const breadExport = 11;
 export const labels = {
     hall: "Guildhall",
@@ -31,6 +32,11 @@ export const strength = (h) => (h.masonry ? 3 : 2);
 export const stoneTarget = 8;
 export const toll = { x: -16, z: -34 };
 export const mill = { x: -6, z: -4 };
+export const bays = [
+    { x: mill.x - 2, z: mill.z },
+    mill,
+    { x: mill.x + 2, z: mill.z },
+];
 const names = [
     "Brynne",
     "Ivor",
@@ -1508,6 +1514,28 @@ function admitCourier(s) {
             phase(w, next);
     }
 }
+export const unloading = (w) => !!w.cart && w.phase === "Hauling grain" && w.time > 0;
+function approachBay(s, w) {
+    const open = bays.filter((p) => !s.workers.some((other) => unloading(other) && same(position(other), p)));
+    // Three busy hoists should only hold drivers at the yard, never freeze
+    // an unrelated trip mid-step, especially while passing through a gate.
+    if (!open.length) {
+        if (bays.some((b) => same(position(w), b)))
+            return false;
+        return walk(s, w, bays);
+    }
+    const end = w.path.at(-1);
+    if (end && !(w.x % 5 || w.z % 5) && !open.some((p) => same(p, end)))
+        w.path = [];
+    return walk(s, w, open);
+}
+function deliverGrain(s, w) {
+    if (!w.cart)
+        return walk(s, w, [mill]);
+    if (!w.time && !approachBay(s, w))
+        return false;
+    return ++w.time >= unloadTicks;
+}
 function update(s, w) {
     if (w.phase === "Returning") {
         // A cancelled trip can end between two nodes. Retreat to the nearest node.
@@ -1647,7 +1675,7 @@ function update(s, w) {
                 delivery(s, w, h);
             break;
         case "Fetching cart":
-            if (walk(s, w, [mill])) {
+            if (approachBay(s, w)) {
                 w.cart = { trail: [], travel: 0 };
                 phase(w, "To the croft");
             }
@@ -1669,7 +1697,7 @@ function update(s, w) {
             }
             break;
         case "Hauling grain":
-            if (walk(s, w, [mill])) {
+            if (deliverGrain(s, w)) {
                 s.grain += w.cargo;
                 h.output += w.cargo;
                 w.cargo = 0;
@@ -1890,6 +1918,7 @@ export function step(s, c) {
         // clearing the threshold even when a second gate blocks the next step.
         if (w.cart &&
             w.cart.travel === was &&
+            !unloading(w) &&
             w.cart.trail.length &&
             !(w.x % 5 || w.z % 5))
             w.cart.trail.shift();
@@ -2180,6 +2209,13 @@ export function restore(raw) {
             throw Error("Invalid bread delivery");
         if (![0, 2, 3, cartLoad].includes(w.cargo) ||
             (w.cargo === cartLoad && !w.cart) ||
+            (unloading(w) &&
+                (w.time >= unloadTicks ||
+                    w.path.length ||
+                    !bays.some((b) => same(b, position(w))) ||
+                    s.workers.some((other) => other !== w &&
+                        unloading(other) &&
+                        same(position(w), position(other))))) ||
             (w.phase === "Fetching cart" && (!job?.cart || w.cart || w.cargo)) ||
             (w.phase === "Returning cart" && (!w.cart || w.cargo)) ||
             (w.cart &&

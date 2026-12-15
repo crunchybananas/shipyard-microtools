@@ -153,7 +153,13 @@ Each **Croft** has four raised beds, woven hazel corners and crossing paths. Whe
 
 Use `blender -b -t 4 -P models/craft.py -- --croft-only` to bake the field and one reusable patch of 50 stalks. The renderer turns four copies around the center, with wind and the harvesting pass shared across colour, shadow and reflection views.
 
-At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for that field. A trip already underway finishes normally. On each subsequent job the driver fetches an empty cart at the mill, parks at the field entrance, harvests and returns six grain. The mill and the croft record delivery only when the load reaches the mill. Removing the croft sends the cart back with whatever it already holds.
+At a finished croft, **Handcart** spends nine crowns on a permanent upgrade for that field. A trip already underway finishes normally. On each subsequent job the driver fetches an empty cart at the mill, parks at the field entrance, harvests and returns six grain. The mill and the croft record delivery once the sacks have been unloaded. Removing the croft sends the cart back with whatever it already holds.
+
+The first handcart fits three hoists at the mill. Drivers fetch carts and deliver to a free bay, with each hoist occupied for 16 ticks (0.8 seconds). Select the mill to check how many bays are in use. The worker panel shows who is unloading. A saved lift resumes with its load intact. Removing a croft during the lift sends its cargo back through the ordinary returns process.
+
+[Three simultaneous lifts](three-bays.jpg) · [Approach, transfer and reload](unloading.webm)
+
+Run `node unloading.mjs --shot --film` to follow the five-croft economy through its first simultaneous transfer at all three bays. The test loads an earlier snapshot from that run, sets daylight for visibility, moves the camera, saves during the lifts, reloads and compares the result to uninterrupted play. Run `blender -b -t 4 -P models/craft.py -- --hoist-only` to bake the mill fittings.
 
 [Loaded handcart](handcart.jpg) · [Harvest, detour and delivery after reload](handcart.webm)
 

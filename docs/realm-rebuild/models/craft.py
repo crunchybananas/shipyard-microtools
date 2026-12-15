@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--hoist-only' in sys.argv and name!='millhoist':return
  if "--cart-only" in sys.argv and not name.startswith("cart"):return
  if "--yard-only" in sys.argv and not name.startswith("works"):return
  if "--ashlar-only" in sys.argv and not name.startswith("ashlar"):return
@@ -1554,4 +1555,8 @@ if full or "--yard-only" in sys.argv:
 
 if full or "--cart-only" in sys.argv:
     path=root/"cart.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--hoist-only" in sys.argv:
+    path=root/"hoist.py"
     exec(compile(path.read_text(),str(path),"exec"))

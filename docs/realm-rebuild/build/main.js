@@ -9,7 +9,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
+import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -1000,7 +1000,7 @@ function refreshRoster() {
                     ? w.bread
                         ? "Returning bread"
                         : "Returning grain"
-                    : w.phase;
+                    : activity(w);
         const status = row.querySelector("span");
         status.classList.toggle("cutOff", cutOff);
         if (status.textContent !== action)
@@ -1039,6 +1039,9 @@ $("savesTab").onclick = () => {
     refreshRoster();
     roster.scrollTop = 0;
 };
+function activity(w) {
+    return unloading(w) ? "Unloading grain" : w.phase;
+}
 let look = 0;
 $("light").onclick = () => {
     look = (look + 1) % looks.length;
@@ -1309,7 +1312,7 @@ function ui(now) {
                                             ? "Storm damages this section"
                                             : active.length
                                                 ? active
-                                                    .map((w) => w.name + " · " + w.phase)
+                                                    .map((w) => w.name + " · " + activity(w))
                                                     .slice(0, 3)
                                                     .join(" / ")
                                                 : navigator.maxTouchPoints
@@ -1450,7 +1453,14 @@ function ui(now) {
                     ? arrivalGrain - s.grain + " more grain needed"
                     : "Next arrival in " + wait + "s";
             $("status").textContent =
-                "Mill · " + s.grain + " grain · " + saleGrain(s) + " for trade";
+                "Mill · " +
+                    s.grain +
+                    " grain · " +
+                    saleGrain(s) +
+                    " for trade" +
+                    (s.sites.some((p) => p.cart)
+                        ? " · " + s.workers.filter(unloading).length + "/3 bays busy"
+                        : "");
             $("hint").textContent =
                 forecast +
                     " · " +
@@ -1503,7 +1513,7 @@ function ui(now) {
             $("status").textContent =
                 "Croft · " +
                     (courier
-                        ? courier.name + " · " + courier.phase
+                        ? courier.name + " · " + activity(courier)
                         : remaining > 0
                             ? "Ripe in " + remaining + "s"
                             : "Ready for harvest") +
@@ -1704,7 +1714,7 @@ function ui(now) {
                     ? "Cut off from mill"
                     : w.blocked
                         ? "Waiting for access"
-                        : w.phase);
+                        : activity(w));
         $("hint").textContent = [
             job
                 ? job.bakery === "ready"

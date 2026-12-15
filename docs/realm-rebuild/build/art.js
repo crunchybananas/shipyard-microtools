@@ -1,4 +1,4 @@
-import { Wheels, pullAngle } from "./cart.js";
+import { Wheels, pullAngle, sling } from "./cart.js";
 import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
@@ -13,7 +13,7 @@ import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, cam, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { toll, bakeTicks, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
+import { toll, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -209,6 +209,7 @@ const models = [
     "mill",
     "millsails",
     "millgrain",
+    "millhoist",
     "milltie",
     ...cottages,
     "gate",
@@ -1131,6 +1132,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             outline(h, 0x1ffda77);
         if (kind === "mill") {
             model("mill", x, z);
+            if (s.sites.some((p) => p.cart))
+                model("millhoist", x, z);
             instances.push({
                 mesh: kit.get("millsails"),
                 x,
@@ -1617,8 +1620,25 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 mesh: kit.get("cartwheels"),
                 swing: wagon.spin,
             });
-            if (wagon.full)
-                instances.push({ ...base, mesh: kit.get("cartgrain") });
+            if (wagon.full) {
+                const load = { ...base, mesh: kit.get("cartgrain") };
+                if (unloading(w)) {
+                    const rig = sling(w, wagon, subtick);
+                    load.x = rig.x;
+                    load.z = rig.z;
+                    load.lift += rig.lift;
+                    load.swing *= rig.still;
+                    const hook = [rig.tip.x, 2.004, rig.tip.z];
+                    for (const side of [-1, 1]) {
+                        beam(hook, [
+                            load.x + 0.29 * side * Math.cos(load.angle),
+                            load.lift + 0.749,
+                            load.z + 0.29 * side * Math.sin(load.angle),
+                        ], 0.024, 0xdda454);
+                    }
+                }
+                instances.push(load);
+            }
         }
         const lean = towing
             ? (w.cargo ? 0.182 : 0.096) * gait.pace + 0.018 * Math.sin(gait.cycle * 2)

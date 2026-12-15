@@ -1,3 +1,4 @@
+import { mill, unloadTicks } from "./sim.js";
 export const shaftReach = 1.06;
 // With the axle behind the shafts, the previous metre sets the bearing
 // through a corner. An empty trail occurs while collecting or parking.
@@ -40,4 +41,27 @@ export class Wheels {
         const z = parked ? w.z / 5 : p.z - Math.cos(angle) * shaftReach;
         return { x, z, angle, spin: distance / (5 * 0.322), full: !!w.cargo };
     }
+}
+// Clear the driver's hat before traversing the receiving apron.
+// The last part of the swing takes the sacks through the hatch.
+export function sling(w, bed, subtick) {
+    const a = ((w.x / 5 - mill.x) * Math.PI) / 8;
+    const u = Math.sin(a), v = Math.cos(a);
+    const reach = (a === 0 ? 3.13 : 3.48) - 0.152;
+    const progress = (w.time + subtick) / unloadTicks;
+    const smooth = (n) => {
+        const q = Math.max(0, Math.min(1, n));
+        return q * q * (3 - 2 * q);
+    };
+    const lift = smooth(progress / 0.43);
+    const travel = smooth((progress - 0.39) / 0.61);
+    const radius = reach + (1.54 - reach) * travel;
+    const cx = mill.x, cz = mill.z - 2;
+    return {
+        x: bed.x + (cx + u * radius - bed.x) * travel,
+        z: bed.z + (cz + v * radius - bed.z) * travel,
+        lift: 1.126 * lift,
+        still: 1 - lift,
+        tip: { x: cx + u * reach, z: cz + v * reach },
+    };
 }

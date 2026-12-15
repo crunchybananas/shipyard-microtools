@@ -134,7 +134,7 @@ function streets(s, lights) {
             if (s.sites.some((h) => {
                 const u = Math.abs(post.x - h.x), v = Math.abs(post.z - h.z);
                 if (!edge(h))
-                    return Math.max(u, v) < (h.kind === "mill" ? 3 : 2.5);
+                    return Math.max(u, v) < (h.kind === "mill" ? 4 : 2.5);
                 return h.vertical ? u < 1.5 && v < 4.5 : v < 1.5 && u < 4.5;
             }))
                 continue;

@@ -4877,3 +4877,66 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Wheel wear through alternate crossings, saturation, atlas reset and legacy saves passed",
   );
 }
+
+{
+  const { receiving } = await import("./mill-yard.mjs");
+  const { unloading, unloadTicks, bays } = await import("./build/sim.js");
+  const { sling } = await import("./build/cart.js");
+  const { start, busy } = receiving();
+  const copy = (s) => restore(JSON.stringify(s));
+  let replay = copy(start);
+  while (start.tick < busy.tick) {
+    step(start);
+    step(replay);
+    replay = copy(replay);
+  }
+  assert.deepEqual(replay, busy);
+  const group = busy.workers.filter(unloading);
+  assert.deepEqual(
+    group.map((w) => w.x / 5).sort(),
+    bays.map((p) => p.x).sort(),
+  );
+  for (const w of group) {
+    const bad = copy(busy);
+    bad.workers[w.id - 1].time = unloadTicks;
+    assert.throws(() => copy(bad), /cart/);
+    const canceled = copy(busy);
+    assert.equal(
+      step(canceled, { type: "remove", id: w.job, tick: canceled.tick }),
+      "",
+    );
+    let after = copy(canceled);
+    for (let i = 0; i < 36; i++) {
+      step(canceled);
+      step(after);
+      after = copy(after);
+    }
+    assert.deepEqual(after, canceled);
+    assert.equal(after.workers[w.id - 1].cart, undefined);
+    for (let i = 0; i < unloadTicks; i++) {
+      const bed = { x: w.x / 5, z: w.z / 5 + 1.06 };
+      const pos = sling({ ...w, time: i }, bed, 0);
+      if (Math.hypot(pos.x - w.x / 5, pos.z - w.z / 5) < 0.65)
+        assert.ok(pos.lift > 1.08);
+    }
+  }
+  const before = group.map((w) => ({
+    id: w.job,
+    output: busy.sites.find((h) => h.id === w.job).output,
+    remaining: unloadTicks - w.time,
+  }));
+  for (let i = 1; i <= unloadTicks + 10; i++) {
+    step(busy);
+    step(replay);
+    replay = copy(replay);
+    for (const h of before)
+      assert.equal(
+        busy.sites.find((p) => p.id === h.id).output,
+        h.output + (i >= h.remaining ? 6 : 0),
+      );
+    assert.deepEqual(replay, busy);
+  }
+  console.log(
+    "Three occupied mill bays, simultaneous transfers, restored loads and farm removal passed",
+  );
+}
