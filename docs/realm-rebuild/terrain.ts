@@ -1,3 +1,4 @@
+import { crags } from "./crags.js";
 const smooth = (n: number) => {
   const f = Math.min(1, Math.max(0, n));
   return f * f * (3 - 2 * f);
@@ -271,6 +272,37 @@ export function terrainMesh() {
   return { vertices, indices };
 }
 
+// Cache the highest rock touching each half-metre cell. Expand by half
+// a sample step so even a narrow tip cannot fall between orbit samples.
+const ledges = new Float32Array(112 * 128).fill(-Infinity);
+function ledgeIndex(x: number, z: number) {
+  const u = Math.floor((x - 16) * 2),
+    v = Math.floor((z + 60) * 2);
+  return u >= 0 && u < 112 && v >= 0 && v < 128 ? v * 112 + u : -1;
+}
+crags(groundAt, (a, b, c) => {
+  const top = Math.max(a[1], b[1], c[1]);
+  const right = Math.max(a[0], b[0], c[0]) + 0.25;
+  const front = Math.max(a[2], b[2], c[2]) + 0.25;
+  for (
+    let x = Math.floor((Math.min(a[0], b[0], c[0]) - 0.25) * 2) / 2;
+    x <= right;
+    x += 0.5
+  )
+    for (
+      let z = Math.floor((Math.min(a[2], b[2], c[2]) - 0.25) * 2) / 2;
+      z <= front;
+      z += 0.5
+    ) {
+      const k = ledgeIndex(x, z);
+      if (k >= 0) ledges[k] = Math.max(top, ledges[k]);
+    }
+});
+export function skyline(x: number, z: number) {
+  const floor = groundAt(x, z);
+  if (x < 16 || z > 4) return floor;
+  return Math.max(floor, ledges[ledgeIndex(x, z)] ?? -Infinity);
+}
 // Maintain a clear ray to the same target when the camera climbs. Check
 // the crest between the target and eye too, not just the ground at the eye.
 export function orbitPitch(
@@ -285,10 +317,10 @@ export function orbitPitch(
     v = Math.cos(yaw);
   let angle = Math.max(pitch, 0.16 + 0.62 * smooth((dist - 33) / 89));
   const reach = dist * Math.cos(angle),
-    anticipation = 8;
+    anticipation = 8 + 4 * smooth((x - 19) / 11) * smooth((-z - 7) / 17);
   for (let r = 0.5; r < reach + anticipation; r += 0.5) {
     const clearance = Math.min(r * 0.55, 0.8 + 0.094 * r);
-    const top = groundAt(x + r * u, z + r * v) + clearance;
+    const top = skyline(x + r * u, z + r * v) + clearance;
     if (top > level) {
       const weight = smooth((reach + anticipation - r) / (anticipation - 0.5));
       angle = Math.max(angle, Math.atan2(top - level, r) * weight);
@@ -378,7 +410,7 @@ export function orbitLevel(x: number, z: number, dist: number) {
   );
 }
 export function focusHeight(x: number, z: number, dist: number) {
-  const relief = groundAt(x, z);
+  const relief = skyline(x, z);
   const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25));
   const near =
     (1 - smooth((dist - 9) / 20)) *

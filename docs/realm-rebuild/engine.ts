@@ -556,6 +556,18 @@ void main(){
     snow*=1.-smoothstep(.49,.87,slope);
     albedo=mix(albedo,vec3(.87,.93,1.)*(.83+.22*pasture),snow);
   }
+ }else if(distance(C,vec3(120.,129.,135.)/255.)<.001){
+   float bed=P.y-.21*P.x+.12*P.z;
+   vec2 face=vec2(P.z*1.32+P.x,bed);
+   float grit=noise(P.xz*6.+P.y*3.7);
+   float stain=noise(P.xz*.53+P.y*.38);
+   float vein=noise(vec2(face.x*1.8,bed*6.+grit*.51+stain*4.8));
+   float cleft=noise(vec2(P.z*3.-P.x+bed*.65+vein*.3,bed*.69));
+   float chip=noise(face*13.+grit*.87);
+   albedo=mix(vec3(.18,.21,.27),vec3(.68,.6,.49),stain*.58+vein*.27+grit*.15);
+   albedo*=.67+.24*grit+.21*cleft+.11*chip+.12*smoothstep(.24,.48,vein)-.27*(1.-smoothstep(.09,.21,cleft));
+   albedo=mix(albedo,vec3(.32,.374,.14)*(.84+.37*grain),smoothstep(.27,.97,N.y)*smoothstep(.26,.71,stain+.21*grit+.18*chip));
+   normalLit=normalize(normalLit+vec3(grit-.5,chip-.5,grain-.5)*.25);
  }else if(limestone){
    // World-space deposits continue across joints, even between sections.
    vec2 face=vec2(dot(P.xz,vec2(.91,1.12)),P.y+.046*P.z);

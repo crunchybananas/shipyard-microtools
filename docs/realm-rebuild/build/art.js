@@ -1,3 +1,4 @@
+import { crags } from "./crags.js";
 import { pigeon, roostAt } from "./birds.js";
 import { Wheels, pullAngle, sling } from "./cart.js";
 import { exchange } from "./exchange.js";
@@ -12,7 +13,7 @@ import { planting } from "./flora.js";
 import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
-import { terrainMesh, height, deck, channel } from "./terrain.js";
+import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, cam, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
@@ -80,6 +81,7 @@ export function landscape() {
     setWoodland(stands);
     for (const patch of stands)
         flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground, patch.spray));
+    crags(groundAt, tri);
     const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
     // Keep these downstream cliff and gravel seeds independent of baked bridge parts.
     for (let i = 0; i < 55 * 3 + 12 * 6; i++)

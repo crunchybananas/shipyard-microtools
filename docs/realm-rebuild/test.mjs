@@ -769,8 +769,21 @@ import {
   woodland,
   floorSize,
 } from "./build/flora.js";
-import { groundAt, height } from "./build/terrain.js";
+import { crags, bareRock } from "./build/crags.js";
+import { groundAt, height, skyline } from "./build/terrain.js";
 {
+  let count = 0,
+    exposed = 0;
+  crags(groundAt, (a, b, c) => {
+    for (const [x, y, z] of [a, b, c]) {
+      assert.ok(x > 16 && x < 72 && z > -60 && z < 4);
+      assert.ok(skyline(x, z) >= y - 1e-5);
+      if (y > groundAt(x, z) + 0.6) exposed++;
+    }
+    count++;
+  });
+  assert.ok(exposed > 1000 && count < 30000);
+  console.log(count, "river cliff triangles checked against camera clearance");
   const forest = planting();
   assert.deepEqual(forest, planting());
   const shade = woodland(forest);
@@ -830,6 +843,7 @@ import { groundAt, height } from "./build/terrain.js";
       assert.equal(y, groundAt(x, z));
       assert.ok(size > 0 && Math.abs(c * c + d * d - 1) < 1e-5);
       if (!ground) {
+        assert.ok(!bareRock(x, z));
         assert.ok(
           Math.abs(x) >= 23 || Math.abs(z - 6) >= 17,
           "Keep the settlement clear",
@@ -1848,7 +1862,7 @@ import { axis, terrainMesh, orbitPitch } from "./build/terrain.js";
             v = Math.cos(yaw) * Math.cos(angle),
             up = Math.sin(angle);
           for (let r = dist; r > 0.24; r -= 0.69) {
-            const h = groundAt(x + r * u, z + r * v);
+            const h = skyline(x + r * u, z + r * v);
             low = Math.min(low, level + up * r - h);
           }
           frames++;

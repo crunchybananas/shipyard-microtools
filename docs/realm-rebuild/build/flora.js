@@ -1,3 +1,4 @@
+import { bareRock } from "./crags.js";
 import { groundAt } from "./terrain.js";
 const { sin, cos, PI, abs, sqrt } = Math;
 const turn = 2 * PI;
@@ -48,6 +49,8 @@ export function planting(seed = 8321) {
         const a = random() * turn;
         const y = groundAt(x, z);
         if (!group.ground) {
+            if (bareRock(x, z))
+                return;
             // Avoid placing roots on the steep faces above the river.
             const r = size * 0.086;
             for (const [u, v] of [
