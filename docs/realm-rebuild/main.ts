@@ -1,3 +1,4 @@
+import { heraldry, gateView, type Standard } from "./banners.js";
 import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
 import { townView } from "./overview.js";
@@ -91,6 +92,7 @@ import {
   type WallAction,
   nextSeed,
   initial,
+  banners,
   capacity,
   residence,
   arrivalGrain,
@@ -748,6 +750,14 @@ $("traffic").onclick = () => {
   until = 0;
   watchSection();
 };
+let bannerMarket = 0;
+function faceStandard(flag: Standard) {
+  bannerMarket = flag.market.id;
+  selected = flag.gate.id;
+  traffic = false;
+  until = 0;
+  target = gateView(flag, cam.yaw);
+}
 function watchSection() {
   const h = s.sites.find((h) => h.id === selected);
   if (!h || !priorView) return;
@@ -762,6 +772,15 @@ function watchSection() {
       dist: 10,
     };
     return;
+  }
+  if (!traffic && h.kind === "gate") {
+    const flags = heraldry.read(s).filter((f) => f.gate === h);
+    const flag =
+      flags.find((f) => f.market.id === bannerMarket) ??
+      flags.sort(
+        (a, b) => Math.cos(cam.yaw + b.angle) - Math.cos(cam.yaw + a.angle),
+      )[0];
+    if (flag) return faceStandard(flag);
   }
   const shared = adjoining(s, h),
     both = traffic && shared;
@@ -801,6 +820,7 @@ $("laneView").onclick = () => {
   until = 0;
 };
 function clear() {
+  bannerMarket = 0;
   watching = undefined;
   rearView = false;
   lesson = undefined;
@@ -3232,6 +3252,27 @@ function ui(now: number) {
     $("hint").classList.add("access");
   }
   drawPins();
+  const flags =
+    priorView && !traffic && h?.kind === "gate"
+      ? heraldry.read(s).filter((f) => f.gate === h)
+      : [];
+  $("colors").hidden = !flags.length;
+  flags.forEach((flag, i) => {
+    const b = $("face" + i);
+    const img = b.querySelector("img")!;
+    const pic = bannerIcons[banners.indexOf(flag.banner)];
+    if (img.src !== pic) img.src = pic;
+    const text = b.querySelector("span")!,
+      label =
+        flag.banner + " #" + flag.market.id + (flag.active ? "" : " · Furled");
+    if (text.textContent !== label) text.textContent = label;
+    b.setAttribute(
+      "aria-pressed",
+      String(Math.cos(cam.yaw + flag.angle) > 0.65),
+    );
+    b.onclick = () => faceStandard(flag);
+  });
+  $("face1").hidden = flags.length !== 2;
   hoists.show(s, !!priorView && h?.kind === "mill", now);
   let labelTop = 0;
   if (priorView && h) {
@@ -3260,6 +3301,12 @@ function ui(now: number) {
         9.8,
         (8.2 * innerHeight) / innerWidth,
         (4.45 * innerHeight) / available,
+      );
+    else if (flags.length && target)
+      target.dist = Math.max(
+        10.45,
+        (7.82 * innerHeight) / innerWidth,
+        (5.93 * innerHeight) / available,
       );
     else if (traffic && target) {
       const around = [h, ...(wards ?? []), ...(aroundSection ?? [])];
@@ -3505,7 +3552,18 @@ function ui(now: number) {
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
 landscape();
-const { styles, stalls, crops, belfry, ...icons } = buildingIcons();
+const { styles, stalls, crops, belfry, bannerIcons, ...icons } =
+  buildingIcons();
+charterBook.setBanners(
+  bannerIcons,
+  (id, banner) => bus.send({ type: "banner", id, banner, tick: s.tick }),
+  (flag) => {
+    const previous = { ...cam };
+    clear();
+    priorView = previous;
+    faceStandard(flag);
+  },
+);
 let pinKey = "";
 function drawPins() {
   const key =

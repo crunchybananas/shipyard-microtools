@@ -1,3 +1,4 @@
+import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
 import { fieldBank, fieldCorner } from "./fields.js";
 import { decodeMesh, indexMesh } from "./mesh.js";
@@ -20,7 +21,7 @@ import { axle, clockwork } from "./clocktower.js";
 import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, cam, cameraPitch, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { toll, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
+import { toll, banners, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -335,6 +336,8 @@ const models = [
     "doveR",
     ...booths,
     "marketstaff",
+    ...banners.map((name) => "banner" + name),
+    "bannerBound",
     "charterstaff",
     "charterseal",
     "factor",
@@ -431,6 +434,24 @@ async function loadModel(name) {
         arm.upload(mirror);
         kit.set("mirror", arm);
     }
+    if (name === "charterseal") {
+        for (const banner of banners) {
+            const face = vertices.slice();
+            const dye = parseInt(colors[banner].slice(1), 16);
+            for (let i = 6; i < face.length; i += 9) {
+                if (face[i] !== 0x17 / 255 ||
+                    face[i + 1] !== 0x55 / 255 ||
+                    face[i + 2] !== 0x5a / 255)
+                    continue;
+                for (let j = 0; j < 3; j++)
+                    face[i + j] = ((dye >> (16 - j * 8)) & 255) / 255;
+            }
+            const badge = new Mesh();
+            badge.indexed(new Float32Array(face), indexed.indices, indexed.tags);
+            kit.set(name + banner, badge);
+        }
+        return;
+    }
     if (name === "linenshirt") {
         for (const [j, dye] of dyes.entries()) {
             const cloth = vertices.slice();
@@ -513,6 +534,10 @@ export function buildingIcons() {
         model(name, 0, 0);
         return portrait(d, height);
     }
+    const bannerIcons = banners.map((banner) => {
+        model("banner" + banner, 0, 0);
+        return portrait(1.58, -0.599, 0.052, 0.018);
+    });
     const styles = cottages.map((name) => icon(name, 8.25, 2.45));
     const home = styles[0];
     const crops = fields.map((name) => {
@@ -538,6 +563,7 @@ export function buildingIcons() {
     const belfry = icon("belfry", 12.7, 4.38);
     return {
         styles,
+        bannerIcons,
         crops,
         stalls,
         belfry,
@@ -1370,6 +1396,25 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 lift: light.y,
                 limit: 500,
             });
+    for (const flag of heraldry.read(s)) {
+        const h = flag.gate;
+        if (hidden?.has(h.id) || (!complete(h) && !h.repair))
+            continue;
+        for (const side of [-1, 1]) {
+            const pose = crossbar(flag, side);
+            instances.push({
+                ...pose,
+                mesh: kit.get("banner" + (flag.active ? flag.banner : "Bound")),
+                limit: 500,
+                dissolve: 1 - (opacity?.get(h.id) ?? 1),
+                swing: flag.active
+                    ? -0.048 -
+                        0.055 * Math.sin(2.3 * t + h.id + 0.31 * side) -
+                        0.017 * Math.sin(5.6 * t + h.z)
+                    : 0,
+            });
+        }
+    }
     let fieldIndex = 0;
     for (const h of s.sites) {
         const roost = h.kind === "farm" && roostAt(fieldIndex++);
@@ -1521,7 +1566,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 model("charterstaff", mast.x, mast.z, angle);
                 const breeze = 0.041 * Math.sin(2.45 * t + h.id) + 0.028 * Math.sin(4.61 * t + x);
                 instances.push({
-                    mesh: kit.get("charterseal"),
+                    mesh: kit.get("charterseal" + device(h)),
                     x: mast.x,
                     z: mast.z,
                     angle,

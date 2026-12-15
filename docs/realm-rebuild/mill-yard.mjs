@@ -21,7 +21,7 @@ export function receiving() {
 import { initial, complete, reason } from "./build/sim.js";
 import { Layout } from "./build/layout.js";
 import { annexes } from "./build/annex.js";
-export function millRush() {
+export function twoWards() {
   const s = initial();
   const l = new Layout();
   l.marketQuarter();
@@ -42,6 +42,10 @@ export function millRush() {
   wait(2400);
   send("pave", 24);
   send("pave", 25);
+  return { s, send, wait };
+}
+export function millRush() {
+  const { s, send, wait } = twoWards();
   for (const h of s.sites.filter((h) => h.kind === "farm")) send("cart", h.id);
   const plans = [-6, 0]
     .flatMap((z) =>

@@ -437,6 +437,22 @@ export function cutaway(
       rays.push({ eye, d: [x - eye[0], height - eye[1], z - eye[2]] });
     }
   for (const h of s.sites) {
+    if (
+      section.kind === "gate" &&
+      h.kind === "gate" &&
+      h.vertical !== section.vertical &&
+      Math.abs(h.x - section.x) === 3 &&
+      Math.abs(h.z - section.z) === 3
+    ) {
+      // A right-angle gatehouse can cover the whole near pier.
+      const across = section.vertical ? 0 : 2;
+      const center = section.vertical ? section.x : section.z;
+      if (
+        (eye[across] - center) * ((section.vertical ? h.x : h.z) - center) >
+        0
+      )
+        hidden.add(h.id);
+    }
     if (edge(h) || (!h.work && !h.repair)) continue;
     const height =
       h.kind === "home"

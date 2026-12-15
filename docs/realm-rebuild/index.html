@@ -533,6 +533,16 @@
       #wardChoice p{font-size:12px}
       #wardChoice form{clear:both}
     }
+    #colors:not([hidden]){display:flex;pointer-events:auto;gap:6px;grid-column:1/-1;justify-content:center;margin-top:4px}
+    #colors button:not([hidden]){display:flex;align-items:center;font:600 13px system-ui;min-height:39px;padding:2px 8px}
+    #colors [aria-pressed=true]{border-color:#ffdf91;color:#ffdf91;background:#325345}
+    #colors img{width:28px;height:31px;object-fit:cover}
+    @media(max-height:500px){aside:has(#colors:not([hidden])) #hint{display:none}#colors button{min-height:32px}}
+    #standards:not([hidden]){display:flex;gap:5px}
+    #standards button{display:flex;gap:1px;align-items:center;justify-content:center;flex:1;min-width:0;padding:3px;min-height:48px}
+    #standards img{width:40px;height:39px;object-fit:cover;pointer-events:none}
+    #standards [aria-pressed=true]{background:#214844;color:#ffe493;border:2px solid #f0c46c}
+    @media(max-width:435px){#standards button{font-size:12px}#standards img{width:26px;height:32px}}
     #paveCharter{color:#9de6cb}
     #signCharter{color:#17302c;background:#ffdb91}
     #charterFunds{float:right;color:var(--brass);font:600 13px system-ui}
@@ -1510,6 +1520,9 @@
     <aside>
       <div id="status"></div>
       <div id="hint"></div>
+      <div id="colors" aria-label="View the gate from each approach" hidden>
+        <button id="face0"><img alt=""/><span></span></button><button id="face1"><img alt=""/><span></span></button>
+      </div>
       <div id="hoists" aria-label="Mill deliveries" hidden></div>
       <div id="builders" hidden></div>
       <div id="household" hidden>
@@ -1623,11 +1636,13 @@
         <button id="charterRoad"></button>
       </menu>
     </section>
+    <div role="group" aria-label="Choose a gate banner" id="standards" hidden></div>
     <p><strong id="charterFunds"></strong><span id="charterFee"></span></p>
     <form method="dialog">
       <button>Back</button>
       <button id="charterVisit" type="button">Visit</button>
       <button id="paveCharter" type="button">Pave</button>
+      <button id="seeBanner" type="button" hidden>Gate view</button>
       <button id="signCharter" type="button">Sign</button>
     </form>
     <button id="extendWard" hidden>Next ward</button>

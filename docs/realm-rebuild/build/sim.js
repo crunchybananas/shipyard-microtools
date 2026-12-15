@@ -541,6 +541,7 @@ export function road(s, h) {
     const cells = [mill, ...path].filter((a) => s.tracks[key(a.x, a.z)] !== paved);
     return { path, cells, cost: Math.ceil(cells.length / 3) };
 }
+export const banners = ["Sheaf", "Heron", "Sun"];
 export const charterCost = 18;
 export function charterReport(s, h) {
     const area = ward(s, h);
@@ -1047,6 +1048,15 @@ function command(s, c) {
             h.schedule = c.schedule;
         return "";
     }
+    if (c.type === "banner") {
+        if (h.kind !== "market" ||
+            !complete(h) ||
+            h.charter === undefined ||
+            !banners.includes(c.banner))
+            return "Choose a banner for a chartered market";
+        h.banner = c.banner;
+        return "";
+    }
     if (c.type === "charter") {
         if (h.kind !== "market" || !complete(h) || h.charter !== undefined)
             return "Choose a finished market without a charter";
@@ -1055,6 +1065,8 @@ function command(s, c) {
         if (s.coins < charterCost)
             return "Earn " + charterCost + " crowns first";
         s.coins -= charterCost;
+        h.banner =
+            banners[s.sites.filter((a) => a.charter !== undefined).length % banners.length];
         h.charter = 0;
         return "";
     }
@@ -2558,6 +2570,9 @@ export function restore(raw) {
                 !count(h.charter) ||
                 h.charter * 4 > h.output))
             throw Error("Invalid charter");
+        if (h.banner !== undefined &&
+            (h.charter === undefined || !banners.includes(h.banner)))
+            throw Error("Invalid banner");
         if (h.premium !== undefined &&
             (h.premium !== true || !h.charter || h.receipt === undefined))
             throw Error("Invalid premium");

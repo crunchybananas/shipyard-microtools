@@ -1,5 +1,6 @@
+import { device, colors, overGate } from "./banners.js";
 import { annexes } from "./annex.js";
-import { charterReport, charterCost, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
+import { charterReport, banners, charterCost, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
 function map(s, h, r, expansion) {
     const elements = [];
     const tile = (x, z, half, c) => elements.push(`<rect x="${x - half}" y="${z - half}" width="${2 * half}" height="${2 * half}" rx=".5" fill="${c}"/>`);
@@ -64,6 +65,8 @@ function map(s, h, r, expansion) {
         for (const p of [mill, ...r.street.path])
             dot(p.x, p.z, 0.34, trackAt(s, p.x, p.z) === paved ? "#affeee" : "#ffb753");
     elements.push(`<circle cx="${h.x}" cy="${h.z}" r="2" stroke-width=".4" fill="none" stroke="#ffdd87"/>`);
+    if (h.charter !== undefined && !expansion)
+        dot(h.x, h.z, 1.5, colors[device(h)]);
     return elements.join("");
 }
 export class CharterBook {
@@ -101,6 +104,37 @@ export class CharterBook {
                     this.update(true);
                 };
         this.button("charterVisit").onclick = () => this.visit(this.current);
+    }
+    setBanners(icons, send, show) {
+        this.button("seeBanner").onclick = () => {
+            if (!this.current || this.pending())
+                return;
+            const [flag] = overGate(this.get(), this.current);
+            if (!flag)
+                return;
+            this.dialog.close();
+            show(flag);
+        };
+        banners.forEach((name, i) => {
+            const b = document.createElement("button");
+            b.id = "banner" + name;
+            b.type = "button";
+            const img = document.createElement("img");
+            img.alt = "";
+            img.src = icons[i];
+            b.append(img, name);
+            b.onclick = () => {
+                const h = this.current;
+                if (!h ||
+                    h.charter === undefined ||
+                    this.pending() ||
+                    device(h) === name)
+                    return;
+                send(h.id, name);
+                this.update(true);
+            };
+            this.button("standards").append(b);
+        });
     }
     button(id) {
         return document.getElementById(id);
@@ -300,9 +334,27 @@ export class CharterBook {
         text("charterFunds", s.coins + " crowns");
         this.paving = r.street?.cost ?? 0;
         this.revision = s.revision;
+        const flags = signed ? overGate(s, h) : [];
+        this.button("seeBanner").hidden = !flags.length;
+        this.button("seeBanner").disabled = this.pending();
+        this.button("standards").hidden = !signed;
+        if (signed) {
+            for (const name of banners) {
+                const b = this.button("banner" + name);
+                b.setAttribute("aria-pressed", String(device(h) === name));
+                b.disabled = this.pending();
+            }
+        }
         const button = this.button("signCharter");
         const pave = this.button("paveCharter");
-        text("charterFee", signed ? "Charter fee paid" : "Fee · " + charterCost + " crowns");
+        text("charterFee", signed
+            ? device(h) +
+                (!flags.length
+                    ? " · No gate"
+                    : r.active && !h.exporting
+                        ? " · Flying"
+                        : " · Furled")
+            : "Fee · " + charterCost + " crowns");
         this.button("extendWard").hidden = !r.sealed;
         button.hidden = signed;
         button.disabled =

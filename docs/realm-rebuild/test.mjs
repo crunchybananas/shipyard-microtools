@@ -7281,3 +7281,43 @@ await import("./sightlines.mjs");
     "Foreground lamp clears the plaza at street level and returns in Plan",
   );
 }
+
+{
+  const { twoWards } = await import("./mill-yard.mjs");
+  const { standards, Standards } = await import("./build/banners.js");
+  const { s, send, wait } = twoWards(),
+    cache = new Standards();
+  assert.ok(step(s, { type: "banner", tick: s.tick, id: 24, banner: "Sun" }));
+  send("charter", 24);
+  const both = (s) => cache.read(s).filter((f) => f.gate.id === 14);
+  assert.deepEqual(
+    both(s).map((f) => [f.market.id, f.banner, f.active]),
+    [
+      [6, "Sheaf", true],
+      [24, "Heron", true],
+    ],
+  );
+  assert.equal(Math.abs(both(s)[0].angle - both(s)[1].angle), Math.PI);
+  assert.ok(step(s, { type: "banner", tick: s.tick, id: 24, banner: "Bad" }));
+  send("banner", 24, { banner: "Sun" });
+  send("weather", 14);
+  assert.ok(standards(s).every((f) => f.active));
+  send("weather", 14);
+  const saved = restore(JSON.stringify(s));
+  assert.equal(both(saved)[1].banner, "Sun");
+  assert.equal(standards(saved).length, 4);
+  assert.ok(standards(saved).every((f) => !f.active));
+  send("repair", 14);
+  wait(340);
+  assert.equal(step(saved, { type: "repair", tick: saved.tick, id: 14 }), "");
+  while (saved.tick < s.tick) step(saved);
+  assert.deepEqual(saved, restore(JSON.stringify(s)));
+  assert.ok(standards(saved).every((f) => f.active));
+  delete saved.sites[23].banner;
+  assert.equal(both(restore(JSON.stringify(saved)))[1].banner, "Sheaf");
+  saved.sites[23].banner = "Bad";
+  assert.throws(() => restore(JSON.stringify(saved)), /Invalid banner/);
+  console.log(
+    "Shared gate colors, common suspension, reload, repair replay and legacy banners passed",
+  );
+}

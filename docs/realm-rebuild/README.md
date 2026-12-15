@@ -272,6 +272,16 @@ A suspended charter stays with its building. Fix the missing condition and the e
 
 Run `node charter.mjs --shot --film` to start from a district grown from the ordinary opening orders, sign, follow a sale, breach a wall, reload, repair and check replay. Rebuild the gilded staff and swinging enamel scales with `blender -b -t 4 --python-exit-code 1 -P models/craft.py -- --charter-only`.
 
+### Ward banners
+
+[Watch both approaches and the repair](banners.webm) · [Sun](sun-ward-1280.jpg) · [Sheaf](sheaf-ward.jpg) · [After a breach](furled.jpg) · [Phone](sun-ward-390.jpg)
+
+Sign a market charter, then choose **Sheaf**, **Heron** or **Sun**. The seal on the market and the cloth on its gates change together. **Gate view** takes you to an entrance. Tap the banner names to see either approach to a shared gate. The market number distinguishes two stalls even if both choose the same pattern. In this close-up a perpendicular gatehouse may be cut away to show both piers.
+
+Each approach shows the market in the district you are entering. If several signed markets share a district, the one closest to that gate wins, then the lower site number. A suspended charter or river export rolls up the cloth. A breach along a shared border can suspend both districts. Repair the breach and restore the charter conditions to see the banners fly again. Old signed saves default to Sheaf.
+
+Run `node banners.mjs --shot --film` to change the eastern colors, breach the shared gate, reload and check all four approaches after repair. The test starts from two wards built with ordinary orders. Rebuild the standards with `blender -b -t 4 --python-exit-code 1 -P models/craft.py -- --banners-only`.
+
 ### Households
 
 [Four designs in daylight](cottages.jpg) · [The same street by lantern light](hearths.jpg)

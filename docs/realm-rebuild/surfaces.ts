@@ -55,7 +55,7 @@ const door = ["cottage", "loft", "gallery", "porch"].map((name, i) => ({
 }));
 export function finishes(name: string, data: DataView) {
   if (
-    !/^(survey[A-Za-z]+|worksRibs|worksRafters|gatebadge|gate|belfry|charterstaff|charterseal|leaf[012]|return[12]|wall[012]|cottage|loft|gallery|porch|tollhouse|hall|bakehouse|mill|depot|wood|quarry|watchwood|watchstone)$/.test(
+    !/^(survey[A-Za-z]+|worksRibs|worksRafters|banner[A-Za-z]+|gatebadge|gate|belfry|charterstaff|charterseal|leaf[012]|return[12]|wall[012]|cottage|loft|gallery|porch|tollhouse|hall|bakehouse|mill|depot|wood|quarry|watchwood|watchstone)$/.test(
       name,
     )
   )

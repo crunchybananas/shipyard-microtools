@@ -79,6 +79,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--banners-only" in sys.argv and not name.startswith("banner"):return
  if "--fallen-only" in sys.argv and name!="leaf0":return
  if "--survey-only" in sys.argv and not name.startswith("survey"):return
  if "--badge-only" in sys.argv and name not in ("gate","gatebadge"):return
@@ -115,7 +116,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('millhoist','depot','barnslider','belfry','gatebell','gate','gatebadge','wall0','wall1','wall2','leaf0','leaf1','leaf2','return1','return2') else .36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith(('works','banner')) or name in ('millhoist','depot','barnslider','belfry','gatebell','gate','gatebadge','wall0','wall1','wall2','leaf0','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with output_mesh(name,len(m.loop_triangles)) as out:
@@ -1510,6 +1511,8 @@ for side in [-1,1]:
     oval(0,4.083,z+side*.18,.151,.241,.069,0xfbc85b,10)
     oval(0,4.223,z+side*.19,.187,.091,.088,0xd78a30,11)
     beam((0,4.253,z+side*.194),(.081,4.369,z+side*.194),.046,.047,gold)
+# Leave clear air around the arch and give the silk on the piers priority.
+vs=[(x*.74,4.17+(y-4.036)*.74,z) for x,y,z in vs]
 bake("gatebadge",.005)
 if '--belfry-only' in sys.argv or not any(a.endswith("-only") for a in sys.argv):
     vs,fs,colors,palette=gateGallery
@@ -1666,4 +1669,8 @@ if full or "--hay-only" in sys.argv:
 
 if full or "--fallen-only" in sys.argv:
     path=root/"fallen.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--banners-only" in sys.argv:
+    path=root/"banners.py"
     exec(compile(path.read_text(),str(path),"exec"))

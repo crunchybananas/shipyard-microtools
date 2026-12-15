@@ -1,3 +1,4 @@
+import { heraldry, gateView } from "./banners.js";
 import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
 import { townView } from "./overview.js";
@@ -28,7 +29,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -583,6 +584,14 @@ $("traffic").onclick = () => {
     until = 0;
     watchSection();
 };
+let bannerMarket = 0;
+function faceStandard(flag) {
+    bannerMarket = flag.market.id;
+    selected = flag.gate.id;
+    traffic = false;
+    until = 0;
+    target = gateView(flag, cam.yaw);
+}
 function watchSection() {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !priorView)
@@ -597,6 +606,13 @@ function watchSection() {
             dist: 10,
         };
         return;
+    }
+    if (!traffic && h.kind === "gate") {
+        const flags = heraldry.read(s).filter((f) => f.gate === h);
+        const flag = flags.find((f) => f.market.id === bannerMarket) ??
+            flags.sort((a, b) => Math.cos(cam.yaw + b.angle) - Math.cos(cam.yaw + a.angle))[0];
+        if (flag)
+            return faceStandard(flag);
     }
     const shared = adjoining(s, h), both = traffic && shared;
     const yaw = both
@@ -631,6 +647,7 @@ $("laneView").onclick = () => {
     until = 0;
 };
 function clear() {
+    bannerMarket = 0;
     watching = undefined;
     rearView = false;
     lesson = undefined;
@@ -2984,6 +3001,23 @@ function ui(now) {
         $("hint").classList.add("access");
     }
     drawPins();
+    const flags = priorView && !traffic && h?.kind === "gate"
+        ? heraldry.read(s).filter((f) => f.gate === h)
+        : [];
+    $("colors").hidden = !flags.length;
+    flags.forEach((flag, i) => {
+        const b = $("face" + i);
+        const img = b.querySelector("img");
+        const pic = bannerIcons[banners.indexOf(flag.banner)];
+        if (img.src !== pic)
+            img.src = pic;
+        const text = b.querySelector("span"), label = flag.banner + " #" + flag.market.id + (flag.active ? "" : " · Furled");
+        if (text.textContent !== label)
+            text.textContent = label;
+        b.setAttribute("aria-pressed", String(Math.cos(cam.yaw + flag.angle) > 0.65));
+        b.onclick = () => faceStandard(flag);
+    });
+    $("face1").hidden = flags.length !== 2;
     hoists.show(s, !!priorView && h?.kind === "mill", now);
     let labelTop = 0;
     if (priorView && h) {
@@ -3005,6 +3039,8 @@ function ui(now) {
         frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
         if (h.kind === "mill" && target)
             target.dist = Math.max(9.8, (8.2 * innerHeight) / innerWidth, (4.45 * innerHeight) / available);
+        else if (flags.length && target)
+            target.dist = Math.max(10.45, (7.82 * innerHeight) / innerWidth, (5.93 * innerHeight) / available);
         else if (traffic && target) {
             const around = [h, ...(wards ?? []), ...(aroundSection ?? [])];
             const rotated = h.vertical && !wards;
@@ -3160,7 +3196,13 @@ function ui(now) {
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
 landscape();
-const { styles, stalls, crops, belfry, ...icons } = buildingIcons();
+const { styles, stalls, crops, belfry, bannerIcons, ...icons } = buildingIcons();
+charterBook.setBanners(bannerIcons, (id, banner) => bus.send({ type: "banner", id, banner, tick: s.tick }), (flag) => {
+    const previous = { ...cam };
+    clear();
+    priorView = previous;
+    faceStandard(flag);
+});
 let pinKey = "";
 function drawPins() {
     const key = layout && cam.pitch > 1
