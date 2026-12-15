@@ -61,6 +61,7 @@ def roof(x,y,z,w,h,d,color):
    for i in range(4):beam(at(i/4,k,.08),at((i+1)/4,k,.08),.15,.14,dark)
  beam((x,y+h+.14,z-d*.55),(x,y+h+.14,z+d*.55),.22,.22,dark)
 def bake(name,bevel=.022):
+ if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove'): return
@@ -810,3 +811,212 @@ for k in range(-3,4):
 lathe(0,.692,0,[(0,.139),(.19,.116),(.244,.058),(2.215,.036)],wood,8)
 lathe(0,2.83,0,[(0,.057),(.075,.101),(.163,.06),(.267,.008)],gold,8)
 bake('watchstone',.01)
+
+# The charter house. Coordinates relative to the counter, facing downstream.
+def sack(x,y,z,c):
+    form([(y,x,z,.21,.19),(y+.13,x,z,.276,.249),(y+.31,x-.025,z,.274,.245),
+          (y+.476,x-.049,z,.197,.19),(y+.52,x-.021,z,.092,.078),(y+.63,x,z,.141,.113)],c,11)
+    lathe(x-.021,y+.498,z,[(0,.115),(.054,.102)],wood)
+def crate(x,y,z):
+    for k in range(4):
+        board(x,y+k*.146,z,.668,.132,.657,tint(oak,.87+k*.073))
+    for side in [-1,1]:
+        for end in [-1,1]:
+            board(x+side*.303,y,z+end*.306,.099,.608,.101,wood)
+        beam((x-.24,y+.07,z+.349*side),(x+.24,y+.522,z+.349*side),.087,.044,ash)
+    for k in range(5):
+        board(x+(k-2)*.135,y+.584,z,.131,.044,.661,tint(ash,random.uniform(.82,1.1)))
+start()
+# Recessed timber office with a boarded rear and glazed window.
+for j in range(9):
+    board((j-4)*.46,.152,-.805,.455,.142,2.55,tint(wood,random.uniform(.86,1.19)))
+for k in range(18):
+    board((k-8.5)*.222,.23,-1.986,.213,2.521,.142,tint(0x92542f,random.uniform(.79,1.11)))
+for k in [-1,1]:
+    window(k*1.039,1.075,-1.845)
+    for j in range(9):
+        board(k*1.94,.27,-1.86+j*.28,.137,1.33,.274,tint(oak,random.uniform(.7,.98)))
+    board(k*1.94,1.58,-.74,.221,.113,2.53,wood)
+    for z in [-1.98,1.027]:
+        x=k*1.924
+        for j in range(2):limestone(x,.09+j*.294,z,.49-.068*j,.29,.487-.056*j)
+        board(x,.624,z,.22,2.29,.225,wood)
+        for y in [.68,2.42,2.73]:board(x,y,z,.286,.115,.291,iron)
+        beam((x,2.081,z),(1.183*k,2.8,z),.15,.172,oak)
+        beam((x,2.101,z),(x,2.828,z+(.72 if z<0 else -.72)),.123,.136,oak)
+    board(k*1.963,2.779,-.47,.263,.21,3.98,dark)
+    beam((k*1.93,2.903,1.296),(0,4.406,1.296),.142,.162,wood)
+    beam((k*1.47,2.894,1.234),(0,3.95,1.234),.119,.138,oak)
+    for j in range(3):
+        board(k*(j+1)*.415,2.939,1.084,.106,1.41-(j+1)*.299,.182,dark)
+    # Two narrow, swallow-tailed banners, dyed in the guild colors.
+    x=k*1.387
+    beam((x-.312,2.711,1.492),(x+.312,2.711,1.492),.056,.068,gold)
+    for j in range(9):
+        u=(j-4)*.054
+        base=1.936-abs(u)*.81
+        board(x+u,base,1.496+.021*cos(j*1.46),.054,2.725-base,.032,red if 0<j<8 else gold)
+    for sign in [-1,1]:
+        beam((x,2.117,1.551),(x+.158*sign,2.322,1.551),.05,.047,0xffce69)
+for z in [-1.98,1.083]:
+    board(0,2.724,z,4.336,.235,.266,wood)
+    board(0,2.775,z+.139,4.362,.05,.051,ash)
+    board(0,2.927,z,.181,1.46,.211,wood)
+roof(0,2.764,-.452,2.38,1.664,4.045,0x226777)
+for sign in [-1,1]:
+    beam((sign*2.476,2.93,1.666),(0,4.613,1.666),.145,.128,dark)
+    beam((sign*2.369,2.894,1.682),(0,4.519,1.682),.053,.149,gold)
+# A gold sheaf carved into a shield over the trade window.
+for j in range(13):
+    x=(j-6)*.062
+    y=2.49+.58*abs(x)
+    board(x,y,1.725,.063,3.626-y,.123,gold if j in [0,12] else 0x274758)
+board(0,3.588,1.744,.827,.072,.13,gold)
+for k in [-1,0,1]:
+    beam((0,2.76,1.811),(.187*k,3.216,1.811),.037,.043,gold)
+    for i in range(4):
+        oval(k*(.149+i*.023),3.154+.079*i,.0+1.817,.052,.072,.033,0xffcf64,7)
+# Counter, iron-strapped drawers, ledger, pen and coin trays.
+for k in range(14):
+    x=(k-6.5)*.224
+    board(x,.087,0,.217,1.018,.497,tint(0x9b572c,random.uniform(.79,1.16)))
+for k in [-1,1]:
+    board(0,.241,k*.268,3.306,.129,.096,dark)
+    for x in [-1.449,-.616,.616,1.449]:
+        board(x,.264,k*.303,.112,.81,.058,iron)
+        for y in [.369,.933]:oval(x,y,k*.344,.028,.027,.027,gold,6)
+board(0,1.05,0,3.589,.156,.813,wood)
+board(0,1.167,.408,3.61,.034,.035,gold)
+for k in [-1,1]:
+    board(.531+k*.155,1.211,.034,.302,.046,.414,red)
+    board(.531+k*.149,1.255,.034,.286,.024,.38,cream)
+    for i in range(6):board(.531+k*.151,1.279,-.091+i*.041,.181,.009,.009,wood)
+lathe(.979,1.207,-.073,[(0,.083),(.088,.078),(.121,.049)],0x24425c)
+beam((.979,1.26,-.073),(1.116,1.652,-.121),.015,.017,cream)
+for i in range(6):
+    beam((1.042+i*.011,1.451+i*.034,-.104),(1.128+i*.006,1.561+i*.027,-.107),.041,.014,cream)
+for j in range(4):
+    lathe(1.302+.095*(j%2),1.209,.12+.137*(j//2),[(0,.055),(.038*j+.035,.054)],gold,10)
+barrel(-1.356,.151,.882)
+sack(-.847,.141,.821,0xc99355)
+crate(1.202,.147,.829)
+sack(1.292,.774,.862,0xd5ab76)
+crate(-1.334,.262,-1.312)
+crate(1.342,.261,-.987)
+# Scale pedestal and suspended balance. Moving arm and pans are separate parts.
+lathe(-.942,1.211,.093,[(0,.18),(.041,.193),(.074,.088),(.13,.042),(.762,.029),(.83,.062),(.888,.009)],gold,11)
+# Shallow fan of cobbles set flush with the end of the deck.
+for j in range(10):
+    n=9 if j%2 else 8
+    w=3.88/n
+    for i in range(n):
+        x=(i-(n-1)*.5)*w
+        limestone(x,.084,.077+.312*j,w-.016,.112,.306,random.choice([0x92816e,0xaf9c83,0x998c7b,0x968875]))
+board(0,.137,1.49,3.89,.049,3.114,0x66594c)
+bake("tollhouse",.008)
+
+start()
+lathe(0,0,0,[(0,.053),(.028,.089),(.062,.151),(.081,.164),(.091,.172)],gold,12)
+for i in range(3):
+    a=2*pi*i/3
+    beam((.16*sin(a),.081,.16*cos(a)),(0,.415,0),.012,.012,iron)
+bake("weighpan",.002)
+
+# Purse of the returning courier, tied at the waist with a brass seal.
+start()
+form([(y,.196,.177,r,r*.79) for y,r in [(.555,.043),(.592,.097),(.689,.119),(.74,.084),(.78,.054),(.843,.082)]],0x8b4727,11)
+for i in range(2):lathe(.196,.764+.021*i,.177,[(0,.072),(.018,.069)],gold,11)
+for k in [-1,1]:
+    cord([(.19,.787,.215),(.195+k*.06,.748,.259),(.168+k*.046,.667,.276)],.013,cream)
+oval(.19,.679,.274,.052,.053,.017,gold,10)
+oval(.19,.679,.291,.029,.034,.011,0xe34d22,8)
+bake("purse",.002)
+
+# Charter clerk in a plum tunic and reading spectacles.
+start()
+tunic(1,0x673153,0xd4976c)
+portrait(1,0xd4976c,0xb4a291)
+for k in [-1,1]:
+    for j in range(12):
+        a=j*pi/6
+        def lens(t):
+            return (k*.068+.054*sin(t),1.322+.042*cos(t),.189)
+        beam(lens(a),lens(a+pi/6),.007,.008,gold)
+    beam((.118*k,1.33,.184),(.178*k,1.339,.019),.009,.008,iron)
+beam((-.021,1.326,.19),(.021,1.326,.19),.008,.008,gold)
+bake("tollkeeper",0)
+
+# Charter bridge at local origin (0, 0, -21). Match the courier path in deck().
+def camber(z):
+    t=(11-z)/22
+    return .18*t+1.18*sin(t*pi)
+start()
+for i in range(55):
+    z=10.8-i*.4
+    w=random.uniform(3.35,3.469)
+    h=camber(z)
+    # Taper individual boards at the ends with bevels and narrow caulk joints.
+    plank_start=len(vs)
+    board(0,h-.18,z,w,.179,.387,tint(0xa67141,random.uniform(.76,1.167)))
+    for side in [-1,1]:
+        if i%2==0:
+            lathe(side*1.073,h-.018,z,[(0,.047),(.033,.038)],iron,6)
+        if i%3==0:
+            board(side*.773,h-.004,z+.14,.453,.007,.009,0x814625)
+    for j in range(plank_start,len(vs)):
+        px,py,pz=vs[j]
+        vs[j]=(px,py+camber(pz)-h,pz)
+# Corded outer beams, turned posts, lattice braces, brass mounting plates.
+for k in [-1,1]:
+    x=k*1.41
+    for j in range(12):
+        z=11-j*2
+        h=camber(z)
+        board(x,h-.36,z,.211,1.504,.218,wood)
+        for y in [-.021,.923]:board(x,h+y,z,.242,.093,.254,iron)
+        board(x,h+1.11,z,.263,.083,.27,0xbd8740)
+        if j%2:
+            lathe(x,h+1.189,z,[(0,.147),(.076,.126),(.17,.038)],0x266061,8)
+            oval(x,h+1.378,z,.042,.056,.042,gold,7)
+        if j==11:continue
+        def at(u,y,dx=0):
+            return (x+k*dx,camber(z-u)+y,z-u)
+        for y,w,d,col in [(-.278,.22,.25,dark),(-.231,.091,.272,oak),(.219,.099,.122,wood),(.999,.115,.131,oak),(1.083,.052,.152,ash)]:
+            beam(at(0,y),at(2,y),w,d,col)
+        for rise in [-1,1]:
+            beam(at(.11,.609+.356*rise,rise*.043),at(1.89,.609-.356*rise,rise*.043),.076,.081,wood)
+        for m in [0,1]:
+            y=.255+m*.715
+            for u in [.097,1.903]:
+                beam(at(u,y,.089),at(u,y,.14),.062,.061,0xe09747)
+        # Joinery below the bridge follows the crown of each span.
+        beam(at(0 if j%2==0 else 2,-1.293),at(2 if j%2==0 else 0,-.317),.177,.179,wood)
+        beam(at(0 if j%2==0 else 2,-.984,.021),at(1,-.298,.021),.098,.125,ash)
+    for j in range(6):
+        z=11-4*j
+        h=camber(z)
+        board(x+k*.163,h-.354,z,.106,.51,.527,iron)
+        for f in [-1,1]:
+            oval(x+k*.235,h-.208,z+f*.166,.067,.078,.078,0xce9841,7)
+bake("span",.008)
+start()
+for j in range(8):
+    y=-.477-j*.282
+    w=.726+j*.042
+    if j%2:
+        for k in [-1,1]:limestone(0,y,.228*k,w,.276,.448)
+    else:limestone(0,y,0,w,.278,.919)
+    if j in [1,6]:limestone(0,y-.011,0,w+.093,.109,1.034,0x786858)
+limestone(0,-.469,0,.903,.216,1.149,0xbda990)
+bake("pier",.011)
+start()
+lathe(0,1.159,0,[(0,.144),(.083,.127),(.121,.074),(.268,.071),(.326,.187),(.39,.198)],dark,8)
+lathe(0,1.538,0,[(0,.171),(.038,.199),(.059,.169)],gold,8)
+lathe(0,1.59,0,[(0,.137),(.359,.173)],0xffbb55,8)
+for i in range(8):
+    a=i*pi/4
+    beam(facet(a,.14,1.58),facet(a,.18,1.957),.022,.022,iron)
+lathe(0,1.949,0,[(0,.238),(.041,.247),(.061,.231)],gold,8)
+lathe(0,2.001,0,[(0,.278),(.064,.198),(.129,.109),(.202,.047)],0x246468,8)
+oval(0,2.225,0,.046,.061,.046,gold,8)
+bake("lampstand",.004)

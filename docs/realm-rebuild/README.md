@@ -33,6 +33,8 @@ Build a **Yard** near future projects. A harvester cuts three bundles from the g
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
+The clerk weighs one load at a time. The next courier waits one metre from the counter. The oldest waiting load goes first, with worker ID breaking ties. During the 36-tick exchange the basket moves onto the counter and the balance tilts. Removing a market before payment sends the grain back to the mill. Removing it after payment sends the purse back instead. Both the queue and the exchange timer survive a save. Outbound and returning couriers take opposite sides of the bridge visually. They share a single navigation path.
+
 ## Quarry and masonry
 
 Build a **Quarry** and watch the treadwheel turn as a worker cuts a block. Each load adds one stone when it reaches the mill. Crews aim to keep eight free blocks in stock. Select a completed wall or gate and choose **Masonry · 1 stone** to reserve one block. A mason collects it, carries it to the section and builds up the new stone courses. The old passage stays open or closed during construction. A finished gate keeps its setting.
@@ -67,7 +69,7 @@ Run `node districts.mjs` to build all 420 possible rectangular enclosures and wa
 
 ## Following villagers
 
-Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
+Select a project to see the route of its assigned worker. Tap the worker count to see everyone’s job and coat color. Choose **Follow** or tap a villager at close range to track that person. A ring marks their feet and their current route remains visible. **Next worker** cycles through the crew. Pan to move freely and choose **Follow** to recenter. **Back** leaves the worker view. The crew list is available from the start. Priority controls require a connected guildhall.
 
 Scroll or pinch closer while following to see a villager carry a load. Orbit with right-drag or two fingers. A partial cutaway keeps most of the tracked figure visible behind structures. The three base outfits use individual coat, hair and complexion colors for the sixteen villagers. Their portraits come from the same meshes used on the map.
 
@@ -116,11 +118,17 @@ Choose **Bridge** to see the road to the toll station. The river now mirrors the
 
 Run `node river.mjs --shot` for the four 1080p views in Chrome with browser frame timing and WebGL error checks. The test opens the bridge using the on-screen control, then switches to a low fixed view for the three lighting conditions. The geometry tests in `npm test` sample the wet riverbed independently to check the water strip and the reflection bounds across 576 camera and aspect combinations.
 
+The detailed deck follows the same camber as courier feet. At close zoom the camera follows that height. Pulling back raises the viewpoint above the river. The shadow map shifts north with the camera, so distant parts of the village may lose shadows when viewing the crossing. Use `blender -b -t 4 -P models/craft.py -- --crossing-only` to regenerate the bridge, clerk, counter and trade props.
+
 ## Measuring a full town
 
 With the server on port 8743, Chrome installed and dependencies available, run `node benchmark.mjs`. The test uses an isolated browser profile at 1920 × 1080. It measures animation frame intervals at the opening, during perimeter construction and in a 16-worker settlement with 40 structures at 6× speed. It then closes the gate, applies two storms to a wall, saves, reloads and orders repair. It checks actual route availability at all five stages. Frame intervals measure browser callbacks and include display pacing. Add `--night` to repeat under fixed night lighting. Add `--night --shots` to refresh the two lighting screenshots after the repair test.
 
 ## Recorded evidence
+
+[Trading across the river](toll.webm) follows Brynne and Petra on the route from three markets. The clip starts from a simulated save as the first courier reaches the bridge. The test uses the roster and camera controls, waits for all three deliveries, then checks each market earned seven crowns. Run `node toll.mjs --film --shot` in Chrome with the local server running. Omit both flags for a test without recording.
+
+[Crossing the bridge](convoy.jpg) · [At the counter](exchange.jpg) · [Waiting for the scales](queue.jpg) · [Returning with payment](homeward.jpg)
 
 [First harvest](harvest.webm) follows Brynne from the roster through timber collection, croft construction, ripening wheat and her first basket of grain. Run `node harvest.mjs --film --shot` for the recording and close-ups. The test checks that the mill gains three grain. Use `node harvest.mjs` for a check without updating the evidence.
 

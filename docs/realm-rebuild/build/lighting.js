@@ -1,4 +1,4 @@
-import { complete } from "./sim.js";
+import { toll, complete } from "./sim.js";
 import { deck } from "./terrain.js";
 // One game minute per second at normal speed, matching the guild clock.
 export const localTick = (tick) => (tick + 11100) % 28800;
@@ -42,6 +42,15 @@ export function lamps(s) {
                 angle: 0,
                 hanging: false,
             });
+    for (const side of [-1, 1])
+        lights.push({
+            x: toll.x + side * 1.924,
+            z: toll.z + 0.403,
+            y: 2.074,
+            radius: 3.09,
+            angle: 0,
+            hanging: true,
+        });
     for (const h of s.sites) {
         if (!complete(h) && !h.repair)
             continue;

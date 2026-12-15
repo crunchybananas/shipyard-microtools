@@ -1,8 +1,12 @@
-import { complete, edge, type State, type Point } from "./sim.js";
+import { toll, complete, edge, type State, type Point } from "./sim.js";
 
 // Keep rendering offsets out of path costs, gate occupancy and snapshots.
 export function room(s: State, x: number, z: number) {
-  if (z < -10) return Math.abs(x + 16) < 1.08 && z >= -34.8;
+  if (z < -10)
+    return (
+      Math.abs(x - toll.x) < (z < toll.z + 0.55 ? 0.48 : 1.08) &&
+      z >= toll.z - 0.19
+    );
   if (Math.abs(x) > 22.4 || z > 22.4) return false;
   for (const h of s.sites) {
     if (!complete(h) && !h.repair && !h.work) continue;
@@ -32,9 +36,16 @@ for (let ring = 1; ring <= 3; ring++) {
 }
 export function standing(s: State) {
   const placed: Point[] = [];
+  const line = s.workers
+    .filter((w) => w.phase === "Waiting for scales")
+    .sort((a, b) => b.time - a.time || a.id - b.id);
   for (const w of s.workers) {
-    const x = w.x / 5,
-      z = w.z / 5;
+    const lane = Math.max(
+      0,
+      Math.min(1, (-w.z / 5 - 10) * 0.5, w.z / 5 - toll.z),
+    );
+    const x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39),
+      z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
     let best = { x, z },
       clearance = 0;
     for (const delta of slots) {

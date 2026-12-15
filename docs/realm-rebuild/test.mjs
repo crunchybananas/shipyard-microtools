@@ -1198,3 +1198,85 @@ import { channel, riverWindow, waterLevel } from "./build/terrain.js";
     clipped,
   );
 }
+
+import { focusHeight, deck as bridgeDeck } from "./build/terrain.js";
+{
+  assert.equal(focusHeight(-16, -34, 6.8), bridgeDeck(-34));
+  assert.equal(focusHeight(-16, -21, 6.8), bridgeDeck(-21));
+  assert.equal(focusHeight(-16, -29, 32), 3);
+  const s = initial();
+  const send = (s, type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  send(s, "build", {
+    plans: [
+      [-12, -6],
+      [-12, 0],
+      [0, -6],
+    ].map(([x, z]) => ({ x, z, kind: "market", vertical: false })),
+  });
+  const at = (w) => w.phase === "At the tollhouse";
+  const waiting = (w) => w.phase === "Waiting for scales";
+  const copy = (s) => restore(JSON.stringify(s));
+  let queued;
+  const paid = [];
+  for (let i = 0; i < 800; i++) {
+    const h = s.sites.find(
+      (h) => h.kind === "market" && complete(h) && !h.exporting,
+    );
+    if (h) send(s, "tradeRoute", { id: h.id });
+    else step(s);
+    const served = s.workers.filter(at);
+    assert.ok(served.length <= 1);
+    if (served.length && served[0].time === 0) paid.push(served[0].job);
+    if (!queued && served.length && s.workers.some(waiting)) queued = copy(s);
+    if (s.coins === 21) break;
+  }
+  assert.deepEqual(paid, [3, 4, 5]);
+  assert.equal(s.coins, 21);
+  assert.ok(queued);
+  let replay = copy(queued);
+  while (replay.tick < s.tick) {
+    step(replay);
+    replay = copy(replay);
+  }
+  assert.deepEqual(replay, s);
+  for (const cancel of [at, waiting]) {
+    const world = copy(queued);
+    send(world, "remove", { id: world.workers.find(cancel).job });
+    for (let n = 0; n < 900 && world.coins < 14; n++) step(world);
+    assert.equal(world.coins, 14);
+    assert.equal(
+      world.grain +
+        world.workers.reduce(
+          (a, w) => a + w.cargo + Number(!!w.payment) * 2,
+          0,
+        ),
+      4,
+    );
+    assert.ok(world.workers.every((w) => !waiting(w)));
+  }
+  // Three arrivals on the same tick use stable worker IDs as the tie breaker.
+  const sameTick = copy(queued);
+  for (const w of sameTick.workers)
+    Object.assign(w, {
+      phase: "Crossing river",
+      x: -80,
+      z: -165,
+      cargo: 2,
+      time: 0,
+      payment: 0,
+      path: [],
+      revision: -1,
+    });
+  const order = [];
+  for (let i = 0; i < 130; i++) {
+    step(sameTick);
+    const served = sameTick.workers.filter(at);
+    assert.ok(served.length <= 1);
+    if (served.length && !served[0].time) order.push(served[0].id);
+  }
+  assert.deepEqual(order, [1, 2, 3]);
+  console.log(
+    "Toll queue, tie break, mid-exchange replay, active and waiting cancellation and deck focus passed",
+  );
+}

@@ -660,6 +660,28 @@ function dispatch(s: State) {
     if (h) take(s, w, h);
   }
 }
+// The final metre belongs to one courier from approach through payment.
+// Grant it before movement so simultaneous arrivals cannot both claim it.
+function admitCourier(s: State) {
+  const end = 5 * (toll.z + 1);
+  const queue = s.workers.filter(
+    (w) =>
+      w.phase === "Waiting for scales" ||
+      (w.phase === "Crossing river" && w.z === end),
+  );
+  if (!queue.length) return;
+  const busy = s.workers.some(
+    (w) =>
+      w.phase === "At the tollhouse" ||
+      (w.phase === "Crossing river" && w.z < end),
+  );
+  queue.sort((a, b) => b.time - a.time || a.id - b.id);
+  for (const w of queue) {
+    const next =
+      !busy && w === queue[0] ? "Crossing river" : "Waiting for scales";
+    if (w.phase !== next) phase(w, next);
+  }
+}
 function update(s: State, w: Worker) {
   if (w.phase === "Returning") {
     // A cancelled trip can end between two nodes. Retreat to the nearest node.
@@ -825,6 +847,9 @@ function update(s: State, w: Worker) {
         } else phase(w, h.exporting ? "Crossing river" : "Trading");
       }
       break;
+    case "Waiting for scales":
+      w.time++;
+      break;
     case "Crossing river":
       if (walk(s, w, [toll])) phase(w, "At the tollhouse");
       break;
@@ -968,6 +993,7 @@ export function step(s: State, c?: Order) {
   const error = c ? command(s, c) : "";
   s.tick++;
   dispatch(s);
+  admitCourier(s);
   for (const w of s.workers) update(s, w);
   if (s.tick % 200 === 0) {
     if (s.grain >= 4 && s.workers.length < capacity(s)) {

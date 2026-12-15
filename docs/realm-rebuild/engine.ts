@@ -1,4 +1,4 @@
-import { deck, riverWindow, waterLevel } from "./terrain.js";
+import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
 import { edge, paved, type State, type Point } from "./sim.js";
 import { height } from "./terrain.js";
@@ -26,10 +26,11 @@ uniform highp sampler2D paths;
 vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
 uniform highp int floraKind;
 uniform vec3 L,weather;
+uniform vec2 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
  vec3 r=normalize(cross(L,vec3(0,1,0)));
- return vec3(dot(p,r),dot(p,cross(r,L)),-dot(p,L))/vec3(32,32,80);
+ return vec3(dot(p,r)-shadowOrigin.x,dot(p,cross(r,L))-shadowOrigin.y,-dot(p,L))/vec3(32,32,80);
 }
 `;
 const program = gl.createProgram()!;
@@ -426,8 +427,7 @@ function basis(
     eye = sub([x, level, z], F.map((v) => v * dist) as V);
   eye[1] += Math.max(
     0,
-    Math.min(3, (-z - 14) * 0.25),
-    height(x, z),
+    focusHeight(x, z, dist),
     height(eye[0], eye[2]) + 1.6 - eye[1],
   );
   return { R, U, F, eye };
@@ -702,6 +702,18 @@ export function render(
   else gl.uniform4f(loc("watching"), 0, 0, 0, 0);
   const { day, dusk, night, dir } = daylight(state.tick, look);
   gl.uniform3fv(loc("L"), dir);
+  // Move the shadow map to the crossing for close views. Snap its origin
+  // in light space to keep individual roof tiles stable during a pan.
+  const sun = dir as V;
+  const side = unit(cross(sun, [0, 1, 0]));
+  const toward = Math.max(0, Math.min(1, (-cam.z - 10) / 17));
+  const snapLight = (axis: V) =>
+    Math.round((axis[0] * -14 + axis[2] * -23) * toward * 32) / 32;
+  gl.uniform2f(
+    loc("shadowOrigin"),
+    snapLight(side),
+    snapLight(cross(side, sun)),
+  );
   gl.uniform3f(loc("weather"), day, dusk, night);
   updateLights(state, day < 1, people);
   uploadPaths(state);

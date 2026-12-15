@@ -4,7 +4,7 @@ import { features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { height, deck, channel } from "./terrain.js";
 import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { edge, reachable, complete, duration, } from "./sim.js";
+import { toll, edge, reachable, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -115,47 +115,10 @@ export function landscape() {
     }
     for (const patch of planting())
         flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground));
-    // The charter crossing. Each timber follows the camber of the deck.
     const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];
-    const patina = 0x276869, brass = 0xe6ab48;
-    const plank = (x, z, h) => [x, deck(z) + h, z];
-    for (let i = 0; i < 55; i++) {
-        const z = -10 - i * 0.4;
-        const a = deck(z), b = deck(z - 0.4);
-        beam([-17.62 - rand() * 0.075, (a + b) / 2 - 0.091, z - 0.2], [-14.38 + rand() * 0.075, (a + b) / 2 - 0.091, z - 0.2], 0.18, choose([0x99623a, 0xaf7847, 0xa9764b, 0x865637]), 0.395);
-        for (const side of [-1, 1]) {
-            const x = -16 + 1.41 * side;
-            beam(plank(x, z, -0.24), plank(x, z - 0.4, -0.24), 0.24, dark);
-            for (const h of [0.46, 1.02])
-                beam(plank(x, z, h), plank(x, z - 0.4, h), 0.104, h > 0.6 ? oak : wood);
-            if (i % 5 === 0) {
-                beam(plank(x, z, 0.27), plank(x, z - 2, 0.99), 0.084, wood);
-                beam(plank(x, z, 0.99), plank(x, z - 2, 0.27), 0.084, wood);
-                beam(plank(x, z, -0.18), plank(x, z, 1.16), 0.195, wood);
-                box(x, a + 1.14, z, 0.283, 0.082, 0.283, brass);
-            }
-        }
-    }
-    for (const side of [-1, 1]) {
-        const x = -16 + 1.41 * side;
-        beam(plank(x, -32, -0.18), plank(x, -32, 1.16), 0.195, wood);
-        for (const z of [-10, -14, -18, -22, -26, -30]) {
-            const y = deck(z);
-            for (let n = 0; n < 6; n++)
-                box(x, y - 0.44 - n * 0.29, z, 0.62 + n * 0.046, 0.285, 0.77, choose(rock));
-            for (const k of [-1, 1]) {
-                if (z === -10 && k === 1)
-                    continue;
-                beam(plank(x, z, -1.24), plank(x, z + 2 * k, -0.24), 0.172, wood);
-            }
-            beam(plank(x, z, 1.1), plank(x, z, 1.54), 0.105, dark);
-            box(x, y + 1.55, z, 0.24, 0.39, 0.24, 0x1ffb95c);
-            for (const k of [-1, 1])
-                for (const l of [-1, 1])
-                    box(x + k * 0.134, y + 1.49, z + l * 0.134, 0.036, 0.51, 0.036, dark);
-            cone(x, y + 1.94, z, 0.32, 0.24, patina, 4, 0.052);
-        }
-    }
+    // Keep these downstream cliff and gravel seeds independent of baked bridge parts.
+    for (let i = 0; i < 55 * 3 + 12 * 6; i++)
+        rand();
     // Curved blocks laid in staggered courses, with tapered base and corbels.
     for (const x of [-21, -11]) {
         const z = -34, h = x === -21 ? 9 : 6;
@@ -221,20 +184,6 @@ export function landscape() {
             tri([x, h + 8.36, z], [x + 2.18, h + 7.98, z], [x, h + 7.47, z], red);
         }
     }
-    // A covered weighing station at the far end.
-    for (const i of [-1, 1])
-        for (const j of [-1, 1])
-            box(-16 + i * 1.86, 0.11, -35 + j * 0.86, 0.2, 3, 0.2, wood);
-    for (const k of [-1, 1])
-        for (let j = 0; j < 7; j++) {
-            const z = -35 + k * 0.209 * j;
-            beam([-18.37, 4.24 - j * 0.174, z], [-13.63, 4.24 - j * 0.174, z], 0.15, j % 2 ? patina : 0x286364, 0.253);
-        }
-    for (let j = 0; j < 14; j++)
-        box(-17.5 + j * 0.23, 0.15, -35.55, 0.225, 1.22, 0.16, oak);
-    box(-16, 1.33, -35.52, 3.74, 0.17, 0.71, dark);
-    for (const x of [-17, -15])
-        cone(x, 1.48, -35.53, 0.24, 0.25, brass, 12, 0.19);
     // Gravel bars with broken rims and ochre rushes on the sheltered banks.
     for (let i = 0; i < 210; i++) {
         const x = rand() * 108 - 54;
@@ -441,6 +390,13 @@ const models = [
     "grove",
     "bundle",
     "basket",
+    "span",
+    "pier",
+    "lampstand",
+    "tollhouse",
+    "tollkeeper",
+    "weighpan",
+    "purse",
     "wheat",
     "market",
     "hall",
@@ -1127,6 +1083,56 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             limit: 500,
         });
     }
+    const visitor = s.workers.find((w) => w.phase === "At the tollhouse");
+    const order = visitor ? (visitor.time + subtick) / 36 : 0;
+    const weigh = Math.sin(Math.PI * order);
+    const tilt = 0.119 * weigh * Math.sin(order * Math.PI * 3);
+    const officeZ = toll.z - 1;
+    model("span", toll.x, -21);
+    for (const side of [-1, 1])
+        for (let z = -10; z >= -30; z -= 4)
+            for (const name of ["pier", "lampstand"])
+                instances.push({
+                    mesh: kit.get(name),
+                    x: toll.x + side * 1.41,
+                    z,
+                    angle: 0,
+                    lift: deck(z),
+                    limit: 500,
+                });
+    model("tollhouse", toll.x, officeZ);
+    const scaleX = toll.x - 0.942, scaleZ = officeZ + 0.093;
+    beam([scaleX - 0.386, 1.94 - tilt, scaleZ], [scaleX + 0.386, 1.94 + tilt, scaleZ], 0.031, 0xc98530);
+    for (const k of [-1, 1]) {
+        instances.push({
+            mesh: kit.get("weighpan"),
+            x: scaleX + 0.37 * k,
+            z: scaleZ,
+            angle: 0,
+            lift: 1.525 + tilt * k,
+            limit: 500,
+        });
+    }
+    const clerkX = toll.x + 0.078;
+    for (const [name, x, swing, pivot, hinge, bend] of [
+        ["tollkeeper", 0, 0, 0, 0, 0],
+        ["arm", -0.251, -1.11 - 0.31 * weigh, 0.998, 0.786, -0.542 - 0.38 * weigh],
+        ["mirror", 0.251, -1.27 + 0.066 * Math.sin(t * 2), 0.998, 0.786, -0.681],
+        ["leg", -0.12, 0, 0, 0, 0],
+        ["leg", 0.12, 0, 0, 0, 0],
+    ])
+        instances.push({
+            mesh: kit.get(name),
+            x: clerkX + x,
+            z: officeZ - 0.669,
+            angle: 0,
+            lift: 0.294,
+            swing,
+            pivot,
+            hinge,
+            bend,
+            limit: 500,
+        });
     for (const light of lamps(s))
         if (light.hanging)
             instances.push({
@@ -1382,11 +1388,15 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Building" ||
             w.phase === "Gathering timber";
         const goal = w.path[0] ??
-            (w.phase === "Gathering timber"
-                ? { x: -6, z: -6 }
-                : s.sites.find((h) => h.id === (w.source || w.job)));
+            (w.phase === "At the tollhouse" || w.phase === "Waiting for scales"
+                ? { x: toll.x, z: officeZ }
+                : w.phase === "Gathering timber"
+                    ? { x: -6, z: -6 }
+                    : s.sites.find((h) => h.id === (w.source || w.job)));
         const last = faces.get(w.id) ?? 0;
-        const target = goal ? Math.atan2(x - goal.x, goal.z - z) : last;
+        const target = goal
+            ? Math.atan2((w.path.length ? w.x / 5 : x) - goal.x, goal.z - (w.path.length ? w.z / 5 : z))
+            : last;
         const angle = last +
             0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
         faces.set(w.id, angle);
@@ -1429,13 +1439,15 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         }
         part("person" + (w.id - 1), 0, 0, 0);
         const stroke = Math.sin((s.tick + subtick) * 0.47);
+        const handoff = w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
+        const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
         const push = carry || w.cargo || w.stone;
         const sa = -0.81 + 0.44 * stroke, ea = -0.62 + 0.17 * stroke;
         for (const i of [-1, 1]) {
             const leg = i === 1 ? pose.right : pose.left;
             part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
             const active = (work || reap) && i === 1;
-            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, push ? -0.79 : active ? sa : leg.z * 1.32 + 0.08, 0.786, push ? -0.76 : active ? ea : -0.32 - 0.11 * gait.pace);
+            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, push ? -0.79 - 0.64 * reach : active ? sa : leg.z * 1.32 + 0.08, 0.786, push ? -0.76 - 0.19 * reach : active ? ea : -0.32 - 0.11 * gait.pace);
         }
         if (lit) {
             const [u, v, k] = at(-0.263, 0.53, 0.178);
@@ -1444,15 +1456,28 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             cone(u, v - 0.026, k, 0.043, 0.036, wood, 6, 0.081);
             cone(u, v + 0.134, k, 0.092, 0.057, dark, 6, 0.04);
         }
-        if (w.payment) {
-            const pouch = at(0.18, 0.75, 0.19);
-            cone(...pouch, 0.124, 0.16, oak, 8, 0.11);
-            cone(pouch[0], pouch[1] + 0.16, pouch[2], 0.14, 0.086, 0xffcc60, 8, 0.048);
-        }
+        if (w.payment)
+            part("purse", 0, 0, 0);
         if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
             part("cutstone", 0, 0, 0);
-        if (w.cargo)
-            part("basket", 0, 0, 0);
+        if (w.cargo) {
+            if (handoff) {
+                const [u, y, v] = at(0, 0.71, 0.41);
+                instances.push({
+                    mesh: kit.get("basket"),
+                    x: u + (toll.x - 0.181 - u) * handoff,
+                    z: v + (officeZ + 0.087 - v) * handoff - 0.41,
+                    angle: 0,
+                    lift: y -
+                        0.71 +
+                        (1.209 - y) * handoff +
+                        0.086 * Math.sin(Math.PI * handoff),
+                    limit: 500,
+                });
+            }
+            else
+                part("basket", 0, 0, 0);
+        }
         if (carry) {
             const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;
             if (n > 0)
@@ -1478,7 +1503,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 focus: w.id === follow,
             });
         }
-        if (!follow || w.id === follow)
+        if (w.id === follow || (!follow && selected && selected === w.job))
             for (const p of w.path) {
                 cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
                 cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
