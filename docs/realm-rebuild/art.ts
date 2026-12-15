@@ -474,6 +474,8 @@ const models = [
   "doveR",
   ...booths,
   "marketstaff",
+  "charterstaff",
+  "charterseal",
   "factor",
   "bakehouse",
   "breadtray",
@@ -1861,6 +1863,21 @@ export function animate(
       }
     }
     if (kind === "market" && complete(h)) {
+      if (h.charter !== undefined) {
+        const mast = yardPoint(h, 1.83, 0.01);
+        model("charterstaff", mast.x, mast.z, angle);
+        const breeze =
+          0.041 * Math.sin(2.45 * t + h.id) + 0.028 * Math.sin(4.61 * t + x);
+        instances.push({
+          mesh: kit.get("charterseal")!,
+          x: mast.x,
+          z: mast.z,
+          angle,
+          limit: 500,
+          pivot: 6.31,
+          swing: breeze,
+        });
+      }
       const sale = exchange(s, h, subtick);
       if (sale) {
         const { merchant: m, basket: b, carrier } = sale;

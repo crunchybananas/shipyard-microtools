@@ -32,7 +32,10 @@ export type Trip = NonNullable<ReturnType<typeof delivery>>;
 export function outcome(s: State, t: Trip) {
   const market = s.sites.find((h) => h.id === t.market);
   if (!market) return "lost";
-  if (market.output === t.output + 3 && market.receipt !== undefined)
+  if (
+    market.output === t.output + (market.premium ? 4 : 3) &&
+    market.receipt !== undefined
+  )
     return "paid";
   const w = s.workers.find((w) => w.id === t.worker);
   return w?.job === t.market &&

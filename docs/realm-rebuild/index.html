@@ -329,6 +329,7 @@
     #remove {
       color: #ffb395;
     }
+    #charterBook,
     #staffBook,
     #grainBook,
     :is(#wallBook, #accessBook),
@@ -420,10 +421,35 @@
       }
     }
     :is(#wallBook, #accessBook)::backdrop,
+    #charterBook::backdrop,
     #staffBook::backdrop,
     #grainBook::backdrop,
     #roster::backdrop {
       background: #0c202577;
+    }
+    #charterBook{max-height:94dvh;padding:14px;width:min(94vw,520px)}
+    #charterBook h2{font:24px Georgia;color:#ffdfa3;margin:0 0 8px}
+    #charterBook select{width:100%;background:#254744;color:#ffedd1;font:600 14px system-ui;border:1px solid var(--rim);padding:6px;min-height:40px;border-radius:6px}
+    #charterBook section{display:grid;grid-template-columns:1fr 1.11fr;gap:10px;align-items:center}
+    #charterBook svg{display:block;border-radius:8px;background:#0e2224;width:100%}
+    #charterBook small{text-transform:none;letter-spacing:0;font:12px system-ui;display:block;margin-top:6px;line-height:1.35;color:#e0dec6}
+    #charterBook p{font:14px/1.4 system-ui;margin:8px 0}
+    #charterBook menu{margin:0;padding:0}
+    #charterBook menu button{display:block;width:100%;text-align:left;padding:6px;color:#ffbb84;background:transparent;border-width:0 0 1px;border-radius:0}
+    #charterBook menu button.met{color:#a4f1ce}
+    #charterBook menu button:disabled{cursor:default;opacity:1}
+    #charterBook form{display:flex;gap:6px;margin-top:10px}
+    #charterBook form button{flex:1;padding:6px}
+    #paveCharter{color:#9de6cb}
+    #signCharter{color:#17302c;background:#ffdb91}
+    #charterFunds{float:right;color:var(--brass);font:600 13px system-ui}
+    #charterCrew{color:#f2cf88}
+    @media(max-width:435px){
+      #charterBook{padding:10px}
+      #charterBook section{grid-template-columns:minmax(100px,.7fr) 1fr;gap:5px}
+      #charterBook h2{font-size:21px}
+      #charterBook menu button{font-size:12px;padding:4px 0}
+      #charterBook small{font-size:11px}
     }
     #staffBook {width:min(94vw,384px);max-height:94dvh}
     #staffBook h2 {margin:3px 0 10px;font:24px Georgia}
@@ -1167,6 +1193,7 @@
     }
     aside:has(#trail:not([hidden])),
     aside:has(#watch:not([hidden])),
+    aside:has(#milestone:not([hidden])),
     aside:has(#found:not([hidden])),
     aside:has(#tour:not([hidden])),
     aside:has(#inspect:not([hidden])),
@@ -1184,6 +1211,7 @@
     #divert { color: #94fff5; border-color: #68d2cc; background: #163938; }
     #trail,
     #watch,
+    #milestone,
     #tour,
     #found,
     #inspect,
@@ -1392,6 +1420,7 @@
       <div id="flowReport" hidden></div>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>
+      <button id="milestone" aria-haspopup="dialog" hidden>Charter</button>
       <button id="tour" title="Learn to build and operate a gate" hidden>Gate tour</button>
       <button id="found" title="Preview a walled market district before building" hidden>Town plan</button>
       <button id="fill" hidden>Fill</button>
@@ -1425,6 +1454,7 @@
       ><button id="harvestPlan" aria-haspopup="dialog" hidden>Harvest</button
       ><button id="reserveGrain">Reserve 4 grain</button
       ><button id="cart" hidden>Handcart</button
+      ><button id="charter" aria-haspopup="dialog" hidden>Charter</button
       ><button id="bakehouse" hidden>Bakehouse</button
       ><button id="tradeRoute">Export</button
       ><button id="wide" hidden title="Pave up to three metres across">Wide</button
@@ -1440,6 +1470,32 @@
       ><button id="next">Next worker</button><button id="cancel">Back</button>
     </footer>
   </section>
+  <dialog id="charterBook" aria-labelledby="charterState">
+    <h2 id="charterState">Market charter</h2>
+    <select id="charterMarkets" aria-label="Choose a market"></select>
+    <p id="charterPay"></p>
+    <section>
+      <div>
+        <svg id="charterMap" role="img" viewBox="-22 -10 44 32" aria-label="Market ring and mill road"></svg>
+        <small>Gold ring · market<br>Gold dots · needs paving<br>Mint dots · paved</small>
+        <small id="charterCrew"></small>
+      </div>
+      <menu>
+        <button id="charterWall"></button>
+        <button id="charterGate"></button>
+        <button id="charterHome"></button>
+        <button id="charterFarm"></button>
+        <button id="charterRoad"></button>
+      </menu>
+    </section>
+    <p><strong id="charterFunds"></strong><span id="charterFee"></span></p>
+    <form method="dialog">
+      <button>Back</button>
+      <button id="charterVisit" type="button">Visit</button>
+      <button id="paveCharter" type="button">Pave</button>
+      <button id="signCharter" type="button">Sign</button>
+    </form>
+  </dialog>
   <dialog id="staffBook" aria-labelledby="staffTitle">
     <small>GUILDHALL · FIRST CHOICE</small>
     <h2 id="staffTitle"></h2>
@@ -1533,12 +1589,12 @@
         // Load dependencies first so a single import cannot fan out into
         // several more requests while another window is loading the town.
         const order = [
-          "mesh", "surfaces", "ruts", "exchange", "staging", "gate", "passroad", "crags",
+          "ward", "mesh", "surfaces", "ruts", "exchange", "staging", "gate", "passroad", "crags",
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
           "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
           "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
-          "freight", "crew", "itinerary", "audio", "lesson"
+          "freight", "crew", "itinerary", "audio", "lesson", "charter"
         ];
         for (let i = 0; i < order.length; i += 2)
           await Promise.all(

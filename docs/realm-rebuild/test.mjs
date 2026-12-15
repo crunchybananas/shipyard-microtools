@@ -6423,3 +6423,151 @@ await import("./sightlines.mjs");
     "Gate, cottage and wall surface tags, glazing and untagged clothing passed",
   );
 }
+
+{
+  const { Layout } = await import("./build/layout.js");
+  const { charterCost, charterReport, premium } =
+    await import("./build/sim.js");
+  const { delivery, outcome } = await import("./build/trade-watch.js");
+  const draft = new Layout();
+  draft.marketQuarter();
+  const s = initial();
+  const send = (type, id, details = {}) =>
+    step(s, { type, id, tick: s.tick, ...details });
+  const wait = (n) => {
+    for (let j = 0; j < n; j++) step(s);
+  };
+  assert.equal(send("build", 0, { plans: draft.plans(s) }), "");
+  const m = s.sites.find((h) => h.kind === "market");
+  const report = () => charterReport(s, m);
+  assert.equal(report().lots.length, 9);
+  assert.equal(report().sealed, false);
+  assert.ok(send("charter", m.id));
+  wait(1750);
+  assert.ok(report().sealed);
+  assert.equal(report().rim.length, 12);
+  assert.ok(report().croft && report().home && report().gate);
+  assert.ok(send("charter", m.id));
+  assert.equal(send("pave", m.id), "");
+  assert.ok(report().active);
+  assert.ok(send("charter", m.id));
+  wait(1750);
+  const before = s.coins;
+  assert.equal(send("charter", m.id), "");
+  assert.equal(s.coins, before - charterCost);
+  assert.equal(m.charter, 0);
+  assert.ok(send("charter", m.id));
+  assert.ok(send("charter", report().home.id));
+  const original = restore(JSON.stringify(s));
+  const trip = () => delivery(s, m.id);
+  let sale;
+  for (let i = 0; i < 500 && !sale; i++) {
+    step(s);
+    sale = trip();
+  }
+  assert.ok(sale);
+  for (let i = 0; i < 500 && outcome(s, sale) === "moving"; i++) step(s);
+  assert.equal(outcome(s, sale), "paid");
+  assert.equal(m.charter, 1);
+  assert.equal(m.output, sale.output + 4);
+  assert.equal(m.premium, true);
+  assert.deepEqual(s, restore(JSON.stringify(s)));
+  while (original.tick < s.tick) step(original);
+  assert.deepEqual(original, s);
+  for (const value of [null, -1, false, 0.2, 9999]) {
+    const bad = structuredClone(s);
+    bad.sites.find((a) => a.id === m.id).charter = value;
+    assert.throws(() => restore(JSON.stringify(bad)), /Invalid charter/);
+  }
+  const id = report().rim.find((h) => h.kind === "wall").id;
+  assert.equal(send("weather", id), "");
+  assert.equal(premium(s, m), 1);
+  assert.equal(send("weather", id), "");
+  assert.equal(report().gap.id, id);
+  assert.equal(premium(s, m), 0);
+  const broken = restore(JSON.stringify(s)),
+    output = m.output;
+  wait(750);
+  assert.ok(m.output > output);
+  assert.equal(m.charter, 1);
+  assert.equal((m.output - output) % 3, 0);
+  while (broken.tick < s.tick) step(broken);
+  assert.deepEqual(broken, s);
+  assert.equal(send("repair", id), "");
+  wait(800);
+  assert.equal(premium(s, m), 1);
+  assert.ok(m.charter > 1);
+  const gate = report().gate;
+  assert.equal(send("closeWhenClear", gate.id), "");
+  wait(180);
+  assert.equal(premium(s, m), 0);
+  assert.equal(send("toggle", gate.id), "");
+  wait(30);
+  assert.equal(premium(s, m), 1);
+  assert.equal(send("bakehouse", m.id), "");
+  for (let j = 0; j < 900; j++) {
+    step(s);
+    if (j % 19 === 0) restore(JSON.stringify(s));
+  }
+  assert.equal(m.bakery, "ready");
+  assert.equal(premium(s, m), 1);
+  const baked = m.output,
+    extra = m.charter;
+  wait(1200);
+  assert.ok(m.charter > extra);
+  assert.equal(m.output - baked, 7 * (m.charter - extra));
+  assert.equal(send("remove", id), "");
+  assert.equal(report().enclosed, false);
+  assert.equal(premium(s, m), 0);
+  console.log(
+    "Market charter, gate closure, suspended sales, breach replay, repair, bakehouse and removal passed",
+  );
+}
+
+{
+  const { ward } = await import("./build/ward.js");
+  const { perimeter, yardPoint, duration } = await import("./build/sim.js");
+  const { structure } = await import("./build/picking.js");
+  const s = initial();
+  const a = { kind: "market", x: -6, z: 6, vertical: false },
+    b = { ...a, x: 0 };
+  const shell = perimeter(a, { x: 0, z: 12 });
+  const gate = { kind: "gate", x: -3, z: 6, vertical: true };
+  const divider = { kind: "wall", x: 0, z: 9, vertical: false };
+  assert.equal(
+    step(s, { type: "build", plans: [a, b, ...shell, gate, divider], tick: 0 }),
+    "",
+  );
+  const [left, right] = s.sites.slice(2);
+  const shared = s.sites.at(-2);
+  assert.equal(shared.open, true);
+  assert.ok(ward(s, left).rim.includes(shared));
+  assert.ok(ward(s, right).rim.includes(shared));
+  assert.equal(ward(s, left).lots.length, 3);
+  assert.equal(ward(s, left).rim.length, 8);
+  assert.equal(ward(s, right).lots.length, 1);
+  assert.ok(ward(s, right).enclosed);
+  s.sites.pop();
+  assert.equal(ward(s, left).lots.length, 4);
+  assert.ok(!ward(s, left).rim.includes(shared));
+  s.sites.splice(4, 1);
+  assert.ok(!ward(s, left).enclosed);
+  for (let facing = 0; facing < 4; facing++) {
+    const shop = { ...left, work: duration, facing, charter: 0 };
+    const state = { ...s, sites: [shop] };
+    const face = yardPoint(shop, 1.83, 2);
+    const origin = yardPoint(shop, 1.83, 0);
+    const ray = {
+      eye: [face.x, 5.58, face.z],
+      d: [(origin.x - face.x) / 2, 0, (origin.z - face.z) / 2],
+    };
+    assert.equal(structure(state, ray), shop.id);
+    shop.bakery = "ready";
+    assert.equal(structure(state, ray), shop.id);
+    delete shop.charter;
+    assert.equal(structure(state, ray), 0);
+  }
+  console.log(
+    "Irregular charter boundary, shared gate, interior spur and four hanging sign picks passed",
+  );
+}

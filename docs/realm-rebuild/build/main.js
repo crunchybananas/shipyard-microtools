@@ -1,3 +1,5 @@
+import { ward } from "./ward.js";
+import { CharterBook } from "./charter.js";
 import { Lesson, starter, approachPlans } from "./lesson.js";
 import { gateMap } from "./gate-map.js";
 import { PassageReport, bypass } from "./flow.js";
@@ -17,7 +19,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -97,6 +99,7 @@ function saleFrame(now) {
     if (queuedSale === undefined)
         return;
     if (roster.open ||
+        charterBook.dialog.open ||
         staffBook.open ||
         grainBook.open ||
         wallBook.open ||
@@ -921,7 +924,8 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-    if (staffBook.open ||
+    if (charterBook.dialog.open ||
+        staffBook.open ||
         grainBook.open ||
         roster.open ||
         wallBook.open ||
@@ -943,6 +947,31 @@ window.onkeydown = (e) => {
 };
 let lastQuote = "", gateChange, exits = [], passage = null, court = null, quote = null;
 const roster = document.querySelector("#roster");
+const charterBook = new CharterBook(() => s, () => !!bus.pending, (type, id) => bus.send({ type, id, tick: s.tick }), (h, market) => {
+    inspectSite(h);
+    if (edge(h) && target) {
+        const area = ward(s, market);
+        const outside = area.lots.some((a) => h.vertical
+            ? a.x === h.x - 3 && a.z === h.z
+            : a.z === h.z - 3 && a.x === h.x);
+        const yaw = (h.vertical ? Math.PI / 2 : 0) + (outside ? 0 : Math.PI) + 0.14;
+        target.yaw =
+            cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw));
+        target.dist = Math.max(11, (8.6 * innerHeight) / innerWidth);
+        target.pitch = 0.53;
+    }
+    if (h.kind === "market" && target) {
+        const yaw = (-(h.facing ?? Number(h.vertical)) * Math.PI) / 2 + 0.19;
+        target.yaw =
+            cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw));
+        target.pitch = 0.48;
+        target.dist =
+            innerHeight < 480 ? 22 : Math.max(14, (7.8 * innerHeight) / innerWidth);
+    }
+});
+$("charter").onclick = () => charterBook.open(s.sites.find((h) => h.id === selected));
+$("milestone").onclick = () => charterBook.open(s.sites.find((h) => h.charter !== undefined && complete(h) && !premium(s, h)) ??
+    s.sites.find((h) => h.kind === "market" && complete(h) && h.charter === undefined));
 const staffBook = document.querySelector("#staffBook");
 const staffNames = document.querySelector("#staffNames");
 const staffFace = document.querySelector("#staffFace");
@@ -1641,6 +1670,7 @@ function ui(now) {
     const lighting = look ? looks[look] : clock;
     if ($("light").textContent !== lighting)
         $("light").textContent = lighting;
+    charterBook.update();
     if (staffBook.open && staffTick !== s.tick)
         showStaff();
     if (grainBook.open && grainTick !== s.tick)
@@ -1808,6 +1838,11 @@ function ui(now) {
         access: !!lostDestination(),
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
+        milestone: availableStart &&
+            queuedSale === undefined &&
+            s.sites.some((a) => a.kind === "market" && a.output > 0 && complete(a)) &&
+            s.sites.some((a) => a.kind === "gate" || a.charter !== undefined),
+        charter: h?.kind === "market" && complete(h),
         staff: !!h && workplace(h) && complete(h) && !!guild(s),
         square: !!court?.cost && !!h && (h.kind === "mill" || !!quote),
         pave: !!quote?.cost,
@@ -2231,7 +2266,7 @@ function ui(now) {
                                 ? " " + Math.floor((courier.time * 100) / bakeTicks) + "%"
                                 : "")
                         : h.receipt !== undefined
-                            ? "Sold 2 grain for 3 crowns"
+                            ? "Sold 2 grain for " + (h.premium ? 4 : 3) + " crowns"
                             : s.grain < 2
                                 ? "Awaiting grain"
                                 : saleGrain(s) < 2
@@ -2279,6 +2314,14 @@ function ui(now) {
                 : "Handcart doubles harvests to " + cartLoad + " grain") +
                 (!quote.cost ? " · Paved road to the mill" : "");
     }
+    const activeCharter = h?.charter !== undefined && !!premium(s, h);
+    if (visible.charter)
+        $("charter").textContent =
+            h?.charter === undefined
+                ? "Charter"
+                : activeCharter
+                    ? "Chartered"
+                    : "Suspended";
     if (h?.kind === "market" && complete(h) && quote) {
         const carrier = s.workers.find((w) => w.job === h.id);
         if (carrier?.blocked)
@@ -2302,6 +2345,17 @@ function ui(now) {
                 : "River route cut off · open a gate";
         else
             $("hint").textContent = "Local trade · 3 crowns per load · export for 7";
+        if (h.charter !== undefined &&
+            !h.exporting &&
+            !carrier?.blocked &&
+            h.bakery !== "ordered") {
+            const bonus = Number(activeCharter);
+            $("hint").textContent =
+                (bonus ? "Charter active" : "Charter suspended") +
+                    " · " +
+                    ((h.bakery === "ready" ? breadPrice : 3) + bonus) +
+                    " crowns per local sale";
+        }
         if (!quote.cost)
             $("hint").textContent += " · Paved road to the mill";
     }
@@ -2445,16 +2499,22 @@ function ui(now) {
         $("hint").textContent = waiting(s, queuedSale);
     if (showing && now >= until) {
         const carrier = s.workers.find((w) => w.id === showing.trip.worker);
+        const shop = s.sites.find((h) => h.id === showing.trip.market);
+        const price = shop
+            ? showing.finished
+                ? shop.output - showing.trip.output
+                : 3 + premium(s, shop)
+            : 3;
         $("status").textContent =
             carrier.name +
                 (showing.finished
-                    ? " · +3 crowns"
+                    ? " · +" + price + " crowns"
                     : carrier.phase === "Trading"
                         ? " · At the counter"
                         : " · Mill to market");
         $("hint").textContent = showing.finished
             ? "2 grain sold · " + s.coins + " crowns in town"
-            : "2 grain for 3 crowns · " + speed + "×";
+            : "2 grain for " + price + " crowns · " + speed + "×";
     }
     if (layout && mode) {
         const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);

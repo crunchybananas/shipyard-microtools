@@ -1,3 +1,4 @@
+import { ward } from "./ward.js";
 import { roll } from "./ruts.js";
 import { counter, tradeTicks, marketRest, stowTicks } from "./exchange.js";
 import { duration, workZone } from "./staging.js";
@@ -68,6 +69,8 @@ export type Site = Plan & {
   upgrade?: "reserved" | "carried" | "fitting";
   exporting?: boolean;
   receipt?: number;
+  premium?: true;
+  charter?: number; // extra crowns earned under this market's charter
   bakery?: "ordered" | "building" | "ready";
   ready: number;
   stock: number;
@@ -184,6 +187,7 @@ export function initial(seed = 935) {
 }
 export type State = ReturnType<typeof initial>;
 export type Action =
+  | "charter"
   | "growth"
   | "reserveGrain"
   | "tradeRoute"
@@ -649,6 +653,52 @@ export function road(s: State, h: Site) {
   );
   return { path, cells, cost: Math.ceil(cells.length / 3) };
 }
+export const charterCost = 18;
+export function charterReport(s: State, h: Site) {
+  const area = ward(s, h);
+  const within = area.buildings;
+  const homes = within.filter((a) => a.kind === "home" && complete(a));
+  const people = s.workers.filter((w) => homes.some((a) => a.id === w.home));
+  const farms = within.filter((a) => a.kind === "farm" && complete(a));
+  const croft = farms.find((a) => a.output > 0 && reachable(s, a));
+  const home = homes.find(
+    (a) => people.some((w) => w.home === a.id) && reachable(s, a),
+  );
+  const gap =
+    area.rim.find((a) => !a.hp) ||
+    area.rim.find((a) => !complete(a) && !a.repair);
+  const sealed = area.enclosed && !gap;
+  const gates = area.rim.filter(
+    (a) => a.kind === "gate" && complete(a) && a.hp > 0,
+  );
+  const gate = gates.find((a) => a.open && !a.closing && reachable(s, a));
+  const street = road(s, h);
+  const active =
+    h.kind === "market" &&
+    complete(h) &&
+    sealed &&
+    !!gate &&
+    !!croft &&
+    !!home &&
+    street?.cost === 0;
+  return {
+    ...area,
+    people,
+    farms,
+    homes,
+    home,
+    croft,
+    gap,
+    sealed,
+    gates,
+    gate,
+    street,
+    active,
+  };
+}
+export function premium(s: State, h: Site) {
+  return h.charter !== undefined && charterReport(s, h).active ? 1 : 0;
+}
 // The sixteen walkable cells around a 3 by 3 foundation. A square
 // survives demolition in the same way as any other piece of street.
 export function square(s: State, h: Site) {
@@ -1078,6 +1128,16 @@ function command(s: State, c: Order) {
         if (job.schedule === "Next") delete job.schedule;
     if (c.schedule === "Normal") delete h.schedule;
     else h.schedule = c.schedule;
+    return "";
+  }
+  if (c.type === "charter") {
+    if (h.kind !== "market" || !complete(h) || h.charter !== undefined)
+      return "Choose a finished market without a charter";
+    if (!charterReport(s, h).active)
+      return "District changed · check the charter";
+    if (s.coins < charterCost) return "Earn " + charterCost + " crowns first";
+    s.coins -= charterCost;
+    h.charter = 0;
     return "";
   }
   if (c.type === "cart") {
@@ -2236,7 +2296,12 @@ function update(s: State, w: Worker) {
         h.ready = s.tick + marketRest;
         if (!w.bread && h.bakery !== "ready" && h.bakery !== "building")
           h.receipt = counter(h, position(w));
-        const amount = w.bread ? breadPrice : 3;
+        const extra = premium(s, h);
+        if (extra) {
+          h.charter!++;
+          if (h.receipt !== undefined) h.premium = true;
+        }
+        const amount = (w.bread ? breadPrice : 3) + extra;
         h.output += amount;
         s.coins += amount;
         w.bread = false;
@@ -2365,8 +2430,10 @@ export function step(s: State, c?: Order) {
   while (s.freight.length && s.tick - s.freight[0].tick >= freightTicks)
     s.freight.shift();
   for (const h of s.sites)
-    if (h.receipt !== undefined && s.tick + marketRest - h.ready >= stowTicks)
+    if (h.receipt !== undefined && s.tick + marketRest - h.ready >= stowTicks) {
       delete h.receipt;
+      delete h.premium;
+    }
   advanceDoors(s);
   dispatch(s);
   admitCourier(s);
@@ -2668,6 +2735,19 @@ export function restore(raw: string): State {
     h.ready ??= s.tick;
     h.output ??= 0;
     h.stock ??= 0;
+    if (
+      h.charter !== undefined &&
+      (h.kind !== "market" ||
+        (!complete(h) && h.bakery !== "building") ||
+        !count(h.charter) ||
+        h.charter * 4 > h.output)
+    )
+      throw Error("Invalid charter");
+    if (
+      h.premium !== undefined &&
+      (h.premium !== true || !h.charter || h.receipt === undefined)
+    )
+      throw Error("Invalid premium");
     if (!count(h.ready) || !count(h.output)) throw Error("Invalid production");
     if (
       h.receipt !== undefined &&

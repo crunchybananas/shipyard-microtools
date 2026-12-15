@@ -42,7 +42,7 @@ const door = ["cottage", "loft", "gallery", "porch"].map((name, i) => ({
     colors: stains([0x955029, 0x32566b, 0x235043, 0x276265][i]),
 }));
 export function finishes(name, data) {
-    if (!/^(gate|belfry|leaf[12]|return[12]|wall[012]|cottage|loft|gallery|porch|tollhouse|hall|bakehouse|mill|depot|wood|quarry|watchwood|watchstone)$/.test(name))
+    if (!/^(gate|belfry|charterstaff|charterseal|leaf[12]|return[12]|wall[012]|cottage|loft|gallery|porch|tollhouse|hall|bakehouse|mill|depot|wood|quarry|watchwood|watchstone)$/.test(name))
         return;
     const handles = name.startsWith("leaf") || name.startsWith("return");
     const planks = handles

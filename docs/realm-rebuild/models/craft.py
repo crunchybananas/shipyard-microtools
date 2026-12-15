@@ -79,6 +79,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--charter-only' in sys.argv and name not in ('charterseal','charterstaff'):return
  if "--hay-only" in sys.argv and name not in ("stooks","corncrib","cribstraw","strawstand","bankherbs"):return
  if "--grains-only" in sys.argv and name not in ("millet","oats","barley"):return
  if "--depot-only" in sys.argv and name not in ("depot","barnslider"):return
@@ -911,6 +912,9 @@ for y in [4.575,4.69,5.493,5.616]:
     lathe(-1.83,y,-.26,[(0,.064),(.04,.061)],braid,10)
 lathe(-1.83,5.75,-.26,[(0,.064),(.063,.099),(.11,.092),(.2,.039),(.248,.014)],braid,10)
 bake("marketstaff",.003)
+if "--charter-only" in sys.argv or not any(a.endswith("-only") for a in sys.argv):
+    path=root/"charter.py"
+    exec(compile(path.read_text(),str(path),"exec"))
 
 # Four beds leave two crossing paths. All entrances line up with approach cells.
 start()

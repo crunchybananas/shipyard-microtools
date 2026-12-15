@@ -185,6 +185,21 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Grain ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill by hand, or six with a handcart. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
 
+### Market charters
+
+[View the district on a phone](charter-map.jpg) · [The gilded scales](charter-stall.jpg) · [Suspended after a breach](charter-breach.jpg) · [Watch signing, sale, breach, reload and repair](charter.webm)
+
+After **Town plan** starts earning crowns, choose **Charter** beside the building palette. You can also select any finished market or bakehouse and open its charter directly. The gold ring on the map marks that stall. Choose another market in the list to compare districts. Rows with an arrow take you to the structure, including a broken section that needs repair.
+
+1. Finish the ring around the market. A map edge or an unbuilt wall leaves the district open. Irregular boundaries and shared walls count. Each gate separates the lots on its two sides even when open to foot traffic.
+2. Keep a working gate open on the perimeter. Check that a cottage inside has a resident and a croft inside has delivered grain. Both need access to the mill.
+3. Use **Pave** to surface the current mill route. Mint dots are already paved. Gold dots show new work. Check again if a gate closes or a new oven changes the delivery entrance.
+4. Save up 18 crowns and choose **Sign**. The market raises a gilded balance above its canopy. Each local grain sale earns 4 crowns, or 7 for bread. The extra crown is credited only when the sale finishes. Other markets have their own charters. River prices stay the same.
+
+A suspended charter stays with its building. Fix the missing condition and the extra crown returns automatically. The sign stays up while suspended, and the charter book tracks the bonus earned to date. Removing the market removes its charter.
+
+Run `node charter.mjs --shot --film` to start from a district grown from the ordinary opening orders, sign, follow a sale, breach a wall, reload, repair and check replay. Rebuild the gilded staff and swinging enamel scales with `blender -b -t 4 --python-exit-code 1 -P models/craft.py -- --charter-only`.
+
 ### Households
 
 [Four designs in daylight](cottages.jpg) · [The same street by lantern light](hearths.jpg)

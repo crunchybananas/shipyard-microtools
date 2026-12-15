@@ -263,7 +263,11 @@ export function foreground(s, focus, eye) {
             home: houses[h.paint & 3].height,
             hall: 10.76,
             mill: 8.36,
-            market: h.bakery ? 5.67 : [4.4, 5.72, 4.4, 5.34][h.paint],
+            market: h.charter !== undefined
+                ? 6.84
+                : h.bakery
+                    ? 5.67
+                    : [4.4, 5.72, 4.4, 5.34][h.paint],
             wood: 4.46,
             quarry: 4.64,
             gate: h.masonry ? 5.32 : h.belfry ? 9.38 : 6.21,
@@ -494,6 +498,10 @@ export function sceneTarget(s, ray, time, people, hidden) {
             for (let i = 0; i < 8; i++)
                 t = Math.min(t, upper(0, -0.403, 2.51 + i * 0.31, 2.82 + i * 0.31, 2.16 - 0.254 * i, 1.63));
             t = Math.min(t, upper(0.825, -0.131, 3.24, 5.6, 0.335, 0.335));
+        }
+        if (h.kind === "market" && h.charter !== undefined && complete(h)) {
+            const local = localRay(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2);
+            t = Math.min(t, hit(local, 1.83, -0.26, 3.87, 6.77, 0.12), hit(local, 1.83, 0.01, 4.98, 6.39, 0.634, 0.217));
         }
         if (h.kind === "market" && h.exporting)
             t = Math.min(t, hit(localRay(ray, h.x, h.z, ((h.facing ?? Number(h.vertical)) * Math.PI) / 2), -0.96, -0.26, 4.11, 6.01, 0.96, 0.31));
