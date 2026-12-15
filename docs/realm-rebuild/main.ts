@@ -318,9 +318,11 @@ const plans = () =>
         ? (ring()?.plans ?? [])
         : mode === "home"
           ? [{ ...snap(lot, mode), paint, facing }]
-          : mode
-            ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
-            : [];
+          : mode === "market"
+            ? [{ ...snap(lot, mode), facing }]
+            : mode
+              ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+              : [];
 $("inspect").onclick = () => {
   const h = s.sites.find((h) => h.id === selected);
   if (!h || !edge(h)) return;
@@ -401,7 +403,7 @@ $("design").onclick = () => {
 };
 function rotate() {
   if (trace || district || filling) return;
-  if (mode === "home") facing = (facing + 1) % 4;
+  if (mode === "home" || mode === "market") facing = (facing + 1) % 4;
   else if (
     mode === "gate" ||
     mode === "wall" ||
@@ -1184,6 +1186,7 @@ function ui(now: number) {
       (mode === "wall" ||
         mode === "gate" ||
         mode === "home" ||
+        mode === "market" ||
         mode === "wood" ||
         mode === "quarry"),
     less: !trace && !district && mode === "wall",
@@ -1326,7 +1329,9 @@ function ui(now: number) {
             : mode === "farm"
               ? "Wheat ripens in 10 seconds · workers bring 3 grain to the mill"
               : mode === "market"
-                ? "Trades 2 grain for 3 crowns"
+                ? "Facing " +
+                  ["south", "west", "north", "east"][facing] +
+                  " · 2 grain for 3 crowns"
                 : mode === "home"
                   ? "Tap Design to change the cottage · Rotate to face the road"
                   : blocked.length
@@ -1556,11 +1561,13 @@ function ui(now: number) {
             (courier.phase === "Baking"
               ? " " + Math.floor((courier.time * 100) / bakeTicks) + "%"
               : "")
-          : s.grain < 2
-            ? "Awaiting grain"
-            : saleGrain(s) < 2
-              ? "Mill reserve"
-              : "Open") +
+          : h.receipt !== undefined
+            ? "Sold 2 grain for 3 crowns"
+            : s.grain < 2
+              ? "Awaiting grain"
+              : saleGrain(s) < 2
+                ? "Mill reserve"
+                : "Open") +
         " · " +
         h.output +
         " crowns earned";
@@ -1760,7 +1767,9 @@ function ui(now: number) {
     const brush =
       mode === "home"
         ? designs[paint] + " · " + ["South", "West", "North", "East"][facing]
-        : labels[mode];
+        : mode === "market"
+          ? "Market · " + ["South", "West", "North", "East"][facing]
+          : labels[mode];
     const status = [
       brush,
       n + " " + (n === 1 ? "plot" : "plots"),

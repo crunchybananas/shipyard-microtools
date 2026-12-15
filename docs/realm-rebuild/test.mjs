@@ -4441,3 +4441,106 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     });
   }
 }
+
+{
+  const { exchange, counter, tradeTicks, stowTicks } =
+    await import("./build/exchange.js");
+  const { standing } = await import("./build/crowd.js");
+  const { yardPoint } = await import("./build/sim.js");
+  const { structure } = await import("./build/picking.js");
+  const { Layout } = await import("./build/layout.js");
+  const counters = new Set();
+  for (let facing = 0; facing < 4; facing++) {
+    const s = initial(),
+      layout = new Layout();
+    const send = (type, data) =>
+      assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+    assert.equal(layout.tap(s, { x: 0, z: 0 }, "market", 0, facing), "");
+    const plans = layout.plans(s);
+    assert.equal(plans[0].facing, facing);
+    send("build", { plans });
+    const h = s.sites[2];
+    const wait = (f) => {
+      while (!f() && s.tick < 4500) step(s);
+      assert.ok(f());
+    };
+    wait(() => s.workers.some((w) => w.phase === "Trading"));
+    const w = s.workers.find((w) => w.phase === "Trading");
+    const side = counter(h, { x: w.x / 5, z: w.z / 5 });
+    counters.add((side - facing + 4) % 4);
+    assert.equal(side, 1);
+    const place = standing(s);
+    assert.deepEqual(place[w.id - 1], { x: -2, z: 0 });
+    assert.ok(Math.hypot(place[0].x + 2, place[0].z) > 0.8);
+    assert.ok(place[0].z < 0);
+    const resumed = restore(JSON.stringify(s));
+    let prior = Infinity;
+    for (let i = 0; i <= tradeTicks + stowTicks; i++) {
+      if (i < tradeTicks)
+        assert.ok(
+          standing(s)[0].z <= -1,
+          "Brynne stays clear of the counter as she leaves",
+        );
+      const sale = exchange(s, h);
+      const paid = i >= tradeTicks;
+      assert.equal(w.cargo, paid ? 0 : 2);
+      assert.equal(h.output, paid ? 3 : 0);
+      assert.equal(s.coins, paid ? 3 : 0);
+      assert.equal(
+        h.receipt,
+        paid && i < tradeTicks + stowTicks ? side : undefined,
+      );
+      if (i <= tradeTicks) {
+        const b = sale.basket;
+        assert.ok(b.bottom >= 0.94 && b.bottom < 1.01);
+        const r = Math.hypot(b.x - h.x, b.z - h.z);
+        assert.ok(r <= prior + 0.00001);
+        prior = r;
+        if (paid)
+          assert.ok(
+            Math.abs(
+              Math.hypot(b.x - sale.merchant.x, b.z - sale.merchant.z) - 0.396,
+            ) < 0.001,
+          );
+      }
+      if (i === tradeTicks) {
+        const corrupt = structuredClone(s);
+        corrupt.sites[2].receipt = 4;
+        assert.throws(() => restore(JSON.stringify(corrupt)), /receipt/);
+      }
+      const reloaded = restore(JSON.stringify(s));
+      assert.deepEqual(
+        exchange(reloaded, reloaded.sites[2], 0.5),
+        exchange(s, h, 0.5),
+      );
+      step(s);
+      step(resumed);
+      assert.deepEqual(s, resumed);
+    }
+    assert.equal(exchange(s, h).basket, undefined);
+    send("tradeRoute", { id: h.id });
+    const staff = yardPoint(h, -1.83, -0.26);
+    assert.equal(
+      structure(s, { eye: [staff.x, 9, staff.z], d: [0, -1, 0] }),
+      h.id,
+    );
+    send("tradeRoute", { id: h.id });
+    send("build", {
+      plans: [-6, 6].map((x) => ({ kind: "farm", x, z: 6, vertical: false })),
+    });
+    wait(() => s.coins >= 12);
+    send("bakehouse", { id: h.id });
+    wait(() => s.workers.some((w) => w.phase === "Baking"));
+    const baker = s.workers.find((w) => w.phase === "Baking");
+    assert.deepEqual({ x: baker.x / 5, z: baker.z / 5 }, yardPoint(h, 0, 2));
+    assert.equal(exchange(s, h), undefined);
+    const before = s.coins;
+    wait(() => s.coins > before);
+    assert.equal(s.coins, before + 6);
+    assert.equal(h.receipt, undefined);
+  }
+  assert.equal(counters.size, 4);
+  console.log(
+    "Four market counters, restored handoff, single payment, banner and oven access passed",
+  );
+}

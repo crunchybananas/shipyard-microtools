@@ -1,3 +1,4 @@
+import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
@@ -382,6 +383,7 @@ const models = [
   "wheat",
   "market",
   "marketstaff",
+  "factor",
   "bakehouse",
   "breadtray",
   "bakerpeel",
@@ -564,7 +566,7 @@ export function buildingIcons() {
   return { styles, home, wood, quarry, farm, market, hall, wall, gate };
 }
 // Tapered and forked river pennant. The stripes bend with the weave.
-function riverBanner(x: number, z: number, t: number) {
+function riverBanner(x: number, z: number, t: number, angle: number) {
   const colors = [
     0xf7b64a,
     0x1b5473,
@@ -588,10 +590,11 @@ function riverBanner(x: number, z: number, t: number) {
     ].map((v): V => {
       const reach = u * (1.82 - 0.52 * (1 - Math.abs(v * 2 - 1)) * u ** 4);
       const wind = reach * 5.4 - t * 4 + x * 0.3 + v * 0.38;
+      const wave = u * (0.195 * Math.sin(wind) + 0.089 * Math.cos(0.5 * wind));
       return [
-        x + reach,
+        x + reach * Math.cos(angle) - wave * Math.sin(angle),
         5.565 - 0.91 * v - 0.178 * u + 0.06 * u * Math.sin(wind * 0.64),
-        z + u * (0.195 * Math.sin(wind) + 0.089 * Math.cos(0.5 * wind)),
+        z + reach * Math.sin(angle) + wave * Math.cos(angle),
       ];
     });
   }
@@ -1362,6 +1365,7 @@ export function animate(
       limit: 500,
     });
   }
+  const sales = new Map<number, NonNullable<ReturnType<typeof exchange>>>();
   const visitor = s.workers.find((w) => w.phase === "At the tollhouse");
   const order = visitor ? (visitor.time + subtick) / 36 : 0;
   const weigh = Math.sin(Math.PI * order);
@@ -1564,9 +1568,68 @@ export function animate(
         }
       }
     }
+    if (kind === "market" && complete(h)) {
+      const sale = exchange(s, h, subtick);
+      if (sale) {
+        const { merchant: m, basket: b, carrier } = sale;
+        if (carrier) sales.set(carrier, sale);
+        const c = Math.cos(m.angle),
+          d = Math.sin(m.angle);
+        const limb = (
+          name: string,
+          side: number,
+          pivot: number,
+          swing: number,
+          hinge = 0,
+          bend = 0,
+        ) => {
+          instances.push({
+            mesh: kit.get(name)!,
+            x: m.x + side * c,
+            z: m.z + side * d,
+            angle: m.angle,
+            lift: 0.123,
+            limit: 500,
+            pivot,
+            swing,
+            hinge,
+            bend,
+          });
+        };
+        limb("factor", 0, 0.648, m.nod);
+        for (const i of [-1, 1]) {
+          limb(
+            "leg",
+            i * 0.109,
+            0.59,
+            i * 0.43 * m.stride,
+            0.324,
+            0.3 * Math.abs(m.stride),
+          );
+          limb(
+            i === 1 ? "mirror" : "arm",
+            i * 0.251,
+            0.998,
+            -0.26 - 1.03 * m.receive - i * 0.25 * m.stride,
+            0.786,
+            -0.51 - 0.22 * m.receive,
+          );
+        }
+        if (b && !carrier)
+          instances.push({
+            mesh: kit.get("basket")!,
+            x: b.x,
+            z: b.z - 0.41,
+            angle: 0,
+            lift: b.bottom - 0.71,
+            limit: 500,
+          });
+      }
+    }
     if (kind === "market" && complete(h) && h.exporting) {
-      model("marketstaff", x, z);
-      riverBanner(x - 1.83, z - 0.26, t);
+      model("marketstaff", x, z, angle);
+      const post = yardPoint(h, -1.83, -0.26);
+      riverBanner(post.x, post.z, t, angle);
     }
     if (kind === "hall" && complete(h)) {
       const { swing, minuteAngle, hourAngle } = clockwork(s.tick + subtick);
@@ -1784,7 +1847,7 @@ export function animate(
           beam([entry.x, 0.142, entry.z], [end.x, 0.142, end.z], 0.128, gold);
         }
       }
-      if (p.kind === "home") {
+      if (p.kind === "home" || p.kind === "market") {
         const dir = (d: number, k: number): V => [
           p.x - Math.sin(angle) * d + Math.cos(angle) * k,
           0.13,
@@ -1874,14 +1937,16 @@ export function animate(
         (mate ? (first ? -1.12 : 1.12) : 0.22) +
         0.081 * Math.sin(beat * 1.27)
       : undefined;
-    const last = faces.get(w.id) ?? 0;
+    const sale = sales.get(w.id);
+    const last = faces.get(w.id) ?? (sale ? sale.angle + Math.PI : 0);
     const cutter =
       w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
+    const oven = baking ? s.sites.find((h) => h.id === w.job) : undefined;
     const target =
-      (baking
-        ? Math.PI +
-          (Number(s.sites.find((h) => h.id === w.job)?.vertical) * Math.PI) / 2
+      (oven
+        ? Math.PI + ((oven.facing ?? Number(oven.vertical)) * Math.PI) / 2
         : undefined) ??
+      (sale && w.phase === "Trading" ? sale.angle + Math.PI : undefined) ??
       restAngle ??
       (cutter ? (cutter.vertical ? Math.PI : Math.PI / 2) : undefined) ??
       sawyer(s, w, subtick)?.angle ??
@@ -1948,9 +2013,11 @@ export function animate(
     const stroke = Math.sin((s.tick + subtick) * 0.47);
     const handoff =
       w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
-    const reach = baking
-      ? 0.23 + 0.16 * Math.sin(bakeTime * 0.164)
-      : handoff * Math.min(1, (36 - w.time - subtick) / 9);
+    const reach =
+      sale?.reach ??
+      (baking
+        ? 0.23 + 0.16 * Math.sin(bakeTime * 0.164)
+        : handoff * Math.min(1, (36 - w.time - subtick) / 9));
     const gathered = reap?.cut.every((value) => value === 1);
     const push =
       carry || w.cargo || w.stone || gathered || (cutter && w.time >= 37);
@@ -2008,6 +2075,18 @@ export function animate(
             limit: 500,
           });
         }
+      } else if (sale?.basket) {
+        const b = sale.basket;
+        const [u, y, v] = at(0, 0.71, 0.41);
+        instances.push({
+          mesh: kit.get(basket)!,
+          x: u + (b.x - u) * b.blend,
+          z: v + (b.z - v) * b.blend - 0.41,
+          angle: 0,
+          lift: b.bottom - 0.71 + (y - 0.71) * (1 - b.blend),
+          limit: 500,
+          focus: w.id === follow,
+        });
       } else if (handoff) {
         const [u, y, v] = at(0, 0.71, 0.41);
         instances.push({

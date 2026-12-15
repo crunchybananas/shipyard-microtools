@@ -73,6 +73,14 @@ export function reaping(s: State, w: State["workers"][number], fraction = 0) {
 }
 export function standing(s: State) {
   const placed: Point[] = [];
+  // Keep the last step to a counter clear even when an earlier worker
+  // happens to be resting on the same simulation cell.
+  const arrivals = s.workers.flatMap((w) => {
+    if (w.phase === "Trading") return [{ id: w.id, x: w.x / 5, z: w.z / 5 }];
+    if (w.phase !== "Supplying market" || w.path.length > 2) return [];
+    const end = w.path.at(-1) ?? { x: w.x / 5, z: w.z / 5 };
+    return [{ id: w.id, ...end }];
+  });
   const line = s.workers
     .filter((w) => w.phase === "Waiting for scales")
     .sort((a, b) => b.time - a.time || a.id - b.id);
@@ -120,6 +128,30 @@ export function standing(s: State) {
         }
       }
     }
+    // Step toward home along the front of the stall so the walk home
+    // does not take the idle villager back through the delivery.
+    if (w.phase === "Idle" || w.phase === "Going home")
+      for (const a of arrivals) {
+        if (a.id === w.id || Math.hypot(x - a.x, z - a.z) >= 1) continue;
+        const carrier = s.workers.find((p) => p.id === a.id);
+        const stall = s.sites.find((p) => p.id === carrier?.job);
+        if (!stall) continue;
+        const destination = w.path[0] ?? residence(s, w) ?? s.sites[0];
+        const dx = (a.z - stall.z) / 2,
+          dz = (stall.x - a.x) / 2;
+        if (Math.abs((x - a.x) * dz - (z - a.z) * dx) > 0.05) continue;
+        const dir =
+          (destination.x - a.x) * dx + (destination.z - a.z) * dz < 0 ? -1 : 1;
+        for (const offset of [dir, -dir]) {
+          const u = a.x + dx * offset,
+            v = a.z + dz * offset;
+          if (room(s, u, v) && room(s, (x + u) / 2, (z + v) / 2)) {
+            x = u;
+            z = v;
+            break;
+          }
+        }
+      }
     let best = { x, z },
       clearance = 0;
     for (const delta of slots) {
@@ -133,6 +165,8 @@ export function standing(s: State) {
         continue;
       let d = 0.63;
       for (const q of placed) d = Math.min(d, Math.hypot(u - q.x, v - q.z));
+      for (const a of arrivals)
+        if (a.id !== w.id) d = Math.min(d, Math.hypot(u - a.x, v - a.z) * 0.75);
       if (d > clearance) {
         best = { x: u, z: v };
         clearance = d;

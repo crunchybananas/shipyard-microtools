@@ -166,6 +166,7 @@ export class Layout {
       (kind === "quarry" || kind === "wood") && vertical,
     );
     if (kind === "home") Object.assign(lot, { paint, facing });
+    if (kind === "market") lot.facing = facing;
     const why = reason(s, lot);
     if (why) return why;
     const lots = draft.lots.slice();

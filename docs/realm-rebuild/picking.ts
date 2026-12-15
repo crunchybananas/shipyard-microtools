@@ -529,6 +529,12 @@ export function sceneTarget(
         ((h.facing ?? Number(h.vertical)) * Math.PI) / 2,
       );
     if (h.bakery === "ready" || (h.bakery === "building" && h.work)) {
+      const local = localRay(
+        ray,
+        h.x,
+        h.z,
+        ((h.facing ?? Number(h.vertical)) * Math.PI) / 2,
+      );
       const cap = h.bakery === "ready" ? 5.6 : (h.work / duration) * 5.66;
       const upper = (
         u: number,
@@ -540,15 +546,7 @@ export function sceneTarget(
       ) =>
         cap <= low
           ? Infinity
-          : hit(
-              ray,
-              h.x + (h.vertical ? -v : u),
-              h.z + (h.vertical ? u : v),
-              low,
-              Math.min(high, cap),
-              h.vertical ? d : w,
-              h.vertical ? w : d,
-            );
+          : hit(local, u, v, low, Math.min(high, cap), w, d);
       t = upper(0, -0.03, 0, 2.78, 1.845, 1.61);
       for (let i = 0; i < 8; i++)
         t = Math.min(
@@ -565,7 +563,23 @@ export function sceneTarget(
       t = Math.min(t, upper(0.825, -0.131, 3.24, 5.6, 0.335, 0.335));
     }
     if (h.kind === "market" && h.exporting)
-      t = Math.min(t, hit(ray, h.x - 0.96, h.z - 0.26, 4.11, 6.01, 0.96, 0.31));
+      t = Math.min(
+        t,
+        hit(
+          localRay(
+            ray,
+            h.x,
+            h.z,
+            ((h.facing ?? Number(h.vertical)) * Math.PI) / 2,
+          ),
+          -0.96,
+          -0.26,
+          4.11,
+          6.01,
+          0.96,
+          0.31,
+        ),
+      );
     if (t < distance) {
       distance = t;
       selected = h.id;

@@ -147,6 +147,16 @@ The sawyer walks to the grove side of the shed. The three hazels are cut in sequ
 
 [Working the grove](sawyer.jpg) · [Regrown yard and stocked rack](woodyard.jpg)
 
+### Market counters
+
+Use **Rotate** or R before placing a **Market** to turn its produce display toward the street. This also works in Layout. The gold marker shows the front. Local couriers deliver to the nearest reachable ledge on any of four sides. The export pennant, hanging lamps and future bakehouse door turn with the stall.
+
+[At the counter](counter.jpg) · [Watch the market go up and the first sale resume after reload](counter.webm)
+
+An idle villager steps aside for the delivery. The merchant moves to the receiving side while the worker raises the basket and slides it across the ledge. The merchant is part of the stall and uses no worker slot. At the end of 14 trade ticks, a connected stall receives two grain and pays three crowns. The worker owns the load until settlement. For the next 24 ticks an optional receipt records the counter so the merchant can finish putting the basket away after a reload. A disconnected sale sends the load back. Exports and oven batches use their own animations.
+
+Run `node merchant.mjs --shot --film` to place and rotate a market, save mid-exchange, reload, and verify exactly one payment against replay in Chrome. The test uses mouse and emulated touch. The recording moves the camera programmatically for a closer view.
+
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
 Choose **Bakehouse** at a finished market for 12 crowns. Any sale already underway finishes first. A builder brings timber to the new oven. Use **Streets** to plan a path to the oven door. Each batch uses two grain and takes 88 ticks in the oven. Bread earns six crowns locally or eleven across the bridge. The mill’s grain reserve still applies. Removing the shop returns unused grain, sells baked bread locally or brings back the export payment already collected.
@@ -159,7 +169,7 @@ A blue pennant with two woven waves flies above the market while exports are ena
 
 [Market in daylight](market.jpg) · [Market at dusk](market-dusk.jpg)
 
-Run `node market.mjs --shot` to switch a local market to export, restore it, photograph both lighting conditions and select the pennant by touch to return to local trade. Use `blender -b -t 4 -P models/craft.py -- --market-only` to rebuild the booth and staff.
+Run `node market.mjs --shot` to switch a local market to export, restore it, photograph both lighting conditions and select the pennant by touch to return to local trade. Use `blender -b -t 4 -P models/craft.py -- --market-only` to rebuild the booth, merchant and pennant pole.
 
 The clerk weighs one load at a time. The next courier waits one metre from the counter. The oldest waiting load goes first, with worker ID breaking ties. During the 36-tick exchange the basket moves onto the counter and the balance tilts. Removing a market before payment sends the grain back to the mill. Removing it after payment sends the purse back instead. Both the queue and the exchange timer survive a save. Outbound and returning couriers take opposite sides of the bridge visually. They share a single navigation path.
 

@@ -85,7 +85,7 @@ def bake(name,bevel=.022):
  if '--street-only' in sys.argv and name!="streetlamp":return
  if '--mill-only' in sys.argv and not name.startswith('mill'):return
  if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
- if '--market-only' in sys.argv and not name.startswith('market'):return
+ if '--market-only' in sys.argv and not name.startswith(('market','factor')):return
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--quarry-only' in sys.argv and name not in ('quarry','quarryarm','quarryhook','wheel','cutstone'):return
@@ -105,7 +105,7 @@ def bake(name,bevel=.022):
    c=palette[tri.material_index];n=tri.normal
    for i in tri.vertices:
     v=m.vertices[i].co
-    if name.startswith(('person','face')):
+    if name.startswith(('person','face','factor')):
      smooth=m.vertices[i].normal
      n=(smooth*.68+tri.normal*.32).normalized() if tri.normal.dot(smooth)>.52 else tri.normal
     out.write(struct.pack('<hhhbbbBBB',*(round(a*2048) for a in v),*(round(a*127) for a in n),c>>16,c>>8&255,c&255))
@@ -736,6 +736,26 @@ lathe(0,2.001,0,[(0,.278),(.064,.198),(.129,.109),(.202,.047)],0x246468,8)
 oval(0,2.225,0,.046,.061,.046,gold,8)
 bake("lampstand",.004)
 
+# The local factor wears a patterned green bonnet and a half apron.
+start()
+tunic(1,0x1d6360,0xb56c43)
+portrait(1,0xb56c43,0x54362f)
+# The portrait cap uses the clothing dye mask on workers.
+for j,idx in enumerate(colors):
+    if palette[idx]==0xaa0000:
+        if 0x2b7661 not in palette:palette.append(0x2b7661)
+        colors[j]=palette.index(0x2b7661)
+for side in [-1,1]:
+    cord([(.066*side+.054*cos(j*pi/8),1.323+.042*sin(j*pi/8),.194-.011*side*cos(j*pi/8)) for j in range(17)],.009,gold)
+    beam((.12*side,1.32,.183),(.178*side,1.321,.02),.009,.009,wood)
+beam((-.014,1.33,.194),(.014,1.33,.194),.012,.014,gold)
+for j in [-1,0,1]:
+    x=j*.049
+    beam((x-.022,1.523,.207),(x,1.551,.20),.012,.012,cream)
+    beam((x,1.551,.20),(x+.022,1.523,.207),.012,.012,cream)
+for j in range(3):oval(.033*(j-1),.618,.24,.014,.016,.008,gold)
+bake("factor",0)
+
 # The open trading booth. The ridge is held up by two turned masts.
 start()
 madder, linen, braid = 0xad3026, 0xffebc7, 0xe5aa4b
@@ -790,10 +810,21 @@ for sign in [-1,1]:
 for i in range(12):
     board((i-5.5)*.31,.01,0,.303,.113,3.05,tint(ash,random.uniform(.81,1.08)))
 for i in range(14):
-    board((i-6.5)*.258,.1,-1.247,.251,1.04,.102,tint(oak,random.uniform(.77,1.21)))
+    board((i-6.5)*.258,.1,-1.247,.251,.714 if i in (5,6,7,8) else 1.04,.102,tint(oak,random.uniform(.77,1.21)))
 for y in [.29,1.07,1.769]:
-    board(0,y,-1.158,3.72,.094,.491,wood)
+    for side in (-1,1):board(side*1.16,y,-1.158,1.4,.094,.491,wood)
+# Four receiving ledges with an unobstructed run for a grain basket.
+board(0,.83,-1.195,.952,.11,.846,ash)
+for j in (-1,1):
+    board(j*.444,.94,-1.192,.042,.038,.84,oak)
+    board(j*1.519,.817,0,.704,.123,.835,ash)
+    for k in (-1,1):
+        beam((j*1.76,.18,k*.353),(j*1.238,.819,k*.353),.074,.064,wood)
+        board(j*1.519,.94,k*.398,.7,.027,.034,oak)
+    for a in (-.14,0,.14):
+        board(j*1.853,.73,a,.031,.09,.069,braid)
 for i in range(8):
+    if i in (3,4):continue
     x=(i-3.5)*.421
     h=1.164
     ceramic=[0xad552f,0x257169,0x345678,0xf0b55b][i%4]
@@ -803,12 +834,12 @@ for i in range(8):
 for side in [-1,1]:
     for y in [.31,.59,.87]:
         board(side*1.816,y,-.752,.127,.239,.913,oak)
-    barrel(side*1.514,.126,-.484)
+    barrel(side*1.514,.126,-.646)
     sack(side*1.1,.123,-.546,0xc89358)
-    sack(side*.53,.123,-.627,0xc8a575)
+    sack(side*.755,.123,-.627,0xc8a575)
     for y in [.206,.69]:
         board(0,y,-1.321,3.718,.128,.126,dark)
-    beam((side*.026,.246,-1.344),(side*1.767,1.051,-1.344),.108,.082,wood)
+    beam((side*.513,.246,-1.344),(side*1.767,1.051,-1.344),.108,.082,wood)
 # Painted diamond motifs and a brass rail on the counter.
 board(0,.106,1.088,3.71,.738,.722,wood)
 for i in range(20):
@@ -824,6 +855,10 @@ for i in range(5):
             beam((x+side*.295,.472,1.566),(x,.472+sy*.241,1.566),.042,.025,braid)
         board(x+side*.385,.113,1.56,.072,.692,.094,wood)
     oval(x,.471,1.566,.061,.082,.038,braid,7)
+    if i==2:
+        for side in (-1,1):
+            board(side*.343,.94,1.1,.022,.004,.96,braid)
+        continue
     for side in [-1,1]:
         board(x,.94,1.09+side*.398,.759,.14 if side>0 else .281,.044,oak)
         board(x+side*.365,.94,1.09,.042,.185,.76,ash)

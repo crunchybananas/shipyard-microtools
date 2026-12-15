@@ -1,3 +1,4 @@
+import { counter, tradeTicks, marketRest, stowTicks } from "./exchange.js";
 import { duration, workZone } from "./staging.js";
 import { swingTicks } from "./gate.js";
 export const hz = 20;
@@ -45,6 +46,7 @@ export type Site = Plan & {
   masonry?: boolean;
   upgrade?: "reserved" | "carried" | "fitting";
   exporting?: boolean;
+  receipt?: number;
   bakery?: "ordered" | "building" | "ready";
   ready: number;
   stock: number;
@@ -240,10 +242,10 @@ export function reason(s: State, p: Plan) {
     !Object.hasOwn(labels, p.kind) ||
     p.kind === "mill" ||
     typeof p.vertical !== "boolean" ||
+    (p.paint !== undefined && p.kind !== "home") ||
+    (p.facing !== undefined && p.kind !== "home" && p.kind !== "market") ||
     [p.paint, p.facing].some(
-      (n) =>
-        n !== undefined &&
-        (p.kind !== "home" || !Number.isInteger(n) || n < 0 || n > 3),
+      (n) => n !== undefined && (!Number.isInteger(n) || n < 0 || n > 3),
     ) ||
     !same(p, snap(p, p.kind, p.vertical))
   )
@@ -260,11 +262,20 @@ const offset = (h: Point & { vertical: boolean }, a: number, b: number) => ({
   z: h.z + (h.vertical ? a : b),
 });
 export function yardPoint(
-  h: Point & { vertical: boolean },
+  h: Point & { vertical: boolean; facing?: number },
   u: number,
   v: number,
 ) {
-  return h.vertical ? { x: h.x - v, z: h.z + u } : { x: h.x + u, z: h.z + v };
+  switch (h.facing ?? Number(h.vertical)) {
+    case 1:
+      return { x: h.x - v, z: h.z + u };
+    case 2:
+      return { x: h.x - u, z: h.z - v };
+    case 3:
+      return { x: h.x + v, z: h.z - u };
+    default:
+      return { x: h.x + u, z: h.z + v };
+  }
 }
 function footprint(h: Site) {
   const cells = new Set<number>();
@@ -1660,18 +1671,20 @@ function update(s: State, w: Worker) {
         h.output += w.payment;
         s.coins += w.payment;
         w.payment = 0;
-        h.ready = s.tick + 100;
+        h.ready = s.tick + marketRest;
         phase(w, "Idle");
       }
       break;
     case "Trading":
-      if (++w.time >= 14) {
+      if (++w.time >= tradeTicks) {
         if (!reachable(s, h)) {
           w.job = 0;
           phase(w, "Returning");
           break;
         }
-        h.ready = s.tick + 100;
+        h.ready = s.tick + marketRest;
+        if (!w.bread && h.bakery !== "ready" && h.bakery !== "building")
+          h.receipt = counter(h, position(w));
         const amount = w.bread ? breadPrice : 3;
         h.output += amount;
         s.coins += amount;
@@ -1792,6 +1805,9 @@ export function step(s: State, c?: Order) {
   const revision = s.revision;
   const error = c ? command(s, c) : "";
   s.tick++;
+  for (const h of s.sites)
+    if (h.receipt !== undefined && s.tick + marketRest - h.ready >= stowTicks)
+      delete h.receipt;
   advanceDoors(s);
   dispatch(s);
   admitCourier(s);
@@ -2006,6 +2022,15 @@ export function restore(raw: string): State {
     h.output ??= 0;
     h.stock ??= 0;
     if (!count(h.ready) || !count(h.output)) throw Error("Invalid production");
+    if (
+      h.receipt !== undefined &&
+      (h.kind !== "market" ||
+        !count(h.receipt) ||
+        h.receipt > 3 ||
+        h.ready > s.tick + marketRest ||
+        s.tick + marketRest - h.ready >= stowTicks)
+    )
+      throw Error("Invalid market receipt");
     if (
       (h.masonry !== undefined && typeof h.masonry !== "boolean") ||
       ((h.masonry || h.upgrade) && !edge(h)) ||
