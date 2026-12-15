@@ -98,7 +98,7 @@ try {
   assert.ok(
     hauling.workers.some((w) => w.stone && w.phase === "Carrying stone"),
   );
-  assert.equal(hauling.sites.filter(h=>h.upgrade || h.masonry).length,3);
+  assert.equal(hauling.sites.filter((h) => h.upgrade || h.masonry).length, 3);
   await load();
   await hit("speed");
   await hit("speed");
@@ -130,6 +130,34 @@ try {
   const fixed = await state();
   assert.equal(fixed.sites[3].hp, 3);
   assert.ok(fixed.sites[3].masonry);
+  await hit("cancel");
+  await hit("map");
+  await tap(0, 3);
+  for (let hp = 2; hp >= 0; hp--) {
+    await hit("weather");
+    await p
+      .locator("#status")
+      .filter({ hasText: hp + "/3" })
+      .waitFor();
+    if (hp === 1) await shot("arch-damage", 0, 3, -0.387, 13, 0.32);
+    if (!hp) await shot("arch-fall", 0, 3, -0.387, 13, 0.32);
+  }
+  const breach = await state();
+  assert.equal(breach.sites[4].hp, 0);
+  await load();
+  await tap(0, 3);
+  await p.locator("#status").filter({ hasText: "Breached" }).waitFor();
+  await shot("arch-gap", 0, 3, -0.387, 13, 0.32);
+  await hit("repair");
+  await p
+    .locator("#status")
+    .filter({ hasText: "3/3" })
+    .waitFor({ timeout: 21000 });
+  const repaired = await state();
+  assert.equal(repaired.sites[4].hp, 3);
+  assert.equal(repaired.sites[4].open, false);
+  assert.ok(repaired.sites[4].masonry);
+  console.log("Restored breached stone arch, repaired and checked closed gate");
   assert.deepEqual(errors, []);
   console.log(
     "Quarry delivered",

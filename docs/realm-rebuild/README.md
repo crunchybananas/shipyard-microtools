@@ -151,9 +151,11 @@ Each load adds one stone when it reaches the mill. Crews aim to keep eight free 
 
 Removing the section before pickup releases the reservation. Canceling during transport sends the block back to the mill. A block already fitted into the wall is spent. A mason cut off from the site can return the block to the mill for the same job. Reopen the path to resume. A stranded quarry worker keeps the load until a path opens.
 
-**Storm** progressively strips the battlements and stonework. The third strike leaves rubble and a passable gap. **Repair** reuses the fallen stone with a fresh timber delivery, even if the quarry is gone. **Fit gate** preserves stonework.
+**Storm** progressively strips the battlements and stonework. The stone gate loses its embroidered banners, then its parapet and upper door planks. The last storm drops the arch between the standing piers. The stones settle on either side of the lane. You can select a building through the gap or tap the debris from above to order repairs. Loading a breach shows the settled rubble. The third strike leaves rubble and a passable gap. **Repair** reuses the fallen stone with a fresh timber delivery, even if the quarry is gone. **Fit gate** preserves stonework.
 
 [Quarry at work](quarry.jpg) · [Completed gate and walls](stonewall.jpg) · [Damaged stonework](chipped.jpg) · [Reopened passage after reload](stonegap.jpg)
+
+[Broken parapet](arch-damage.jpg) · [Falling arch](arch-fall.jpg) · [Gate after reload](arch-gap.jpg)
 
 Run `node lifting.mjs --film --shot` to record construction, the handoff and the first delivery. The test moves the camera and checks the saved worker position and stock before and after delivery. Run `node quarry.mjs --shot` against the local server to repeat the touch sequence in Chrome and refresh these images. Rebuild the crane alone with `blender -b -t 4 -P models/craft.py -- --quarry-only` or the quarry and masonry models with `blender -b -t 4 -P models/craft.py -- --stone-only`.
 

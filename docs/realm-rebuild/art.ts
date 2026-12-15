@@ -1,6 +1,6 @@
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
-import { panels, Swing } from "./gate.js";
+import { fallenArch, panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft } from "./picking.js";
 import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
@@ -342,6 +342,7 @@ const models = [
   "cutstone",
   "stockstone",
   "stonegate",
+  "voussoir",
   "rubble",
   "ashlar0",
   "ashlar1",
@@ -1012,16 +1013,37 @@ function storm(h: State["sites"][number], angle: number, t: number) {
     model("fracture", h.x, h.z, angle);
   }
   const time = t - strike.at;
-  if (time > 1.3) return;
   const c = Math.cos(angle),
     s = Math.sin(angle);
+  if (h.kind === "gate" && h.masonry && !h.hp) {
+    for (const p of fallenArch(time)) {
+      instances.push({
+        mesh: kit.get("voussoir")!,
+        x: h.x + p.u * c - p.v * s,
+        z: h.z + p.u * s + p.v * c,
+        lift: p.lift,
+        angle: angle + p.angle,
+        swing: p.swing,
+        limit: 500,
+      });
+    }
+  }
+  if (time > 1.3) return;
   for (let i = 0; i < 29; i++) {
     const id = i + 31 * h.id + 19 * h.hp;
     const dt = time - (i % 5) * 0.018;
     if (dt <= 0) continue;
     const a = Math.sin(id * 5.3);
     const height =
-      (h.hp ? 1.94 : 0.94) + dt * (1.87 + a * 1.76) - 4.905 * dt * dt;
+      (h.masonry && h.kind === "gate"
+        ? h.hp
+          ? 4.92
+          : 3.43
+        : h.hp
+          ? 1.94
+          : 0.94) +
+      dt * (1.87 + a * 1.76) -
+      4.905 * dt * dt;
     if (height < 0.11) continue;
     const u = 1.34 * Math.cos(id * 1.37) + dt * a,
       v = dt * Math.sin(id * 2.17) * 1.83;

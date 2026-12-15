@@ -86,7 +86,7 @@ def bake(name,bevel=.022):
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
  if '--quarry-only' in sys.argv and name not in ('quarry','quarryarm','quarryhook','wheel','cutstone'):return
- if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
+ if '--stone-only' in sys.argv and not name.startswith(('voussoir','rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove','grove1','grove2','framesaw'): return
  if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs)
@@ -497,57 +497,7 @@ for k in range(39):
     limestone(x,.022,z,.14+random.random()*.28,.05+.041*x*x,.16+random.random()*.201)
 bake("rubble",.012)
 
-# Gate piers and an arch laid in radial stone courses.
-start()
-for side in [-1,1]:
-    x=side*2.44
-    for j in range(15):
-        y=j*.31
-        if j%2==0:
-            limestone(x,y,0,1.11,.303,1.54)
-        else:
-            for sign in [-1,1]:
-                limestone(x+.278*sign,y,0,.545,.301,1.54)
-        if j in [0,1,9,13]:
-            limestone(x,y,0,1.17,.307,1.67,0x77695d)
-    for z in [-1,1]:
-        for j in range(8):
-            limestone(x,j*.309,z*.84,.58,.3,.44-.019*j)
-        limestone(x,2.49,z*.79,.72,.16,.56,0xc7b393)
-        board(x,3.013,z*.79,.104,.754,.071,0x362526)
-        board(x,3.232,z*.79,.334,.113,.074,dark)
-for j in range(16):
-    def archstone(a,r,z):
-        return (r*cos(a),2.56+sin(a)*r*.66,z)
-    a=j*pi/16+.002
-    b=(j+1)*pi/16-.002
-    sweep([[archstone(a,1.81,z),archstone(a,2.32,z),archstone(b,2.32,z),archstone(b,1.81,z)]
-         for z in [-.834,.834]],0xc2b396 if j%2 else 0xd2bf99)
-# The back of the arch leaves the original two swinging oak leaves visible.
-for j in range(10):
-    x=(j-4.5)*.38
-    y=2.59+1.30*math.sqrt(max(0,1-(x/1.91)**2))
-    limestone(x,y,0,.378,4.65-y,1.41)
-for k in range(10):
-    limestone((k-4.5)*.6,4.66,0,.593,.222,1.98,0xceb999)
-    for z in [-.79,.79]:
-        limestone((k-4.5)*.6,4.38,z,.24,.32,.34,0x75685a)
-for sign in [-1,1]:
-    z=sign*1.05
-    board(0,3.63,z,1.02,1.062,.072,red)
-    for side in [-1,1]:
-        beam((side*.446,4.03,z+sign*.06),(0,3.75,z+sign*.06),.07,.066,gold)
-        board(.45*side,3.64,z+sign*.06,.054,1.05,.044,gold)
-    beam((-.69,4.67,z),(.69,4.67,z),.11,.111,wood)
-bake("stonegate",.01)
-for hp in [1,2,3]:
-    start()
-    for k in [-3,-2,-1,0,1,2,3]:
-        if [1,2,3,3,2,3,1][k+3]!=hp:continue
-        for z in [-.621,.621]:
-            limestone(k*.881,4.89,z,.565,.54,.566)
-            limestone(k*.881,5.43,z,.634,.123,.671,0xc3b192)
-    bake("crest"+str(hp),.01)
+
 
 # A cut block is carried on a short leather sling.
 start()
@@ -1617,4 +1567,8 @@ if full or "--guild-only" in sys.argv:
 
 if full or "--stone-only" in sys.argv or "--quarry-only" in sys.argv:
     path=root/"quarry.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--stone-only" in sys.argv:
+    path=root/"arch.py"
     exec(compile(path.read_text(), str(path), "exec"))

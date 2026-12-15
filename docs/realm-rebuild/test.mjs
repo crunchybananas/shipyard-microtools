@@ -2772,3 +2772,58 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     checks,
   );
 }
+
+{
+  const { fallenArch } = await import("./build/gate.js");
+  const rest = fallenArch(10);
+  assert.equal(rest.length, 16);
+  assert.deepEqual(fallenArch(1.29), rest);
+  for (let i = 0; i <= 180; i++)
+    for (const p of fallenArch(i / 120)) {
+      assert.ok(p.lift > 0.14 && p.lift < 4.1);
+      assert.ok(Math.abs(p.v) < 1.1 && Math.abs(p.u) < 2.1);
+      assert.ok(Math.abs(p.u) > 1 || p.lift > 1.8);
+    }
+  for (const kind of ["gate", "wall"])
+    for (const vertical of [false, true]) {
+      let s = initial();
+      const send = (type, data = {}) =>
+        assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+      const wait = () => {
+        for (let i = 0; i < 900; i++) step(s);
+      };
+      const edge = { kind, vertical, x: vertical ? 3 : 0, z: vertical ? 6 : 3 };
+      send("build", {
+        plans: [
+          edge,
+          { kind: "quarry", vertical: false, x: 0, z: vertical ? 6 : 0 },
+        ],
+      });
+      wait();
+      if (kind === "gate") send("toggle", { id: 3 });
+      send("masonry", { id: 3 });
+      wait();
+      const through = (u, y) =>
+        structure(s, {
+          eye: vertical ? [6, y, u + 6] : [u, y, 6],
+          d: vertical ? [-1, 0, 0] : [0, 0, -1],
+        });
+      for (let i = 3; i > 0; i--) {
+        assert.equal(through(0, 1.65), 3);
+        send("weather", { id: 3 });
+        s = restore(JSON.stringify(s));
+      }
+      assert.equal(through(0, 1.65), 4);
+      for (const u of [-2.66, 2.66]) assert.equal(through(u, 2.3), 3);
+      assert.equal(
+        structure(s, { eye: [edge.x, 7, edge.z], d: [0, -1, 0] }),
+        3,
+      );
+      send("repair", { id: 3 });
+      wait();
+      assert.equal(through(0, 1.65), 3);
+    }
+  console.log(
+    "2896 falling arch samples and sight lines through both breached stone orientations passed",
+  );
+}

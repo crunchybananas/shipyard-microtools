@@ -111,6 +111,34 @@ export function structure(s: State, ray: Ray, time = 0) {
       w,
       depth,
     );
+    if (h.masonry && h.hp === 0) {
+      // Keep the rubble selectable from above, but let low views see
+      // the buildings beyond the collapsed span between the piers.
+      const section = (u: number, radius: number, depth: number, cap: number) =>
+        hit(
+          ray,
+          h.x + (h.vertical ? 0 : u),
+          h.z + (h.vertical ? u : 0),
+          0,
+          cap,
+          h.vertical ? depth : radius,
+          h.vertical ? radius : depth,
+        );
+      t = section(0, 3, 0.81, 0.21);
+      for (const side of [-1, 1]) {
+        if (h.kind === "gate")
+          t = Math.min(
+            t,
+            section(2.48 * side, 0.54, 1.03, side > 0 ? 3.48 : 3.16),
+          );
+        else
+          t = Math.min(
+            t,
+            section(2.65 * side, 0.35, 0.54, 2.83),
+            section(2.13 * side, 0.35, 0.54, 1.52),
+          );
+      }
+    }
     if (h.kind === "home" && complete(h)) {
       const style = h.paint & 3;
       const { ridge, eave, height, flue } = houses[style];
