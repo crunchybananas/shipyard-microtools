@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { morning } from "./crossroads.mjs";
-import { readFileSync } from "node:fs";
+import { readMesh } from "./mesh-reader.mjs";
 import {
   sceneTarget,
   wallMesh,
@@ -11,9 +11,7 @@ import { step } from "./build/sim.js";
 import { orbitLevel } from "./build/terrain.js";
 import { Itinerary, frameTrip } from "./build/itinerary.js";
 function mesh(name) {
-  const bytes = readFileSync(
-    new URL("./models/" + name + ".bin", import.meta.url),
-  );
+  const bytes = readMesh(new URL("./models/" + name + ".bin", import.meta.url));
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
 }
 for (let i = 0; i < 4; i++) {

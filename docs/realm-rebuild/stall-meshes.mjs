@@ -1,8 +1,8 @@
 import { marketMesh } from "./build/picking.js";
 import { canopies } from "./build/sim.js";
-import { readFileSync } from "node:fs";
+import { readMesh } from "./mesh-reader.mjs";
 export const tops = canopies.map((_, i) => {
-  const b = readFileSync(
+  const b = readMesh(
     new URL("./models/market" + (i || "") + ".bin", import.meta.url),
   );
   const mesh = new DataView(b.buffer, b.byteOffset, b.byteLength);

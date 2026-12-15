@@ -1,3 +1,4 @@
+import { decodeMesh } from "./mesh.js";
 import { freightPose, receiving } from "./freight.js";
 import { passAt, depot } from "./passroad.js";
 import { crags } from "./crags.js";
@@ -373,10 +374,7 @@ async function loadModel(name) {
     const res = await fetch(new URL("../models/" + name + ".bin", import.meta.url));
     if (!res.ok)
         throw Error("Missing model " + name);
-    const bytes = new DataView(await res.arrayBuffer()), vertices = [];
-    if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
-        throw Error("Incomplete triangle data for " + name);
-    }
+    const bytes = await decodeMesh(await res.arrayBuffer()), vertices = [];
     if (name === "belfry" || name === "gatebell")
         bellMesh(name, bytes);
     if (booths.includes(name))

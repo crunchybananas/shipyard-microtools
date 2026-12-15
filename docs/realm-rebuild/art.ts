@@ -1,3 +1,4 @@
+import { decodeMesh } from "./mesh.js";
 import { freightPose, receiving } from "./freight.js";
 import { passAt, depot } from "./passroad.js";
 import { crags } from "./crags.js";
@@ -523,11 +524,8 @@ async function loadModel(name: string) {
     new URL("../models/" + name + ".bin", import.meta.url),
   );
   if (!res.ok) throw Error("Missing model " + name);
-  const bytes = new DataView(await res.arrayBuffer()),
+  const bytes = await decodeMesh(await res.arrayBuffer()),
     vertices: number[] = [];
-  if (!bytes.byteLength || bytes.byteLength % 36 !== 0) {
-    throw Error("Incomplete triangle data for " + name);
-  }
   if (name === "belfry" || name === "gatebell") bellMesh(name, bytes);
   if (booths.includes(name)) marketMesh(bytes, booths.indexOf(name));
   if (name.startsWith("ashlar")) wallMesh(Number(name.slice(-1)), bytes);

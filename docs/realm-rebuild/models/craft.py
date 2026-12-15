@@ -4,6 +4,8 @@ from mathutils import Vector
 from math import sin,cos,pi
 from pathlib import Path
 root=Path(__file__).parent
+packing=root/"packing.py"
+exec(compile(packing.read_text(),str(packing),"exec"))
 wood=0x633927
 dark=0x392828
 ash=0x987357
@@ -71,6 +73,7 @@ def output_mesh(name,count):
    yield out
   if count==0 or temp.stat().st_size!=36*count:
    raise ValueError('Incomplete mesh: '+name)
+  temp.write_bytes(pack_mesh(temp.read_bytes()))
   temp.replace(target)
  finally:
   temp.unlink(missing_ok=True)

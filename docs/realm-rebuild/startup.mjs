@@ -5,6 +5,16 @@ const b = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"] });
 const times = [],
   errors = [];
 async function trial(p, i) {
+  if (process.argv.includes("--limited")) {
+    const session = await p.context().newCDPSession(p);
+    await session.send("Network.enable");
+    await session.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 10,
+      downloadThroughput: 5000000,
+      uploadThroughput: 1000000,
+    });
+  }
   const started = Date.now();
   const requests = [];
   p.on("requestfailed", (r) =>
@@ -24,7 +34,7 @@ async function trial(p, i) {
         !document.querySelector("#arrival") ||
         document.querySelector("#arrival button"),
       undefined,
-      { timeout: 11000 },
+      { timeout: process.argv.includes("--limited") ? 45000 : 11000 },
     );
     const note = await p.evaluate(
       () => document.querySelector("#arrival")?.innerText,
@@ -38,9 +48,7 @@ async function trial(p, i) {
       return {
         scripts: scripts.length,
         models: models.length,
-        mb: Math.round(
-          models.reduce((n, r) => n + r.decodedBodySize, 0) / 1048576,
-        ),
+        bytes: models.reduce((n, r) => n + r.decodedBodySize, 0),
         scriptEnd: Math.round(Math.max(...scripts.map((r) => r.responseEnd))),
         modelEnd: Math.round(Math.max(...models.map((r) => r.responseEnd))),
       };

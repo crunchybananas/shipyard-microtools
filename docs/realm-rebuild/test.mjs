@@ -1,3 +1,5 @@
+import { readMesh } from "./mesh-reader.mjs";
+import { readFileSync } from "node:fs";
 import { initial, step, restore, route, line, complete } from "./build/sim.js";
 import assert from "node:assert/strict";
 function run(interval) {
@@ -2154,13 +2156,12 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 
 // Sample the actual baked planks and handles, including damaged panels.
 {
-  const { readFileSync } = await import("node:fs");
   const { panels, span, offset, opening, swingTicks } =
     await import("./build/gate.js");
   const { structure } = await import("./build/picking.js");
   const meshes = {};
   for (const name of ["leaf1", "leaf2", "return1", "return2"]) {
-    const bytes = readFileSync(
+    const bytes = readMesh(
       new URL("./models/" + name + ".bin", import.meta.url),
     );
     const vertices = new Map();
@@ -2372,10 +2373,9 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 }
 
 {
-  const { readFileSync } = await import("node:fs");
   const { houses } = await import("./build/houses.js");
   for (const [paint, model] of houses.entries()) {
-    const bytes = readFileSync(
+    const bytes = readMesh(
       new URL("./models/" + model.mesh + ".bin", import.meta.url),
     );
     const top = [],
@@ -2498,8 +2498,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 {
   const { clockwork, axle, strike } = await import("./build/clocktower.js");
   const { TownSounds } = await import("./build/audio.js");
-  const { readFileSync } = await import("node:fs");
-  const bell = readFileSync(new URL("./models/guildbell.bin", import.meta.url));
+  const bell = readMesh(new URL("./models/guildbell.bin", import.meta.url));
   const vertices = new Map();
   for (let i = 0; i < bell.length; i += 12) {
     const x = bell.readInt16LE(i) / 2048,
@@ -2841,9 +2840,8 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
 
 {
   const { wallMesh } = await import("./build/picking.js");
-  const { readFileSync } = await import("node:fs");
   for (let i = 0; i <= 3; i++) {
-    const bytes = readFileSync(
+    const bytes = readMesh(
       new URL("./models/ashlar" + i + ".bin", import.meta.url),
     );
     wallMesh(i, new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
@@ -3231,10 +3229,9 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   const { court } = await import("./gate-access.mjs");
   const { lookoutLit } = await import("./build/sim.js");
   const { pennant } = await import("./build/trace.js");
-  const { readFileSync } = await import("node:fs");
   let widest = 0;
   for (const courses of [8, 12, 17]) {
-    const mesh = readFileSync(
+    const mesh = readMesh(
       new URL("./models/watch" + courses + ".bin", import.meta.url),
     );
     assert.ok(mesh.length > 0 && mesh.length % 36 === 0);
@@ -3680,14 +3677,13 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
 }
 
 {
-  const { readFileSync } = await import("node:fs");
   const { panels, opening, avoidPanels, swingTicks } =
     await import("./build/gate.js");
   const mesh = {};
   for (const n of ["leaf", "return"]) {
     const pts = new Map();
     for (const hp of [1, 2]) {
-      const b = readFileSync(
+      const b = readMesh(
         new URL("./models/" + n + hp + ".bin", import.meta.url),
       );
       for (let i = 0; i < b.length; i += 12) {
@@ -4118,11 +4114,10 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
 }
 
 {
-  const { readFileSync } = await import("node:fs");
   const { staging, deckRise } = await import("./build/staging.js");
   const { houses } = await import("./build/houses.js");
   function bounds(name) {
-    const b = readFileSync(
+    const b = readMesh(
       new URL("./models/works" + name + ".bin", import.meta.url),
     );
     assert.ok(b.length > 0 && b.length % 36 === 0);
@@ -5478,9 +5473,8 @@ await import("./sightlines.mjs");
 {
   const { bellMesh, structure } = await import("./build/picking.js");
   const { opening, gateAxle, bellTilt } = await import("./build/gate.js");
-  const { readFileSync } = await import("node:fs");
   for (const name of ["gatebell", "belfry"]) {
-    const data = readFileSync(
+    const data = readMesh(
       new URL("./models/" + name + ".bin", import.meta.url),
     );
     const bytes = new DataView(data.buffer, data.byteOffset, data.length);
@@ -5634,7 +5628,6 @@ await import("./sightlines.mjs");
 }
 
 {
-  const { readFileSync } = await import("node:fs");
   const { unloading } = await import("./build/sim.js");
   // Genuine pre-fix snapshot from 237ad52. Scheduling changes must not
   // invalidate the original reproduction or strand a player's delivery.
@@ -5876,12 +5869,11 @@ await import("./sightlines.mjs");
 }
 
 {
-  const { readFileSync } = await import("node:fs");
   const { depot } = await import("./build/passroad.js");
   const { receiving, freightPose } = await import("./build/freight.js");
   const { freightTicks } = await import("./build/sim.js");
   const halfWidth = (name) => {
-    const mesh = readFileSync(
+    const mesh = readMesh(
       new URL("./models/" + name + ".bin", import.meta.url),
     );
     assert.ok(mesh.length > 0 && mesh.length % 36 === 0);
@@ -6106,5 +6098,33 @@ await import("./sightlines.mjs");
   assert.deepEqual(s, control);
   console.log(
     "Four crop types, cart harvests, identical economy, replay and old wheat saves passed",
+  );
+}
+
+{
+  const { readdirSync } = await import("node:fs");
+  const { decodeMesh } = await import("./build/mesh.js");
+  const folder = new URL("./models/", import.meta.url);
+  let packed = 0,
+    raw = 0;
+  for (const name of readdirSync(folder).filter((f) => f.endsWith(".bin"))) {
+    const url = new URL(name, folder);
+    const bytes = readFileSync(url);
+    const decoded = await decodeMesh(Uint8Array.from(bytes).buffer);
+    assert.deepEqual(Buffer.from(decoded.buffer), readMesh(url));
+    packed += bytes.length;
+    raw += decoded.byteLength;
+  }
+  const good = Uint8Array.from(readFileSync(new URL("gate.bin", folder)));
+  const badLength = good.slice();
+  new DataView(badLength.buffer).setUint32(4, 36, true);
+  await assert.rejects(decodeMesh(badLength.buffer), /Oversized/);
+  await assert.rejects(decodeMesh(good.slice(0, -12).buffer));
+  good[good.length - 8] ^= 1;
+  await assert.rejects(decodeMesh(good.buffer));
+  console.log(
+    "Mesh integrity, gzip checksum and length checks passed",
+    packed,
+    raw,
   );
 }
