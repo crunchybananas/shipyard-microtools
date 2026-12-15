@@ -166,6 +166,7 @@ void main(){
  vec3 d=P-eye;
  float z=dot(d,F);
  gl_Position=mode==1?vec4(light(P),1.):vec4(dot(d,R)*2.1/aspect,dot(d,U)*2.1,(z*(360.+nearPlane)-720.*nearPlane)/(360.-nearPlane),z);
+ if(mode==7)gl_Position=vec4((P.xz-vec2(0.,6.))/vec2(24.,18.),P.y*.87-.04,1.);
  if(mode==2){gl_Position=vec4(p.xy,1,1);P=F+(R*p.x*aspect+U*p.y)/2.1;}
 }`,
 );
@@ -176,6 +177,7 @@ in vec3 P,N,C;
 flat in float canopy;
 uniform highp sampler2DShadow tex;
 uniform highp sampler2D reflection;
+uniform highp sampler2D contacts;
 uniform vec2 frameSize;
 out vec4 frag;
 float hash(vec2 p){
@@ -188,6 +190,11 @@ float noise(vec2 p){
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 void main(){
+ if(mode==7){
+   if(P.y>cutoff) discard;
+   frag=vec4(1.-smoothstep(.032,1.17,max(P.y,0.)),0.,0.,1.);
+   return;
+ }
  vec3 d=normalize(mode==2?P:P-eye);
  float day=mode==4?1.:weather.x,dusk=mode==4?0.:weather.y,night=mode==4?0.:weather.z;
  float starDot=max(dot(d,L),0.);
@@ -247,9 +254,10 @@ void main(){
  }
  vec3 albedo=C;
  vec3 normalLit=normalize(N);
- float sheen=0.;
+ float sheen=0.,occlusion=0.;
  float grain=noise(P.xz*14.+P.yy*18.);
- if(distance(C,vec3(143.,165.,68.)/255.)<.001){
+ bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
+ if(isGround){
   float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
   albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
   vec4 traffic=surface(P.xz);
@@ -257,7 +265,32 @@ void main(){
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
   vec3 dust=mix(vec3(.56,.38,.21),vec3(.85,.68,.44),grain*.43+noise(P.xz*2.)*.57);
   albedo=mix(albedo,dust,max(wear,smoothstep(.25,.76,traffic.b-rough)*.63));
-  albedo*=1.-.25*smoothstep(.25,.91,traffic.b);
+  if(wear>.01&&traffic.g<.92&&length(P-eye)<24.){
+    // Embedded flints and sandy grit at the edges of a trodden path.
+    float closeDirt=1.-smoothstep(8.,24.,length(P-eye));
+    float grit=noise(P.xz*79.);
+    float bank=noise(P.xz*6.8);
+    vec2 gritCell=P.xz*vec2(7.,8.)+vec2(.035,-.059)*bank;
+    vec2 cell=floor(gritCell);
+    vec2 pebble=fract(gritCell)-.5-.47*(vec2(hash(cell+6.),hash(cell+18.))-.5);
+    float angle=hash(cell+35.)*6.283;
+    vec2 axis=vec2(cos(angle),sin(angle));
+    vec2 local=vec2(dot(pebble,axis),dot(pebble,vec2(-axis.y,axis.x)))*vec2(.79,1.27);
+    float salt=hash(cell);
+    float size=.031+.146*salt*salt;
+    float lip=length(local)+.058*(grit-.5)-size;
+    float aa=clamp(length(P-eye)*.004,.011,.08);
+    float gravel=1.-smoothstep(-aa,aa,lip);
+    float stoneShade=1.-smoothstep(-.02,.12,lip);
+    vec3 flint=mix(vec3(.25,.19,.14),vec3(.83,.738,.57),hash(cell-18.));
+    vec3 soil=albedo*(.89+.28*(grit-.5)+.16*bank);
+    soil=mix(soil,vec3(.239,.162,.108),.17*smoothstep(.63,.8,grit));
+    soil*=1.-.34*stoneShade;
+    float nearGravel=wear*closeDirt*(1.-smoothstep(.2,.75,traffic.g));
+    albedo=mix(albedo,mix(soil,flint*(.86+.31*grit),gravel),nearGravel);
+    normalLit=normalize(normalLit+vec3(pebble.x,0.,pebble.y)*gravel*nearGravel*4.);
+  }
+  albedo*=1.-.15*smoothstep(.25,.91,traffic.b);
   if(traffic.g>.19){
     // Uneven sandstone setts. Round the bevels in local tile space,
     // then fade the relief as individual joints become smaller than a pixel.
@@ -317,6 +350,16 @@ void main(){
     sheen=.174*day*sh*cover*(1.-joint)*nearSetts*pow(max(0.,dot(reflect(d,relief),L)),24.);
     albedo=mix(albedo,stone,cover);
   }
+  // The nearest geometry above the soil supplies a tight contact and
+  // progressively softer ambient shade. Both survive changes of sun angle.
+  vec2 uvFloor=(P.xz-vec2(0.,6.))/vec2(48.,36.)+.5;
+  if(all(lessThan(abs(uvFloor-.5),vec2(.5)))){
+    float touch=textureLod(contacts,uvFloor,.85).r;
+    float shade=textureLod(contacts,uvFloor,2.54).r;
+    float shelter=textureLod(contacts,uvFloor,3.86).r;
+    occlusion=.52*touch+.41*shade+.46*shelter;
+    occlusion=min(.82,occlusion);
+  }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
   float bankNoise=noise(P.xz*1.31)*.19;
   vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
@@ -369,6 +412,10 @@ void main(){
  ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
+ if(mode!=4 && C.r>=0. && floraKind==0 && !isGround)
+   occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
+ ambient*=1.-occlusion;
+ direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
  if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
@@ -499,6 +546,47 @@ gl.framebufferRenderbuffer(
 if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
   throw Error("River reflection buffer unavailable");
 gl.uniform1i(loc("reflection"), 3);
+// One channel at 16 samples per meter. MAX retains the lowest solid surface
+// even under a roof. Mipmap levels provide soft, world-stable filter widths.
+const contactFB = gl.createFramebuffer(),
+  contactMap = gl.createTexture();
+gl.activeTexture(gl.TEXTURE4);
+gl.bindTexture(gl.TEXTURE_2D, contactMap);
+gl.texStorage2D(gl.TEXTURE_2D, 10, gl.R8, 768, 576);
+for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+  gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+gl.bindFramebuffer(gl.FRAMEBUFFER, contactFB);
+gl.framebufferTexture2D(
+  gl.FRAMEBUFFER,
+  gl.COLOR_ATTACHMENT0,
+  gl.TEXTURE_2D,
+  contactMap,
+  0,
+);
+if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+  throw Error("Ground contact buffer unavailable");
+gl.uniform1i(loc("contacts"), 4);
+gl.activeTexture(gl.TEXTURE0);
+function drawContacts() {
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, contactFB);
+  gl.viewport(0, 0, 768, 576);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.MAX);
+  gl.uniform1i(loc("mode"), 7);
+  drawAll([], true);
+  gl.blendEquation(gl.FUNC_ADD);
+  gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, contactMap);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE0);
+}
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 export class Mesh {
   limestone = false;
@@ -988,6 +1076,7 @@ export function render(
     if (mesh instanceof PlantMesh) mesh.reveal(rays, time);
   gl.uniform1f(loc("nearPlane"), near);
   gl.uniform1f(loc("t"), time);
+  drawContacts();
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(gl.TEXTURE_2D, null);
   gl.activeTexture(gl.TEXTURE0);
