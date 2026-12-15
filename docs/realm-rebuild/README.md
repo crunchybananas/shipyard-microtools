@@ -211,7 +211,11 @@ Choose **Croft → Crop** to cycle between wheat, red millet, pale oats and bear
 
 [Mixed crofts](cropland.jpg) · [Red millet](millet.jpg) · [Phone layout](cropland-plan.jpg) · [Watch the harvest](cropland.webm)
 
-Run `node layout.mjs --grains --shot` to check the four brushes, Fill, Undo and restore. Run `node cropland.mjs --film --shot` to record a town grown from orders. The fixture pauses new harvests until all four fields ripen and resumes them before loading. The test checks the saved game against a replay. The recording uses camera cuts and switches to 3× for regrowth.
+Run `node layout.mjs --grains --shot` to check the four brushes, Fill, Undo and restore. Run `node cropland.mjs --yards --film --shot` to record a town grown from orders. The fixture pauses new harvests until all four fields ripen and resumes them before loading. The test checks the saved game against a replay. The recording uses camera cuts and switches to 3× for regrowth.
+
+[Drying rack](drying-rack.jpg) · [Trestle and rain barrel](straw-stand.jpg)
+
+Some plots have a short bed alongside a covered drying rack or a trestle and rain barrel. The first delivery leaves tied straw on the stand. White and yellow flowers grow against the hurdles. Repeated footfalls thin the corners, and paving removes plants from the occupied verge. The location determines the arrangement, so neighboring construction leaves existing racks in place. The dirt walk joins nearby homes, gates and markets. A closed gate or solid wall interrupts the connection. These visual trails leave travel costs unchanged. Run `blender -b -t 4 -P models/craft.py -- --hay-only` to bake the equipment, bundles and flowers.
 
 Each **Croft** has four raised beds, woven hazel corners and crossing paths. Wheat grows from stubble through green shoots to gold. The harvester enters at the approach cell, works the near and far beds down one side, turns and collects the other two beds before leaving with a basket. The pass takes 64 ticks (3.2 seconds at 1×). The worker's position in the field and the visible cut come from the saved job timer. For pathfinding the worker stays at the approach during this animation. Removing a croft before pickup yields no grain.
 
@@ -483,7 +487,7 @@ Rebuild the original asset kit using `blender -b -t 4 -P models/craft.py` with B
 
 ### Model loading on the Mini
 
-The 114 Blender models occupy 5,597,893 bytes packed and expand to 34,631,496 bytes. Both the browser decoder and the Node mesh reader matched the original vertex buffers at local checkpoint `5a1373f` byte for byte. Run `npm test` to check the two readers and corrupt payload rejection.
+The first 114 Blender models at checkpoint `c8bb1ba` occupied 5,597,893 bytes packed and expanded to 34,631,496 bytes. At that checkpoint both the browser decoder and the Node mesh reader matched the original vertex buffers at local checkpoint `5a1373f` byte for byte. Run `npm test` to check the two readers and corrupt payload rejection.
 
 Run `node startup.mjs 2 --limited` with the local server running to measure two pairs of simultaneous fresh starts in Chrome with 10 ms simulated latency and a 40 Mbps download limit. On the Mini, navigation through opening the Croft controls took 7.81–7.85 s before packing and 2.46–2.53 s after. These four launches per version use the local Python server and Chrome network emulation. Hosting, browser caches and device speed can change the result.
 

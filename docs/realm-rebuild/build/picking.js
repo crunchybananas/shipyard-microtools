@@ -1,3 +1,4 @@
+import { fieldCorner } from "./fields.js";
 import { deck, orbitLevel, orbitPitch } from "./terrain.js";
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
@@ -380,6 +381,11 @@ export function sceneTarget(s, ray, time, people, hidden) {
             : h.kind === "gate" && !h.masonry
                 ? Math.min(top, 4.56)
                 : top, w, depth);
+        if (h.kind === "farm" && complete(h)) {
+            const corner = fieldCorner(h);
+            if (corner && (h.output || corner.frame === "corncrib"))
+                t = Math.min(t, hit(localRay(ray, h.x, h.z, (corner.quarter * Math.PI) / 2), 1, 1.4, 0.2, 1.7, 0.66, 0.46));
+        }
         if (h.kind === "wall" && h.masonry && courses[h.hp] && Number.isFinite(t)) {
             t = curtain(localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0), h.hp);
         }

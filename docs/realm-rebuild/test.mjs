@@ -6128,3 +6128,85 @@ await import("./sightlines.mjs");
     raw,
   );
 }
+
+{
+  const { fieldPaths, fieldCorner, fieldBank } =
+    await import("./build/fields.js");
+  const { avenueTown } = await import("./avenue-town.mjs");
+  const { structure } = await import("./build/picking.js");
+  const s = avenueTown(true, true);
+  const farms = s.sites.filter((h) => h.kind === "farm");
+  const [middle, left, right] = farms;
+  const before = JSON.stringify(s);
+  const stamp = () => {
+    const path = new Set();
+    fieldPaths(s, middle, (x, z) => path.add(x + 64 * z));
+    return path;
+  };
+  assert.equal(fieldCorner(middle), undefined);
+  assert.equal(fieldCorner(left).frame, "corncrib");
+  assert.equal(fieldCorner(right).frame, "strawstand");
+  for (const i of [-1, 1])
+    for (let n = 1; n <= 4; n++)
+      assert.ok(stamp().has(middle.x + i * n + 64 * middle.z));
+  for (const h of farms) {
+    const corner = fieldCorner(h);
+    if (!corner) continue;
+    const a = (corner.quarter * Math.PI) / 2;
+    const x = h.x + Math.cos(a) - Math.sin(a) * 1.38,
+      z = h.z + Math.sin(a) + Math.cos(a) * 1.38;
+    assert.equal(
+      structure(s, {
+        eye: [x - 1.5 * Math.sin(a), 1.49, z + 1.5 * Math.cos(a)],
+        d: [Math.sin(a), 0, -Math.cos(a)],
+      }),
+      h.id,
+    );
+  }
+  assert.equal(JSON.stringify(s), before);
+  const barrier = s.sites.find((h) => h.kind === "wall");
+  Object.assign(barrier, { vertical: true, x: -3, z: 12 });
+  assert.ok(!stamp().has(-3 + 12 * 64));
+  barrier.hp = 0;
+  assert.ok(stamp().has(-3 + 12 * 64));
+  s.tracks = {};
+  assert.equal(fieldBank(s, middle, 0), 1);
+  s.tracks[-4 + 14 * 64] = 5;
+  assert.equal(fieldBank(s, middle, 0), 0.5);
+  s.tracks[-4 + 14 * 64] = 255;
+  assert.equal(fieldBank(s, middle, 0), 0);
+  const limits = (name) => {
+    const b = readMesh(new URL("./models/" + name + ".bin", import.meta.url));
+    let width = 0,
+      height = 0;
+    for (let i = 0; i < b.length; i += 12) {
+      width = Math.max(width, Math.abs(b.readInt16LE(i) / 2048));
+      height = Math.max(height, b.readInt16LE(i + 2) / 2048);
+    }
+    return { width, height };
+  };
+  const carts = ["cartwheels", "cartbed", "cartgrain"].map(limits);
+  const span = Math.max(...carts.map((c) => c.width)),
+    height = Math.max(...carts.map((c) => c.height));
+  for (const name of [
+    "corncrib",
+    "cribstraw",
+    "strawstand",
+    "stooks",
+    "bankherbs",
+  ]) {
+    const b = readMesh(new URL("./models/" + name + ".bin", import.meta.url));
+    for (let i = 0; i < b.length; i += 12) {
+      const x = b.readInt16LE(i) / 2048,
+        y = b.readInt16LE(i + 2) / 2048,
+        z = b.readInt16LE(i + 4) / 2048;
+      assert.ok(
+        Math.min(x, z) > (y <= height ? span : 0.33),
+        name + " enters cart or centre lane " + [x, y, z],
+      );
+    }
+  }
+  console.log(
+    "Farm paths, breach, shelf picking, verge wear and parked cart clearance passed",
+  );
+}

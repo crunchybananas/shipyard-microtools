@@ -34,7 +34,7 @@ for grain, rows, columns in [('millet',5,6), ('oats',5,8), ('barley',6,8)]:
                     petal(mid,outer,tip,tint(c,1.14))
             if tall:
                 # Upright sprays with tight whorls of brick red seed.
-                berry=random.choice([0xb53220,0x992333,0xe3561e,0xc33816])
+                berry=random.choice([0xa4331f,0x82273a,0xcc581b,0xb1441d])
                 for j in range(15):
                     t=.92+j*.021
                     b=a+j*2.4
@@ -59,7 +59,7 @@ for grain, rows, columns in [('millet',5,6), ('oats',5,8), ('barley',6,8)]:
                         ridge=pos(t+.084,r+.06,side*.022,b)
                         for d in (-1,1):
                             edge=pos(t+.109,r+.021,side*.022+.025*d,b)
-                            c=0xf7f0ce if d>0 else 0xcab379
+                            c=0xdbc787 if d>0 else 0x99834e
                             petal(neck,ridge,edge,c)
                             petal(edge,ridge,tip,c)
             else:

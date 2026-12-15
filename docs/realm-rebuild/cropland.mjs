@@ -45,6 +45,13 @@ try {
     if (process.argv.includes("--shot"))
       await p.screenshot({ path: name + ".jpg", quality: 94 });
   };
+  if (process.argv.includes("--yards")) {
+    await aim(-7.95, 16.9, 0.76, 7.6, 0.53);
+    await shot("drying-rack");
+    await p.waitForTimeout(950);
+    await aim(-0.9, 11.1, -0.82, 6.1, 0.51);
+    await shot("straw-stand");
+  }
   await aim(-6, 12, 0.1, 18, 0.58);
   await shot("cropland");
   await p.waitForTimeout(1250);

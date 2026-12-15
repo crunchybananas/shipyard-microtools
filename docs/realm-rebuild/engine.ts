@@ -1,3 +1,4 @@
+import { fieldPaths } from "./fields.js";
 import { foliageAtlas } from "./foliage.js";
 import { kerbs } from "./avenue.js";
 import { RutMap } from "./ruts.js";
@@ -1218,8 +1219,15 @@ function uploadPaths(state: State) {
             : 0;
       pixels[i + 1] = n === paved ? 255 : 0;
     }
+  // Join adjacent farms and doorsteps without giving decorative dirt
+  // tracks any routing cost or overwriting purchased street edges.
+  function stamp(x: number, z: number, wear: number) {
+    const idx = ((z + 11) * 48 + x + 23) * 4;
+    pixels[idx] = Math.max(pixels[idx], wear);
+  }
   // Stamp foundations and fence lines, including a half-strength verge.
   for (const h of state.sites) {
+    fieldPaths(state, h, stamp);
     const court = square(state, h)?.cost === 0;
     for (let j = -3; j <= 3; j++)
       for (let i = -3; i <= 3; i++) {

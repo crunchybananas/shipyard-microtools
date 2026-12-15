@@ -1,3 +1,4 @@
+import { fieldBank, fieldCorner } from "./fields.js";
 import { decodeMesh } from "./mesh.js";
 import { freightPose, receiving } from "./freight.js";
 import { passAt, depot } from "./passroad.js";
@@ -461,6 +462,11 @@ const models = [
   "weighpan",
   "purse",
   ...fields,
+  "corncrib",
+  "cribstraw",
+  "strawstand",
+  "stooks",
+  "bankherbs",
   "dove",
   "doveRest",
   "doveL",
@@ -534,6 +540,16 @@ async function loadModel(name: string) {
       vertices.push(bytes.getInt16(i + j, true) / 2048);
     for (let j = 6; j < 9; j++) vertices.push(bytes.getInt8(i + j) / 127);
     for (let j = 9; j < 12; j++) vertices.push(bytes.getUint8(i + j) / 255);
+  }
+  if (fields.includes(name)) {
+    const bed = new Mesh();
+    const short = vertices.slice();
+    // Compress the final rows away from the drying shelf. Rotate the
+    // finished bed normally so the existing four reaping passes still line up.
+    for (let i = 0; i < short.length; i += 9)
+      short[i + 2] = 0.18 + 0.39 * short[i + 2];
+    bed.upload(short);
+    kit.set(name + "Short", bed);
   }
   if (name === "arm") {
     const mirror = vertices.slice();
@@ -2025,6 +2041,24 @@ export function animate(
         );
     }
     if (kind === "farm" && complete(h)) {
+      for (let i = 0; i < 4; i++) {
+        const growth = fieldBank(s, h, i);
+        if (growth > 0)
+          instances.push({
+            mesh: kit.get("bankherbs")!,
+            x,
+            z,
+            angle: (i * Math.PI) / 2,
+            lift: -0.4 * (1 - growth),
+            limit: 500,
+          });
+      }
+      const corner = fieldCorner(h);
+      if (corner) {
+        const yaw = (corner.quarter * Math.PI) / 2;
+        model(corner.frame, x, z, yaw);
+        if (h.output) model(corner.load, x, z, yaw);
+      }
       const age = Math.min(1, 1 - (h.ready - s.tick - subtick) / ripenTicks);
       const worker = s.workers.find(
         (w) => w.job === h.id && w.phase === "Harvesting",
@@ -2058,7 +2092,9 @@ export function animate(
         }
       for (let i = 0; i < 4; i++) {
         instances.push({
-          mesh: kit.get(fields[h.crop ?? 0])!,
+          mesh: kit.get(
+            fields[h.crop ?? 0] + (i === corner?.quarter ? "Short" : ""),
+          )!,
           x,
           z,
           angle: (i * Math.PI) / 2,
@@ -2143,16 +2179,29 @@ export function animate(
             limit: 500,
             preview: true,
           });
-      if (p.kind === "farm")
+      if (p.kind === "farm") {
+        const corner = fieldCorner(p);
+        if (corner)
+          instances.push({
+            mesh: kit.get(corner.frame)!,
+            x: p.x,
+            z: p.z,
+            angle: (corner.quarter * Math.PI) / 2,
+            limit: 500,
+            preview: true,
+          });
         for (let i = 0; i < 4; i++)
           instances.push({
-            mesh: kit.get(fields[p.crop ?? 0])!,
+            mesh: kit.get(
+              fields[p.crop ?? 0] + (i === corner?.quarter ? "Short" : ""),
+            )!,
             x: p.x,
             z: p.z,
             angle: (i * Math.PI) / 2,
             limit: 500,
             preview: true,
           });
+      }
       if (p.kind === "quarry") hoist(cranePose(p), true);
       if (p.kind === "quarry" || p.kind === "wood") {
         const entry = yardPoint(p, 2, p.kind === "quarry" ? 1 : -1);

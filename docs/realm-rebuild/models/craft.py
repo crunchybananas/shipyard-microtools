@@ -79,6 +79,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--hay-only" in sys.argv and name not in ("stooks","corncrib","cribstraw","strawstand","bankherbs"):return
  if "--grains-only" in sys.argv and name not in ("millet","oats","barley"):return
  if "--depot-only" in sys.argv and name not in ("depot","barnslider"):return
  if "--freight-only" in sys.argv and name not in ("carrier","cartbread"):return
@@ -1601,4 +1602,8 @@ if full or "--depot-only" in sys.argv:
 
 if full or "--grains-only" in sys.argv:
     path=root/"grains.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--hay-only" in sys.argv:
+    path=root/"hay.py"
     exec(compile(path.read_text(),str(path),"exec"))
