@@ -1,7 +1,15 @@
+import { plotRays, revealPlots } from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
-import { edge, paved, square, type State, type Point } from "./sim.js";
+import {
+  edge,
+  paved,
+  square,
+  type State,
+  type Point,
+  type Plan,
+} from "./sim.js";
 import { orbitPitch } from "./terrain.js";
 export type V = [number, number, number];
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -51,6 +59,7 @@ layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
 layout(location=3) in vec4 root;
 layout(location=4) in vec4 style;
+layout(location=5) in float crownVisibility;
 out vec3 P,N,C;
 flat out float canopy;
 void main(){
@@ -106,7 +115,7 @@ void main(){
        float reach=dot(center,F);
        float clearance=length(center-F*max(0.,reach))-.42*root.w;
        float stop=max(nearPlane*3.46,3.);
-       canopy=max(smoothstep(.06,.74,clearance),smoothstep(stop,stop+1.8,reach));
+       canopy=crownVisibility*max(smoothstep(.06,.74,clearance),smoothstep(stop,stop+1.8,reach));
      }
      float sway=max(0.,p.y)*max(0.,p.y)*root.w*.013;
      P.xz+=vec2(.85,.33)*sway*wave;
@@ -526,6 +535,24 @@ export class Mesh {
 }
 // Each placement costs eight floats regardless of the branching detail.
 export class PlantMesh extends Mesh {
+  private trees?: {
+    positions: Float32Array;
+    visibility: Uint8Array;
+    buffer: WebGLBuffer;
+  };
+  private last = -1;
+  reveal(frame: ReturnType<typeof plotRays>, time: number) {
+    const elapsed = time - this.last;
+    this.last = time;
+    const trees = this.trees;
+    if (
+      trees &&
+      revealPlots(trees.positions, trees.visibility, frame, elapsed)
+    ) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, trees.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, trees.visibility);
+    }
+  }
   private roots = gl.createBuffer();
   readonly copies: number;
   constructor(
@@ -537,7 +564,17 @@ export class PlantMesh extends Mesh {
     this.upload(vertices);
     this.copies = roots.length / 8;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(roots), gl.STATIC_DRAW);
+    const positions = new Float32Array(roots);
+    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+    if (!ground) {
+      this.trees = {
+        positions,
+        visibility: new Uint8Array(this.copies).fill(255),
+        buffer: gl.createBuffer(),
+      };
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.trees.visibility, gl.DYNAMIC_DRAW);
+    }
   }
   draw() {
     this.bind();
@@ -548,7 +585,17 @@ export class PlantMesh extends Mesh {
       gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 3) * 16);
       gl.vertexAttribDivisor(i, 1);
     }
+    if (this.trees) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
+      gl.enableVertexAttribArray(5);
+      gl.vertexAttribPointer(5, 1, gl.UNSIGNED_BYTE, true, 1, 0);
+      gl.vertexAttribDivisor(5, 1);
+    }
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, this.copies);
+    if (this.trees) {
+      gl.vertexAttribDivisor(5, 0);
+      gl.disableVertexAttribArray(5);
+    }
     for (let i = 3; i <= 4; i++) {
       gl.vertexAttribDivisor(i, 0);
       gl.disableVertexAttribArray(i);
@@ -899,6 +946,7 @@ export function render(
   look = 0,
   people: Point[] = [],
   watch?: Point,
+  draft: Plan[] = [],
 ) {
   if (watch)
     gl.uniform4f(loc("watching"), watch.x, deck(watch.z) + 0.92, watch.z, 1);
@@ -935,6 +983,9 @@ export function render(
   gl.uniform2f(loc("frameSize"), w, h);
   gl.uniform1f(loc("aspect"), w / h);
   const near = Math.min(6, cam.dist * 0.22);
+  const rays = plotRays(view, w / h, near, state.sites, draft);
+  for (const mesh of meshes)
+    if (mesh instanceof PlantMesh) mesh.reveal(rays, time);
   gl.uniform1f(loc("nearPlane"), near);
   gl.uniform1f(loc("t"), time);
   gl.activeTexture(gl.TEXTURE3);

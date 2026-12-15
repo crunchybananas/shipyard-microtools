@@ -42,9 +42,11 @@ try {
         gl.getError(),
         gl.getVertexAttrib(3, gl.VERTEX_ATTRIB_ARRAY_ENABLED),
         gl.getVertexAttrib(4, gl.VERTEX_ATTRIB_ARRAY_DIVISOR),
+        gl.getVertexAttrib(5, gl.VERTEX_ATTRIB_ARRAY_ENABLED),
+        gl.getVertexAttrib(5, gl.VERTEX_ATTRIB_ARRAY_DIVISOR),
       ];
     });
-    assert.deepEqual(state, [false, 0, false, 0]);
+    assert.deepEqual(state, [false, 0, false, 0, false, 0]);
   };
   await capture("opening");
   // Pull back from a low orbit using the normal pointer handlers. The

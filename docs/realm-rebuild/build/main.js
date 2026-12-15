@@ -1587,6 +1587,7 @@ function ui(now) {
     }
     drawPins();
     animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange);
+    return list;
 }
 const icons = buildingIcons();
 let pinKey = "";
@@ -1685,9 +1686,9 @@ function frame(now) {
             cam[k] +=
                 (target[k] - cam[k]) *
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
-    ui(now);
+    const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

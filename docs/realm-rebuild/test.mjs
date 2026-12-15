@@ -762,7 +762,7 @@ console.log(
   "Checked 1,440 poses for a grounded foot and matching ankle targets",
 );
 
-import { planting } from "./build/flora.js";
+import { planting, plotRays, revealPlots } from "./build/flora.js";
 import { groundAt, height } from "./build/terrain.js";
 {
   const forest = planting();
@@ -3895,4 +3895,56 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   console.log(
     "Guild policy suspended on isolation, retained after reload and resumed on reconnection",
   );
+}
+
+{
+  const { valley } = await import("./expansion.mjs");
+  const { sites } = valley();
+  const roots = new Float32Array(
+    planting()
+      .filter((t) => !t.ground)
+      .flatMap((t) => t.roots),
+  );
+  const visibility = new Uint8Array(roots.length / 8).fill(255);
+  let hidden = 0;
+  for (let i = 0; i < 144; i++) {
+    const yaw = (i * Math.PI) / 72,
+      pitch = 0.65,
+      c = Math.cos(yaw),
+      s = Math.sin(yaw),
+      h = Math.cos(pitch),
+      v = Math.sin(pitch);
+    const F = [-s * h, -v, -c * h],
+      R = [c, 0, -s],
+      U = [-s * v, h, -c * v],
+      eye = [52 * s * h, 1.85 + 52 * v, 6 + 52 * c * h];
+    const frame = plotRays({ F, R, U, eye }, 1.6, 6, sites);
+    const draft = plotRays(frame.view, 1.6, 6, [], sites);
+    revealPlots(roots, visibility, frame);
+    assert.equal(revealPlots(roots, visibility, draft), false);
+    for (let j = 0; j < visibility.length; j++)
+      if (!visibility[j]) {
+        const k = j * 8;
+        const d =
+          (roots[k] - eye[0]) * F[0] +
+          (roots[k + 1] + 0.64 * roots[k + 3] - eye[1]) * F[1] +
+          (roots[k + 2] - eye[2]) * F[2];
+        assert.ok(d < frame.far && d + roots[k + 3] * 0.4 > 6);
+        hidden++;
+      }
+    revealPlots(roots, visibility, plotRays(frame.view, 1.6, 6, []));
+    assert.ok(visibility.every((x) => x === 255));
+  }
+  assert.ok(hidden > 144);
+  const view = { eye: [0, 3, 40], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0] };
+  const trees = Float32Array.from(
+    [30, 10, 42].flatMap((z) => [0, 0, z, 5, 1, 0, 0, 0]),
+  );
+  const fades = new Uint8Array(3).fill(255);
+  const active = plotRays(view, 1.6, 1, [], [{ kind: "gate", x: 0, z: 21 }]);
+  assert.ok(revealPlots(trees, fades, active, 0.05));
+  assert.deepEqual([...fades], [170, 255, 255]);
+  revealPlots(trees, fades, active, 0.15);
+  assert.deepEqual([...fades], [0, 255, 255]);
+  console.log("144 orbits, draft and placed sight lines matched", hidden);
 }

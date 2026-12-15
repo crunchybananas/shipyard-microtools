@@ -1709,6 +1709,7 @@ function ui(now: number) {
     streetQuote,
     gateChange,
   );
+  return list;
 }
 const icons = buildingIcons();
 let pinKey = "";
@@ -1806,7 +1807,7 @@ function frame(now: number) {
       cam[k] +=
         (target[k] - cam[k]) *
         (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
-  ui(now);
+  const draft = ui(now);
   audio?.update(s, cam, now / 1000, look);
   render(
     now / 1000,
@@ -1816,6 +1817,7 @@ function frame(now: number) {
     look,
     people,
     follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined,
+    draft,
   );
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);

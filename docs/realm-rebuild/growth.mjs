@@ -30,7 +30,10 @@ try {
     const ready = () =>
       p.getByText("Choose a building", { exact: false }).waitFor();
     const shot = async (name) => {
-      if (process.argv.includes("--shot"))
+      if (
+        process.argv.includes("--shot") ||
+        (name === "growth-district" && process.argv.includes("--district"))
+      )
         await p.screenshot({ path: name + ".jpg", quality: 92 });
     };
     const save = async () => {

@@ -313,3 +313,67 @@ export function planting(seed = 8321) {
     }
     return stands;
 }
+export function plotRays(view, aspect, near, sites, draft = []) {
+    const rays = [];
+    let far = 0;
+    const add = (x, y, z, r) => {
+        x -= view.eye[0];
+        y -= view.eye[1];
+        z -= view.eye[2];
+        const dot = (a) => x * a[0] + y * a[1] + z * a[2];
+        const depth = dot(view.F), right = dot(view.R), up = dot(view.U);
+        if (depth <= near ||
+            Math.abs(right) > (depth * aspect) / 2.1 + r + 3 ||
+            Math.abs(up) > depth / 2.1 + r + 3)
+            return;
+        rays.push({ x: right / depth, y: up / depth, depth, spread: r / depth });
+        far = Math.max(far, depth);
+    };
+    for (const list of [sites, draft])
+        for (const p of list) {
+            if (p.kind === "wall" || p.kind === "gate") {
+                for (const d of [-1.55, 1.55])
+                    add(p.x + (p.vertical ? 0 : d), 1.25, p.z + (p.vertical ? d : 0), 1.88);
+            }
+            else
+                add(p.x, p.kind === "hall" || p.kind === "mill" ? 2.75 : 1.8, p.z, 2.8);
+        }
+    return { rays, far, view, near, aspect };
+}
+export function revealPlots(roots, values, { rays, far, view: { F, R, U, eye }, near, aspect, }, elapsed = 1) {
+    let dirty = false;
+    const delta = Math.max(1, Math.ceil((elapsed * 255) / 0.15));
+    for (let i = 0, j = 0; i < roots.length; i += 8, j++) {
+        const height = roots[i + 3], x = roots[i] - eye[0], y = roots[i + 1] + 0.64 * height - eye[1], z = roots[i + 2] - eye[2];
+        const d = x * F[0] + y * F[1] + z * F[2], radius = height * 0.4;
+        // Leave a small margin before bringing a tree back. A stationary
+        // camera always settles to solid foliage or a clear line of sight.
+        const margin = values[j] < 128 ? 0.65 : 0.2;
+        let hide = false;
+        if (d < far && d + radius > near) {
+            const right = x * R[0] + z * R[2], up = x * U[0] + y * U[1] + z * U[2];
+            if (Math.abs(right) < (d * aspect) / 2.1 + radius * 2 + 1 &&
+                Math.abs(up) < d / 2.1 + radius * 2 + 1)
+                for (const ray of rays) {
+                    if (ray.depth <= d)
+                        continue;
+                    const dx = right - ray.x * d, dy = up - ray.y * d;
+                    const reach = radius + ray.spread * d;
+                    const distance = dx * dx + dy * dy;
+                    if (distance < (reach + margin) ** 2 &&
+                        ray.depth - d > 1.25 - margin) {
+                        hide = true;
+                        break;
+                    }
+                }
+        }
+        const a = hide
+            ? Math.max(0, values[j] - delta)
+            : Math.min(255, values[j] + delta);
+        if (a !== values[j]) {
+            values[j] = a;
+            dirty = true;
+        }
+    }
+    return dirty;
+}
