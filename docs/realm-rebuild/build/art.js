@@ -268,6 +268,7 @@ const models = [
     "linenrail",
     "linenshirt",
     "gate",
+    "gatebadge",
     "belfry",
     "gatebell",
     "leaf1",
@@ -347,6 +348,8 @@ const models = [
     ...houses.map((_, i) => "worksTruss" + i),
     "worksDeck",
     "worksRail",
+    "worksRibs",
+    "worksRafters",
     "worksNarrow",
     "worksNarrowRail",
 ];
@@ -460,6 +463,9 @@ async function loadModel(name) {
 }
 function model(name, x, z, angle = 0, limit = 500, cold = false) {
     instances.push({ mesh: kit.get(name), x, z, angle, limit, cold });
+    // Both shields hang from the dormer after the slate has gone on.
+    if (name === "gate" && limit >= 5.87)
+        instances.push({ mesh: kit.get("gatebadge"), x, z, angle, limit: 500 });
 }
 export function crewIcons() {
     return dyes.map((_, i) => {
@@ -684,6 +690,13 @@ function yard(s, h, angle) {
             fit("worksFrame", 0, 0);
         if (pct > 0.31)
             fit("worksTruss" + (h.paint & 3), 0, 0);
+    }
+    if (gate && !h.repair) {
+        const height = pct * (h.belfry ? 9.42 : 6.34);
+        if (height >= 1.58 && height < 3.43)
+            fit("worksRibs", 0, 0);
+        if (!h.belfry && height >= 3.43 && height < 5.87)
+            fit("worksRafters", 0, 0);
     }
     for (const bay of bays) {
         for (let j = 0; j <= tiers; j++) {
@@ -1732,6 +1745,15 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 limit: 500,
                 preview: p.kind === "gate" ? "gate" : true,
             });
+            if (p.kind === "gate" && !p.belfry)
+                instances.push({
+                    mesh: kit.get("gatebadge"),
+                    x: p.x,
+                    z: p.z,
+                    angle,
+                    limit: 500,
+                    preview: "gate",
+                });
             if (p.belfry)
                 instances.push({
                     mesh: kit.get("gatebell"),

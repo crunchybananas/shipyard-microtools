@@ -79,6 +79,8 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--badge-only" in sys.argv and name not in ("gate","gatebadge"):return
+ if "--centring-only" in sys.argv and name not in ("worksRibs","worksRafters"):return
  if '--linen-only' in sys.argv and not name.startswith('linen'):return
  if '--charter-only' in sys.argv and name not in ('charterseal','charterstaff'):return
  if "--hay-only" in sys.argv and name not in ("stooks","corncrib","cribstraw","strawstand","bankherbs"):return
@@ -95,7 +97,7 @@ def bake(name,bevel=.022):
  if '--oven-only' in sys.argv and name not in ('bakehouse','breadtray','bakerpeel','batch'):return
  if "--guild-only" in sys.argv and name not in ("hall","guildbell"):return
  if "--houses-only" in sys.argv and name not in ("cottage","loft","gallery","porch"):return
- if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','leaf1','leaf2','return1','return2'):return
+ if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','gatebadge','leaf1','leaf2','return1','return2'):return
  if '--street-only' in sys.argv and name!="streetlamp":return
  if '--mill-only' in sys.argv and not name.startswith('mill'):return
  if '--croft-only' in sys.argv and name not in ('farm','wheat'):return
@@ -111,7 +113,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('depot','barnslider','belfry','gatebell','gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('depot','barnslider','belfry','gatebell','gate','gatebadge','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with output_mesh(name,len(m.loop_triangles)) as out:
@@ -1486,6 +1488,12 @@ for side in [-1,1]:
             beam((x,y,side*.812),(u,v,side*.812),.111,1.204,tint(slate,random.uniform(.83,1.19)))
     for k in [-1,1]:
         beam((0,5.984,side*1.43),(k*1.118,4.396,side*1.43),.083,.059,0xe2b061)
+    lathe(0,5.979,z,[(0,.093),(.156,.082),(.196,.052),(.294,.023)],gold,9)
+    oval(0,6.066,z,.079,.117,.069,0xb9682e,9)
+bake("gate",.005)
+start()
+for side in [-1,1]:
+    z=side*1.246
     # Ribbed shield, pointed lower rim, acorn and two oak sprays.
     for b,w,h,c in [(.022,.685,.713,dark),(.071,.641,.676,gold),(.096,.581,.627,0x9f251b)]:
         sweep([[(w*u,4.036+h*v,z+side*(b+t)) for u,v in [(-1,1),(1,1),(.983,.172),(.786,-.383),(.486,-.731),(0,-1.07),(-.486,-.731),(-.786,-.383),(-.983,.172)]] for t in [0,.057]],c)
@@ -1500,9 +1508,7 @@ for side in [-1,1]:
     oval(0,4.083,z+side*.18,.151,.241,.069,0xfbc85b,10)
     oval(0,4.223,z+side*.19,.187,.091,.088,0xd78a30,11)
     beam((0,4.253,z+side*.194),(.081,4.369,z+side*.194),.046,.047,gold)
-    lathe(0,5.979,z,[(0,.093),(.156,.082),(.196,.052),(.294,.023)],gold,9)
-    oval(0,6.066,z,.079,.117,.069,0xb9682e,9)
-bake("gate",.005)
+bake("gatebadge",.005)
 if '--belfry-only' in sys.argv or not any(a.endswith("-only") for a in sys.argv):
     vs,fs,colors,palette=gateGallery
     exec((root/"belfry.py").read_text())
@@ -1615,6 +1621,10 @@ if full or "--stone-only" in sys.argv:
 if full or "--tower-only" in sys.argv:
     path=root/"lookout.py"
     exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--centring-only" in sys.argv:
+    path=root/"centring.py"
+    exec(compile(path.read_text(),str(path),"exec"))
 
 if full or "--yard-only" in sys.argv:
     path=root/"works.py"

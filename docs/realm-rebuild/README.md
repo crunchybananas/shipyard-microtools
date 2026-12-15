@@ -45,9 +45,11 @@ Run `node quarter.mjs --shot --film` with the local server running to test the o
 
 ### Follow a builder
 
-[Three founding workers](builders-1280.jpg) · [Choose on a phone](builders-390.jpg) · [Timber from the mill](builders-load.jpg) · [Raising the arch](builders-frame.jpg) · [Finished gate](builders-done-1280.jpg) · [Small screen](builders-done-320.jpg) · [Watch delivery and construction](builders.webm)
+[Three founding workers](builders-1280.jpg) · [Choose on a phone](builders-390.jpg) · [Timber from the mill](builders-load.jpg) · [Arch ribs](builders-ribs.jpg) · [Roof trusses](builders-frame.jpg) · [Finished gate](builders-done-1280.jpg) · [Small screen](builders-done-320.jpg) · [Watch delivery and construction](builders.webm)
 
 Choose a name above the palette to follow a builder at 1×. The camera follows their supply run and then moves to the working side of the site. It stays there briefly after completion and returns to the previous view and speed. Choose **Return** to leave early. Changing the speed yourself keeps your new speed. You can also pan to leave the guided camera.
+
+On a new timber gate, look for the temporary curved ribs above the lane, followed by the pegged roof trusses, slate and finally the two oak shields. The frame follows saved work progress. The taller bell gate shares the ribs and has its own copper roof. Rebuild these Blender parts from this directory with `blender -b -t 4 -P models/craft.py -- --centring-only` and `blender -b -t 4 -P models/craft.py -- --badge-only`.
 
 Up to three active builders appear in crew order when no project needs an access warning. Select a specific unfinished site to see its builder. Loading a save keeps the assignment and any cargo. Choose the name again to resume watching. Run `node builders.mjs --shot --film` for a desktop recording and reload checks on three touch layouts.
 

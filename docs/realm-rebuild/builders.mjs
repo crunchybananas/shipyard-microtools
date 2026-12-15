@@ -116,7 +116,16 @@ try {
       }
       await check("status", "Building");
       if (desktop) {
-        await p.waitForTimeout(1550);
+        const atProgress = async (n) =>
+          p.waitForFunction((n) => {
+            const progress = document
+              .querySelector("#hint")
+              .textContent.match(/(\d+)% built/);
+            return progress && Number(progress[1]) >= n;
+          }, n);
+        await atProgress(30);
+        await shot("builders-ribs");
+        await atProgress(60);
         await shot("builders-frame");
       }
       await check("status", "Gate complete");

@@ -4135,6 +4135,12 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
       x < 2.25 && z < 2.45 && y > style.ridge && y < style.ridge + 0.15,
     );
   }
+  const [ribSpan, ribTop, ribDepth] = bounds("Ribs");
+  const [roofSpan, roofTop, roofDepth] = bounds("Rafters");
+  assert.ok(ribSpan < 2.2 && ribTop > 3.17 && ribTop < 3.43 && ribDepth < 0.8);
+  assert.ok(
+    roofSpan < 3.1 && roofTop > 5.87 && roofTop < 6.1 && roofDepth < 1.42,
+  );
   const deck = bounds("Deck"),
     narrow = bounds("Narrow"),
     stock = bounds("Stock");
