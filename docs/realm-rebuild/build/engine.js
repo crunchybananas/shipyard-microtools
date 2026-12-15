@@ -1,7 +1,7 @@
 import { deck, riverWindow, waterLevel, focusHeight } from "./terrain.js";
 import { daylight, lamps } from "./lighting.js";
 import { edge, paved } from "./sim.js";
-import { height } from "./terrain.js";
+import { orbitPitch } from "./terrain.js";
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const cross = (a, b) => [
     a[1] * b[2] - a[2] * b[1],
@@ -100,8 +100,8 @@ void main(){
        // shadows and reflections stable while the camera passes through.
        vec3 center=root.xyz+vec3(0.,.64*root.w,0.)-eye;
        float reach=dot(center,F);
-       float clearance=length(center-F*max(0.,reach))-.33*root.w;
-       float stop=max(nearPlane*2.4,3.);
+       float clearance=length(center-F*max(0.,reach))-.42*root.w;
+       float stop=max(nearPlane*3.46,3.);
        canopy=max(smoothstep(.06,.74,clearance),smoothstep(stop,stop+1.8,reach));
      }
      float sway=max(0.,p.y)*max(0.,p.y)*root.w*.013;
@@ -226,15 +226,17 @@ void main(){
     float treeline=smoothstep(8.,18.,P.y+outcrop*4.);
     float bare=smoothstep(.115,.417,slope+outcrop*.24+treeline*.28-.106);
     float erosion=noise(P.xz*1.22+P.y*.83)*.33+outcrop*.67;
-    float bed=P.y+.18*P.x+.055*P.z+erosion*.94;
-    float cracks=1.-smoothstep(.012,.16,abs(fract(bed*.67)-.5));
-    float shelf=noise(vec2(P.x+P.z*.63,bed*4.7));
-    vec3 rock=mix(vec3(.192,.222,.25),vec3(.663,.575,.45),erosion*.64+shelf*.36);
-    rock*=1.05-.185*cracks+.095*(grain-.5);
-    rock=mix(rock,rock*vec3(.73,.91,1.11),treeline*.88);
+    float seam=noise(P.xz*.082+vec2(17.,.03*P.y));
+    float bed=P.y+.39*P.x-.18*P.z+seam*6.9+erosion*1.41;
+    float cleft=noise(vec2(P.x*.58+P.z*.34+P.y*.15,bed*.092));
+    float cracks=1.-smoothstep(.025,.134,abs(fract(bed*.36)-.5));
+    float shelf=noise(vec2(P.x*.58+P.z*.31,bed*1.55));
+    vec3 rock=mix(vec3(.151,.168,.215),vec3(.705,.605,.474),erosion*.36+shelf*.23+cleft*.41);
+    rock*=1.05-.094*cracks+.095*(grain-.5)-.157*(1.-smoothstep(.08,.41,cleft));
+    rock=mix(rock,rock*vec3(.68,.86,1.13),treeline*.96);
     albedo=mix(albedo,albedo*vec3(.51,.8,.83),smoothstep(1.,9.,P.y));
     albedo=mix(albedo,rock,bare);
-    float snow=smoothstep(20.,25.6,P.y-slope*15.+(erosion-.5)*13.+4.*sin(P.x*.21+P.z*.1));
+    float snow=smoothstep(23.,28.6,P.y-slope*21.+(erosion-.5)*14.+(seam-.5)*9.+(cleft-.5)*5.);
     snow*=1.-smoothstep(.49,.87,slope);
     albedo=mix(albedo,vec3(.87,.93,1.)*(.83+.22*pasture),snow);
   }
@@ -257,10 +259,13 @@ void main(){
  // The current bends with the same river bed as terrain.ts.
  float bend=P.z+24.+5.*sin(P.x*.12);
  float flow=P.x-t*.64;
- float bank=8.-abs(bend)-.846/max(.22,min(1.,max(abs(P.x)-22.,abs(P.z-6.)-16.)*.3));
+ float bank=8.-13.*smoothstep(88.,114.,abs(P.x))-abs(bend)-.846/max(.22,min(1.,max(abs(P.x)-22.,abs(P.z-6.)-16.)*.3));
  float eddy=noise(vec2(flow*.46,bend*1.8));
  float ripples=noise(vec2(flow*1.84,bend*8.+eddy*2.4+t*.44));
  float crossWave=noise(vec2(P.x*4.5-t*.58,P.z*3.+t*.34));
+ float farWave=smoothstep(31.,106.,length(P-eye));
+ ripples=mix(ripples,.5,farWave*.73);
+ crossWave=mix(crossWave,.5,farWave*.68);
  float depth=smoothstep(-.32,4.7,bank+eddy-.5);
  vec3 pool=mix(vec3(.4,.69,.56),vec3(.043,.31,.35),depth);
  float fresnel=pow(1.-abs(d.y),2.);
@@ -282,7 +287,7 @@ void main(){
  col+=(foam*vec3(.52,.57,.53)+.062*(ripples-.5)+.057*(eddy-.5))*(.23+.77*day);
  vec3 normal=normalize(vec3(wave.x*.46,1.,wave.y*.53));
  float spec=max(0.,dot(reflect(d,normal),L));
- col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+1.1*pow(spec,280.));
+ col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+mix(1.1,.17,farWave)*pow(spec,280.));
  }
  float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
  if(lampsOn>0.){
@@ -299,9 +304,10 @@ void main(){
  if(mode==4)col=pow(col,vec3(.83))*1.2;
  if(preview)col=gatePreview?mix(col,vec3(1.,.76,.18),.52):mix(col,vec3(.26,.96,.78),.35);
  // Reduce aerial haze only for distant planning views.
- float overhead=smoothstep(.84,.99,-F.y)*max(eye.y-52.,0.);
- float fog=1.-exp(-pow(max(length(P-eye)-23.-overhead,0.)*.011,1.45));
- frag=vec4(mix(col,mist,fog),1);
+ float overhead=smoothstep(.23,.66,-F.y)*max(eye.y-26.,0.)/max(.56,-F.y);
+ float fog=1.-exp(-pow(max(length(P-eye)-23.-overhead,0.)*.0091,1.45));
+ vec3 haze=mix(mist,vec3(.52,.686,.81),day*(1.-dusk)*.43*smoothstep(27.,82.,length(P-eye))*(1.-smoothstep(.4,.8,d.y)));
+ frag=vec4(mix(col,haze,fog),1);
 }`);
 gl.linkProgram(program);
 if (!gl.getProgramParameter(program, gl.LINK_STATUS))
@@ -342,6 +348,15 @@ gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 export class Mesh {
     buffer = gl.createBuffer();
     count = 0;
+    elements;
+    indexed(vertices, indices) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+        this.elements = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.elements);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+        this.count = indices.length;
+    }
     upload(data) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
@@ -356,7 +371,12 @@ export class Mesh {
     }
     draw() {
         this.bind();
-        gl.drawArrays(gl.TRIANGLES, 0, this.count);
+        if (this.elements) {
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.elements);
+            gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
+        }
+        else
+            gl.drawArrays(gl.TRIANGLES, 0, this.count);
     }
 }
 // Each placement costs eight floats regardless of the branching detail.
@@ -395,10 +415,17 @@ sky.upload([
     0, 0,
 ]);
 export const cam = { x: 0, z: 0, yaw: 0.22, pitch: 0.343, dist: 22 };
-function basis(level = 1.85 - Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191))) {
-    const { x, z, yaw, pitch, dist } = cam, c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch);
-    const F = [-s * h, -Math.sin(pitch), -c * h], R = [c, 0, -s], U = cross(R, F), eye = sub([x, level, z], F.map((v) => v * dist));
-    eye[1] += Math.max(0, focusHeight(x, z, dist), height(eye[0], eye[2]) + 1.6 - eye[1]);
+function focusLevel() {
+    return (1.85 -
+        Math.min(0.86, Math.max(0, (9 - cam.dist) * 0.191)) +
+        focusHeight(cam.x, cam.z, cam.dist));
+}
+export function cameraPitch(focus = focusLevel()) {
+    return orbitPitch(cam.x, cam.z, cam.yaw, cam.pitch, cam.dist, focus);
+}
+function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
+    const { x, z, yaw, dist } = cam, c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch);
+    const F = [-s * h, -Math.sin(pitch), -c * h], R = [c, 0, -s], U = cross(R, F), eye = sub([x, focus, z], F.map((v) => v * dist));
     return { R, U, F, eye };
 }
 // Project plot centers with the same ground plane and field of view as pick().
@@ -571,7 +598,7 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
     Object.assign(cam, { x: 0, z: 0, yaw, pitch, dist });
     canvas.width = 176;
     canvas.height = 136;
-    const view = basis(1.85);
+    const view = basis(1.85, pitch);
     view.eye[1] += level - 1.85;
     for (const [k, v] of Object.entries(view))
         gl.uniform3fv(loc(k), v);

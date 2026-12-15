@@ -1121,7 +1121,12 @@ import { structure } from "./build/picking.js";
   );
 }
 
-import { channel, riverWindow, waterLevel } from "./build/terrain.js";
+import {
+  channel,
+  riverWindow,
+  waterLevel,
+  riverReach,
+} from "./build/terrain.js";
 {
   let visible = 0,
     skipped = 0,
@@ -1129,11 +1134,11 @@ import { channel, riverWindow, waterLevel } from "./build/terrain.js";
     tested = 0;
   // Sample the actual wet ground independently of the reflection mesh.
   const wet = [];
-  for (let x = -72; x <= 72; x += 0.5)
+  for (let x = -riverReach; x <= riverReach; x += 0.5)
     for (let z = -38; z <= -10; z += 0.5) {
       if (groundAt(x, z) >= waterLevel) continue;
       const patch =
-        channel[Math.min(channel.length - 1, Math.floor((x + 72) / 4))];
+        channel[Math.min(channel.length - 1, Math.floor((x + riverReach) / 4))];
       const f = (x - patch[0][0]) / 4;
       const low = patch[0][2] * (1 - f) + patch[3][2] * f;
       const high = patch[1][2] * (1 - f) + patch[2][2] * f;
@@ -1727,5 +1732,68 @@ import { shaft } from "./build/picking.js";
   }
   console.log(
     "Grain reserve protects arrivals, survives reload and respects 60 courier pickup timings",
+  );
+}
+
+import { axis, terrainMesh, orbitPitch } from "./build/terrain.js";
+{
+  const { vertices, indices } = terrainMesh();
+  assert.ok(axis.length ** 2 <= 65535);
+  assert.equal(vertices.length, axis.length * axis.length * 9);
+  assert.equal(indices.length, 6 * (axis.length - 1) ** 2);
+  let maxError = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] * 9,
+      b = indices[i + 1] * 9,
+      c = indices[i + 2] * 9;
+    const center = (k) =>
+      (vertices[a + k] + vertices[b + k] + vertices[c + k]) / 3;
+    const error = Math.abs(groundAt(center(0), center(2)) - center(1));
+    maxError = Math.max(maxError, error);
+    assert.ok(error < 0.00001);
+    const dx = vertices[b] - vertices[a],
+      dz = vertices[b + 2] - vertices[a + 2];
+    assert.ok(
+      dz * (vertices[c] - vertices[a]) -
+        dx * (vertices[c + 2] - vertices[a + 2]) >
+        0,
+    );
+  }
+  console.log(
+    indices.length / 3,
+    "continuous terrain triangles checked against sampled ground",
+    maxError,
+  );
+  let frames = 0,
+    low = Infinity;
+  for (let x = -34; x <= 34; x += 17)
+    for (let z = -34; z <= 34; z += 17)
+      for (let n = 0; n < 32; n++) {
+        const yaw = (n * Math.PI) / 16;
+        let last = 0;
+        for (let dist = 4.1; dist <= 124; dist += 0.85) {
+          const level =
+            focusHeight(x, z, dist) +
+            1.85 -
+            Math.min(0.86, Math.max(0, (9 - dist) * 0.191));
+          const angle = orbitPitch(x, z, yaw, 0.16, dist, level);
+          assert.ok(angle >= 0.16 && angle <= 1.44);
+          if (last) assert.ok(Math.abs(angle - last) < 0.09);
+          last = angle;
+          const u = Math.sin(yaw) * Math.cos(angle),
+            v = Math.cos(yaw) * Math.cos(angle),
+            up = Math.sin(angle);
+          for (let r = dist; r > 0.24; r -= 0.69) {
+            const h = groundAt(x + r * u, z + r * v);
+            low = Math.min(low, level + up * r - h);
+          }
+          frames++;
+        }
+      }
+  assert.ok(low > 0.65);
+  console.log(
+    frames,
+    "low camera orbits clear of the terrain, minimum clearance",
+    low,
   );
 }

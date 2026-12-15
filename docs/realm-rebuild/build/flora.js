@@ -265,5 +265,51 @@ export function planting(seed = 8321) {
             plant(species, x + sin(a) * r, z + cos(a) * r, range(0.51, 1.21), range(0.86, 1.09));
         }
     }
+    // The high valley is seen in silhouette from across the river. Each crown
+    // uses five tiers of overlapping folded boughs with varied droop and reach.
+    function alpine(color, lean, arms) {
+        const peak = [lean, 1, 0.012];
+        bough([0, -0.063, 0], peak, 0.034, 0.006, 0x463427, 4);
+        for (let j = 0; j < 5; j++) {
+            const t = j / 5, spin = j * 2.38;
+            const core = between([0, 0.26, 0], peak, t);
+            const top = between(core, peak, 0.243 + t * 0.84);
+            for (let k = 0; k < arms; k++) {
+                const a = spin + (turn * k) / arms;
+                const radius = (0.265 - t * 0.204) * range(0.83, 1.19);
+                const left = polar(core, a - 0.56, radius * 0.74, -radius * 0.221);
+                const right = polar(core, a + 0.56, radius * 0.74, -radius * 0.221);
+                const tip = polar(core, a, radius, -radius * range(0.26, 0.57));
+                const shoulder = polar(core, a, radius * 0.49, radius * 0.16);
+                const light = range(0.655, 0.939) + 0.51 * t;
+                tri(top, left, shoulder, color, light, true);
+                tri(top, shoulder, right, color, light * 0.93, true);
+                tri(shoulder, left, tip, color, light * 0.93, true);
+                tri(shoulder, tip, right, color, light * 1.08, true);
+            }
+        }
+        return finish("alpine");
+    }
+    const high = [
+        alpine(0x193d39, 0.029, 6),
+        alpine(0x26473e, -0.036, 7),
+        alpine(0xbd822f, 0.022, 6),
+    ];
+    // Leave wind-scoured ridges bare and run darker stands up sheltered gullies.
+    for (let patch = 0; patch < 492; patch++) {
+        const x0 = range(-105, 105), z0 = range(-97, 97);
+        const larch = random() < 0.105;
+        for (let j = 0; j < 11; j++) {
+            const r = range(1, 3.7) * sqrt(j), a = turn * 0.38197 * j;
+            const x = x0 + sin(a) * r, z = z0 + cos(a) * r;
+            if ((abs(x) < 56 && abs(z) < 50) || Math.hypot(x, z) > 119)
+                continue;
+            const y = groundAt(x, z);
+            if (y < 0.24 || y > range(10.5, 23))
+                continue;
+            const f = Math.min(1, 0.51 + (20 - y) / 21);
+            plant(high[larch && random() < 0.77 ? 2 : j % 2], x, z, range(2.85, 7.73) * f, range(0.77, 1.17), range(-0.14, 0.1));
+        }
+    }
     return stands;
 }

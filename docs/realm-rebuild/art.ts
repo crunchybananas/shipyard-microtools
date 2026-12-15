@@ -3,7 +3,7 @@ import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
-import { height, deck, channel } from "./terrain.js";
+import { terrainMesh, height, deck, channel } from "./terrain.js";
 import {
   Mesh,
   PlantMesh,
@@ -114,75 +114,15 @@ function flush(m: Mesh) {
   m.upload(data);
   data = [];
 }
-export const land = new Mesh(),
+export const hills = new Mesh(),
+  land = new Mesh(),
   moving = new Mesh();
 export const flora: PlantMesh[] = [];
 export function landscape() {
-  // A shared normal at each sample keeps slopes continuous. Preserve the
-  // same diagonal as groundAt() for the trees, flower beds and river edge.
-  const column = (x: number) =>
-    Array.from({ length: 133 }, (_, i) => {
-      const z = i - 66;
-      const n = unit([
-        height(x - 1, z) - height(x + 1, z),
-        2,
-        height(x, z - 1) - height(x, z + 1),
-      ]);
-      return [x, height(x, z), z, ...n, 143 / 255, 165 / 255, 68 / 255];
-    });
-  let left = column(-72);
-  for (let x = -72; x < 72; x++) {
-    const right = column(x + 1);
-    for (let i = 0; i < 132; i++) {
-      data.push(
-        ...left[i],
-        ...left[i + 1],
-        ...right[i + 1],
-        ...left[i],
-        ...right[i + 1],
-        ...right[i],
-      );
-    }
-    left = right;
-  }
-  // Ridged mountain bowls with eroded saddles and snow catching on ledges.
-  const around = 512,
-    levels = 18;
-  for (let band = 0; band < 2; band++) {
-    const ring: V[][] = [];
-    for (let i = 0; i < around; i++) {
-      const a = (i * 2 * Math.PI) / around;
-      const base = 57 + band * 36 + 5 * Math.cos(7 * a) + 3 * Math.sin(11 * a);
-      const relief =
-        6 * Math.cos(8 * a + band * 3) +
-        5 * Math.sin(13 * a) +
-        3 * Math.sin(22 * a + band) +
-        2 * Math.sin(41 * a);
-      const profile: V[] = [];
-      for (let j = 0; j <= levels; j++) {
-        const f = j / levels;
-        const spur = Math.abs(
-          Math.cos(a * 29 + 1.43 * Math.sin(7 * a) + 1.8 * f),
-        );
-        const r = base + f * 34 + spur * 3 + rand() * 0.63;
-        const shelf = Math.sin(f * 26 + 1.3 * Math.cos(12 * a));
-        const y =
-          -5 +
-          (25 + band * 19 + relief) * f +
-          (spur - 0.5) * 5.2 +
-          1.28 * shelf +
-          rand() * 1.1;
-        profile.push([Math.sin(a) * r, y, Math.cos(a) * r]);
-      }
-      ring.push(profile);
-    }
-    for (let i = 0; i < around; i++)
-      for (let j = 0; j < levels; j++) {
-        const a = ring[i],
-          b = ring[(i + 1) % around];
-        quad(a[j], a[j + 1], b[j + 1], b[j], 0x8fa544);
-      }
-  }
+  const terrain = terrainMesh();
+  hills.indexed(terrain.vertices, terrain.indices);
+  // Seed the valley details independently of the size of the terrain grid.
+  seed = 3468507358;
   for (const patch of planting())
     flora.push(new PlantMesh(patch.vertices, patch.roots, patch.ground));
   const rock = [0x897d71, 0x9d8d7c, 0xa69984, 0x877966, 0xafa18c];

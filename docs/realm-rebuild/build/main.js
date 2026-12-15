@@ -4,8 +4,8 @@ import { structure } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
-import { buildingIcons, crewIcons, landscape, land, flora, moving, guide, animate, } from "./art.js";
+import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
+import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, nextSeed, initial, capacity, arrivalGrain, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, route, reachable, restore, edge, center, enclosure, accessLoss, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -413,13 +413,13 @@ canvas.onpointermove = (e) => {
     }
     else if (e.buttons === 2 || e.shiftKey) {
         cam.yaw -= dx * 0.006;
-        cam.pitch += dy * 0.005;
+        cam.pitch = (dy > 0 ? cameraPitch() : cam.pitch) + dy * 0.005;
     }
     else {
         tracking = false;
-        const k = cam.dist / (2.1 * innerHeight), c = Math.cos(cam.yaw), a = Math.sin(cam.yaw);
-        cam.x -= k * (dx * c + (dy * a) / Math.sin(cam.pitch));
-        cam.z -= k * ((dy * c) / Math.sin(cam.pitch) - dx * a);
+        const tilt = Math.sin(cameraPitch()), k = cam.dist / (2.1 * innerHeight), c = Math.cos(cam.yaw), a = Math.sin(cam.yaw);
+        cam.x -= k * (dx * c + (dy * a) / tilt);
+        cam.z -= k * ((dy * c) / tilt - dx * a);
     }
     cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
     cam.x = Math.max(-34, Math.min(34, cam.x));
@@ -1157,7 +1157,7 @@ function frame(now) {
                 (target[k] - cam[k]) *
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     ui(now);
-    render(now / 1000, [land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

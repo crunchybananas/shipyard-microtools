@@ -6,6 +6,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import {
   cam,
+  cameraPitch,
   canvas,
   groundProjector,
   pick,
@@ -16,6 +17,7 @@ import {
   buildingIcons,
   crewIcons,
   landscape,
+  hills,
   land,
   flora,
   moving,
@@ -475,14 +477,15 @@ canvas.onpointermove = (e) => {
     cam.pitch += dy * 0.003;
   } else if (e.buttons === 2 || e.shiftKey) {
     cam.yaw -= dx * 0.006;
-    cam.pitch += dy * 0.005;
+    cam.pitch = (dy > 0 ? cameraPitch() : cam.pitch) + dy * 0.005;
   } else {
     tracking = false;
-    const k = cam.dist / (2.1 * innerHeight),
+    const tilt = Math.sin(cameraPitch()),
+      k = cam.dist / (2.1 * innerHeight),
       c = Math.cos(cam.yaw),
       a = Math.sin(cam.yaw);
-    cam.x -= k * (dx * c + (dy * a) / Math.sin(cam.pitch));
-    cam.z -= k * ((dy * c) / Math.sin(cam.pitch) - dx * a);
+    cam.x -= k * (dx * c + (dy * a) / tilt);
+    cam.z -= k * ((dy * c) / tilt - dx * a);
   }
   cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
   cam.x = Math.max(-34, Math.min(34, cam.x));
@@ -1246,7 +1249,7 @@ function frame(now: number) {
   ui(now);
   render(
     now / 1000,
-    [land, ...flora, moving],
+    [hills, land, ...flora, moving],
     s,
     guide,
     look,

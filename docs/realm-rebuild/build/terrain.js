@@ -2,7 +2,7 @@ const smooth = (n) => {
     const f = Math.min(1, Math.max(0, n));
     return f * f * (3 - 2 * f);
 };
-export const height = (x, z) => {
+const lowlands = (x, z) => {
     // Preserve the surveyed meadow and river width, with a short, shallow
     // bank where the south bridge abutment meets the town.
     const edge = Math.max(Math.abs(x) - 22, Math.abs(z - 6) - 16, 0);
@@ -26,12 +26,212 @@ export const height = (x, z) => {
     const apron = smooth(Math.min((14 - Math.abs(x + 16)) / 6, (15 - Math.abs(z + 34)) / 7));
     return raw * (1 - apron) + Math.min(raw, 0.18) * apron;
 };
-// Barycentric height on the exact pair of triangles used by the renderer.
+// Broken summit ridgelines, in world coordinates. The saddles behind the
+// crossing and downriver deliberately carry the eye past the lower hills.
+const divides = [
+    [
+        [-158, -122, 21],
+        [-121, -144, 52],
+        [-97, -142, 42],
+        [-74, -148, 68],
+        [-52, -131, 45],
+        [-25, -142, 54],
+        [5, -137, 24],
+        [34, -126, 43],
+        [47, -133, 59],
+        [82, -141, 31],
+        [146, -127, 39],
+    ],
+    [
+        [-148, -107, 34],
+        [-109, -97, 24],
+        [-92, -87, 35],
+        [-65, -91, 18],
+        [-43, -107, 39],
+        [-27, -96, 22],
+        [-13, -79, 11],
+        [18, -101, 21],
+        [38, -97, 37],
+        [58, -87, 18],
+        [99, -86, 34],
+    ],
+    [
+        [-173, -156, 39],
+        [-144, -102, 51],
+        [-156, -65, 24],
+        [-149, -29, 47],
+        [-133, -12, 30],
+        [-146, 15, 34],
+        [-125, 46, 53],
+        [-124, 73, 25],
+        [-147, 100, 38],
+    ],
+    [
+        [-88, -108, 23],
+        [-87, -68, 31],
+        [-79, -52, 18],
+        [-62, -40, 9],
+    ],
+    [
+        [-65, -6, 11],
+        [-79, 29, 28],
+        [-96, 46, 19],
+        [-83, 83, 33],
+        [-47, 80, 15],
+        [-35, 63, 13],
+    ],
+    [
+        [-162, 142, 37],
+        [-89, 130, 34],
+        [-57, 121, 50],
+        [-48, 131, 42],
+        [-36, 129, 53],
+        [2, 122, 31],
+        [35, 139, 22],
+        [66, 115, 43],
+        [94, 127, 56],
+        [142, 116, 30],
+    ],
+    [
+        [-17, 83, 21],
+        [8, 75, 17],
+        [19, 91, 29],
+        [58, 84, 18],
+        [87, 59, 28],
+        [85, 31, 15],
+        [74, 16, 18],
+        [72, -4, 8],
+    ],
+    [
+        [135, 148, 31],
+        [131, 84, 37],
+        [111, 63, 25],
+        [133, 32, 44],
+        [134, 0, 27],
+        [147, -51, 22],
+        [128, -70, 57],
+        [138, -97, 25],
+        [117, -129, 38],
+    ],
+];
+const spines = divides.flatMap((points) => points.slice(1).map(([x1, z1, h1], i) => {
+    const [x, z, h] = points[i], dx = x1 - x, dz = z1 - z;
+    return { x, z, h, dx, dz, dh: h1 - h, k: 1 / (dx * dx + dz * dz) };
+}));
+function lattice(x, z) {
+    let n = Math.imul(x, 374761393) + Math.imul(z, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 2147483648 - 1;
+}
+function noise(x, z) {
+    const i = Math.floor(x), j = Math.floor(z), u = smooth(x - i), v = smooth(z - j);
+    return ((1 - v) * ((1 - u) * lattice(i, j) + u * lattice(i + 1, j)) +
+        v * ((1 - u) * lattice(i, j + 1) + u * lattice(i + 1, j + 1)));
+}
+function highlands(x, z) {
+    const long = noise(x * 0.051, z * 0.051), cross = noise(z * 0.063 + 17, x * 0.063);
+    const a = x + long * 7.4 + noise(z * 0.131, x * 0.131) * 2.4, b = z + cross * 6.3 + noise(x * 0.174, z * 0.174) * 1.92;
+    let summit = 0;
+    for (const p of spines) {
+        const u = a - p.x, v = b - p.z;
+        if (Math.abs(u) > 118 || Math.abs(v) > 118)
+            continue;
+        const f = Math.min(1, Math.max(0, (p.dx * u + p.dz * v) * p.k));
+        const dx = u - p.dx * f, dz = v - p.dz * f;
+        summit = Math.max(summit, p.h + f * p.dh - Math.sqrt(dx * dx + dz * dz) * 0.99);
+    }
+    const rib = 1 - Math.abs(noise(a * 0.107, b * 0.107));
+    const scree = noise(z * 0.301, x * 0.301) + 0.54 * noise(x * 0.551, z * 0.551);
+    const alpine = smooth((summit - 3) / 25);
+    const foothill = 6 + long * 4.8 + cross * 2.5 + rib * 3.6;
+    return Math.max(0.7, Math.max(foothill, summit) +
+        (rib - 0.68) * (3.5 + alpine * 9) +
+        scree * (0.8 + alpine * 1.3));
+}
+export const riverReach = 116;
+export function height(x, z) {
+    const extent = Math.max(Math.abs(x), Math.abs(z));
+    if (extent <= 43)
+        return lowlands(x, z);
+    const blend = smooth((extent - 43) / 26);
+    const hill = highlands(x, z);
+    const gorge = Math.abs(z + 24 + 5 * Math.sin(x * 0.12)) -
+        8 +
+        smooth((Math.abs(x) - 88) / 26) * 13 +
+        smooth((Math.abs(x) - 107) / 32) * 64;
+    const outer = gorge <= 0
+        ? gorge * 0.65
+        : Math.min(hill, gorge * (0.66 + smooth((extent - 58) / 30) * 0.28));
+    return (1 - blend) * lowlands(x, z) + blend * outer;
+}
+// A single continuous lattice. Widen the spacing only outside the playable
+// valley, so the banks, bridges and foreground roots still share 1m samples.
+const positive = Array.from({ length: 119 }, (_, i) => i <= 60 ? i : i <= 96 ? 60 + (i - 60) * 2 : 132 + (i - 96) * 4);
+export const axis = [
+    ...positive
+        .slice(1)
+        .reverse()
+        .map((n) => -n),
+    ...positive,
+];
+const width = axis.length;
+const elevations = Float64Array.from({ length: width * width }, (_, i) => height(axis[i % width], axis[Math.floor(i / width)]));
+const elevation = (i, j) => elevations[j * width + i];
+function cell(x) {
+    const v = Math.abs(x);
+    return Math.max(0, Math.min(width - 2, Math.floor((width - 1) / 2 +
+        Math.sign(x) *
+            (v <= 60 ? v : v <= 132 ? 60 + (v - 60) / 2 : 96 + (v - 132) / 4))));
+}
 export function groundAt(x, z) {
-    const a = Math.floor(x), b = Math.floor(z), u = x - a, v = z - b;
-    return (height(a, b) * (1 - Math.max(u, v)) +
-        height(a + 1, b + 1) * Math.min(u, v) +
-        (v > u ? (v - u) * height(a, b + 1) : (u - v) * height(a + 1, b)));
+    const i = cell(x), j = cell(z), u = (x - axis[i]) / (axis[i + 1] - axis[i]), v = (z - axis[j]) / (axis[j + 1] - axis[j]);
+    return (elevation(i, j) * (1 - Math.max(u, v)) +
+        elevation(i + 1, j + 1) * Math.min(u, v) +
+        (v > u ? (v - u) * elevation(i, j + 1) : (u - v) * elevation(i + 1, j)));
+}
+export function terrainMesh() {
+    const vertices = new Float32Array(width * width * 9);
+    const indices = new Uint16Array((width - 1) * (width - 1) * 6);
+    let p = 0;
+    for (let j = 0; j < width; j++)
+        for (let i = 0; i < width; i++) {
+            const left = Math.max(0, i - 1), right = Math.min(width - 1, i + 1), back = Math.max(0, j - 1), front = Math.min(width - 1, j + 1);
+            const u = (elevation(left, j) - elevation(right, j)) / (axis[right] - axis[left]);
+            const v = (elevation(i, back) - elevation(i, front)) / (axis[front] - axis[back]);
+            const norm = 1 / Math.hypot(u, 1, v), q = j * width + i;
+            vertices.set([
+                axis[i],
+                elevation(i, j),
+                axis[j],
+                u * norm,
+                norm,
+                v * norm,
+                143 / 255,
+                165 / 255,
+                68 / 255,
+            ], q * 9);
+            if (i + 1 < width && j + 1 < width) {
+                indices.set([q, q + width, q + width + 1, q, q + width + 1, q + 1], p);
+                p += 6;
+            }
+        }
+    return { vertices, indices };
+}
+// Maintain a clear ray to the same target when the camera climbs. Check
+// the crest between the target and eye too, not just the ground at the eye.
+export function orbitPitch(x, z, yaw, pitch, dist, level) {
+    const u = Math.sin(yaw), v = Math.cos(yaw);
+    let angle = Math.max(pitch, 0.16 + 0.62 * smooth((dist - 33) / 89));
+    const reach = dist * Math.cos(angle), anticipation = 8;
+    for (let r = 0.5; r < reach + anticipation; r += 0.5) {
+        const clearance = Math.min(r * 0.55, 0.8 + 0.094 * r);
+        const top = groundAt(x + r * u, z + r * v) + clearance;
+        if (top > level) {
+            const weight = smooth((reach + anticipation - r) / (anticipation - 0.5));
+            angle = Math.max(angle, Math.atan2(top - level, r) * weight);
+        }
+    }
+    return angle;
 }
 // Shared by the planks, courier feet and navigation markers. The two aprons
 // meet the graded banks at z=-10 and z=-32.
@@ -49,8 +249,8 @@ export const waterLevel = -0.55;
 function bank(x, sign) {
     return [x, waterLevel, -24 - 5 * Math.sin(x * 0.12) + sign * 10];
 }
-export const channel = Array.from({ length: 36 }, (_, i) => {
-    const x = -72 + 4 * i;
+export const channel = Array.from({ length: riverReach / 2 }, (_, i) => {
+    const x = -riverReach + 4 * i;
     return [bank(x, -1), bank(x, 1), bank(x + 4, 1), bank(x + 4, -1)];
 });
 // Bound reflection work by the visible part of the channel. A patch that
@@ -95,7 +295,7 @@ export function riverWindow(view, aspect, near) {
 // Follow the deck during close orbits. Ease back to the high valley view as
 // the camera pulls away, including the Bridge control's wide establishing view.
 export function focusHeight(x, z, dist) {
-    const relief = height(x, z);
+    const relief = groundAt(x, z);
     const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25));
     const near = (1 - smooth((dist - 9) / 20)) *
         (1 - smooth((Math.abs(x + 16) - 2) / 4)) *

@@ -152,13 +152,13 @@ The original sparse checkout at 2e9ac79 predates Wildhaven’s browser peer work
 
 ## Valley terrain and vegetation
 
-[Across the basin](basin.jpg) · [The charter crossing](woodland.jpg) · [Street level](meadow.jpg)
+[High valley](high-valley.jpg) · [Eastern pass](pass.jpg) · [Across the basin](basin.jpg) · [The charter crossing](woodland.jpg) · [Street level](meadow.jpg)
 
-The valley surface uses a one-meter grid. The settlement stays level and the approach to the toll towers is graded. Shared vertex normals soften the hillside lighting. A rock shader uses slope, altitude, bands of strata and erosion noise to blend ground cover into exposed cliff and high snow. The distant ridges are scenery. Navigation stops at the meadow boundary except for the crossing.
+The valley surface is a single indexed grid of 56,169 vertices. One-meter spacing covers the town and central river. Spacing increases to two and four meters in the outer hills. Each point on the ground uses the same triangle as the renderer. The river narrows into the outer hills at each end. The settlement stays level and the approach to the toll towers is graded. Shared vertex normals soften the hillside lighting. A rock shader uses slope, altitude, bands of strata and erosion noise to blend ground cover into exposed cliff and high snow. The camera climbs as you pull back and samples the terrain between you and the target to keep intervening slopes out of the way. Its minimum pitch changes with zoom. Individual trees and buildings can still obstruct a view. The distant ridges are scenery. Navigation stops at the meadow boundary except for the crossing.
 
-The local seed in `flora.ts` places firs, maples, birches, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
+The local seed in `flora.ts` places firs, maples, birches, larch and spruce groves, meadow grass, wild oats and three kinds of wildflowers. Roots follow the same two terrain triangles as the rendered hillside. The plant meshes use WebGL2 instancing. A moving wind field bends the crowns and flower heads in both the visible and shadow passes. The blue channel of the road texture marks building footprints so plants retreat from construction, along with well-used paths and paved streets. This is a visual effect. The grove inside a woodyard is the harvestable timber supply.
 
-Run `node valley.mjs` to check the landscape at four camera positions, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. The triangle count for shared templates excludes repeated instances. The test reports both counts separately.
+Run `node valley.mjs` to check the landscape at six camera positions and test a low orbit to full zoom, verify the renderer releases its instance attributes, and cancel a touch order before reloading. Add `--shot` to refresh the landscape images. The triangle count for shared templates excludes repeated instances. The test reports both counts separately.
 
 ## River crossing
 
