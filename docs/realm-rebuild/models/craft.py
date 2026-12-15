@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if '--oven-only' in sys.argv and name not in ('bakehouse','breadtray','bakerpeel','batch'):return
  if "--guild-only" in sys.argv and name not in ("hall","guildbell"):return
  if "--houses-only" in sys.argv and name not in ("cottage","loft","gallery","porch"):return
  if '--court-only' in sys.argv and name not in ('wall0','wall1','wall2','gate','leaf1','leaf2','return1','return2'):return
@@ -1478,11 +1479,15 @@ for hp in [1,2]:
 
 # Shared joinery includes a local coordinate frame for each facade.
 full=not any(arg.endswith("-only") for arg in sys.argv)
-if full or "--tower-only" in sys.argv or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
+if full or "--oven-only" in sys.argv or "--tower-only" in sys.argv or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
     path=root/"joinery.py"
     exec(compile(path.read_text(), str(path), "exec"))
-if full or "--houses-only" in sys.argv:
+if full or "--houses-only" in sys.argv or "--oven-only" in sys.argv:
     path=root/"houses.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--oven-only" in sys.argv:
+    path=root/"baker.py"
     exec(compile(path.read_text(), str(path), "exec"))
 
 if full or "--guild-only" in sys.argv:

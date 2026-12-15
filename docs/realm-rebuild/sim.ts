@@ -4,6 +4,10 @@ export const harvestTicks = 64;
 export const ripenTicks = 200;
 export const arrivalTicks = 200;
 export const arrivalGrain = 4;
+export const ovenCost = 12;
+export const bakeTicks = 88;
+export const breadPrice = 6;
+export const breadExport = 11;
 export type Point = { x: number; z: number };
 export const labels = {
   hall: "Guildhall",
@@ -36,6 +40,7 @@ export type Site = Plan & {
   masonry?: boolean;
   upgrade?: "reserved" | "carried" | "fitting";
   exporting?: boolean;
+  bakery?: "ordered" | "building" | "ready";
   ready: number;
   stock: number;
   output: number;
@@ -80,6 +85,7 @@ function worker(id: number, x: number, z: number) {
     timber: 0,
     stone: 0,
     payment: 0,
+    bread: false,
     phase: "Idle",
     time: 0,
     path: [] as Point[],
@@ -130,6 +136,7 @@ export type State = ReturnType<typeof initial>;
 export type Action =
   | "reserveGrain"
   | "tradeRoute"
+  | "bakehouse"
   | "masonry"
   | "fitGate"
   | "pave"
@@ -265,6 +272,8 @@ function footprint(h: Site) {
   return cells;
 }
 function approach(h: Site) {
+  if (h.bakery === "ready" || h.bakery === "building")
+    return [yardPoint(h, 0, 2)];
   if (h.kind === "quarry" && complete(h)) return [yardPoint(h, 2, 1)];
   if (edge(h)) return [offset(h, 0, 1), offset(h, 0, -1)];
   return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
@@ -478,6 +487,7 @@ export function forecastTown(s: State, plans: Plan[] = []): State {
         : {
             ...h,
             work: duration,
+            ...(h.bakery ? { bakery: "ready" as const } : {}),
             hp: h.upgrade || h.request === "Stone" ? 3 : strength(h),
             ...(h.fittingGate ? { kind: "gate" as const, open: true } : {}),
           },
@@ -639,7 +649,8 @@ function phase(w: Worker, p: string) {
   if (p === "Idle") w.job = 0;
 }
 export type WallAction = "Stone" | "Repair" | "Cancel";
-export const projectDue = (h: Site) => !!h.request || !complete(h);
+export const projectDue = (h: Site) =>
+  !!h.request || h.bakery === "ordered" || !complete(h);
 
 // Follow shared posts, including corners and both branches of a junction.
 // A breach still belongs to its wall. An empty construction plot does not.
@@ -766,6 +777,14 @@ function command(s: State, c: Order) {
     else h.schedule = c.schedule;
     return "";
   }
+  if (c.type === "bakehouse") {
+    if (h.kind !== "market" || h.bakery || !complete(h))
+      return "Select a finished market";
+    if (s.coins < ovenCost) return "Earn " + ovenCost + " crowns first";
+    s.coins -= ovenCost;
+    h.bakery = "ordered";
+    return "";
+  }
   if (c.type === "tradeRoute") {
     if (h.kind !== "market" || !complete(h)) return "Choose a finished market";
     h.exporting = !h.exporting;
@@ -776,6 +795,7 @@ function command(s: State, c: Order) {
     return quote ? buyRoad(s, quote) : "No route to the mill";
   }
   if (c.type === "remove") {
+    if (h.bakery === "ordered") s.coins += ovenCost;
     if (h.upgrade === "reserved") s.stone++;
     for (const w of s.workers)
       if (w.job === h.id || w.source === h.id) {
@@ -1020,6 +1040,7 @@ function service(s: State, kind?: Kind) {
     .filter(
       (h) =>
         complete(h) &&
+        h.bakery !== "ordered" &&
         h.ready <= s.tick &&
         (!kind ||
           h.kind === kind ||
@@ -1074,6 +1095,11 @@ function supplier(s: State, w: Worker, h: Site) {
 }
 function take(s: State, w: Worker, h: Site) {
   w.job = h.id;
+  if (h.bakery === "ordered") {
+    h.bakery = "building";
+    beginWork(s, h, false);
+    s.revision++;
+  }
   if (h.request) beginWork(s, h, h.request === "Stone");
   if (!complete(h)) {
     delete h.schedule;
@@ -1206,14 +1232,19 @@ function update(s: State, w: Worker) {
               ? "Returning timber"
               : w.payment
                 ? "Returning crowns"
-                : "Returning grain",
+                : w.bread
+                  ? "Returning bread"
+                  : "Returning grain",
         );
       if (walk(s, w, [mill])) {
         s.stone += w.stone;
         w.stone = 0;
         s.sites[0].stock += w.timber;
         w.timber = 0;
-        s.grain += w.cargo;
+        if (w.bread) {
+          s.coins += breadPrice;
+          w.bread = false;
+        } else s.grain += w.cargo;
         s.coins += w.payment;
         w.payment = 0;
         w.cargo = 0;
@@ -1314,7 +1345,28 @@ function update(s: State, w: Worker) {
         if (h.exporting && !bridgeOpen(s)) {
           w.job = 0;
           phase(w, "Returning");
-        } else phase(w, h.exporting ? "Crossing river" : "Trading");
+        } else
+          phase(
+            w,
+            h.bakery === "ready"
+              ? "Baking"
+              : h.exporting
+                ? "Crossing river"
+                : "Trading",
+          );
+      }
+      break;
+    case "Baking":
+      if (++w.time >= bakeTicks) {
+        w.bread = true;
+        // Keep the batch intact. A closed bridge stops exports, but a baker
+        // who can still reach town can sell at the local counter.
+        phase(
+          w,
+          h.exporting && bridgeOpen(s) && reachable(s, h)
+            ? "Crossing river"
+            : "Trading",
+        );
       }
       break;
     case "Waiting for scales":
@@ -1326,7 +1378,8 @@ function update(s: State, w: Worker) {
     case "At the tollhouse":
       if (++w.time >= 36) {
         w.cargo = 0;
-        w.payment = 7;
+        w.payment = w.bread ? breadExport : 7;
+        w.bread = false;
         phase(w, "Bringing crowns");
       }
       break;
@@ -1347,8 +1400,10 @@ function update(s: State, w: Worker) {
           break;
         }
         h.ready = s.tick + 100;
-        h.output += 3;
-        s.coins += 3;
+        const amount = w.bread ? breadPrice : 3;
+        h.output += amount;
+        s.coins += amount;
+        w.bread = false;
         w.cargo = 0;
         phase(w, "Idle");
       }
@@ -1419,6 +1474,7 @@ function update(s: State, w: Worker) {
         return;
       }
       if (++h.work === duration) {
+        if (h.bakery === "building") h.bakery = "ready";
         if (h.fittingGate) {
           h.kind = "gate";
           h.open = true;
@@ -1482,6 +1538,8 @@ const phases = new Set([
   "Returning",
   "Returning timber",
   "Returning grain",
+  "Returning bread",
+  "Baking",
   "Returning stone",
   "Returning crowns",
   "Going home",
@@ -1585,6 +1643,7 @@ export function restore(raw: string): State {
   for (const w of s.workers) {
     w.cargo ??= 0;
     w.payment ??= 0;
+    w.bread ??= false;
     w.source ??= 0;
     w.stone ??= 0;
     w.timber ??= Number(["Carrying timber", "Delivering"].includes(w.phase));
@@ -1640,6 +1699,15 @@ export function restore(raw: string): State {
         (h.request === "Repair" ? h.hp === strength(h) : h.masonry))
     )
       throw Error("Invalid wall request");
+    if (
+      h.bakery !== undefined &&
+      (h.kind !== "market" ||
+        !["ordered", "building", "ready"].includes(h.bakery) ||
+        (h.bakery === "building"
+          ? complete(h) || !h.repair
+          : !complete(h) || h.repair))
+    )
+      throw Error("Invalid bakehouse");
     h.ready ??= s.tick;
     h.output ??= 0;
     h.stock ??= 0;
@@ -1675,6 +1743,30 @@ export function restore(raw: string): State {
   }
   for (const w of s.workers) {
     const job = s.sites.find((h) => h.id === w.job);
+    if (
+      typeof w.bread !== "boolean" ||
+      (w.phase === "Baking" &&
+        (w.bread ||
+          w.cargo !== 2 ||
+          job?.bakery !== "ready" ||
+          w.time >= bakeTicks)) ||
+      (w.phase === "Returning bread" && !w.bread) ||
+      (w.bread &&
+        (w.cargo !== 2 ||
+          w.timber ||
+          w.payment ||
+          w.stone ||
+          (w.job
+            ? job?.bakery !== "ready" ||
+              ![
+                "Trading",
+                "Crossing river",
+                "At the tollhouse",
+                "Waiting for scales",
+              ].includes(w.phase)
+            : !["Returning bread", "Returning"].includes(w.phase))))
+    )
+      throw Error("Invalid bread delivery");
     const stoneTrip =
       w.phase === "Hauling stone"
         ? job?.kind === "quarry"

@@ -158,6 +158,16 @@ export function structure(s, ray, time = 0) {
             if (complete(h))
                 t = Math.min(t, hit(ray, h.x + 0.74, h.z + 0.17, 9.79, 10.51, 0.78, 0.27));
         }
+        if (h.bakery === "ready" || (h.bakery === "building" && h.work)) {
+            const cap = h.bakery === "ready" ? 5.6 : (h.work / duration) * 5.66;
+            const upper = (u, v, low, high, w, d) => cap <= low
+                ? Infinity
+                : hit(ray, h.x + (h.vertical ? -v : u), h.z + (h.vertical ? u : v), low, Math.min(high, cap), h.vertical ? d : w, h.vertical ? w : d);
+            t = upper(0, -0.03, 0, 2.78, 1.845, 1.61);
+            for (let i = 0; i < 8; i++)
+                t = Math.min(t, upper(0, -0.403, 2.51 + i * 0.31, 2.82 + i * 0.31, 2.16 - 0.254 * i, 1.63));
+            t = Math.min(t, upper(0.825, -0.131, 3.24, 5.6, 0.335, 0.335));
+        }
         if (h.kind === "market" && h.exporting)
             t = Math.min(t, hit(ray, h.x - 0.96, h.z - 0.26, 4.11, 6.01, 0.96, 0.31));
         if (t < distance) {

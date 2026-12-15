@@ -10,7 +10,7 @@ import { axle, clockwork } from "./clocktower.js";
 import { lamps } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { toll, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
+import { toll, bakeTicks, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -253,6 +253,10 @@ const models = [
     "wheat",
     "market",
     "marketstaff",
+    "bakehouse",
+    "breadtray",
+    "bakerpeel",
+    "batch",
     "hall",
     "guildbell",
 ];
@@ -1257,11 +1261,46 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
         }
         if (!h.masonry)
-            model(kind === "wall"
-                ? "wall" + hp
-                : kind === "home"
-                    ? cottages[h.paint & 3]
-                    : kind, x, z, angle, limit, kind === "home" && !occupied(s, h.id));
+            model(h.bakery === "ready" || (h.bakery === "building" && h.work > 0)
+                ? "bakehouse"
+                : kind === "wall"
+                    ? "wall" + hp
+                    : kind === "home"
+                        ? cottages[h.paint & 3]
+                        : kind, x, z, angle, h.bakery === "building" && h.work > 0
+                ? (h.work / duration) * 5.66
+                : limit, kind === "home" && !occupied(s, h.id));
+        if (h.bakery === "ready") {
+            const baking = s.workers.some((w) => w.job === h.id && w.phase === "Baking");
+            const at = (u, y, v) => [
+                x + u * Math.cos(angle) - v * Math.sin(angle),
+                y,
+                z + u * Math.sin(angle) + v * Math.cos(angle),
+            ];
+            for (let i = -5; i <= 5; i++) {
+                const u = i * 0.076, phase = t * 7 + i * 3.21 + h.id;
+                const heat = baking ? 1 : 0.24;
+                const rise = (0.172 +
+                    0.133 * Math.cos(u * 4) +
+                    0.044 * Math.sin(phase) +
+                    0.056 * Math.cos(phase * 0.47)) *
+                    heat;
+                for (const core of [false, true]) {
+                    const flame = (j, sign) => {
+                        const f = j / 5;
+                        const bend = 0.037 * f * Math.sin(phase - f * 3.7);
+                        return at(u +
+                            bend +
+                            sign *
+                                (0.049 + 0.019 * Math.sin(4 * f)) *
+                                (1 - f) *
+                                (core ? 0.6 : 1), 0.895 + rise * f * (core ? 0.69 : 1), 1.491 + 0.013 * Math.sin(5 * f + i) + (core ? 0.016 : 0));
+                    };
+                    for (let j = 0; j < 5; j++)
+                        quad(flame(j, -1), flame(j, 1), flame(j + 1, 1), flame(j + 1, -1), core ? 0x1ffcc47 : j > 2 ? 0x1ff4812 : 0x1ff8021);
+                }
+            }
+        }
         if (kind === "market" && complete(h) && h.exporting) {
             model("marketstaff", x, z);
             riverBanner(x - 1.83, z - 0.26, t);
@@ -1482,6 +1521,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             for (const i of [-1, 1])
                 beam([x, y, z], [x + i * 0.13, y + 0.17, z], 0.067, 0x1ffce59);
         }
+        const baking = w.phase === "Baking";
+        const bakeTime = w.time + subtick;
         const carry = !!w.timber;
         const reap = reaping(s, w, subtick);
         const work = w.phase === "Cutting stone" ||
@@ -1512,7 +1553,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             : undefined;
         const last = faces.get(w.id) ?? 0;
         const cutter = w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
-        const target = restAngle ??
+        const target = (baking
+            ? Math.PI +
+                (Number(s.sites.find((h) => h.id === w.job)?.vertical) * Math.PI) / 2
+            : undefined) ??
+            restAngle ??
             (cutter ? (cutter.vertical ? Math.PI : Math.PI / 2) : undefined) ??
             sawyer(s, w, subtick)?.angle ??
             reap?.angle ??
@@ -1565,7 +1610,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         part("person" + (w.id - 1), 0, 0.648, lean);
         const stroke = Math.sin((s.tick + subtick) * 0.47);
         const handoff = w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
-        const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
+        const reach = baking
+            ? 0.23 + 0.16 * Math.sin(bakeTime * 0.164)
+            : handoff * Math.min(1, (36 - w.time - subtick) / 9);
         const gathered = reap?.cut.every((value) => value === 1);
         const push = carry || w.cargo || w.stone || gathered || (cutter && w.time >= 37);
         const sawing = w.phase === "Cutting poles";
@@ -1598,10 +1645,24 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
             part("cutstone", 0, 0, 0);
         if (w.cargo || gathered) {
-            if (handoff) {
+            const basket = w.bread ? "breadtray" : "basket";
+            if (baking) {
+                const slide = Math.max(0, Math.min(1, (bakeTime - 8) / 19, (bakeTicks - 9 - bakeTime) / 19));
+                for (const name of ["bakerpeel", "batch"]) {
+                    instances.push({
+                        mesh: kit.get(name),
+                        x: x + d * (0.183 - 0.174 * slide),
+                        z: z - c * (0.183 - 0.174 * slide),
+                        angle,
+                        lift: lift + 0.021 * Math.cos(bakeTime * 0.153),
+                        limit: 500,
+                    });
+                }
+            }
+            else if (handoff) {
                 const [u, y, v] = at(0, 0.71, 0.41);
                 instances.push({
-                    mesh: kit.get("basket"),
+                    mesh: kit.get(basket),
                     x: u + (toll.x - 0.181 - u) * handoff,
                     z: v + (officeZ + 0.087 - v) * handoff - 0.41,
                     angle: 0,
@@ -1613,7 +1674,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 });
             }
             else
-                part("basket", 0, 0, 0);
+                part(basket, 0, 0, 0);
         }
         if (carry) {
             const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;

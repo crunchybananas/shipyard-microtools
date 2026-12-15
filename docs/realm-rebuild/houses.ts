@@ -45,6 +45,17 @@ export const occupied = (state: State, id: number) =>
 export function hearths(state: State) {
   const sources = [];
   for (const h of state.sites) {
+    if (h.bakery === "ready") {
+      const a = (Number(h.vertical) * Math.PI) / 2;
+      for (const offset of [-0.145, 0.145])
+        sources.push({
+          x: h.x + (0.825 + offset) * Math.cos(a) + 0.131 * Math.sin(a),
+          y: 5.561,
+          z: h.z + (0.825 + offset) * Math.sin(a) - 0.131 * Math.cos(a),
+          density: 0.76,
+          phase: (h.id * 0.61803399 + offset) % 1,
+        });
+    }
     if (h.kind !== "home" || !complete(h) || !occupied(state, h.id)) continue;
     const { height, flue, pots } = houses[h.paint & 3];
     const a = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;

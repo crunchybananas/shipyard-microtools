@@ -66,7 +66,9 @@ export function standing(s) {
         .filter((w) => w.phase === "Waiting for scales")
         .sort((a, b) => b.time - a.time || a.id - b.id);
     for (const w of s.workers) {
-        const bed = reaping(s, w) ?? sawyer(s, w);
+        const bed = w.phase === "Baking"
+            ? { x: w.x / 5, z: w.z / 5 }
+            : (reaping(s, w) ?? sawyer(s, w));
         if (bed) {
             placed.push({ x: bed.x, z: bed.z });
             continue;

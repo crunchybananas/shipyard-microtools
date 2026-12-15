@@ -12,8 +12,9 @@ import {
 // The list follows site order so rows remain stable while crews take jobs.
 // The single Next choice is also shown beside the work order summary.
 export function projectTitle(h: Site) {
-  const kind =
-    h.upgrade || h.request === "Stone"
+  const kind = h.bakery
+    ? "Bakehouse"
+    : h.upgrade || h.request === "Stone"
       ? "Stone " + labels[h.kind].toLowerCase()
       : h.fittingGate
         ? "Fit gate"
@@ -89,17 +90,21 @@ export function workList(
       const desc =
         worker && h.request
           ? "Waiting for crossing"
-          : worker
-            ? worker.name + " · " + (worker.blocked ? "Blocked" : worker.phase)
-            : stopped
-              ? "On hold"
-              : off
-                ? "No route to mill"
-                : h.request === "Stone" && !s.stone
-                  ? "Waiting for stone"
-                  : h.schedule === "Next"
-                    ? "Next available crew"
-                    : "Queued";
+          : worker && h.bakery === "ordered"
+            ? "Finishing current trade"
+            : worker
+              ? worker.name +
+                " · " +
+                (worker.blocked ? "Blocked" : worker.phase)
+              : stopped
+                ? "On hold"
+                : off
+                  ? "No route to mill"
+                  : h.request === "Stone" && !s.stone
+                    ? "Waiting for stone"
+                    : h.schedule === "Next"
+                      ? "Next available crew"
+                      : "Queued";
       const state = row.querySelector("span")!;
       if (state.textContent !== desc) state.textContent = desc;
       const status = stopped
@@ -113,7 +118,7 @@ export function workList(
               : "queue";
       if (row.dataset.state !== status) row.dataset.state = status;
       const progress = row.querySelector("progress")!;
-      const done = h.request ? 0 : h.work;
+      const done = h.request || h.bakery === "ordered" ? 0 : h.work;
       if (progress.value !== done) progress.value = done;
       progress.hidden = !done;
       const select = row.querySelector("select")!;

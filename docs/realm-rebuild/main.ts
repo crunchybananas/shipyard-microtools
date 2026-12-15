@@ -48,6 +48,10 @@ import {
   capacity,
   residence,
   arrivalGrain,
+  ovenCost,
+  bakeTicks,
+  breadExport,
+  breadPrice,
   arrivalTicks,
   saleGrain,
   bridgeOpen,
@@ -372,6 +376,7 @@ $("place").onclick = () => {
 for (const type of [
   "reserveGrain",
   "tradeRoute",
+  "bakehouse",
   "fitGate",
   "masonry",
   "pave",
@@ -918,7 +923,9 @@ function refreshRoster() {
       : w.blocked
         ? "Waiting for access"
         : w.cargo && !w.job
-          ? "Returning grain"
+          ? w.bread
+            ? "Returning bread"
+            : "Returning grain"
           : w.phase;
     const status = row.querySelector("span")!;
     status.classList.toggle("cutOff", cutOff);
@@ -1037,6 +1044,7 @@ function ui(now: number) {
     enclose: mode === "wall" && !trace,
     redraw: !!district,
     reserveGrain: h?.kind === "mill",
+    bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
     tradeRoute: h?.kind === "market" && complete(h),
     wallCrew: barrier && (actions || !!h?.repair),
     fitGate: actions && !h?.request && h?.kind === "wall",
@@ -1094,6 +1102,8 @@ function ui(now: number) {
     ? "End reserve"
     : "Reserve " + arrivalGrain + " grain";
   $("reserveGrain").disabled = !!bus.pending;
+  $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
+  $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
   $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
   $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
   $("pave").disabled = !quote || s.coins < quote.cost;
@@ -1231,13 +1241,16 @@ function ui(now: number) {
     const crew = s.workers.find(
       (w) => w.job === h.id && w.phase !== "Clearing",
     );
-    const action = h.upgrade
-      ? "Laying stone"
-      : h.fittingGate
-        ? "Fitting gate"
-        : h.repair
-          ? "Repairing"
-          : labels[h.kind];
+    const action =
+      h.bakery === "building"
+        ? "Building bakehouse"
+        : h.upgrade
+          ? "Laying stone"
+          : h.fittingGate
+            ? "Fitting gate"
+            : h.repair
+              ? "Repairing"
+              : labels[h.kind];
     const state =
       h.schedule === "Hold"
         ? "On hold"
@@ -1350,9 +1363,18 @@ function ui(now: number) {
     }
     if (h.kind === "market")
       $("status").textContent =
-        "Market · " +
+        (h.bakery === "ready"
+          ? "Bakehouse · "
+          : h.bakery === "ordered"
+            ? "Bakehouse queued · "
+            : "Market · ") +
         (courier
-          ? courier.name + " · " + courier.phase
+          ? courier.name +
+            " · " +
+            courier.phase +
+            (courier.phase === "Baking"
+              ? " " + Math.floor((courier.time * 100) / bakeTicks) + "%"
+              : "")
           : s.grain < 2
             ? "Awaiting grain"
             : saleGrain(s) < 2
@@ -1394,6 +1416,19 @@ function ui(now: number) {
     const carrier = s.workers.find((w) => w.job === h.id);
     if (carrier?.blocked)
       $("hint").textContent = "Courier stranded · open a gate to the bridge";
+    else if (h.bakery === "ordered")
+      $("hint").textContent = carrier
+        ? "Finish this trade, then bring timber for the oven"
+        : "Crews will bring timber for the oven";
+    else if (h.bakery === "ready")
+      $("hint").textContent = h.exporting
+        ? bridgeOpen(s)
+          ? "Bread export · 2 grain for " + breadExport + " crowns on return"
+          : "River route cut off · open a gate"
+        : "Fresh bread · 2 grain for " +
+          breadPrice +
+          " crowns · export for " +
+          breadExport;
     else if (h.exporting)
       $("hint").textContent = bridgeOpen(s)
         ? "River trade · 2 grain for 7 crowns on return"
@@ -1487,15 +1522,17 @@ function ui(now: number) {
     const w = s.workers.find((w) => w.id === follow)!;
     const cutOff = isolated(s, w);
     const job = s.sites.find((h) => h.id === w.job);
-    const cargo = w.cargo
-      ? w.cargo + " grain"
-      : w.payment
-        ? w.payment + " crowns"
-        : w.stone
-          ? "Cut stone"
-          : w.timber
-            ? "Timber"
-            : "";
+    const cargo = w.bread
+      ? "Fresh bread"
+      : w.cargo
+        ? w.cargo + " grain"
+        : w.payment
+          ? w.payment + " crowns"
+          : w.stone
+            ? "Cut stone"
+            : w.timber
+              ? "Timber"
+              : "";
     $("status").textContent =
       w.name +
       " · " +
@@ -1506,7 +1543,9 @@ function ui(now: number) {
           : w.phase);
     $("hint").textContent = [
       job
-        ? labels[job.kind]
+        ? job.bakery === "ready"
+          ? "Bakehouse"
+          : labels[job.kind]
         : !residence(s, w)
           ? "Needs a bed"
           : w.phase === "At home" || w.phase === "Going home"

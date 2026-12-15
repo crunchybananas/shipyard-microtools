@@ -3202,3 +3202,119 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     widest,
   );
 }
+
+{
+  const { ovenCost, bakeTicks, breadPrice, breadExport } =
+    await import("./build/sim.js");
+  const { hearths } = await import("./build/houses.js");
+  const send = (s, type, data = {}) =>
+    step(s, { type, tick: s.tick, id: 3, ...data });
+  const clone = (s) => restore(JSON.stringify(s));
+  const wait = (s, n) => {
+    while (n-- > 0) step(s);
+  };
+  const until = (s, f) => {
+    const start = s.tick;
+    while (!f()) {
+      step(s);
+      assert.ok(s.tick - start < 2500, "bakehouse stalled");
+    }
+  };
+  const s = initial();
+  assert.equal(
+    send(s, "build", {
+      plans: [{ kind: "market", x: 0, z: 6, vertical: false }],
+    }),
+    "",
+  );
+  until(s, () => s.coins === ovenCost - 3);
+  assert.ok(send(s, "bakehouse"));
+  until(s, () => s.coins === ovenCost);
+  assert.equal(s.grain, 0);
+  assert.equal(send(s, "bakehouse"), "");
+  assert.equal(s.coins, 0);
+  assert.ok(send(s, "bakehouse"));
+  assert.equal(s.sites[2].bakery, "building");
+  let resumed = clone(s);
+  for (let j = 0; j < 350; j++) {
+    step(s);
+    step(resumed);
+    resumed = clone(resumed);
+    assert.deepEqual(resumed, s);
+  }
+  assert.equal(s.sites[2].bakery, "ready");
+  assert.ok(hearths(s).some((p) => p.y === 5.561));
+  assert.equal(structure(s, { eye: [0.825, 8, 5.869], d: [0, -1, 0] }), 3);
+  assert.equal(send(s, "reserveGrain", { id: 1 }), "");
+  s.grain = 4;
+  wait(s, 200);
+  assert.ok(s.workers.every((w) => !w.job));
+  s.grain += 2;
+  until(s, () => s.workers.some((w) => w.phase === "Baking"));
+  const baker = s.workers.find((w) => w.phase === "Baking");
+  assert.equal(s.grain, 4);
+  assert.deepEqual([baker.x, baker.z], [0, 40]);
+  const start = clone(s);
+  wait(s, bakeTicks);
+  assert.ok(baker.bread);
+  assert.equal(s.coins, 0);
+  wait(s, 14);
+  assert.equal(s.coins, breadPrice);
+  assert.equal(s.sites[2].output, ovenCost + breadPrice);
+  assert.ok(!baker.bread && !baker.cargo);
+  const invalid = clone(start);
+  invalid.workers[baker.id - 1].bread = true;
+  assert.throws(() => clone(invalid), /bread/);
+  const ship = clone(start);
+  assert.equal(send(ship, "tradeRoute"), "");
+  let tries = 0;
+  while (ship.coins === 0) {
+    const paused = clone(ship),
+      w = paused.workers[baker.id - 1];
+    const value = w.payment || (w.bread ? breadPrice : 0);
+    assert.equal(send(paused, "remove"), "");
+    const after = clone(paused);
+    wait(after, 550);
+    assert.ok(
+      after.workers.every((w) => !w.job && !w.cargo && !w.payment && !w.bread),
+    );
+    assert.equal(after.coins, value);
+    assert.equal(after.grain, value ? 4 : 6);
+    step(ship);
+    tries++;
+    assert.ok(tries < 1100);
+  }
+  assert.equal(ship.coins, breadExport);
+  assert.equal(ship.sites[2].output, ovenCost + breadExport);
+  const busy = initial();
+  busy.coins = ovenCost;
+  assert.equal(
+    send(busy, "build", {
+      plans: [{ kind: "market", x: 0, z: 6, vertical: false }],
+    }),
+    "",
+  );
+  until(busy, () => busy.workers.some((w) => w.phase === "Supplying market"));
+  assert.equal(send(busy, "bakehouse"), "");
+  assert.equal(busy.sites[2].bakery, "ordered");
+  const { forecastTown: finished, road: paveTo } =
+    await import("./build/sim.js");
+  const planned = finished(busy);
+  assert.deepEqual(paveTo(planned, planned.sites[2]).path.at(-1), {
+    x: 0,
+    z: 8,
+  });
+  assert.equal(busy.sites[2].bakery, "ordered");
+  const cancel = clone(busy);
+  assert.equal(send(cancel, "remove"), "");
+  wait(cancel, 200);
+  assert.equal(cancel.coins, ovenCost);
+  assert.equal(cancel.grain, 8);
+  until(busy, () => busy.sites[2].bakery === "building");
+  assert.equal(busy.coins, 3);
+  until(busy, () => busy.coins === 3 + breadPrice);
+  console.log(
+    "Bakehouse, timber construction, grain reserve, active sale, exports, 350 resumes and cancellations",
+    tries,
+  );
+}

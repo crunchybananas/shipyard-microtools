@@ -133,6 +133,12 @@ The sawyer walks to the grove side of the shed. The three hazels are cut in sequ
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
+Choose **Bakehouse** at a finished market for 12 crowns. Any sale already underway finishes first. A builder brings timber to the new oven. Use **Streets** to plan a path to the oven door. Each batch uses two grain and takes 88 ticks in the oven. Bread earns six crowns locally or eleven across the bridge. The mill’s grain reserve still applies. Removing the shop returns unused grain, sells baked bread locally or brings back the export payment already collected.
+
+[Watch a market convert, bake and export](baker.webm) · [At the oven](baking.jpg) · [Phone controls](baker-phone.jpg)
+
+Run `node baker.mjs --film --shot` to check both prices on desktop and touch, including a phone reload mid-batch. Rebuild the shop, bread tray, peel and loaves with `blender -b -t 4 -P models/craft.py -- --oven-only`.
+
 A blue pennant with two woven waves flies above the market while exports are enabled. Tap the cloth or the stall to change trading mode. The pennant records the selected policy even if a gate has blocked the route. The trading booth has a scalloped canopy, glazed jars, fitted timber counter, produce bins and lamps.
 
 [Market in daylight](market.jpg) · [Market at dusk](market-dusk.jpg)
