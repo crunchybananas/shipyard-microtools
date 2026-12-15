@@ -3,6 +3,7 @@ import { counter, tradeTicks, marketRest, stowTicks } from "./exchange.js";
 import { duration, workZone } from "./staging.js";
 import { swingTicks } from "./gate.js";
 export const hz = 20;
+export const freightTicks = 66 * hz;
 export const regrowTicks = 480;
 export const harvestTicks = 64;
 export const ripenTicks = 200;
@@ -113,6 +114,7 @@ export function initial(seed = 935) {
         grainTarget: null,
         stone: 0,
         coins: 0,
+        freight: [],
         ruts: {},
         tracks: {},
         plazas: [],
@@ -1934,6 +1936,9 @@ function update(s, w) {
         case "At the tollhouse":
             if (++w.time >= 36) {
                 w.cargo = 0;
+                // The buyer takes custody here. Only the returning courier can
+                // deposit crowns, even if the market disappears on the way back.
+                s.freight.push({ tick: s.tick, bread: !!w.bread });
                 w.payment = w.bread ? breadExport : 7;
                 w.bread = false;
                 phase(w, "Bringing crowns");
@@ -2084,6 +2089,8 @@ export function step(s, c) {
     const revision = s.revision;
     const error = c ? command(s, c) : "";
     s.tick++;
+    while (s.freight.length && s.tick - s.freight[0].tick >= freightTicks)
+        s.freight.shift();
     for (const h of s.sites)
         if (h.receipt !== undefined && s.tick + marketRest - h.ready >= stowTicks)
             delete h.receipt;
@@ -2171,6 +2178,8 @@ function onMap(p, scale = 1) {
 export function restore(raw) {
     const s = JSON.parse(raw);
     // Pre-road version 2 settlements have no surface history.
+    if (s.freight === undefined)
+        s.freight = [];
     s.stone ??= 0;
     if (s.grainTarget === undefined)
         s.grainTarget = null;
@@ -2183,6 +2192,14 @@ export function restore(raw) {
         s.plazas = [];
     s.trackVersion ??= 0;
     if (s.version !== 2 ||
+        !Array.isArray(s.freight) ||
+        s.freight.length > Math.ceil(freightTicks / 36) ||
+        s.freight.some((f, i) => !f ||
+            !count(f.tick) ||
+            f.tick > s.tick ||
+            s.tick - f.tick >= freightTicks ||
+            (i > 0 && f.tick - s.freight[i - 1].tick < 36) ||
+            typeof f.bread !== "boolean") ||
         typeof s.reserveGrain !== "boolean" ||
         !grainTargets.includes(s.grainTarget) ||
         !Number.isSafeInteger(s.grain) ||

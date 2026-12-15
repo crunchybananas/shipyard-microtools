@@ -1,4 +1,4 @@
-import { grade } from "./passroad.js";
+import { grade, passDistance } from "./passroad.js";
 import { crags } from "./crags.js";
 const smooth = (n: number) => {
   const f = Math.min(1, Math.max(0, n));
@@ -413,9 +413,15 @@ export function orbitLevel(x: number, z: number, dist: number) {
 export function focusHeight(x: number, z: number, dist: number) {
   const relief = skyline(x, z);
   const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25));
+  const road =
+    (1 - smooth((dist - 10) / 11)) *
+    (1 - smooth((passDistance(x, z) - 1.2) / 3));
   const near =
     (1 - smooth((dist - 9) / 20)) *
     (1 - smooth((Math.abs(x + 16) - 2) / 4)) *
     smooth((-z - 9) / 2);
-  return wide * (1 - near) + Math.max(relief, deck(z)) * near;
+  return (
+    relief * road +
+    (1 - road) * (wide * (1 - near) + Math.max(relief, deck(z)) * near)
+  );
 }

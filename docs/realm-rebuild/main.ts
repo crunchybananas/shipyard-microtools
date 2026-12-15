@@ -1,3 +1,4 @@
+import { freightPose } from "./freight.js";
 import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
 import { Itinerary, frameTrip, drawTrip, destination } from "./itinerary.js";
@@ -123,6 +124,8 @@ let s = initial(),
   lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 let trip: Itinerary | undefined;
+let bridgeView = false,
+  cargoTick: number | undefined;
 let follow = 0,
   people = crowd.update(s, 0),
   tracking = false;
@@ -147,6 +150,8 @@ function reset() {
   screened = undefined;
   trip = undefined;
   follow = 0;
+  bridgeView = false;
+  cargoTick = undefined;
   tracking = false;
   target = undefined;
   Object.assign(cam, origin);
@@ -233,6 +238,8 @@ function overview() {
   screened = undefined;
   trip = undefined;
   follow = 0;
+  bridgeView = false;
+  cargoTick = undefined;
   tracking = false;
   target = undefined;
   Object.assign(cam, {
@@ -294,11 +301,28 @@ function note(m: string) {
 }
 $("reset").onclick = reset;
 $("vista").onclick = () => {
+  const load = bridgeView ? s.freight.at(-1) : undefined;
   clear();
+  if (load) {
+    cargoTick = load.tick;
+    const { driver } = freightPose(s.tick - load.tick);
+    target = {
+      x: driver.x,
+      z: driver.z,
+      dist: innerWidth < innerHeight ? 10 : 8.4,
+      pitch: 0.31,
+      yaw: 0.23,
+    };
+    until = 0;
+    return;
+  }
+  bridgeView = true;
   target = { x: -16, z: -29, dist: 32, pitch: 0.34, yaw: 0.46 };
   note(
     bridgeOpen(s)
-      ? "Toll bridge · open for river trade"
+      ? s.freight.length
+        ? "Choose Cargo to follow the latest export"
+        : "Toll bridge · open for river trade"
       : "Toll bridge · no route from the mill",
   );
 };
@@ -538,13 +562,16 @@ function watchSection() {
 }
 function clear() {
   stopShow();
-  if (follow || priorView) target = undefined;
+  if (follow || priorView || cargoTick !== undefined || bridgeView)
+    target = undefined;
   returnGate = undefined;
   traffic = false;
   priorView = undefined;
   screened = undefined;
   trip = undefined;
   follow = 0;
+  bridgeView = false;
+  cargoTick = undefined;
   tracking = false;
   district = undefined;
   touched = false;
@@ -615,6 +642,10 @@ $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
 function back() {
+  if (cargoTick !== undefined) {
+    $("vista").click();
+    return;
+  }
   if (showing) {
     const { view, stall } = showing;
     clear();
@@ -822,7 +853,7 @@ $("save").onclick = () => {
   if (bus.pending) return;
   try {
     checkpoint(localStorage, s);
-    if (follow) {
+    if (follow || cargoTick !== undefined) {
       clearTimeout(savedTimer);
       $("save").classList.add("saved");
       $("save").setAttribute("aria-label", "Saved · Save again");
@@ -936,6 +967,8 @@ canvas.onpointermove = (e) => {
     cam.pitch = (dy > 0 ? cameraPitch() : cam.pitch) + dy * 0.005;
   } else {
     tracking = false;
+    cargoTick = undefined;
+    bridgeView = false;
     const tilt = Math.sin(cameraPitch()),
       k = cam.dist / (2.1 * innerHeight),
       c = Math.cos(cam.yaw),
@@ -944,8 +977,8 @@ canvas.onpointermove = (e) => {
     cam.z -= k * ((dy * c) / tilt - dx * a);
   }
   cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
-  cam.x = Math.max(-34, Math.min(34, cam.x));
-  cam.z = Math.max(-34, Math.min(34, cam.z));
+  cam.x = Math.max(-34, Math.min(96, cam.x));
+  cam.z = Math.max(-44, Math.min(34, cam.z));
   points.set(e.pointerId, e);
 };
 canvas.onpointerup = (e) => {
@@ -1533,6 +1566,8 @@ $("light").onclick = () => {
   );
 };
 function ui(now: number) {
+  const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
+  if ($("vista").textContent !== vista) $("vista").textContent = vista;
   const minutes = Math.floor(localTick(s.tick) / 20);
   const pad = (i: number) => String(i).padStart(2, "0");
   const clock = pad(Math.floor(minutes / 60)) + ":" + pad(minutes % 60);
@@ -2517,6 +2552,14 @@ function ui(now: number) {
       cam.yaw +
       Math.atan2(Math.sin(frame.yaw - cam.yaw), Math.cos(frame.yaw - cam.yaw));
     target = frame;
+  } else if (cargoTick !== undefined) {
+    const load = s.freight.find((f) => f.tick === cargoTick);
+    if (load && now >= until) {
+      $("status").textContent =
+        (load.bread ? "Fresh bread" : "Grain") + " · Eastern pass";
+      $("hint").textContent = "Bridge to return · Drag to leave the cart";
+    }
+    frameSection(innerHeight * (innerHeight < 480 ? 0.29 : 0.36));
   } else if (follow && tracking) {
     // Leave space for feet and the selection ring above the action bar.
     const shift = innerHeight < 480 ? 0.114 : 0.055;
@@ -2614,6 +2657,7 @@ function ui(now: number) {
     screened,
     free ? freeView.opacity : undefined,
     !!trip,
+    cargoTick,
   );
   return list;
 }
@@ -2721,6 +2765,26 @@ function frame(now: number) {
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
   saleFrame(now);
+  if (cargoTick !== undefined) {
+    const load = s.freight.find((f) => f.tick === cargoTick);
+    if (!load) {
+      $("vista").click();
+      note("Cargo has left the valley");
+    } else {
+      const { driver, bed } = freightPose(
+        s.tick + (acc * hz) / 1000 - load.tick,
+      );
+      const x = (driver.x + bed.x) / 2,
+        z = (driver.z + bed.z) / 2;
+      if (target) {
+        target.x = x;
+        target.z = z;
+      } else {
+        cam.x = x;
+        cam.z = z;
+      }
+    }
+  }
   if (trip && follow) trip.update(s.workers.find((w) => w.id === follow)!);
   else if (follow && tracking && !showing?.finished) {
     const p = people[s.workers.findIndex((w) => w.id === follow)];
@@ -2739,7 +2803,12 @@ function frame(now: number) {
         (target[k] - cam[k]) *
         (1 -
           Math.exp(
-            -elapsed * (trip?.line.length ? 0.008 : follow ? 0.018 : 0.0067),
+            -elapsed *
+              (trip?.line.length
+                ? 0.008
+                : follow || cargoTick !== undefined
+                  ? 0.018
+                  : 0.0067),
           ));
   const draft = ui(now);
   audio?.update(s, cam, now / 1000, look);
@@ -2752,7 +2821,9 @@ function frame(now: number) {
     people,
     follow && !showing?.finished
       ? people[s.workers.findIndex((w) => w.id === follow)]
-      : undefined,
+      : cargoTick !== undefined
+        ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
+        : undefined,
     draft,
     screened,
     screened === freeView.hidden,

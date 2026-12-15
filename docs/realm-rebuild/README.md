@@ -249,6 +249,12 @@ Run `node merchant.mjs --shot --film` to place and rotate a market, save mid-exc
 
 Select a finished market and choose **Export** to send two grain across the toll bridge. Payment of seven crowns arrives only when the courier returns. **Bridge** moves the camera to the toll towers. Closing the last gate can strand a courier with the money. Reopen it or breach a wall to let them home. Removing the market redirects any carried grain or money to the mill. **Trade locally** switches future trips back to a quicker three-crown sale.
 
+After the clerk pays, choose **Bridge → Cargo** to ride alongside the latest outbound load. The second button label appears only while a shipment is on the road. Drag to leave the cart, or choose **Bridge** to return. A carrier takes the buyer’s grain or loaves up the eastern pass. The carrier belongs to the toll office and uses no village bed. Each load stays on the road for 66 seconds at normal speed. Only the returning village courier deposits crowns.
+
+[Follow a bread cart across a save and reload](freight.webm) · [Grain on a phone](freight-390.jpg) · [Bread in landscape](freight-740.jpg) · [Full view](freight-1280.jpg)
+
+The version 2 snapshot stores a departure tick and cargo type per load. Older saves start with an empty road. The cart position, axle angle, gait and wheel spin come from distance along the graded road. Run `node freight.mjs --shot --film` to build through the simulation, open the saved settlement in Chrome, follow a load, reload and check the return to the bridge. Rebuild the carrier and loaves with `blender -b -t 4 -P models/craft.py -- --freight-only`.
+
 Choose **Bakehouse** at a finished market for 12 crowns. Any sale already underway finishes first. A builder brings timber to the new oven. Use **Streets** to plan a path to the oven door. Each batch uses two grain and takes 88 ticks in the oven. Bread earns six crowns locally or eleven across the bridge. The mill’s grain reserve still applies. Removing the shop returns unused grain, sells baked bread locally or brings back the export payment already collected.
 
 [Watch a market convert, bake and export](baker.webm) · [At the oven](baking.jpg) · [Phone controls](baker-phone.jpg)

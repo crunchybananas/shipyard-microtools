@@ -43,11 +43,11 @@ vec4 road(vec2 p){
 vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
-uniform vec2 shadowOrigin;
+uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
  vec3 r=normalize(cross(L,vec3(0,1,0)));
- return vec3(dot(p,r)-shadowOrigin.x,dot(p,cross(r,L))-shadowOrigin.y,-dot(p,L))/vec3(32,32,80);
+ return vec3(dot(p,r)-shadowOrigin.x,dot(p,cross(r,L))-shadowOrigin.y,-dot(p,L)-shadowOrigin.z)/vec3(32,32,80);
 }
 `;
 const program = gl.createProgram();
@@ -1163,7 +1163,7 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
 }
 export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false) {
     if (watch)
-        gl.uniform4f(loc("watching"), watch.x, deck(watch.z) + 0.92, watch.z, 1);
+        gl.uniform4f(loc("watching"), watch.x, (watch.y ?? deck(watch.z)) + 0.92, watch.z, 1);
     else
         gl.uniform4f(loc("watching"), 0, 0, 0, 0);
     const { day, dusk, night, dir } = daylight(state.tick, look);
@@ -1173,8 +1173,14 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     const sun = dir;
     const side = unit(cross(sun, [0, 1, 0]));
     const toward = Math.max(0, Math.min(1, (-cam.z - 10) / 17));
-    const snapLight = (axis) => Math.round((axis[0] * -14 + axis[2] * -23) * toward * 32) / 32;
-    gl.uniform2f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)));
+    const east = Math.max(0, Math.min(1, (cam.x - 1) / 16));
+    const offset = [
+        -14 * toward * (1 - east) + cam.x * east,
+        0,
+        -23 * toward * (1 - east) + cam.z * east,
+    ];
+    const snapLight = (axis) => Math.round((axis[0] * offset[0] + axis[2] * offset[2]) * 32) / 32;
+    gl.uniform3f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)), -snapLight(sun));
     gl.uniform3f(loc("weather"), day, dusk, night);
     updateLights(state, day < 1, people, hidden);
     uploadPaths(state);

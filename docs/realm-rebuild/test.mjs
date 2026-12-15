@@ -1314,6 +1314,10 @@ import { focusHeight, deck as bridgeDeck } from "./build/terrain.js";
     if (s.coins === 21) break;
   }
   assert.deepEqual(paid, [3, 4, 5]);
+  assert.deepEqual(
+    s.freight.map((f) => f.bread),
+    [false, false, false],
+  );
   assert.equal(s.coins, 21);
   assert.ok(queued);
   let replay = copy(queued);
@@ -3366,6 +3370,10 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     assert.ok(tries < 1100);
   }
   assert.equal(ship.coins, breadExport);
+  assert.deepEqual(
+    ship.freight.map((f) => f.bread),
+    [true],
+  );
   assert.equal(ship.sites[2].output, ovenCost + breadExport);
   const busy = initial();
   busy.coins = ovenCost;
@@ -5815,5 +5823,54 @@ await import("./sightlines.mjs");
   console.log(
     "Guild dispatch, 24,000 ticks, all 16 workers, reloads and net production passed",
     { grain: grain() - before, coins: s.coins - coins, travel, maxWait, jobs },
+  );
+}
+
+{
+  const { freightTown } = await import("./freight-town.mjs");
+  const { freightPose } = await import("./build/freight.js");
+  const { freightTicks, breadExport } = await import("./build/sim.js");
+  for (const bread of [false, true]) {
+    const s = freightTown(bread);
+    assert.deepEqual(s.freight, [{ tick: s.tick, bread }]);
+    const old = { ...s };
+    delete old.freight;
+    assert.deepEqual(restore(JSON.stringify(old)).freight, []);
+    const first = s.freight[0].tick;
+    for (const freight of [
+      null,
+      {},
+      [{ tick: first + 1, bread }],
+      [{ tick: -1, bread }],
+      [{ tick: first, bread: 1 }],
+      [...s.freight, ...s.freight],
+    ]) {
+      assert.throws(() => restore(JSON.stringify({ ...s, freight })));
+    }
+    assert.equal(step(s, { tick: s.tick, type: "remove", id: 3 }), "");
+    let copy = restore(JSON.stringify(s));
+    let prev = freightPose(0);
+    for (let age = 1; age <= freightTicks; age++) {
+      assert.equal(s.freight.length, Number(age < freightTicks));
+      const pose = freightPose(age);
+      const { bed, driver } = pose;
+      assert.ok(Math.hypot(driver.x - bed.x, driver.z - bed.z) > 0.99);
+      assert.ok(Math.abs(bed.y - driver.y) < 0.23);
+      const speed = Math.hypot(
+        prev.bed.x - bed.x,
+        prev.bed.z - bed.z,
+        prev.bed.y - bed.y,
+      );
+      assert.ok(speed > 0.08 && speed < 0.103);
+      prev = pose;
+      if (age % 17 === 0) copy = restore(JSON.stringify(copy));
+      step(s);
+      step(copy);
+    }
+    assert.deepEqual(s, copy);
+    assert.equal(s.coins, bread ? breadExport : 7);
+  }
+  console.log(
+    "Cargo at the scales, 2,640 rolling poses, replay, expiry and sole courier payment passed",
   );
 }

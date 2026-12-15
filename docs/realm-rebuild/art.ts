@@ -1,3 +1,4 @@
+import { freightPose } from "./freight.js";
 import { passAt } from "./passroad.js";
 import { crags } from "./crags.js";
 import { pigeon, roostAt } from "./birds.js";
@@ -444,6 +445,8 @@ const models = [
   "cartbed",
   "cartwheels",
   "cartgrain",
+  "carrier",
+  "cartbread",
   "basket",
   "span",
   "pier",
@@ -1426,6 +1429,7 @@ export function animate(
   hidden?: ReadonlySet<number>,
   opacity?: ReadonlyMap<number, number>,
   routeView = false,
+  cargoTick?: number,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1523,6 +1527,71 @@ export function animate(
           limit: 500,
         });
   model("tollhouse", toll.x, officeZ);
+  for (const load of s.freight) {
+    const { bed, driver, distance, angle, pitch, dissolve } = freightPose(
+      s.tick + subtick - load.tick,
+    );
+    const cycle = (distance * Math.PI) / (2 * strideLength);
+    const pose = walkPose(cycle, 1);
+    const cart = {
+      x: bed.x,
+      focus: load.tick === cargoTick,
+      z: bed.z,
+      lift: bed.y,
+      angle,
+      pivot: 0.322,
+      swing: pitch - pose.lift,
+      limit: 500,
+      dissolve,
+    };
+    instances.push(
+      { ...cart, mesh: kit.get("cartbed")! },
+      { ...cart, mesh: kit.get(load.bread ? "cartbread" : "cartgrain")! },
+      { ...cart, mesh: kit.get("cartwheels")!, swing: distance / 0.322 },
+    );
+    const body = {
+      x: driver.x,
+      focus: load.tick === cargoTick,
+      z: driver.z,
+      lift: driver.y + pose.lift,
+      angle,
+      limit: 500,
+      dissolve,
+    };
+    instances.push({
+      ...body,
+      mesh: kit.get("carrier")!,
+      pivot: 0.648,
+      swing: 0.18 + 0.021 * Math.sin(cycle * 2),
+      coat: [-Math.sin(pose.left.hip), -Math.sin(pose.right.hip)],
+    });
+    for (const side of [-1, 1]) {
+      const leg = side === 1 ? pose.right : pose.left;
+      const offset = (width: number) => ({
+        ...body,
+        x: driver.x + side * width * Math.cos(angle),
+        z: driver.z + side * width * Math.sin(angle),
+      });
+      instances.push(
+        {
+          ...offset(0.109),
+          mesh: kit.get("leg")!,
+          pivot: 0.59,
+          swing: leg.hip,
+          hinge: 0.324,
+          bend: leg.knee,
+        },
+        {
+          ...offset(0.251),
+          mesh: kit.get(side === 1 ? "mirror" : "arm")!,
+          pivot: 0.998,
+          swing: 0.41,
+          hinge: 0.786,
+          bend: -0.26,
+        },
+      );
+    }
+  }
   const scaleX = toll.x - 0.942,
     scaleZ = officeZ + 0.093;
   beam(

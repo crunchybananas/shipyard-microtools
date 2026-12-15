@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--freight-only" in sys.argv and name not in ("carrier","cartbread"):return
  if "--dove-only" in sys.argv and not name.startswith("dove"):return
  if '--belfry-only' in sys.argv and name not in ('belfry','gatebell'):return
  if '--canvas-only' in sys.argv and name not in ('market1','market2','market3'):return
@@ -1583,4 +1584,8 @@ if full or "--hoist-only" in sys.argv:
 
 if full or "--dove-only" in sys.argv:
     path=root/"dove.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--freight-only" in sys.argv:
+    path=root/"freight.py"
     exec(compile(path.read_text(),str(path),"exec"))
