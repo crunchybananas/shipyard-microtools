@@ -2,6 +2,8 @@
 
 An independent, local settlement study. The world takes its cue from Realm's first hearth, timber economy and named villagers. Brynne starts beside the mill in a high valley. The old toll towers mark the road across the river.
 
+[The mill and founding road](opening.jpg) · [Cart ruts by the bridge](wheel-ruts.jpg) · [Paving and footpaths](roads.jpg)
+
 ## Play
 
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
@@ -26,6 +28,10 @@ Saves are local to the exact browser profile and origin. Clearing site data remo
 Run `node history.mjs --shot` to close a gate, damage and breach it, reload, reopen its earlier state, undo the load and recover from a damaged save in a disposable browser context. The test uses desktop and three emulated touch sizes. `npm test` also checks save rotation, rejected snapshots and storage quota failures.
 
 ## Laying out streets
+
+The old cart road curves from the toll bridge to the cottage. It is part of the landscape. Workers can cross it freely and only purchased cobbles speed up travel. Soil and grass share a 512 × 256 map generated at startup. Paired ruts have sloped edges, broken gravel and a strip of grass that wears down with foot traffic. Use `node roads.mjs --shot` to capture the approach, develop the settlement with touch controls and check that purchased roads and wear survive reload.
+
+With the curved road, `node benchmark.mjs --night --squares --masonry` measured 60 fps over 360 frames at 1920 × 1080 in Chrome on the M4 Pro Mini. At 6× speed the town had 16 workers, 40 structures, 18 courtyards, 350 m of paving and 16 street lights. The 95th percentile frame took 16.7 ms. This is a local browser sample.
 
 [Desktop plan](streets-1280.jpg) · [Phone plan](streets-390.jpg)
 

@@ -38,6 +38,20 @@ try {
   await p
     .getByText("Choose a building", { exact: false })
     .waitFor({ timeout: 10000 });
+  if (process.argv.includes("--shot")) {
+    await shot("opening");
+    await p.evaluate(async () =>
+      Object.assign((await import("./build/engine.js")).cam, {
+        x: -13,
+        z: -3.5,
+        yaw: 0.48,
+        dist: 9.5,
+        pitch: 0.4,
+      }),
+    );
+    await shot("wheel-ruts");
+    await click("reset");
+  }
   await click("map");
   await tap(6, 0);
   await p.getByText("Cottage · Complete").waitFor({ timeout: 4000 });

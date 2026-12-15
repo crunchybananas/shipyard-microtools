@@ -4672,3 +4672,34 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Delivery focus held through a detour, opposed gate bearings and selective foreground cutaway passed",
   );
 }
+
+{
+  const { bakeRoad, roadWidth, roadHeight, spacing } =
+    await import("./build/cartroad.js");
+  const atlas = bakeRoad();
+  const sample = (x, z, k = 0) =>
+    atlas[
+      4 *
+        (Math.floor(z * spacing + roadHeight / 2) * roadWidth +
+          Math.floor(x * spacing + roadWidth / 2)) +
+        k
+    ];
+  assert.equal(atlas.length, roadWidth * roadHeight * 4);
+  for (const [x, z] of [
+    [-16, -10],
+    [-14.5, -3.9],
+    [-9.4, 0.08],
+    [-3, 2.13],
+    [6.6, 2.45],
+    [21, 2.65],
+  ])
+    assert.ok(sample(x, z) > 236);
+  assert.ok(sample(-16.5, -10, 1) < 15 && sample(-15.5, -10, 1) > 240);
+  assert.ok(sample(-6, -4, 3) > 218);
+  assert.ok(sample(-16, 1.9, 3) > 230);
+  assert.equal(sample(0, 6), 0);
+  const empty = initial();
+  assert.deepEqual(empty.tracks, {});
+  assert.deepEqual(atlas, bakeRoad());
+  console.log("Founding road, wheel directions and two path junctions passed");
+}

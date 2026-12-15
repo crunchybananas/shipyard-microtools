@@ -1,3 +1,4 @@
+import { bakeRoad, roadWidth, roadHeight, spacing } from "./cartroad.js";
 import { plotRays, revealPlots } from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
@@ -23,7 +24,14 @@ uniform vec3 eye,R,U,F;
 uniform vec4 watching;
 uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold,limestone;
 uniform highp int mode;
-uniform highp sampler2D paths;
+uniform highp sampler2D paths,oldRoad;
+vec4 road(vec2 p){
+ vec2 uv=.5+p*${spacing}./vec2(${roadWidth}.,${roadHeight}.);
+ vec4 r=texture(oldRoad,clamp(uv,.0,1.));
+ float verge=1.-smoothstep(.416,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+ r.ra=mix(vec2(0.),r.ra,verge);
+ return r;
+}
 vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
@@ -93,6 +101,10 @@ void main(){
    if(floraKind==1){
      vec3 soil=surface(root.xz).rgb;
      float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
+     vec4 lane=road(root.xz);
+     float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
+     float strip=smoothstep(.36,.55,lane.r);
+     cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
      P.y-=cleared*(.19+h);
@@ -263,6 +275,32 @@ void main(){
   float rough=noise(P.xz*4.)*.19+grain*.08;
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
   vec3 dust=mix(vec3(.56,.38,.21),vec3(.85,.68,.44),grain*.43+noise(P.xz*2.)*.57);
+  // Paired wheel beds follow the curved road. The raised middle remains
+  // grassy until villagers wear it down, cobbles and footprints take precedence.
+  vec4 lane=road(P.xz);
+
+  if(max(lane.r,lane.a)>.15){
+    float bank=noise(P.xz*1.54);
+    float flank=noise(P.xz*7.1);
+    float edge=(bank-.5)*.17+(flank-.5)*.145+(grain-.5)*.12;
+    float roadbed=smoothstep(.243,.514,lane.r+edge);
+    float spur=smoothstep(.46,.74,lane.a+.76*edge);
+    float r=1.6*(1.-lane.r)-.51+edge*.36;
+    float wheel=1.-smoothstep(.065,.257,abs(r));
+    float shoulder=1.-smoothstep(.108,.27,abs(abs(r)-.23));
+    float centre=smoothstep(.73,.956,lane.r+.66*edge);
+    float dirt=roadbed*(.72+.16*bank-.53*centre);
+    float old=max(spur*.94,max(dirt,wheel));
+    float clear=(1.-smoothstep(.23,.89,traffic.g))*(1.-.82*smoothstep(.23,.95,traffic.b));
+    wear=max(wear,old*clear);
+    float rutLight=clear*(1.-.52*traffic.r)*(1.-.43*spur);
+    float rut=wheel*(1.-smoothstep(.49,.94,bank*.62+.38*grain));
+    vec2 across=lane.gb*2.-1.;
+    float slope=clamp(r*6.,-1.,1.)*wheel;
+    normalLit=normalize(normalLit-vec3(across.x,0.,across.y)*slope*rutLight*.43);
+    dust*=1.+rutLight*(.085*shoulder-.39*rut-.055*roadbed+.25*(flank-.5));
+    sheen+=.11*rut*rutLight;
+  }
   albedo=mix(albedo,dust,max(wear,smoothstep(.25,.76,traffic.b-rough)*.63));
   if(wear>.01&&traffic.g<.92&&length(P-eye)<24.){
     // Embedded flints and sandy grit at the edges of a trodden path.
@@ -807,6 +845,15 @@ function drawAll(meshes, shadow = false) {
     }
     pose();
 }
+const roadMap = gl.createTexture();
+gl.activeTexture(gl.TEXTURE5);
+gl.bindTexture(gl.TEXTURE_2D, roadMap);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, roadWidth, roadHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeRoad());
+for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.uniform1i(loc("oldRoad"), 5);
+gl.activeTexture(gl.TEXTURE0);
 // One border texel on each side keeps the paths from bleeding onto the hills.
 const pathMap = gl.createTexture(), pixels = new Uint8Array(48 * 36 * 4);
 gl.activeTexture(gl.TEXTURE1);
@@ -829,9 +876,7 @@ function uploadPaths(state) {
         for (let x = -22; x <= 22; x++) {
             const i = ((z + 11) * 48 + x + 23) * 4;
             const n = state.tracks[x + 64 * z] ?? 0;
-            // Retain the village's founding cart track.
-            const historic = z === 2 || (x === -6 && z >= -4 && z <= 2);
-            pixels[i] = Math.max(historic ? 229 : 0, n ? Math.min(255, 62 + Math.sqrt(n) * 56) : 0);
+            pixels[i] = n ? Math.min(255, 62 + Math.sqrt(n) * 56) : 0;
             pixels[i + 1] = n === paved ? 255 : 0;
         }
     // Stamp foundations and fence lines, including a half-strength verge.
