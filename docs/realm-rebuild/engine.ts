@@ -695,8 +695,11 @@ const smoke = new Mesh();
 let lastHearths: State | undefined,
   lastRevisionFire = -1,
   lastPopulation = -1;
-function drawSmoke(s: State) {
+let chimneyKey = "";
+function drawSmoke(s: State, hidden?: ReadonlySet<number>) {
+  const key = hidden?.size ? [...hidden].join(",") : "";
   if (
+    chimneyKey !== key ||
     lastHearths !== s ||
     lastRevisionFire !== s.revision ||
     lastPopulation !== s.workers.length
@@ -704,7 +707,8 @@ function drawSmoke(s: State) {
     lastHearths = s;
     lastRevisionFire = s.revision;
     lastPopulation = s.workers.length;
-    smoke.upload(smokeVertices(hearths(s)));
+    chimneyKey = key;
+    smoke.upload(smokeVertices(hearths(s, hidden)));
   }
   if (!smoke.count) return;
   gl.uniform1i(loc("mode"), 6);
@@ -731,6 +735,12 @@ function focusLevel() {
 export function cameraPitch(focus = focusLevel()) {
   return orbitPitch(cam.x, cam.z, cam.yaw, cam.pitch, cam.dist, focus);
 }
+// Pitch the lens independently of its orbit during inspection. Projection,
+// picking and the river reflection all share this basis.
+let tilt = 0;
+export function frameSection(y: number) {
+  tilt = Math.atan((innerHeight * 0.5 - y) / (1.05 * innerHeight));
+}
 function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
   const { x, z, yaw, dist } = cam,
     c = Math.cos(yaw),
@@ -740,6 +750,10 @@ function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
     R: V = [c, 0, -s],
     U = cross(R, F),
     eye = sub([x, focus, z], F.map((v) => v * dist) as V);
+  if (tilt) {
+    const f = F.map((n, i) => n * Math.cos(tilt) - U[i] * Math.sin(tilt)) as V;
+    return { R, U: cross(R, f), F: f, eye };
+  }
   return { R, U, F, eye };
 }
 // Project plot centers with the same ground plane and field of view as pick().
@@ -941,16 +955,26 @@ gl.uniform1i(loc("lights"), 2);
 gl.activeTexture(gl.TEXTURE0);
 let sources: ReturnType<typeof lamps> | undefined;
 const mobile = new Uint8Array(radiance.length);
-let lastLightTick = -1;
-function updateLights(state: State, moving: boolean, people: Point[]) {
+let lastLightTick = -1,
+  lastLightMask = "";
+function updateLights(
+  state: State,
+  moving: boolean,
+  people: Point[],
+  hidden?: ReadonlySet<number>,
+) {
+  const mask = hidden?.size ? [...hidden].join(",") : "";
   const list = lamps(state);
   const tick = moving ? state.tick : -1;
-  if (list === sources && lastLightTick === tick) return;
+  if (list === sources && lastLightTick === tick && lastLightMask === mask)
+    return;
   lastLightTick = tick;
-  if (list !== sources) {
+  if (list !== sources || lastLightMask !== mask) {
+    lastLightMask = mask;
     sources = list;
     radiance.fill(0);
-    for (const { x, y, z, radius } of list) {
+    for (const { x, y, z, radius, site } of list) {
+      if (site && hidden?.has(site)) continue;
       const u = (x + 40) * 4 - 0.5,
         v = (z + 40) * 4 - 0.5,
         r = radius * 4;
@@ -1035,6 +1059,7 @@ export function render(
   people: Point[] = [],
   watch?: Point,
   draft: Plan[] = [],
+  hidden?: ReadonlySet<number>,
 ) {
   if (watch)
     gl.uniform4f(loc("watching"), watch.x, deck(watch.z) + 0.92, watch.z, 1);
@@ -1054,7 +1079,7 @@ export function render(
     snapLight(cross(side, sun)),
   );
   gl.uniform3f(loc("weather"), day, dusk, night);
-  updateLights(state, day < 1, people);
+  updateLights(state, day < 1, people, hidden);
   uploadPaths(state);
   const scale = Math.min(
     devicePixelRatio,
@@ -1122,9 +1147,9 @@ export function render(
   sky.draw();
   gl.uniform1i(loc("mode"), 0);
   drawAll(meshes);
-  drawSmoke(state);
+  drawSmoke(state, hidden);
   // A selected wall's crossing plan stays legible beneath roofs and arches.
-  if (guide.count) {
+  if (guide.count && !hidden) {
     gl.disable(gl.DEPTH_TEST);
     gl.uniform1i(loc("mode"), 3);
     guide.draw();

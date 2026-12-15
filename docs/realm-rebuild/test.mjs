@@ -4329,3 +4329,61 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     console.log("Clear construction routes", { grow, done, total });
   }
 }
+
+{
+  const { morning, close, west, east } = await import("./crossroads.mjs");
+  const { previewGate } = await import("./build/sim.js");
+  const { crossings } = await import("./build/traffic.js");
+  const { cutaway, sceneTarget } = await import("./build/picking.js");
+  const s = morning(),
+    h = west(s),
+    eye = [-8, 6.6, 16];
+  const hidden = cutaway(s, h, eye);
+  assert.deepEqual(
+    s.sites.filter((p) => hidden.has(p.id)).map((p) => [p.x, p.z]),
+    [
+      [-6, 6],
+      [-6, 12],
+    ],
+  );
+  const ray = { eye, d: [2, -5.6, -13] };
+  assert.ok(hidden.has(sceneTarget(s, ray, 0, []).site));
+  assert.equal(sceneTarget(s, ray, 0, [], hidden).site, h.id);
+  while (s.tick < close) step(s);
+  const couriers = s.workers.filter((w) => w.id === 1 || w.id === 7);
+  function checkRoutes(direct) {
+    const detour = previewGate(s, h).detour;
+    assert.equal(detour.length - 1, 24);
+    const paths = crossings(s, h, detour);
+    for (const w of couriers) {
+      const route = paths.find((r) => s.workers[r.index] === w);
+      assert.equal(route.direct, direct);
+      assert.ok(Math.abs(route.path.at(-1).x - (direct ? h : east(s)).x) <= 1);
+    }
+  }
+  checkRoutes(true);
+  assert.equal(step(s, { type: "closeWhenClear", tick: s.tick, id: h.id }), "");
+  while (s.tick < close + 10) step(s);
+  checkRoutes(false);
+  let saved = restore(JSON.stringify(s));
+  const crossed = new Set(),
+    delivered = new Set();
+  while (s.tick < 3930) {
+    step(s);
+    step(saved);
+    saved = restore(JSON.stringify(saved));
+    assert.deepEqual(saved, s);
+    for (const w of couriers) {
+      if (w.z === 15 && w.cargo) {
+        assert.ok(Math.abs(w.x / 5 - east(s).x) <= 1);
+        assert.equal(w.cargo, w.id === 1 ? 3 : 2);
+        crossed.add(w.id);
+      }
+      if (crossed.has(w.id) && !w.cargo) delivered.add(w.id);
+    }
+  }
+  assert.equal(delivered.size, 2);
+  console.log(
+    "Gate inspection and two-way haulage after repeated reloads passed",
+  );
+}

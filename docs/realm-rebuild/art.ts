@@ -1272,6 +1272,7 @@ export function animate(
   cut?: Plan[],
   street?: StreetGuide,
   gateChange?: GateChange,
+  hidden?: ReadonlySet<number>,
 ) {
   if (lastWorld !== s) {
     faces.clear();
@@ -1408,7 +1409,7 @@ export function animate(
   for (const light of lamps(s))
     if (light.post)
       model("streetlamp", light.post.x, light.post.z, light.angle);
-    else if (light.hanging)
+    else if (light.hanging && !(light.site && hidden?.has(light.site)))
       instances.push({
         mesh: kit.get("lantern")!,
         x: light.x,
@@ -1418,6 +1419,7 @@ export function animate(
         limit: 500,
       });
   for (const h of s.sites) {
+    if (hidden?.has(h.id)) continue;
     const { x, z, kind, hp } = h;
     if (h.id === selected) outline(h, 0x1ffda77);
     if (kind === "mill") {

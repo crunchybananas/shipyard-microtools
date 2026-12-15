@@ -63,6 +63,7 @@ export function lamps(s) {
         const angle = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
         const put = (u, y, v, radius, back = false) => {
             lights.push({
+                site: h.id,
                 x: h.x + u * Math.cos(angle) - v * Math.sin(angle),
                 y,
                 z: h.z + u * Math.sin(angle) + v * Math.cos(angle),

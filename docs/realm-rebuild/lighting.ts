@@ -33,6 +33,7 @@ export type Lamp = {
   angle: number;
   radius: number;
   hanging: boolean;
+  site?: number;
   post?: { x: number; z: number };
 };
 let cached: State | undefined;
@@ -83,6 +84,7 @@ export function lamps(s: State) {
       back = false,
     ) => {
       lights.push({
+        site: h.id,
         x: h.x + u * Math.cos(angle) - v * Math.sin(angle),
         y,
         z: h.z + u * Math.sin(angle) + v * Math.cos(angle),

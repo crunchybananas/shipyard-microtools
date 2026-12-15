@@ -114,12 +114,45 @@ function sails(ray, x, z, time) {
     }
     return nearest;
 }
+// Cast a small fan towards the jambs, path and lintel. A ray reaches the
+// section at t = 1, so a roof on the far side never disappears.
+export function cutaway(s, section, eye) {
+    const hidden = new Set();
+    if (!edge(section))
+        return hidden;
+    const rays = [];
+    for (const u of [-2.45, 0, 2.45])
+        for (const height of [0.32, 2.48, 4.74]) {
+            const x = section.x + (section.vertical ? 0 : u), z = section.z + (section.vertical ? u : 0);
+            rays.push({ eye, d: [x - eye[0], height - eye[1], z - eye[2]] });
+        }
+    for (const h of s.sites) {
+        if (edge(h) || (!h.work && !h.repair))
+            continue;
+        const height = h.kind === "home"
+            ? houses[h.paint & 3].height
+            : h.kind === "mill"
+                ? 8.35
+                : h.kind === "hall"
+                    ? 10.78
+                    : h.kind === "farm"
+                        ? 1.36
+                        : h.kind === "market"
+                            ? 6.02
+                            : 4.76;
+        if (rays.some((ray) => hit(ray, h.x, h.z, 0, height, 2.42, 2.42) < 0.999))
+            hidden.add(h.id);
+    }
+    return hidden;
+}
 export function structure(s, ray, time = 0) {
     return sceneTarget(s, ray, time, []).site;
 }
-export function sceneTarget(s, ray, time, people) {
+export function sceneTarget(s, ray, time, people, hidden) {
     let distance = Infinity, selected = 0;
     for (const h of s.sites) {
+        if (hidden?.has(h.id))
+            continue;
         const high = {
             home: houses[h.paint & 3].height,
             hall: 10.76,

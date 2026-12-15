@@ -1,3 +1,4 @@
+import { Traffic } from "./traffic.js";
 import {
   checkpoint,
   siteMap,
@@ -9,7 +10,7 @@ import {
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport, type Brush } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget } from "./picking.js";
+import { sceneTarget, cutaway } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
@@ -18,6 +19,7 @@ import {
   cameraPitch,
   canvas,
   groundProjector,
+  frameSection,
   pick,
   pointerRay,
   render,
@@ -95,7 +97,16 @@ let follow = 0,
   tracking = false;
 const origin = { ...cam };
 let beforeLoad: typeof s | undefined;
+const journeys = new Traffic(
+  document.querySelector<SVGSVGElement>("#journeys")!,
+);
+let traffic = false;
+let priorView: typeof cam | undefined;
+let screened: Set<number> | undefined;
 function reset() {
+  traffic = false;
+  priorView = undefined;
+  screened = undefined;
   follow = 0;
   tracking = false;
   target = undefined;
@@ -108,6 +119,9 @@ function reset() {
 let target: typeof cam | undefined;
 reset();
 function overview() {
+  traffic = false;
+  priorView = undefined;
+  screened = undefined;
   follow = 0;
   tracking = false;
   target = undefined;
@@ -306,8 +320,41 @@ const plans = () =>
           : mode
             ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
             : [];
+$("inspect").onclick = () => {
+  const h = s.sites.find((h) => h.id === selected);
+  if (!h || !edge(h)) return;
+  until = 0;
+  if (priorView) {
+    target = priorView;
+    traffic = false;
+    priorView = undefined;
+    return;
+  }
+  priorView = { ...cam };
+  watchSection();
+};
+$("traffic").onclick = () => {
+  traffic = !traffic;
+  until = 0;
+  watchSection();
+};
+function watchSection() {
+  const h = s.sites.find((h) => h.id === selected);
+  if (!h || !priorView) return;
+  const yaw = (h.vertical ? -Math.PI / 2 : 0) - (traffic ? 0.04 : 0.17);
+  target = {
+    x: h.x,
+    z: h.z,
+    pitch: traffic ? 1.14 : 0.34,
+    yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+    dist: Math.max(14.4, (8.6 * innerHeight) / innerWidth),
+  };
+}
 function clear() {
-  if (follow) target = undefined;
+  if (follow || priorView) target = undefined;
+  traffic = false;
+  priorView = undefined;
+  screened = undefined;
   follow = 0;
   tracking = false;
   district = undefined;
@@ -479,13 +526,14 @@ function tap(x: number, y: number) {
     lot = point;
     return;
   }
-  clear();
   const result = sceneTarget(
     s,
     pointerRay(x, y),
     last / 1000,
     cam.dist < 26 ? people : [],
+    screened,
   );
+  clear();
   if (result.worker >= 0) track(s.workers[result.worker].id);
   else selected = result.site;
 }
@@ -1117,6 +1165,8 @@ function ui(now: number) {
     undo: !!street || !!trace || !!layout,
     layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
     boundary: !!layout,
+    inspect: barrier,
+    traffic: !!priorView && (!!gateChange?.detour || traffic),
     fill: !!layout && (mode === "home" || mode === "farm"),
     gates: !!trace && !closed(trace.draft),
     enclose: mode === "wall" && !trace,
@@ -1149,12 +1199,24 @@ function ui(now: number) {
     pave: !!quote?.cost,
     remove: !!h && h.kind !== "mill",
   };
+  if (priorView) {
+    visible.remove =
+      visible.pave =
+      visible.masonry =
+      visible.wallCrew =
+      visible.fitGate =
+        false;
+    visible.cancel = false;
+  }
+  $("traffic").textContent = traffic ? "Close-up" : "Traffic";
   for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
   $("masonry").disabled = !s.stone || !!bus.pending;
   $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
   $("trace").textContent = trace ? "Line" : "Trace";
+  $("inspect").textContent = priorView ? "Return" : "Inspect";
+  $("inspect").setAttribute("aria-pressed", String(!!priorView));
   $("fill").setAttribute("aria-pressed", String(filling));
   $("fill").textContent = filling ? "Stop" : "Fill";
   $("fill").title = filling
@@ -1763,6 +1825,61 @@ function ui(now: number) {
     $("hint").textContent = "Only empty plots · Undo removes the fill";
   }
   drawPins();
+  if (priorView && h) {
+    const top = Math.max(
+      ...["header", "nav"].map(
+        (t) => document.querySelector(t)!.getBoundingClientRect().bottom,
+      ),
+    );
+    const bottom = $("controls").getBoundingClientRect().top;
+    const available = Math.max(70, bottom - top);
+    const factor = traffic ? 1 : Math.min(1, Math.max(0, (31 - cam.dist) / 6));
+    const y =
+      top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
+    frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
+    if (traffic && target) {
+      const around = [h, ...(gateChange?.detour ?? [])];
+      const bounds = (k: "x" | "z") => {
+        const coords = around.map((p) => p[k]);
+        const low = Math.min(...coords),
+          high = Math.max(...coords);
+        target![k] = (low + high) / 2;
+        return high - low;
+      };
+      const dx = bounds("x"),
+        dz = bounds("z");
+      target.dist = Math.min(
+        124,
+        Math.max(
+          19,
+          1.05 *
+            innerHeight *
+            Math.max(
+              ((h.vertical ? dz : dx) + 9) / innerWidth,
+              ((h.vertical ? dx : dz) + 8.5) / available,
+            ) +
+            2,
+        ),
+      );
+    } else if (target)
+      target.dist = Math.max(
+        14.4,
+        (8.6 * innerHeight) / innerWidth,
+        (7.95 * innerHeight) / available,
+      );
+  } else frameSection(innerHeight / 2);
+  if (traffic && h) {
+    screened = new Set();
+    journeys.draw(s, h, gateChange?.detour ?? [], people, groundProjector());
+  } else
+    screened =
+      priorView &&
+      h &&
+      Math.hypot(cam.x - h.x, cam.z - h.z) < 3.5 &&
+      cam.dist < 29
+        ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
+        : undefined;
+  if (!traffic || !h) journeys.clear();
   animate(
     s,
     now / 1000,
@@ -1779,6 +1896,7 @@ function ui(now: number) {
     layout ? report?.cut : undefined,
     streetQuote,
     gateChange,
+    screened,
   );
   return list;
 }
@@ -1890,6 +2008,7 @@ function frame(now: number) {
     people,
     follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined,
     draft,
+    screened,
   );
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);

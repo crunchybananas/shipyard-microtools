@@ -203,6 +203,14 @@ Run `node lifting.mjs --film --shot` to record construction, the handoff and the
 
 ## Connected districts
 
+Choose a wall or gate and press **Inspect**. Nearby buildings that obscure the section disappear from the close-up, including their lights, smoke and tap targets. They continue working. **Return** restores the previous camera and the full set of actions.
+
+When a gate has another route around it, **Traffic** frames both crossings. Teal lines follow workers headed through the selected gate. Gold lines follow the bypass. The lines stop at the crossing and update when each worker reaches a cell where they can change course. Names linger for 1.4 simulation seconds so you can see who came through. **Close-up** returns to the doors.
+
+[Two gates on the same wall](gate-routes.jpg) · [Traffic through the east gate](gate-traffic.jpg) · [Watch the closure, reload and crossings](circuit.webm)
+
+Run `node circuit.mjs --shot --film` with the local server running. The test builds the two districts from ordinary orders in a simulation fixture, then opens that save in Chrome. It closes the west gate with Brynne and Sibyl already carrying goods, reloads the browser, and follows the east gate. It compares the saved town with a replay that checks both workers physically crossed with cargo and finished their deliveries. It also checks framing and camera return on three emulated phone sizes.
+
 [Closed gallery](gatehouse.jpg) · [Folded panels](folded.jpg) · [First storm](split-door.jpg) · [Breach after reload](breach-door.jpg)
 
 The timber entrance has a half-timbered gallery, lanterns and an acorn shield on each face. Tap the roof, shield or doorway to control it. The oak doors fold into four panels to leave the neighboring lots clear. The animation runs for 0.32 seconds of real time. Access changes on the simulation tick accepting the order. Loading a snapshot sets the doors directly to the saved position. A solid section keeps its outer masonry piers through both stages of damage.

@@ -42,9 +42,10 @@ export const houses = [
 // immediately reflected in the skyline.
 export const occupied = (state: State, id: number) =>
   state.workers.some((w) => w.home === id);
-export function hearths(state: State) {
+export function hearths(state: State, hidden?: ReadonlySet<number>) {
   const sources = [];
   for (const h of state.sites) {
+    if (hidden?.has(h.id)) continue;
     if (h.bakery === "ready") {
       const a = (Number(h.vertical) * Math.PI) / 2;
       for (const offset of [-0.145, 0.145])

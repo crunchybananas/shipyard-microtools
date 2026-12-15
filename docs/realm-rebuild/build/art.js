@@ -958,7 +958,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden) {
     if (lastWorld !== s) {
         faces.clear();
         walks.clear();
@@ -1082,7 +1082,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     for (const light of lamps(s))
         if (light.post)
             model("streetlamp", light.post.x, light.post.z, light.angle);
-        else if (light.hanging)
+        else if (light.hanging && !(light.site && hidden?.has(light.site)))
             instances.push({
                 mesh: kit.get("lantern"),
                 x: light.x,
@@ -1092,6 +1092,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 limit: 500,
             });
     for (const h of s.sites) {
+        if (hidden?.has(h.id))
+            continue;
         const { x, z, kind, hp } = h;
         if (h.id === selected)
             outline(h, 0x1ffda77);

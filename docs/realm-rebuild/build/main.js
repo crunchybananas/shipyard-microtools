@@ -1,12 +1,13 @@
+import { Traffic } from "./traffic.js";
 import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
-import { sceneTarget } from "./picking.js";
+import { sceneTarget, cutaway } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
+import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,14 @@ const crowd = new Crowd();
 let follow = 0, people = crowd.update(s, 0), tracking = false;
 const origin = { ...cam };
 let beforeLoad;
+const journeys = new Traffic(document.querySelector("#journeys"));
+let traffic = false;
+let priorView;
+let screened;
 function reset() {
+    traffic = false;
+    priorView = undefined;
+    screened = undefined;
     follow = 0;
     tracking = false;
     target = undefined;
@@ -28,6 +36,9 @@ function reset() {
 let target;
 reset();
 function overview() {
+    traffic = false;
+    priorView = undefined;
+    screened = undefined;
     follow = 0;
     tracking = false;
     target = undefined;
@@ -204,9 +215,44 @@ const plans = () => layout
                 : mode
                     ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
                     : [];
+$("inspect").onclick = () => {
+    const h = s.sites.find((h) => h.id === selected);
+    if (!h || !edge(h))
+        return;
+    until = 0;
+    if (priorView) {
+        target = priorView;
+        traffic = false;
+        priorView = undefined;
+        return;
+    }
+    priorView = { ...cam };
+    watchSection();
+};
+$("traffic").onclick = () => {
+    traffic = !traffic;
+    until = 0;
+    watchSection();
+};
+function watchSection() {
+    const h = s.sites.find((h) => h.id === selected);
+    if (!h || !priorView)
+        return;
+    const yaw = (h.vertical ? -Math.PI / 2 : 0) - (traffic ? 0.04 : 0.17);
+    target = {
+        x: h.x,
+        z: h.z,
+        pitch: traffic ? 1.14 : 0.34,
+        yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+        dist: Math.max(14.4, (8.6 * innerHeight) / innerWidth),
+    };
+}
 function clear() {
-    if (follow)
+    if (follow || priorView)
         target = undefined;
+    traffic = false;
+    priorView = undefined;
+    screened = undefined;
     follow = 0;
     tracking = false;
     district = undefined;
@@ -387,8 +433,8 @@ function tap(x, y) {
         lot = point;
         return;
     }
+    const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : [], screened);
     clear();
-    const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : []);
     if (result.worker >= 0)
         track(s.workers[result.worker].id);
     else
@@ -1015,6 +1061,8 @@ function ui(now) {
         undo: !!street || !!trace || !!layout,
         layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
         boundary: !!layout,
+        inspect: barrier,
+        traffic: !!priorView && (!!gateChange?.detour || traffic),
         fill: !!layout && (mode === "home" || mode === "farm"),
         gates: !!trace && !closed(trace.draft),
         enclose: mode === "wall" && !trace,
@@ -1046,6 +1094,16 @@ function ui(now) {
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
     };
+    if (priorView) {
+        visible.remove =
+            visible.pave =
+                visible.masonry =
+                    visible.wallCrew =
+                        visible.fitGate =
+                            false;
+        visible.cancel = false;
+    }
+    $("traffic").textContent = traffic ? "Close-up" : "Traffic";
     for (const [id, v] of Object.entries(visible))
         $(id).hidden = !v;
     $("masonry").disabled = !s.stone || !!bus.pending;
@@ -1053,6 +1111,8 @@ function ui(now) {
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
     $("trace").textContent = trace ? "Line" : "Trace";
+    $("inspect").textContent = priorView ? "Return" : "Inspect";
+    $("inspect").setAttribute("aria-pressed", String(!!priorView));
     $("fill").setAttribute("aria-pressed", String(filling));
     $("fill").textContent = filling ? "Stop" : "Fill";
     $("fill").title = filling
@@ -1654,7 +1714,47 @@ function ui(now) {
         $("hint").textContent = "Only empty plots · Undo removes the fill";
     }
     drawPins();
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange);
+    if (priorView && h) {
+        const top = Math.max(...["header", "nav"].map((t) => document.querySelector(t).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        const available = Math.max(70, bottom - top);
+        const factor = traffic ? 1 : Math.min(1, Math.max(0, (31 - cam.dist) / 6));
+        const y = top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
+        frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
+        if (traffic && target) {
+            const around = [h, ...(gateChange?.detour ?? [])];
+            const bounds = (k) => {
+                const coords = around.map((p) => p[k]);
+                const low = Math.min(...coords), high = Math.max(...coords);
+                target[k] = (low + high) / 2;
+                return high - low;
+            };
+            const dx = bounds("x"), dz = bounds("z");
+            target.dist = Math.min(124, Math.max(19, 1.05 *
+                innerHeight *
+                Math.max(((h.vertical ? dz : dx) + 9) / innerWidth, ((h.vertical ? dx : dz) + 8.5) / available) +
+                2));
+        }
+        else if (target)
+            target.dist = Math.max(14.4, (8.6 * innerHeight) / innerWidth, (7.95 * innerHeight) / available);
+    }
+    else
+        frameSection(innerHeight / 2);
+    if (traffic && h) {
+        screened = new Set();
+        journeys.draw(s, h, gateChange?.detour ?? [], people, groundProjector());
+    }
+    else
+        screened =
+            priorView &&
+                h &&
+                Math.hypot(cam.x - h.x, cam.z - h.z) < 3.5 &&
+                cam.dist < 29
+                ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
+                : undefined;
+    if (!traffic || !h)
+        journeys.clear();
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened);
     return list;
 }
 const { styles, ...icons } = buildingIcons();
@@ -1757,7 +1857,7 @@ function frame(now) {
                     (1 - Math.exp(-elapsed * (follow ? 0.018 : 0.0067)));
     const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow ? people[s.workers.findIndex((w) => w.id === follow)] : undefined, draft, screened);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);
