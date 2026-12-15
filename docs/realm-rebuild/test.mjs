@@ -7369,3 +7369,5 @@ await import("./visit.mjs");
     "Three forecast and actual passages, map destination, guest gate and mill receipt passed",
   );
 }
+
+await import("./soak.mjs");
