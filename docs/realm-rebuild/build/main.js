@@ -1,3 +1,4 @@
+import { PassageReport, bypass } from "./flow.js";
 import { freightPose, ease as approachEase } from "./freight.js";
 import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
@@ -24,6 +25,8 @@ let follow = 0, people = crowd.update(s, 0), tracking = false;
 const origin = { ...cam };
 let beforeLoad;
 const routeLine = document.querySelector("#routeLine");
+const reportFlow = new PassageReport();
+let aroundSection = null;
 const journeys = new Traffic(document.querySelector("#journeys"));
 let traffic = false;
 let priorView;
@@ -709,7 +712,10 @@ $("save").onclick = () => {
         return;
     try {
         checkpoint(localStorage, s);
-        if (follow || cargoTick !== undefined) {
+        if (follow ||
+            traffic ||
+            cargoTick !== undefined ||
+            (selected && s.sites.some((h) => h.id === selected && edge(h)))) {
             clearTimeout(savedTimer);
             $("save").classList.add("saved");
             $("save").setAttribute("aria-label", "Saved · Save again");
@@ -1453,7 +1459,8 @@ function ui(now) {
         gateChange = h ? previewGate(s, h) : undefined;
         exits = [];
         passage = null;
-        if (h && actions) {
+        aroundSection = null;
+        if (h && (actions || (barrier && h.repair))) {
             const side = (i) => ({
                 x: h.x + (h.vertical ? i : 0),
                 z: h.z + (h.vertical ? 0 : i),
@@ -1461,7 +1468,12 @@ function ui(now) {
             const path = route(s, side(1), [side(-1)]);
             if (path)
                 passage = [side(1), ...path];
-            const around = gateChange?.detour ?? passage;
+            const around = gateChange
+                ? gateChange.detour
+                : h.hp
+                    ? passage
+                    : bypass(s, h);
+            aroundSection = around;
             if (around)
                 exits = s.sites.filter((a) => a !== h &&
                     edge(a) &&
@@ -1474,6 +1486,16 @@ function ui(now) {
         lastQuote = quoteKey;
     }
     const active = s.workers.filter((w) => w.job);
+    const flow = $("flowReport");
+    if (!h || !barrier)
+        reportFlow.reset();
+    const notice = h && barrier
+        ? reportFlow.read(s, h, now) ||
+            (traffic ? "No one headed through here" : "")
+        : "";
+    if (flow.textContent !== notice)
+        flow.textContent = notice;
+    flow.hidden = !notice;
     const jobs = s.sites.filter(projectDue);
     const blocked = jobs.filter((h) => h.schedule !== "Hold" && !reachable(s, h));
     const held = jobs.filter((h) => h.schedule === "Hold").length;
@@ -1540,7 +1562,7 @@ function ui(now) {
         boundary: !!layout,
         inspect: barrier,
         ride: traffic,
-        traffic: !!priorView && (!!gateChange?.detour || traffic),
+        traffic: !!priorView && (!!aroundSection || !!passage || traffic),
         fill: !!layout && !editGates && (mode === "home" || mode === "farm"),
         gates: !!trace && !closed(trace.draft),
         enclose: mode === "wall" && !trace,
@@ -2332,7 +2354,7 @@ function ui(now) {
         const y = top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
         frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
         if (traffic && target) {
-            const around = [h, ...(gateChange?.detour ?? [])];
+            const around = [h, ...(aroundSection ?? [])];
             const bounds = (k) => {
                 const coords = around.map((p) => p[k]);
                 const low = Math.min(...coords), high = Math.max(...coords);
@@ -2385,7 +2407,10 @@ function ui(now) {
         const i = s.workers.findIndex((w) => w.id === follow);
         drawTrip(routeLine, people[i], s.workers[i].path, project, deck, alternative?.path);
     }
-    const pins = gatePins($("gatePins"), actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined, exits, project);
+    const pins = gatePins($("gatePins"), (actions || (barrier && h.repair)) &&
+        (traffic || (!priorView && cam.pitch > 0.76))
+        ? h
+        : undefined, exits, project);
     screened =
         traffic && h
             ? new Set()
@@ -2412,7 +2437,7 @@ function ui(now) {
     if (freeView.hidden.size)
         screened = freeView.hidden;
     if (h && (traffic || (actions && active.some((w) => w.job === h.id))))
-        journeys.draw(s, h, gateChange?.detour ?? [], people, project, pins, !traffic);
+        journeys.draw(s, h, aroundSection ?? [], people, project, pins, !traffic, reportFlow.preferred);
     else
         journeys.clear();
     if (traffic) {
@@ -2422,7 +2447,7 @@ function ui(now) {
             $("ride").textContent = name;
         $("ride").disabled = !w;
     }
-    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined, !!trip, cargoTick);
+    animate(s, now / 1000, list, !why, selected, quote?.cells ?? [], passage, daylight(s.tick, look).day < 0.72, people, traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, gateChange, screened, free ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
@@ -2582,11 +2607,13 @@ function frame(now) {
                                     : 0.0067)));
     const draft = ui(now);
     audio?.update(s, cam, now / 1000, look);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, follow && !showing?.finished
-        ? people[s.workers.findIndex((w) => w.id === follow)]
-        : cargoTick !== undefined && s.tick - cargoTick < 1250
-            ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-            : undefined, draft, screened, screened === freeView.hidden);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, traffic && journeys.worker
+        ? people[journeys.worker.id - 1]
+        : follow && !showing?.finished
+            ? people[s.workers.findIndex((w) => w.id === follow)]
+            : cargoTick !== undefined && s.tick - cargoTick < 1250
+                ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
+                : undefined, draft, screened, screened === freeView.hidden);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);

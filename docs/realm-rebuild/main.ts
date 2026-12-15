@@ -1,3 +1,4 @@
+import { PassageReport, bypass } from "./flow.js";
 import { freightPose, ease as approachEase } from "./freight.js";
 import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
@@ -132,6 +133,8 @@ let follow = 0,
 const origin = { ...cam };
 let beforeLoad: typeof s | undefined;
 const routeLine = document.querySelector<SVGSVGElement>("#routeLine")!;
+const reportFlow = new PassageReport();
+let aroundSection: Point[] | null = null;
 const journeys = new Traffic(
   document.querySelector<SVGSVGElement>("#journeys")!,
 );
@@ -853,7 +856,12 @@ $("save").onclick = () => {
   if (bus.pending) return;
   try {
     checkpoint(localStorage, s);
-    if (follow || cargoTick !== undefined) {
+    if (
+      follow ||
+      traffic ||
+      cargoTick !== undefined ||
+      (selected && s.sites.some((h) => h.id === selected && edge(h)))
+    ) {
       clearTimeout(savedTimer);
       $("save").classList.add("saved");
       $("save").setAttribute("aria-label", "Saved · Save again");
@@ -1589,14 +1597,20 @@ function ui(now: number) {
     gateChange = h ? previewGate(s, h) : undefined;
     exits = [];
     passage = null;
-    if (h && actions) {
+    aroundSection = null;
+    if (h && (actions || (barrier && h.repair))) {
       const side = (i: number) => ({
         x: h.x + (h.vertical ? i : 0),
         z: h.z + (h.vertical ? 0 : i),
       });
       const path = route(s, side(1), [side(-1)]);
       if (path) passage = [side(1), ...path];
-      const around = gateChange?.detour ?? passage;
+      const around = gateChange
+        ? gateChange.detour
+        : h.hp
+          ? passage
+          : bypass(s, h);
+      aroundSection = around;
       if (around)
         exits = s.sites.filter(
           (a) =>
@@ -1614,6 +1628,15 @@ function ui(now: number) {
     lastQuote = quoteKey;
   }
   const active = s.workers.filter((w) => w.job);
+  const flow = $("flowReport");
+  if (!h || !barrier) reportFlow.reset();
+  const notice =
+    h && barrier
+      ? reportFlow.read(s, h, now) ||
+        (traffic ? "No one headed through here" : "")
+      : "";
+  if (flow.textContent !== notice) flow.textContent = notice;
+  flow.hidden = !notice;
 
   const jobs = s.sites.filter(projectDue);
   const blocked = jobs.filter((h) => h.schedule !== "Hold" && !reachable(s, h));
@@ -1698,7 +1721,7 @@ function ui(now: number) {
     boundary: !!layout,
     inspect: barrier,
     ride: traffic,
-    traffic: !!priorView && (!!gateChange?.detour || traffic),
+    traffic: !!priorView && (!!aroundSection || !!passage || traffic),
     fill: !!layout && !editGates && (mode === "home" || mode === "farm"),
     gates: !!trace && !closed(trace.draft),
     enclose: mode === "wall" && !trace,
@@ -2505,7 +2528,7 @@ function ui(now: number) {
       top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
     frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
     if (traffic && target) {
-      const around = [h, ...(gateChange?.detour ?? [])];
+      const around = [h, ...(aroundSection ?? [])];
       const bounds = (k: "x" | "z") => {
         const coords = around.map((p) => p[k]);
         const low = Math.min(...coords),
@@ -2591,7 +2614,10 @@ function ui(now: number) {
   }
   const pins = gatePins(
     $("gatePins"),
-    actions && (traffic || (!priorView && cam.pitch > 0.76)) ? h : undefined,
+    (actions || (barrier && h.repair)) &&
+      (traffic || (!priorView && cam.pitch > 0.76))
+      ? h
+      : undefined,
     exits,
     project,
   );
@@ -2633,11 +2659,12 @@ function ui(now: number) {
     journeys.draw(
       s,
       h,
-      gateChange?.detour ?? [],
+      aroundSection ?? [],
       people,
       project,
       pins,
       !traffic,
+      reportFlow.preferred,
     );
   else journeys.clear();
   if (traffic) {
@@ -2656,7 +2683,7 @@ function ui(now: number) {
     passage,
     daylight(s.tick, look).day < 0.72,
     people,
-    showing?.finished ? 0 : follow,
+    traffic ? (journeys.worker?.id ?? 0) : showing?.finished ? 0 : follow,
     (acc * hz) / 1000,
     trace,
     layout ? report?.cut : undefined,
@@ -2664,7 +2691,7 @@ function ui(now: number) {
     gateChange,
     screened,
     free ? freeView.opacity : undefined,
-    !!trip,
+    !!trip || traffic,
     cargoTick,
   );
   return list;
@@ -2846,11 +2873,13 @@ function frame(now: number) {
     guide,
     look,
     people,
-    follow && !showing?.finished
-      ? people[s.workers.findIndex((w) => w.id === follow)]
-      : cargoTick !== undefined && s.tick - cargoTick < 1250
-        ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-        : undefined,
+    traffic && journeys.worker
+      ? people[journeys.worker.id - 1]
+      : follow && !showing?.finished
+        ? people[s.workers.findIndex((w) => w.id === follow)]
+        : cargoTick !== undefined && s.tick - cargoTick < 1250
+          ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
+          : undefined,
     draft,
     screened,
     screened === freeView.hidden,

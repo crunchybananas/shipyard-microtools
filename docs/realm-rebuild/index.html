@@ -259,6 +259,17 @@
       border-color: #f28c61;
       background: #793829;
     }
+    #flowReport {
+      grid-column: 1 / -1;
+      color: #92f4de;
+      border-top: 1px solid #eed8a339;
+      padding-top: 4px;
+      margin-top: 4px;
+      font: 600 13px/1.35 system-ui;
+    }
+    @media (max-height: 480px), (max-width: 370px) {
+      #flowReport {font-size: 11px; margin-top: 2px; padding-top: 2px}
+    }
     #hint.access {
       font-weight: 600;
       text-wrap: balance;
@@ -1324,6 +1335,7 @@
     <aside>
       <div id="status"></div>
       <div id="hint"></div>
+      <div id="flowReport" hidden></div>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>
       <button id="found" title="Preview a walled market district before building" hidden>Town plan</button>

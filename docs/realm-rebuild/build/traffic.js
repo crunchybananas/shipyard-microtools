@@ -130,7 +130,7 @@ export class Traffic {
         this.marks.clear();
         this.lead = -1;
     }
-    draw(s, gate, around, people, project, reserved = [], dispatchOnly = false) {
+    draw(s, gate, around, people, project, reserved = [], dispatchOnly = false, preferred = []) {
         if (this.world !== s || gate.id !== this.selected)
             this.clear();
         this.world = s;
@@ -157,7 +157,11 @@ export class Traffic {
             this.marks.set(index, { until: s.tick + 28, direct });
         const tags = [];
         const until = this.marks.get(this.lead)?.until ?? -1;
-        this.lead = leadTraveller(s, group, this.lead, until >= s.tick);
+        // When a worker changes course, follow that trip before unrelated
+        // traffic on the same bypass. Keep the usual loaded-trip tie breaker.
+        const reported = group.filter((r) => preferred.includes(s.workers[r.index].id));
+        this.lead = leadTraveller(s, reported.length ? reported : group, this.lead, until >= s.tick &&
+            (!reported.length || reported.some((r) => r.index === this.lead)));
         const ns = "http://www.w3.org/2000/svg";
         if (!this.layer.firstChild)
             this.layer.innerHTML = "<g></g><g></g>";

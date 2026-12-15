@@ -5927,3 +5927,69 @@ await import("./sightlines.mjs");
     crossings,
   );
 }
+
+{
+  const { PassageReport, bypass } = await import("./build/flow.js");
+  const { morning, west, east, close } = await import("./crossroads.mjs");
+  let s = morning(),
+    g = west(s);
+  const report = new PassageReport();
+  const signal = () => report.read(s, g, s.tick * 50);
+  const send = (type) => {
+    assert.equal(step(s, { type, tick: s.tick, id: g.id }), "");
+    return signal();
+  };
+  const run = (t) => {
+    while (s.tick < t) {
+      step(s);
+      signal();
+    }
+  };
+  const direct = (w, a) =>
+    w.path.some((p) => p.z === a.z && Math.abs(p.x - a.x) <= 1);
+  const at = (w, a) => w.z === a.z * 5 && Math.abs(w.x - a.x * 5) <= 5;
+  run(close);
+  assert.equal(signal(), "2 heading through · Brynne & Sibyl");
+  assert.deepEqual(report.preferred, [1, 7]);
+  const before = JSON.stringify(s);
+  const path = bypass(s, g);
+  assert.ok(path.length > 3);
+  assert.equal(JSON.stringify(s), before);
+  assert.equal(send("closeWhenClear"), "Via east gate · Brynne");
+  assert.ok(direct(s.workers[6], g), "Sibyl has not reached the next cell");
+  run(3731);
+  assert.equal(signal(), "2 via east gate · Brynne & Sibyl");
+  for (const i of [0, 6]) assert.ok(direct(s.workers[i], east(s)));
+  run(3760);
+  send("weather");
+  assert.equal(g.hp, 1);
+  run(3782);
+  send("weather");
+  run(3786);
+  assert.equal(signal(), "Via breach · Brynne");
+  assert.deepEqual(report.preferred, [1]);
+  assert.deepEqual(bypass(s, g), path);
+  assert.ok(direct(s.workers[0], g) && direct(s.workers[6], east(s)));
+  s = restore(JSON.stringify(s));
+  g = west(s);
+  assert.equal(signal(), "Using breach · Brynne");
+  assert.equal(g.hp, 0);
+  run(3795);
+  assert.ok(at(s.workers[6], east(s)));
+  run(3813);
+  assert.ok(at(s.workers[0], g) && s.workers[0].cargo);
+  run(3900);
+  send("repair");
+  run(3941);
+  assert.match(signal(), /^3 using breach/);
+  run(4046);
+  assert.ok(complete(g) && g.hp === 2 && !g.open);
+  assert.equal(signal(), "Via east gate · Juna");
+  const juna = s.workers.find((w) => w.name === "Juna");
+  assert.ok(direct(juna, east(s)) && !direct(juna, g));
+  run(4125);
+  assert.ok(at(juna, east(s)));
+  console.log(
+    "Live crossing report, delayed turn, split deliveries, restored breach and actual east-gate return passed",
+  );
+}
