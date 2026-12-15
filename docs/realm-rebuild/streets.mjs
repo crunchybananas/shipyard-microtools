@@ -1,9 +1,11 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { streetTown, pins } from "./street-town.mjs";
+import { ringRoad } from "./crossroads.mjs";
+import { streetTown, pins as normal } from "./street-town.mjs";
 import { streetPlan, paved } from "./build/sim.js";
-const s = streetTown(),
-  q = streetPlan(s, pins);
+const loop = process.argv.includes("--loop");
+const { s, pins } = loop ? ringRoad() : { s: streetTown(), pins: normal };
+const q = streetPlan(s, pins, loop);
 const b = await chromium.launch({ channel: "chrome", args: ["--enable-gpu"] });
 try {
   for (const [width, height] of [
@@ -43,25 +45,30 @@ try {
     );
     await hit("load");
     await hit("map");
-    await tap({ x: 6, z: 0 });
+    await tap({ x: 6, z: loop ? 6 : 0 });
     await hit("streets");
     await p.getByText("Streets · start", { exact: false }).waitFor();
-    await tap({ x: -6, z: 3 });
+    await tap({ x: loop ? 0 : -6, z: 3 });
     await p.locator("#status").filter({ hasText: "No passage" }).waitFor();
-    for (const point of pins) await tap(point);
+    if (loop) await hit("wide");
+    const add = (point) => (point.loop ? hit("loop") : tap(point));
+    for (const point of pins) await add(point);
     await p
       .locator("#place")
       .filter({ hasText: "Pave · " + q.cost })
       .waitFor();
     if (width >= 1000) await p.keyboard.press("Backspace");
     else await hit("undo");
-    await tap(pins.at(-1));
+    await add(pins.at(-1));
     await p
       .locator("#place")
       .filter({ hasText: "Pave · " + q.cost })
       .waitFor();
     if (process.argv.includes("--shot") && (width === 1280 || width === 390))
-      await p.screenshot({ path: "streets-" + width + ".jpg", quality: 92 });
+      await p.screenshot({
+        path: (loop ? "ring-road-" : "streets-") + width + ".jpg",
+        quality: 92,
+      });
     await hit("place");
     const paths = (state) =>
       Object.keys(state.tracks).filter((k) => state.tracks[k] === paved);
@@ -90,7 +97,7 @@ try {
       }
     }
     assert.deepEqual(errors, []);
-    console.log(width, height, expected.length, "m restored");
+    console.log(width, height, expected.length, "m² restored");
     await p.close();
   }
 } finally {

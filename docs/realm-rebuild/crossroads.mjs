@@ -29,3 +29,16 @@ export const west = (s) =>
   s.sites.find((h) => h.kind === "gate" && h.x === -6 && h.z === 3);
 export const east = (s) =>
   s.sites.find((h) => h.kind === "gate" && h.x === 6 && h.z === 3);
+
+export function ringRoad() {
+  const s = morning();
+  while (s.coins < 50 && s.tick < 10000) step(s);
+  const pins = [
+    { x: -6, z: 3 },
+    { x: -6, z: 6 },
+    { x: 0, z: 6 },
+    { x: 6, z: 6 },
+    { x: -6, z: -4, loop: true },
+  ];
+  return { s, pins };
+}

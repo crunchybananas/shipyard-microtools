@@ -15,7 +15,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, growthNeeds, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -216,6 +216,19 @@ $("plaza").onclick = () => {
     until = 0;
     plazaBrush = !plazaBrush;
 };
+function addStreetPin(pin) {
+    if (!street)
+        return;
+    until = 0;
+    const pins = [...street, pin];
+    const q = streetPlan(s, pins, wide);
+    if (q.error)
+        return note(q.error);
+    plazaBrush = false;
+    street = pins;
+    streetQuote = q;
+}
+$("loop").onclick = () => addStreetPin({ ...mill, loop: true });
 let street;
 let streetQuote;
 $("streets").onclick = () => {
@@ -628,14 +641,7 @@ function tap(x, y) {
         const pin = plazaBrush
             ? { x: center(p.x), z: center(p.z), plaza: true }
             : { x: Math.round(p.x), z: Math.round(p.z) };
-        const pins = [...street, pin];
-        const q = streetPlan(s, pins, wide);
-        if (q.error)
-            return note(q.error);
-        plazaBrush = false;
-        street = pins;
-        streetQuote = q;
-        return;
+        return addStreetPin(pin);
     }
     if (mode) {
         const point = pick(x, y);
@@ -1548,6 +1554,7 @@ function ui(now) {
         found: s.next === 3 && !bus.pending && !street && !mode && !selected && !follow,
         place: !!mode || !!street,
         plaza: !!street,
+        loop: !!street?.length && !street.at(-1)?.loop && !plazaBrush,
         wide: !!street,
         streets: !!h && !barrier && complete(h),
         cancel: !!street || !!mode || !!selected || !!follow,
@@ -2316,15 +2323,17 @@ function ui(now) {
                     ? wide
                         ? "Up to 3 m across · 1 crown per 3 m²"
                         : "Tap buildings or ground · 1 crown per 3 m"
-                    : s.coins < cost
-                        ? "Earn " +
-                            (cost - s.coins) +
-                            " more at a market · Undo shortens the route"
-                        : wide
-                            ? streetQuote.narrow.length
-                                ? "Copper dots mark narrow spots · mint is already paved"
-                                : "3 m across · gold is new · mint is free"
-                            : "Tap the line to branch · gold is new · mint is free";
+                    : street.at(-1)?.loop && s.coins >= cost
+                        ? "Loop back to the mill · Undo removes the return"
+                        : s.coins < cost
+                            ? "Earn " +
+                                (cost - s.coins) +
+                                " more at a market · Undo shortens the route"
+                            : wide
+                                ? streetQuote.narrow.length
+                                    ? "Copper dots mark narrow spots · mint is already paved"
+                                    : "3 m across · gold is new · mint is free"
+                                : "Tap the line to branch · gold is new · mint is free";
     }
     $("anchor").hidden = !corner;
     if (corner) {

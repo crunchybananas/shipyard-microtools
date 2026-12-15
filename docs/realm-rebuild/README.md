@@ -59,6 +59,12 @@ Run `node history.mjs --shot` to close a gate, damage and breach it, reload, reo
 
 [Through the market gate](avenue.webm) · [Phone preview](avenue-plan.jpg) · [Paved plaza](avenue.jpg)
 
+To build a circuit, select a finished building and choose **Streets**. Tap an open gate, a field, the market and a field beyond it. Choose **Loop** to trace a separate street from the last stop back to the mill. Arrows show the return leg. If the outward route crossed a wall, the return must find another opening or go around it. **Undo** removes just the last leg. Workers take the fastest available route in either direction.
+
+[Two-gate circuit](ring-road-1280.jpg) · [Phone view](ring-road-390.jpg)
+
+Run `node streets.mjs --loop --shot` to plan, undo, redraw, buy and reload this route at four screen sizes in Chrome. The test town earns its paving budget through trade. The simulation suite checks grain traffic before and after closing one gate.
+
 Turn on **Wide** in Streets to widen the whole drawing. The crew leaves room for planned buildings and slides the edges sideways where possible. Copper dots mark stretches that stay narrow. Switch back before committing to compare prices. Each three new square metres cost one crown, rounded up. Each new mosaic costs one extra crown. Already paved cells count towards the width for free.
 
 A three-wide road gains stone kerbs and gutters. People and cart drivers keep right on clear stretches and merge near turns and the plaza. This affects their visible movement. Gate clearance and routes still use the simulation grid. Run `node avenue-play.mjs --shot --film` against the local server to plan seven stops on desktop and three touch sizes, undo, compare quotes, buy the avenue and check the saved town against replay. Run `node cart-clearance.mjs --avenue` and repeat with `--control` to compare 5,000 ticks with the same routes and the visual passing offsets disabled in the control.

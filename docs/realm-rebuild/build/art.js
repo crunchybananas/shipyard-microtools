@@ -877,23 +877,20 @@ function disk(p, r, color) {
         tri([p.x, 0, p.z], at(i), at(i + 1), color);
 }
 let lastStreet;
-function drawStreet({ cells, stops, shared, plazas, extra, narrow, }) {
-    const margins = new Set(extra);
+function drawStreet({ cells, stops, shared, plazas, spine, returns, narrow, }) {
     const dark = 0x103335;
-    const filled = new Set([...cells, ...shared].map((p) => p.x + 64 * p.z));
+    const filled = spine;
     for (const outline of [true, false]) {
         for (const points of [cells, shared]) {
             const color = outline ? dark : points === cells ? 0xffc445 : 0x55ffcf;
             for (const p of points) {
                 const { x, z } = p;
-                const r = margins.has(p)
-                    ? outline
-                        ? 0.445
-                        : 0.363
-                    : outline
-                        ? 0.28
-                        : 0.17;
                 const k = x + z * 64;
+                if (!spine.has(k)) {
+                    disk(p, outline ? 0.165 : 0.108, color);
+                    continue;
+                }
+                const r = outline ? 0.24 : 0.15;
                 const at = (dx, dz) => [x + dx, 0, z + dz];
                 const end = outline ? 0.59 : 0.5;
                 const a = filled.has(k - 1) ? -end : -r, b = filled.has(k + 1) ? end : r;
@@ -903,6 +900,19 @@ function drawStreet({ cells, stops, shared, plazas, extra, narrow, }) {
             }
         }
     }
+    for (const path of returns)
+        for (let i = 2; i < path.length - 1; i += 4) {
+            const { x, z } = path[i], dx = x - path[i - 1].x, dz = z - path[i - 1].z;
+            const point = (u, v) => [
+                x + dx * u - dz * v,
+                0,
+                z + dz * u + dx * v,
+            ];
+            for (const border of [true, false]) {
+                const r = border ? 0.51 : 0.37;
+                quad(point(r, 0), point(-r, -r), point(-r * 0.35, 0), point(-r, r), border ? dark : 0xfffadb);
+            }
+        }
     for (const p of narrow) {
         disk(p, 0.39, dark);
         disk(p, 0.289, 0xff734a);

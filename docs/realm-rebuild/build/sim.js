@@ -555,6 +555,27 @@ export function streetPlan(s, pins, wide = false) {
     // into a junction, change the route being reviewed or charge twice.
     const spans = new Map();
     const narrow = new Map();
+    // Keep the centreline separate from plaza tiles and optional shoulders.
+    // A return street may leave a square, but must use a different crossing.
+    const spine = new Set();
+    const returns = [];
+    function returnStreet(start) {
+        const avoid = new Set(spine), margin = new Map();
+        for (const k of spine)
+            for (const d of [1, -1, 64, -64])
+                margin.set(k + d, 4);
+        for (const h of town.sites.filter(edge)) {
+            const lanes = [-1, 0, 1]
+                .map((i) => offset(h, i, 0))
+                .map((p) => key(p.x, p.z));
+            if (lanes.some((k) => spine.has(k)))
+                for (const k of lanes)
+                    avoid.add(k);
+        }
+        avoid.delete(key(start.x, start.z));
+        avoid.delete(key(mill.x, mill.z));
+        return search(town, start, [mill], avoid, margin);
+    }
     const town = forecastTown(s);
     town.tracks = { ...s.tracks };
     const plazas = [];
@@ -599,7 +620,14 @@ export function streetPlan(s, pins, wide = false) {
                     : approach(site)
                 : [p];
             const start = stops.at(-1);
-            const junction = goals.find((g) => network.has(key(g.x, g.z)));
+            if (p.loop !== undefined &&
+                (p.loop !== true || p.plaza || !same(p, mill) || same(start, mill))) {
+                error = "Choose a stop away from the mill";
+                break;
+            }
+            const junction = p.loop
+                ? undefined
+                : goals.find((g) => network.has(key(g.x, g.z)));
             if (junction) {
                 if (!p.plaza && same(start, junction)) {
                     error = "Choose another stop";
@@ -610,9 +638,15 @@ export function streetPlan(s, pins, wide = false) {
                     continue;
                 }
             }
-            let leg = junction ? [] : route(town, start, goals);
-            if (!leg) {
-                error = "No passage · try an open gate";
+            let leg = p.loop
+                ? returnStreet(start)
+                : junction
+                    ? []
+                    : route(town, start, goals);
+            if (!leg || (p.loop && leg.length < 2)) {
+                error = p.loop
+                    ? "No separate return · try another gate or stop"
+                    : "No passage · try an open gate";
                 break;
             }
             if (!leg.length && !p.plaza) {
@@ -621,12 +655,17 @@ export function streetPlan(s, pins, wide = false) {
             }
             const end = leg.at(-1) ?? { x: p.x, z: p.z };
             if (!junction) {
-                if (p.plaza || [...plazas, ...s.plazas].some((a) => same(a, start))) {
+                if (!p.loop &&
+                    (p.plaza || [...plazas, ...s.plazas].some((a) => same(a, start)))) {
                     leg = search(town, start, [end], new Set(), undefined, end) ?? leg;
                 }
+                if (p.loop)
+                    returns.push([start, ...leg]);
+                spine.add(key(start.x, start.z));
                 add(start);
                 let previous = start;
                 for (const point of leg) {
+                    spine.add(key(point.x, point.z));
                     add(point);
                     if (wide) {
                         const dx = Math.abs(point.z - previous.z), dz = Math.abs(point.x - previous.x);
@@ -675,6 +714,8 @@ export function streetPlan(s, pins, wide = false) {
     const shared = Array.from(network.values()).filter((p) => s.tracks[key(p.x, p.z)] === paved);
     return {
         stops,
+        spine,
+        returns,
         shared,
         cells,
         extra,

@@ -5993,3 +5993,73 @@ await import("./sightlines.mjs");
     "Live crossing report, delayed turn, split deliveries, restored breach and actual east-gate return passed",
   );
 }
+
+{
+  const { ringRoad, west, east } = await import("./crossroads.mjs");
+  const { mill, streetPlan } = await import("./build/sim.js");
+  const { streetTown } = await import("./street-town.mjs");
+  const { s, pins } = ringRoad();
+  const end = { ...mill, loop: true };
+  assert.match(
+    streetPlan(streetTown(), [{ x: 0, z: 6 }, end]).error,
+    /separate return/,
+  );
+  assert.match(streetPlan(s, [end]).error, /stop/);
+  assert.match(streetPlan(s, [pins[0], { ...end, x: 0 }]).error, /stop/);
+  assert.match(streetPlan(s, [{ x: -6, z: -3 }, end]).error, /separate return/);
+  const quote = streetPlan(s, pins, true);
+  assert.equal(quote.error, "");
+  assert.equal(quote.cost, 39);
+  assert.equal(quote.cells.length, 117);
+  assert.deepEqual(quote.returns[0].at(-1), mill);
+  const before = streetPlan(s, pins.slice(0, -1)).spine;
+  for (const p of quote.returns[0].slice(1, -1))
+    assert.ok(!before.has(p.x + p.z * 64));
+  const order = {
+    type: "street",
+    pins,
+    wide: true,
+    tick: s.tick,
+    revision: s.revision,
+    next: s.next,
+  };
+  const replay = restore(JSON.stringify(s));
+  for (const state of [s, replay]) {
+    assert.equal(step(state, structuredClone(order)), "");
+  }
+  const side = new Map(s.workers.map((w) => [w.id, Math.sign(w.z - 15)]));
+  function record(n) {
+    const loads = [0, 0];
+    for (let i = 0; i < n; i++) {
+      step(s);
+      step(replay);
+      for (const w of s.workers) {
+        if (w.z === 15) continue;
+        const before = side.get(w.id);
+        side.set(w.id, Math.sign(w.z - 15));
+        if (before === 1 && w.z < 15 && w.phase === "Hauling grain") {
+          const gate = w.x < 0 ? west(s) : east(s);
+          assert.ok(gate.open && Math.abs(gate.x - w.x / 5) <= 1);
+          loads[+(w.x > 0)]++;
+        }
+      }
+    }
+    assert.deepEqual(replay, s);
+    return loads;
+  }
+  const both = record(1500);
+  assert.ok(both.every(Boolean));
+  for (const state of [s, replay])
+    assert.equal(
+      step(state, {
+        type: "closeWhenClear",
+        tick: state.tick,
+        id: west(state).id,
+      }),
+      "",
+    );
+  const single = record(1500);
+  assert.ok(single[0] === 0 && single[1] > 0);
+  assert.deepEqual(restore(JSON.stringify(s)), s);
+  console.log("Ring road grain crossings", both, "after west closure", single);
+}
