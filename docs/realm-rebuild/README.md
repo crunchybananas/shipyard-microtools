@@ -11,7 +11,17 @@ From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --dir
 3. Use **Wall** on the boundary of a lot. The plus button extends a run east or south. Rotate or press R to turn 90 degrees. Leave a section free for a **Gate**. Gate leaves start open.
 4. Select a gate to open or close it. **Cross** tests actual access. **Storm** damages one selected section. Two storms breach timber. Stone takes three. **Repair** sends a worker for timber. Jobs outside the mill's connected area wait until access returns. Select an unwanted structure and confirm removal to clear it.
 5. Select a completed building to see its route to the mill. Spend crowns on **Pave** to surface the route. The price covers only unpaved ground, one crown per three meters rounded up. Workers also wear paths through grass as they travel.
-6. **Save** writes one manual snapshot on this browser origin. Refresh, then **Load**. This build uses its own version 2 slot and leaves the first release’s version 1 slot untouched.
+6. **Save** writes a manual snapshot on this browser origin. Refresh, then **Load** to open it. Tap the worker count and choose **Saves** to return to an earlier version.
+
+## Save history
+
+[Desktop history](history-1280.jpg) · [Phone history](history-390.jpg)
+
+Each **Save** keeps the latest settlement and up to three earlier versions. Use the small map, village day and clock, crew size, projects and damage to pick one. **Open** leaves all saved versions intact. Use **Save** afterward if you want the restored version to become your latest. **Undo load** switches back to the world you left when you last opened a save. That extra copy lasts only until the next load or page refresh. Unsubmitted plans and camera settings aren't stored.
+
+Saves are local to the exact browser profile and origin. Clearing site data removes them. The current snapshot remains in `oakmoot.v2` and the earlier versions use `oakmoot.v2.previous`. The original version 1 slot stays untouched. If the latest snapshot is unreadable, use the worker count and **Saves** to try an earlier version. Save history is manual and provides no cloud sync.
+
+Run `node history.mjs --shot` to close a gate, damage and breach it, reload, reopen its earlier state, undo the load and recover from a damaged save in a disposable browser context. The test uses desktop and three emulated touch sizes. `npm test` also checks save rotation, rejected snapshots and storage quota failures.
 
 ## Laying out streets
 

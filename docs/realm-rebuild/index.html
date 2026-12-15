@@ -638,6 +638,53 @@
       font-size: 12px;
       font-weight: 650;
     }
+    .snapshot {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid #ffdc9b36;
+    }
+    .snapshot svg {
+      width: clamp(57px, 17vw, 84px);
+      background: #102625;
+      border: 1px solid #fff3c938;
+      border-radius: 6px;
+      flex: none;
+    }
+    .snapshot div {
+      font:
+        17px Georgia,
+        serif;
+      flex: 1;
+    }
+    .snapshot span {
+      display: block;
+      font: 12px/1.45 system-ui;
+      color: #d8d8c2;
+    }
+    .snapshot span:first-child {
+      color: #ffd893;
+      margin-top: 4px;
+    }
+    .snapshot button {
+      padding: 8px;
+      color: var(--brass);
+    }
+    @media (max-width: 400px) {
+      #ledgerTabs button {
+        padding: 6px 3px;
+      }
+      .snapshot {
+        gap: 7px;
+      }
+      .snapshot div {
+        font-size: 15px;
+      }
+      .snapshot span {
+        font-size: 11px;
+      }
+    }
     #workList {
       overflow: auto;
       max-height: max(142px, calc(86dvh - 262px));
@@ -829,7 +876,7 @@
     ></button>
     <button
       id="stores"
-      title="View villagers and projects"
+      title="View villagers, projects and earlier saves"
       aria-haspopup="dialog"
     ></button>
   </header>
@@ -845,7 +892,12 @@
       title="Mute music"
     >
       ♫</button
-    ><button id="save">Save</button><button id="load">Load</button
+    ><button id="save">Save</button
+    ><button
+      id="load"
+      title="Open last save · Earlier saves under the worker count"
+    >
+      Load</button
     ><button id="reset">⌂ View</button>
   </nav>
   <section id="controls" aria-label="Settlement">
@@ -889,6 +941,7 @@
     <div id="ledgerTabs">
       <button id="villagersTab">Villagers</button>
       <button id="projectsTab">Projects</button>
+      <button id="savesTab">Saves</button>
     </div>
     <p id="helpCrew">
       Choose who takes each job first. Workers finish their current trip and

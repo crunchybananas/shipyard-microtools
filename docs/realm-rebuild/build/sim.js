@@ -1195,6 +1195,54 @@ export function step(s, c) {
     }
     return error;
 }
+const phases = new Set([
+    "Idle",
+    "Returning",
+    "Returning timber",
+    "Returning grain",
+    "Returning stone",
+    "Returning crowns",
+    "Going home",
+    "At home",
+    "Approaching",
+    "Crossing",
+    "Crossing out",
+    "Clearing",
+    "To the stack",
+    "Loading timber",
+    "To the mill",
+    "Gathering timber",
+    "Carrying timber",
+    "Delivering",
+    "Building",
+    "To the croft",
+    "Harvesting",
+    "Hauling grain",
+    "To the grove",
+    "Cutting poles",
+    "To the quarry",
+    "Cutting stone",
+    "Hauling stone",
+    "Collecting stone",
+    "Loading stone",
+    "Restocking stone",
+    "Carrying stone",
+    "Collecting grain",
+    "Supplying market",
+    "Trading",
+    "Crossing river",
+    "Waiting for scales",
+    "At the tollhouse",
+    "Bringing crowns",
+]);
+const count = (n) => Number.isSafeInteger(n) && n >= 0;
+function onMap(p, scale = 1) {
+    return (Number.isSafeInteger(p.x) &&
+        Number.isSafeInteger(p.z) &&
+        Math.abs(p.x) <= 22 * scale &&
+        p.z <= 22 * scale &&
+        (p.z >= -10 * scale || (p.x === toll.x * scale && p.z >= toll.z * scale)));
+}
 export function restore(raw) {
     const s = JSON.parse(raw);
     // Pre-road version 2 settlements have no surface history.
@@ -1223,10 +1271,25 @@ export function restore(raw) {
         }) ||
         !Array.isArray(s.sites) ||
         !Array.isArray(s.workers) ||
-        !Number.isSafeInteger(s.tick) ||
+        !count(s.tick) ||
+        !count(s.coins) ||
+        !count(s.revision) ||
+        !Number.isSafeInteger(s.seed) ||
+        !count(s.next) ||
         s.sites[0]?.kind !== "mill" ||
+        s.sites[0].id !== 1 ||
+        s.sites[0].x !== -6 ||
+        s.sites[0].z !== -6 ||
         !s.workers.length ||
-        s.workers.some((w) => !Array.isArray(w.path) ||
+        s.workers.length > names.length ||
+        s.workers.some((w, index) => w.id !== index + 1 ||
+            typeof w.name !== "string" ||
+            !phases.has(w.phase) ||
+            !count(w.time) ||
+            !count(w.job) ||
+            !onMap(w, 5) ||
+            !Array.isArray(w.path) ||
+            w.path.some((p) => !onMap(p)) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
     for (const w of s.workers) {
@@ -1239,8 +1302,33 @@ export function restore(raw) {
         if (!priorities.includes(w.priority))
             throw Error("Unknown priority");
     }
-    let nextJobs = 0;
+    let nextJobs = 0, halls = 0;
+    const ids = new Set(), plots = new Set();
     for (const h of s.sites) {
+        const cell = key(h.x, h.z);
+        if (!count(h.id) ||
+            !h.id ||
+            h.id >= s.next ||
+            ids.has(h.id) ||
+            plots.has(cell) ||
+            !Object.hasOwn(labels, h.kind) ||
+            (h.kind === "mill" && h.id !== 1) ||
+            (h.kind === "hall" && ++halls > 1) ||
+            !same(snap(h, h.kind, h.vertical), h) ||
+            Math.abs(h.x) > 21 ||
+            h.z < -9 ||
+            h.z > 21 ||
+            typeof h.vertical !== "boolean" ||
+            typeof h.open !== "boolean" ||
+            typeof h.repair !== "boolean" ||
+            !count(h.paint) ||
+            h.paint > 3 ||
+            (h.facing !== undefined && (!count(h.facing) || h.facing > 3)) ||
+            !count(h.work) ||
+            h.work > duration)
+            throw Error("Invalid site");
+        ids.add(h.id);
+        plots.add(cell);
         if (h.schedule !== undefined &&
             ((h.schedule !== "Next" && h.schedule !== "Hold") ||
                 complete(h) ||
@@ -1250,6 +1338,8 @@ export function restore(raw) {
         h.ready ??= s.tick;
         h.output ??= 0;
         h.stock ??= 0;
+        if (!count(h.ready) || !count(h.output))
+            throw Error("Invalid production");
         if ((h.masonry !== undefined && typeof h.masonry !== "boolean") ||
             ((h.masonry || h.upgrade) && !edge(h)) ||
             !Number.isInteger(h.hp) ||

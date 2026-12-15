@@ -1043,7 +1043,10 @@ import { accessLoss, reason, reachable } from "./build/sim.js";
   send(court, "masonry", { id });
   until(court, () => court.workers.some((w) => w.phase === "Carrying stone"));
   const invalid = copy(court);
-  invalid.workers.push({ ...invalid.workers.find((w) => w.stone), id: 99 });
+  invalid.workers.push({
+    ...invalid.workers.find((w) => w.stone),
+    id: invalid.workers.length + 1,
+  });
   assert.throws(() => copy(invalid), /Invalid masonry job/);
   advance(court, 9);
   send(court, "toggle", { id: 3 });
@@ -2588,5 +2591,103 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   console.log(
     "Gate previews, detours and closure during construction deliveries",
     { clear, blocked, instant, returned },
+  );
+}
+
+{
+  const { checkpoint, entries, currentKey, previousKey } =
+    await import("./build/saves.js");
+  const map = new Map();
+  let full = "";
+  const store = {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, data) => {
+      if (key === full) throw Error("Storage full");
+      map.set(key, data);
+    },
+  };
+  const s = initial();
+  const ticks = () => entries(store).map((e) => e.world?.tick);
+  for (let i = 0; i < 8; i++) {
+    step(s);
+    checkpoint(store, s);
+  }
+  assert.deepEqual(ticks(), [8, 7, 6, 5]);
+  checkpoint(store, s);
+  assert.deepEqual(ticks(), [8, 7, 6, 5]);
+  step(s);
+  for (full of [currentKey, previousKey]) {
+    assert.throws(() => checkpoint(store, s), /Storage full/);
+    assert.deepEqual(ticks(), [8, 7, 6, 5]);
+  }
+  full = "";
+  map.set(currentKey, '{"version":2,');
+  assert.deepEqual(ticks(), [undefined, 7, 6, 5]);
+  checkpoint(store, s);
+  assert.deepEqual(ticks(), [9, 7, 6, 5]);
+  map.set(previousKey, "[]]");
+  assert.deepEqual(ticks(), [9]);
+  for (const bad of [
+    (v) => v.sites.push({ ...v.sites[1] }),
+    (v) => (v.sites[1].id = v.next),
+    (v) => (v.sites[1].kind = "invalid"),
+    (v) => (v.sites[1].x = 31),
+    (v) => (v.sites[1].work = 999),
+    (v) => (v.sites[1].paint = null),
+    (v) => (v.workers[1].id = 1),
+    (v) => (v.workers[2].x = -521),
+    (v) => v.workers[0].path.push({ x: 1, z: 33 }),
+    (v) => (v.workers[0].phase = "Missing"),
+    (v) => (v.coins = -1),
+    (v) => (v.seed = undefined),
+  ]) {
+    const invalid = structuredClone(s);
+    bad(invalid);
+    assert.throws(() => checkpoint(store, invalid));
+    assert.deepEqual(ticks(), [9]);
+  }
+  console.log(
+    "Four manual saves, quota failures on either write, broken history and 12 invalid snapshots passed",
+  );
+}
+
+{
+  const { checkpoint, entries } = await import("./build/saves.js");
+  const town = initial(),
+    plans = enclosure(town, { x: -18, z: -6 }, { x: 18, z: 18 }).plans;
+  for (let x = -18; x <= 18; x += 6)
+    for (let z = -6; z <= 18; z += 6) {
+      if (town.sites.some((h) => h.x === x && h.z === z)) continue;
+      const kind =
+        x === 0 && z === 0
+          ? "hall"
+          : x === 0
+            ? "farm"
+            : z === 12
+              ? "market"
+              : "home";
+      plans.push({ kind, x, z, vertical: false });
+    }
+  assert.equal(step(town, { type: "build", tick: 0, plans }), "");
+  const data = new Map();
+  const store = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (k, v) => data.set(k, v),
+  };
+  for (let i = 0; i < 20000; i++) {
+    step(town);
+    if (i % 200 === 0) checkpoint(store, town);
+  }
+  assert.equal(town.workers.length, 16);
+  assert.equal(town.sites.length, 59);
+  assert.ok(town.sites.every(complete));
+  const recent = entries(store);
+  assert.equal(recent.length, 4);
+  for (const { world } of recent) {
+    while (world.tick < town.tick) step(world);
+    assert.deepEqual(world, town);
+  }
+  console.log(
+    "100 saves of a 59-site town, all four retained versions agree after resuming",
   );
 }

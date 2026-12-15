@@ -1,0 +1,171 @@
+import { restore, complete, edge, strength } from "./sim.js";
+import { localTick } from "./lighting.js";
+export const currentKey = "oakmoot.v2";
+export const previousKey = currentKey + ".previous";
+function valid(raw) {
+    try {
+        return restore(raw);
+    }
+    catch {
+        return undefined;
+    }
+}
+function history(store) {
+    const raw = store.getItem(previousKey);
+    if (!raw)
+        return [];
+    try {
+        const items = JSON.parse(raw);
+        return Array.isArray(items)
+            ? items.filter((item) => typeof item === "string").slice(0, 3)
+            : [];
+    }
+    catch {
+        return [];
+    }
+}
+// Keep the v2 slot readable by earlier builds. Write the history first so
+// that a quota failure never replaces the last good manual save.
+export function checkpoint(store, s) {
+    const next = JSON.stringify(s);
+    restore(next);
+    const prior = store.getItem(currentKey);
+    if (prior === next)
+        return;
+    const original = store.getItem(previousKey);
+    const rotate = prior && valid(prior);
+    if (rotate) {
+        const older = history(store).filter((raw) => raw !== prior && raw !== next && valid(raw));
+        store.setItem(previousKey, JSON.stringify([prior, ...older].slice(0, 3)));
+    }
+    try {
+        store.setItem(currentKey, next);
+    }
+    catch (error) {
+        // A larger town can exhaust storage even after its backup fit.
+        if (rotate && original !== null)
+            store.setItem(previousKey, original);
+        throw error;
+    }
+}
+export function entries(store) {
+    const current = store.getItem(currentKey);
+    const items = [];
+    if (current !== null)
+        items.push({ label: "Last save", world: valid(current) });
+    let age = 0;
+    for (const raw of new Set(history(store))) {
+        if (raw === current)
+            continue;
+        const world = valid(raw);
+        if (world)
+            items.push({
+                label: ++age === 1 ? "Previous save" : age + " saves ago",
+                world,
+            });
+    }
+    return items;
+}
+function stamp(s) {
+    const minutes = Math.floor(localTick(s.tick) / 20);
+    const day = 1 + Math.floor((s.tick + localTick(0)) / 28800);
+    const pad = (n) => String(n).padStart(2, "0");
+    return ("Day " +
+        day +
+        " · " +
+        pad(Math.floor(minutes / 60)) +
+        ":" +
+        pad(minutes % 60));
+}
+// Small plan cut from the saved footprint, independent of the live camera.
+function map(s) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "-23 -11 46 34");
+    svg.setAttribute("aria-hidden", "true");
+    function rect(x, z, w, d, color) {
+        const r = document.createElementNS(ns, "rect");
+        r.setAttribute("x", String(x - w / 2));
+        r.setAttribute("y", String(z - d / 2));
+        r.setAttribute("width", String(w));
+        r.setAttribute("height", String(d));
+        r.setAttribute("fill", color);
+        svg.append(r);
+    }
+    for (let x = -18; x <= 18; x += 6)
+        for (let z = -6; z <= 18; z += 6)
+            rect(x, z, 5.6, 5.6, "#264641");
+    for (const h of s.sites) {
+        if (!edge(h)) {
+            const color = h.kind === "mill"
+                ? "#ffcc6c"
+                : h.kind === "farm"
+                    ? "#adcf61"
+                    : h.kind === "home"
+                        ? "#ee9a6e"
+                        : "#90d4c6";
+            rect(h.x, h.z, 3.7, 3.7, complete(h) ? color : "#6a7d69");
+            continue;
+        }
+        const cut = !h.hp || (h.kind === "gate" && h.open);
+        for (const sign of [-1, 1]) {
+            const offset = sign * (cut ? 2.2 : 1.5);
+            const len = cut ? 1.9 : 3.1;
+            rect(h.x + (h.vertical ? 0 : offset), h.z + (h.vertical ? offset : 0), h.vertical ? 0.86 : len, h.vertical ? len : 0.86, !complete(h)
+                ? "#92a99a"
+                : !h.hp
+                    ? "#ff7164"
+                    : h.kind === "gate"
+                        ? "#ffc555"
+                        : "#fff2cf");
+        }
+    }
+    return svg;
+}
+export function saveRows(parent, items, load) {
+    if (!items.length) {
+        const p = document.createElement("p");
+        p.textContent = "Choose Save in the valley to start a history.";
+        parent.append(p);
+    }
+    for (const { label, world } of items) {
+        const row = document.createElement("div");
+        row.className = "snapshot";
+        const detail = document.createElement("div");
+        detail.textContent = label;
+        const info = document.createElement("span");
+        info.textContent = world ? stamp(world) : "This save could not be read";
+        detail.append(info);
+        if (world) {
+            row.append(map(world));
+            const text = document.createElement("span");
+            const jobs = world.sites.filter((h) => !complete(h)).length;
+            const gaps = world.sites.filter((h) => edge(h) && !h.hp).length;
+            const damaged = world.sites.filter((h) => edge(h) && h.hp > 0 && h.hp < strength(h)).length;
+            const shut = world.sites.filter((h) => h.kind === "gate" && !h.open && h.hp).length;
+            text.textContent = [
+                world.workers.length + " workers",
+                world.sites.length + " sites",
+                jobs ? jobs + (jobs === 1 ? " project" : " projects") : "",
+                gaps ? gaps + (gaps === 1 ? " breach" : " breaches") : "",
+                damaged
+                    ? damaged + " damaged"
+                    : shut
+                        ? shut + (shut === 1 ? " closed gate" : " closed gates")
+                        : "",
+            ]
+                .filter(Boolean)
+                .join(" · ");
+            detail.append(text);
+        }
+        row.append(detail);
+        if (world) {
+            const button = document.createElement("button");
+            button.textContent = "Open";
+            button.setAttribute("aria-label", "Open " + label + " · " + stamp(world));
+            button.onclick = () => load(world);
+            row.append(button);
+        }
+        parent.append(row);
+    }
+}

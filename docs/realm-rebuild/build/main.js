@@ -1,3 +1,4 @@
+import { checkpoint, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
@@ -12,7 +13,8 @@ const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
 let follow = 0, people = crowd.update(s, 0), tracking = false;
-const key = "oakmoot.v2", origin = { ...cam };
+const origin = { ...cam };
+let beforeLoad;
 function reset() {
     follow = 0;
     tracking = false;
@@ -357,29 +359,41 @@ function tap(x, y) {
     selected = structure(s, pointerRay(x, y), last / 1000);
 }
 $("save").onclick = () => {
+    if (bus.pending)
+        return;
     try {
-        localStorage.setItem(key, JSON.stringify(s));
-        note("Vale saved on this device");
+        checkpoint(localStorage, s);
+        note("Vale saved · Worker count → Saves");
     }
     catch {
-        note("Storage unavailable");
+        note("Could not save · Check storage");
     }
 };
+function openWorld(next) {
+    if (bus.pending)
+        return;
+    beforeLoad = s;
+    s = next;
+    if (roster.open)
+        roster.close();
+    lastQuote = "";
+    bus = new LocalTransport();
+    acc = 0;
+    reset();
+    clear();
+    note("Vale restored");
+}
 $("load").onclick = () => {
+    if (bus.pending)
+        return;
     try {
-        const raw = localStorage.getItem(key);
+        const raw = localStorage.getItem(currentKey);
         if (!raw)
             return note("No save yet");
-        s = restore(raw);
-        lastQuote = "";
-        bus = new LocalTransport();
-        mode = undefined;
-        reset();
-        clear();
-        note("Vale restored");
+        openWorld(restore(raw));
     }
     catch {
-        note("Cannot open this save");
+        note("Cannot open save · Worker count → Saves");
     }
 };
 let audio;
@@ -527,10 +541,12 @@ function visit(id) {
 $("visit").onclick = () => visit(follow);
 $("refocus").onclick = () => track(follow);
 $("next").onclick = () => track(s.workers[(s.workers.findIndex((w) => w.id === follow) + 1) % s.workers.length].id);
-let jobsTab = false;
+let jobsTab = false, savesTab = false;
 let updateWork;
 function openPanel(projects, focus = 0) {
     jobsTab = projects;
+    savesTab = false;
+    $("savesTab").setAttribute("aria-pressed", "false");
     $("members").replaceChildren();
     $("villagersTab").setAttribute("aria-pressed", String(!projects));
     $("projectsTab").setAttribute("aria-pressed", String(projects));
@@ -562,6 +578,11 @@ function openPanel(projects, focus = 0) {
 let rosterTick = -1;
 function refreshRoster() {
     rosterTick = s.tick;
+    if (savesTab) {
+        for (const button of $("members").querySelectorAll("button"))
+            button.disabled = !!bus.pending;
+        return;
+    }
     const members = $("members");
     const manage = !!guild(s);
     $("crewPlace").textContent = manage ? "Oakmoot Guildhall" : "Oakmoot Vale";
@@ -652,6 +673,31 @@ $("stores").onclick =
             () => openPanel(false);
 $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
+$("savesTab").onclick = () => {
+    savesTab = true;
+    jobsTab = false;
+    $("projectsTab").setAttribute("aria-pressed", "false");
+    $("villagersTab").setAttribute("aria-pressed", "false");
+    $("savesTab").setAttribute("aria-pressed", "true");
+    $("guildTitle").textContent = "Saved valleys";
+    $("capacity").textContent =
+        "This browser · One save and three earlier versions";
+    $("helpCrew").textContent =
+        "Open any version without replacing your saves. Undo load stays available until you refresh.";
+    const list = [];
+    if (beforeLoad)
+        list.push({ label: "Undo load", world: beforeLoad });
+    try {
+        list.push(...entries(localStorage));
+    }
+    catch {
+        $("helpCrew").textContent = "Browser storage unavailable.";
+    }
+    $("members").replaceChildren();
+    saveRows($("members"), list, openWorld);
+    refreshRoster();
+    roster.scrollTop = 0;
+};
 let look = 0;
 $("light").onclick = () => {
     look = (look + 1) % looks.length;
