@@ -76,6 +76,22 @@ export function standing(s) {
         }
         const lane = Math.max(0, Math.min(1, (-w.z / 5 - 10) * 0.5, w.z / 5 - toll.z));
         let x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39), z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
+        // Stand back from the new wall face to give the mallet and the
+        // delivery bundle room. Do not back through a neighboring boundary.
+        if (w.phase === "Building" || w.phase === "Delivering") {
+            const site = s.sites.find((h) => h.id === w.job);
+            if (site?.kind === "home" || site?.kind === "hall") {
+                for (const space of [0.39, 0.18]) {
+                    const u = x + ((x - site.x) * space) / 2;
+                    const v = z + ((z - site.z) * space) / 2;
+                    if (room(s, u, v)) {
+                        x = u;
+                        z = v;
+                        break;
+                    }
+                }
+            }
+        }
         // Give residents shoulder room in front of shutters and flower boxes.
         if (w.phase === "At home") {
             const home = residence(s, w);

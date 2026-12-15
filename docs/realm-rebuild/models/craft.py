@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--yard-only" in sys.argv and not name.startswith("works"):return
  if "--ashlar-only" in sys.argv and not name.startswith("ashlar"):return
  if '--oven-only' in sys.argv and name not in ('bakehouse','breadtray','bakerpeel','batch'):return
  if "--guild-only" in sys.argv and name not in ("hall","guildbell"):return
@@ -96,7 +97,7 @@ def bake(name,bevel=.022):
  for c in palette:mesh.materials.append(bpy.data.materials.new(hex(c)))
  for p,i in zip(mesh.polygons,colors):p.material_index=i
  mod=obj.modifiers.new('Worn arrises','BEVEL');mod.width=bevel;mod.segments=1;mod.use_clamp_overlap=False
- mod.limit_method='ANGLE';mod.angle_limit=1.2 if name in ('gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
+ mod.limit_method='ANGLE';mod.angle_limit=1.2 if name.startswith('works') or name in ('gate','wall0','wall1','wall2','leaf1','leaf2','return1','return2') else .36
  obj=bpy.context.evaluated_depsgraph_get().objects[obj.name]
  m=obj.to_mesh();m.calc_loop_triangles()
  with output_mesh(name,len(m.loop_triangles)) as out:
@@ -1490,3 +1491,7 @@ if full or "--stone-only" in sys.argv:
 if full or "--tower-only" in sys.argv:
     path=root/"lookout.py"
     exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--yard-only" in sys.argv:
+    path=root/"works.py"
+    exec(compile(path.read_text(),str(path),"exec"))

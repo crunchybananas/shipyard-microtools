@@ -1,5 +1,5 @@
 import { complete } from "./sim.js";
-// Measured in the same local axes as models/houses.py. The ridge and
+// Measured in the same local axes as models/houses.py and models/works.py. The ridge and
 // springing line locate the temporary roof trusses during construction.
 export const houses = [
     {

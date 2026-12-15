@@ -63,6 +63,12 @@ Finished houses, markets, the mill, gates and the guildhall add lamps. An empty 
 
 Survey ropes and a white pennant reserve a plot. Gold means a worker is fetching timber. Green means the bundle is being unloaded. Red marks a disconnected site. Tap a plot to see its assigned worker and task. Lumber stacks shrink as crews raise the frame, fit trusses and finish the roof. Scaffolds flank the gate so the central opening stays visible. A repair keeps the old section's collision until the last step.
 
+[Watch three cottages rise together](raising.webm) · [Inspect the exposed roof frames](raising.jpg)
+
+Each cottage has its own roof frame. Workers set out bundles of cut wood and erect up to three levels of scaffold with ladders, lashed posts, a mortar pail and a draped apron. The scaffold leaves the assigned builder’s approach clear. A gate uses two short towers outside the opening. Workers remain on the ground and other passersby can overlap temporary equipment.
+
+Run `node raising.mjs --film --shot` to recreate the clip. Three ordinary build orders are timed to account for the walking distance from the mill. The recording starts by loading that game at tick 97. The camera moves automatically while the simulation runs at 1×. The test compares the mid-build and finished saves with a continuous replay. Rebuild the staging meshes with `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --yard-only`.
+
 ## Planning a district
 
 Choose a building, then **Layout**. Tap empty plots and switch between buildings to sketch a mixed district. Tap a planned building again with the same design and orientation to erase it, or with another selection to replace it. **Undo** reverses one edit. Zoom out overhead to see matching building icons. Tilt or zoom in to inspect each model.

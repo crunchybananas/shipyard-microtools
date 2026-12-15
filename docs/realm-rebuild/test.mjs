@@ -4029,3 +4029,121 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "420 cottage fills in both directions, neighboring styles, mixed lots, pavement and wall frontage passed",
   );
 }
+
+{
+  const { readFileSync } = await import("node:fs");
+  const { staging, deckRise } = await import("./build/staging.js");
+  const { houses } = await import("./build/houses.js");
+  function bounds(name) {
+    const b = readFileSync(
+      new URL("./models/works" + name + ".bin", import.meta.url),
+    );
+    assert.ok(b.length > 0 && b.length % 36 === 0);
+    const extent = [0, -Infinity, 0];
+    for (let i = 0; i < b.length; i += 12)
+      for (let j = 0; j < 3; j++) {
+        const a = b.readInt16LE(i + j * 2) / 2048;
+        extent[j] = Math.max(extent[j], j === 1 ? a : Math.abs(a));
+      }
+    return extent;
+  }
+  for (const [i, style] of houses.entries()) {
+    const [x, y, z] = bounds("Truss" + i);
+    assert.ok(
+      x < 2.25 && z < 2.45 && y > style.ridge && y < style.ridge + 0.15,
+    );
+  }
+  const deck = bounds("Deck"),
+    narrow = bounds("Narrow"),
+    stock = bounds("Stock");
+  assert.ok(
+    Math.abs(deck[1] - deckRise) < 0.005 &&
+      Math.abs(narrow[1] - deckRise) < 0.005,
+  );
+  assert.ok(stock[0] < 1 && stock[2] < 0.26 && stock[1] < 0.17);
+  let cases = 0;
+  for (const kind of [
+    "home",
+    "hall",
+    "wood",
+    "quarry",
+    "market",
+    "gate",
+    "wall",
+    "retrofit",
+  ]) {
+    const barrier = ["gate", "wall", "retrofit"].includes(kind);
+    for (let facing = 0; facing < (kind === "home" ? 4 : 2); facing++) {
+      const angle = (facing * Math.PI) / 2,
+        c = Math.cos(angle),
+        sn = Math.sin(angle);
+      const h = {
+        x: 0,
+        z: 0,
+        kind: kind === "retrofit" ? "wall" : kind,
+        fittingGate: kind === "retrofit",
+        vertical: facing === 1,
+        facing,
+        work: 0,
+      };
+      const dir = barrier
+        ? [
+            [0, 1],
+            [0, -1],
+          ]
+        : [
+            [2, 0],
+            [-2, 0],
+            [0, 2],
+            [0, -2],
+          ];
+      for (const [u, v] of dir) {
+        const w = { x: 5 * (u * c - v * sn), z: 5 * (v * c + u * sn) };
+        for (h.work = 0; h.work < 60; h.work++) {
+          const { stock: stack, bays, tiers, gate } = staging(h, w);
+          assert.ok(
+            Math.abs(u - stack.x) > stock[0] + 0.4 ||
+              Math.abs(v - stack.z) > stock[2] + 0.4,
+          );
+          const active = h.work >= 5 && h.work <= 56;
+          assert.equal(bays.length > 0, active);
+          assert.ok(tiers > 0 && tiers <= 3);
+          for (const bay of bays) {
+            const r = gate ? narrow : deck,
+              dx = u - bay.x,
+              dz = v - bay.z;
+            const across = dx * Math.cos(bay.turn) + dz * Math.sin(bay.turn);
+            const along = dz * Math.cos(bay.turn) - dx * Math.sin(bay.turn);
+            assert.ok(
+              Math.abs(across) > r[0] + 0.4 || Math.abs(along) > r[2] + 0.4,
+            );
+            if (gate) assert.ok(Math.abs(bay.x) - r[0] > 1.65);
+            if (!barrier) assert.ok(Math.abs(bay.x) + r[2] < 3);
+          }
+          cases++;
+        }
+      }
+    }
+  }
+  const s = initial();
+  const h = s.sites[1];
+  h.work = 22;
+  const w = s.workers[0];
+  Object.assign(w, { phase: "Building", job: h.id, x: 40, z: 0 });
+  assert.equal(standing(s)[0].x, 8.39);
+  s.sites.push({
+    ...h,
+    id: 3,
+    x: 9,
+    z: 0,
+    kind: "wall",
+    vertical: true,
+    work: 60,
+  });
+  assert.equal(standing(s)[0].x, 8.18);
+  console.log(
+    "Work decks, stacked timber and four roof frames checked against",
+    cases,
+    "approach and construction poses",
+  );
+}
