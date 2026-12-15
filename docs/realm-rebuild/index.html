@@ -939,6 +939,8 @@
         max-height: calc(92dvh - 176px);
       }
     }
+    #save.saved { position:relative; background:#226152; border-color:#8ddabb; color:transparent; }
+    #save.saved::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:#ecfff8; font-size:15px; }
     #crewAccess:not([hidden]) { display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 7px; width:100%; margin:7px 0; padding:7px 10px; background:#382c24; border-color:#ce9467; text-align:left; }
     #crewAccess strong { font: 16px Georgia,serif; color:#fff0cc; }
     #crewAccess span { grid-column:1; font:12px system-ui; color:#ffbd8a; }
@@ -1310,7 +1312,7 @@
       title="Mute music"
     >
       ♫</button
-    ><button id="save">Save</button
+    ><button id="save" aria-live="polite">Save</button
     ><button
       id="load"
       title="Open last save · Earlier saves under the worker count"

@@ -1367,8 +1367,10 @@ function visit(s, w, goal) {
         phase(w, "At the plaza");
 }
 function homeward(s, w) {
-    if (w.phase === "At home")
+    if (w.phase === "At home") {
+        w.time = Math.min(w.time + 1, 86400 * hz);
         return;
+    }
     if (w.phase === "Idle") {
         if (w.time < 120 + (w.id % 5) * 7) {
             w.time++;
@@ -1638,6 +1640,35 @@ function dispatch(s) {
     }
     if (hall.growth)
         grow(s);
+    // When someone has spent an in-game hour at home, give the guild
+    // a chance to match routine jobs by distance and time off. Keep the
+    // existing specialist, growth and construction priorities above.
+    const shift = 60 * hz;
+    if (!s.workers.some((w) => w.phase === "At home" && w.time >= shift && !isolated(s, w)) ||
+        project(s))
+        return;
+    const free = s.workers.filter((w) => available(w) &&
+        !(w.x % 5 || w.z % 5) &&
+        !w.job &&
+        !w.cargo &&
+        !w.cart &&
+        !w.payment &&
+        !w.timber &&
+        !w.stone &&
+        !isolated(s, w));
+    while (free.length) {
+        const h = service(s);
+        if (!h)
+            break;
+        // Pickups for market orders and handcarts start at the mill.
+        // Estimate cardinal distance cheaply and let walk() find the
+        // route. Each 25 extra ticks at home offsets a metre of travel.
+        const stop = h.cart || h.kind === "market" ? mill : h;
+        const score = (w) => 25 * (Math.abs(w.x / 5 - stop.x) + Math.abs(w.z / 5 - stop.z)) -
+            (w.phase === "At home" ? Math.max(0, w.time - shift) : 0);
+        free.sort((a, b) => score(a) - score(b) || a.id - b.id);
+        take(s, free.shift(), h);
+    }
 }
 // The final metre belongs to one courier from approach through payment.
 // Grant it before movement so simultaneous arrivals cannot both claim it.

@@ -103,7 +103,19 @@ try {
     const { avenueTown } = await import("./avenue-town.mjs");
     const { step } = await import("./build/sim.js");
     town = avenueTown(true);
-    for (let i = 0; i < 174; i++) step(town);
+    const probe = structuredClone(town);
+    for (let i = 0; i < 800; i++) {
+      if (
+        probe.workers.some(
+          (w) => w.phase === "Harvesting" && w.job === 3 && w.time === 0,
+        ) &&
+        probe.tick - town.tick >= 70
+      )
+        break;
+      step(probe);
+    }
+    assert.ok(probe.tick - town.tick < 800);
+    while (town.tick < probe.tick - 70) step(town);
     await p.evaluate(
       (raw) => (localStorage["oakmoot.v2"] = raw),
       JSON.stringify(town),

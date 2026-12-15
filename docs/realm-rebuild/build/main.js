@@ -669,20 +669,35 @@ function tap(x, y) {
     else
         selected = result.site;
 }
+let savedTimer = 0;
+function clearSaved() {
+    clearTimeout(savedTimer);
+    $("save").classList.remove("saved");
+    $("save").removeAttribute("aria-label");
+}
 $("save").onclick = () => {
     if (bus.pending)
         return;
     try {
         checkpoint(localStorage, s);
-        note("Vale saved · Worker count → Saves");
+        if (follow) {
+            clearTimeout(savedTimer);
+            $("save").classList.add("saved");
+            $("save").setAttribute("aria-label", "Saved · Save again");
+            savedTimer = window.setTimeout(clearSaved, 1500);
+        }
+        else
+            note("Vale saved · Worker count → Saves");
     }
     catch {
+        clearSaved();
         note("Could not save · Check storage");
     }
 };
 function openWorld(next) {
     if (bus.pending)
         return;
+    clearSaved();
     beforeLoad = s;
     s = next;
     if (roster.open)
@@ -1364,6 +1379,13 @@ $("savesTab").onclick = () => {
     roster.scrollTop = 0;
 };
 function activity(w) {
+    if (w.phase === "At home" && w.time >= hz) {
+        const minutes = Math.floor(w.time / hz);
+        return ("At home · " +
+            (minutes < 60
+                ? minutes + "m"
+                : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m"));
+    }
     return unloading(w) ? "Unloading grain" : w.phase;
 }
 let look = 0;

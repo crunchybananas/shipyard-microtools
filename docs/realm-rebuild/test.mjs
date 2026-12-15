@@ -4829,7 +4829,17 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   const s = plazaTown(true);
   const fields = s.sites.filter((h) => h.kind === "farm");
   const initial = fields.map((h) => h.output);
-  const loaded = s.workers.filter((w) => w.phase === "Hauling grain");
+  // Upgrade during an actual basket trip, independent of which villager took it.
+  for (
+    let i = 0;
+    i < 500 &&
+    !s.workers.some((w) => w.phase === "Hauling grain" && w.path.length > 4);
+    i++
+  )
+    step(s);
+  const loaded = s.workers.filter(
+    (w) => w.phase === "Hauling grain" && w.path.length > 4,
+  );
   assert.ok(loaded.length);
   for (const h of fields)
     assert.equal(step(s, { tick: s.tick, type: "cart", id: h.id }), "");
@@ -4837,8 +4847,19 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
   let peak = 0,
     copy = restore(JSON.stringify(s));
   for (let t = 0; t < 5000; t++) {
-    step(s);
-    step(copy);
+    // Let all five fields ripen together, then release one wave of
+    // deliveries through the public mill controls.
+    const command =
+      t === 0 || t === 521
+        ? {
+            type: "grainTarget",
+            tick: s.tick,
+            id: 1,
+            target: t === 0 ? 0 : null,
+          }
+        : undefined;
+    assert.equal(step(s, command), "");
+    assert.equal(step(copy, command), "");
     if (t % 15 === 0) copy = restore(JSON.stringify(copy));
     const drivers = s.workers.filter((w) => w.cart);
     peak = Math.max(peak, drivers.length);
@@ -5513,12 +5534,16 @@ await import("./sightlines.mjs");
 }
 
 {
-  const { avenueTown } = await import("./avenue-town.mjs");
+  const { readFileSync } = await import("node:fs");
   const { unloading } = await import("./build/sim.js");
-  const s = avenueTown(true);
+  // Genuine pre-fix snapshot from 237ad52. Scheduling changes must not
+  // invalidate the original reproduction or strand a player's delivery.
+  const s = restore(
+    readFileSync(new URL("./mill-approach.json", import.meta.url), "utf8"),
+  );
   const copy = (s) => restore(JSON.stringify(s));
   // This route used to continue past a newly released centre bay.
-  while (s.tick < 7556) step(s);
+  assert.equal(s.tick, 7556);
   const w = s.workers.find((w) => w.name === "Aldwin");
   assert.deepEqual(w.path, [
     { x: -5, z: -4 },
@@ -5557,6 +5582,9 @@ await import("./sightlines.mjs");
   const { pigeon, roostAt } = await import("./build/birds.js");
   const { avenueTown } = await import("./avenue-town.mjs");
   const s = avenueTown(true);
+  const origin = s.tick;
+  while (s.tick - origin < 600 && s.sites[2].ready <= s.tick) step(s);
+  assert.ok(s.sites[2].ready > s.tick);
   const sounds = new TownSounds();
   const field = s.sites[2];
   assert.ok(roostAt(0) && !roostAt(1) && roostAt(3));
@@ -5655,5 +5683,45 @@ await import("./sightlines.mjs");
   assert.equal(crewReport(mine, true).detail, undefined);
   console.log(
     "Crew report, nine workers reconnected, held orders, new quarry and stone delivery passed",
+  );
+}
+
+{
+  const { benchmark } = await import("./expansion.mjs");
+  const { state: s } = benchmark(true);
+  const start = s.tick,
+    coins = s.coins,
+    grain = () =>
+      s.sites
+        .filter((h) => h.kind === "farm")
+        .reduce((total, h) => total + h.output, 0);
+  const before = grain(),
+    jobs = s.workers.map(() => 0),
+    last = s.workers.map(() => start);
+  let replay = restore(JSON.stringify(s)),
+    maxWait = 0,
+    travel = 0;
+  for (let i = 0; i < 24000; i++) {
+    const prior = s.workers.map((w) => w.job);
+    step(s);
+    step(replay);
+    if (i % 211 === 0) replay = restore(JSON.stringify(replay));
+    for (const [j, w] of s.workers.entries()) {
+      if (w.job) {
+        if (!prior[j]) jobs[j]++;
+        if (w.path.length) travel++;
+        last[j] = s.tick;
+      } else maxWait = Math.max(maxWait, s.tick - last[j]);
+    }
+    if (i === 5999) assert.ok(jobs.every((count) => count >= 1));
+  }
+  assert.deepEqual(s, replay);
+  // Before sharing work this town made 1293 grain and 351 crowns.
+  // Seven people never got a job and 70,499 worker ticks went to travel.
+  assert.ok(grain() - before >= 1293 && s.coins - coins >= 351);
+  assert.ok(travel < 70499 && Math.min(...jobs) >= 8 && maxWait < 2400);
+  console.log(
+    "Guild dispatch, 24,000 ticks, all 16 workers, reloads and net production passed",
+    { grain: grain() - before, coins: s.coins - coins, travel, maxWait, jobs },
   );
 }
