@@ -97,6 +97,16 @@ Run `node harvest-watch.mjs --shot --film` for the paved cart journey. The openi
 
 **Plan** fits a town of ten or more sites between the visible controls, including occupied edges and plazas. Tap Plan again to refit after resizing. `node overview.mjs` checks all 40 site centres, taps all three gates and picks four outlying sites in four viewport sizes.
 
+### Across three wards
+
+[Follow Ivor through three gates](passage.webm) · [The plaza](passage-1280.jpg) · [Receipt](passage-yard.jpg) · [Phone](passage-390.jpg) · [Small phone](passage-320.jpg) · [Landscape](passage-568.jpg)
+
+**Watch harvest** adds a small map. The white dot is the worker, the gold line records where they have gone, and the dotted mint line is their current plan. The next crossing shows a gold ring, a gate number and the destination banner when there is one. The lower panel records a crossing only once the worker has emerged on the far side. Tap the map to fold it away or show it again. The receipt holds the camera at the unloading point even if the carrier starts another job.
+
+For the long route, expand **Visit town** through gate #12 as above. Close gates #3 and #23, leaving the outer entrance of the new ward open. Pave from croft #25 and finish paving the two original charter routes if needed. Open **Charter**, pick market #24, choose the croft and **Watch harvest**. The cart goes from Heron into Sheaf at #14, into Sun at #12, then out through #41 to the mill. Reopen #3 or #23 for shorter trips.
+
+Run `node passage.mjs --film --shot` to replay the expansion and gate orders up to the start of the watch. It loads that state into a fresh browser, checks the predictions against the actual crossings, tests collapsing the map, then verifies the six-grain receipt and full replay. Exact numbers depend on using the unchanged two-ward starting town and accepting the default extension.
+
 ### Watch a grain sale
 
 [The first delivery in play](sale.webm) · [Through the gate](sale-gate.jpg) · [Payment](sale-counter.jpg) · [On a phone](sale-phone.jpg)

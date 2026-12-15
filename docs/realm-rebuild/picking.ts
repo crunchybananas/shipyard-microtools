@@ -412,6 +412,34 @@ export function laneCutaway(
   }
   return hidden;
 }
+// A moving observer can pass through a wall several plots away from
+// the cart. Clear roofs near the lens, keeping the passage occupied by
+// the driver so the crossing is still visible.
+export function harvestCutaway(
+  s: State,
+  p: { x: number; z: number },
+  eye: number[],
+  dist: number,
+) {
+  const hidden = foreground(s, { ...p, dist }, eye);
+  for (const id of laneCutaway(s, p, eye)) hidden.add(id);
+  for (const h of s.sites) {
+    if (!edge(h)) continue;
+    const across = Math.abs(h.vertical ? h.x - p.x : h.z - p.z),
+      along = Math.abs(h.vertical ? h.z - p.z : h.x - p.x);
+    if (across < 1.42 && along < 2.9) continue;
+    const thickness = h.kind === "gate" ? 1.98 : 1.17;
+    const high =
+      h.kind === "gate" ? (h.belfry ? 9.4 : 6.35) : h.masonry ? 3.8 : 2.85;
+    if (
+      eye[1] < high + 0.45 &&
+      Math.abs(eye[0] - h.x) < (h.vertical ? thickness : 3.48) &&
+      Math.abs(eye[2] - h.z) < (h.vertical ? 3.48 : thickness)
+    )
+      hidden.add(h.id);
+  }
+  return hidden;
+}
 // Cast a small fan towards the jambs, path and lintel. A ray reaches the
 // section at t = 1, so a roof on the far side never disappears.
 export function cutaway(

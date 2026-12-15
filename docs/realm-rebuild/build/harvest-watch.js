@@ -20,6 +20,7 @@ export class Harvest {
     initial;
     crop;
     crossings = [];
+    trail = [];
     previous;
     entry;
     constructor(h, w) {
@@ -29,6 +30,10 @@ export class Harvest {
         this.initial = h.output;
         this.crop = grains[h.crop ?? 0];
         this.previous = { x: w.x, z: w.z };
+        this.trail.push({ x: w.x / 5, z: w.z / 5 });
+    }
+    get head() {
+        return { x: this.previous.x / 5, z: this.previous.z / 5 };
     }
     // Observe live grid steps. A driver who reaches an arch and turns back
     // has not crossed it. Ignore the outward journey and predicted routes.
@@ -52,6 +57,11 @@ export class Harvest {
                 this.entry = { id: h.id, from: a };
         }
         this.previous = { x: w.x, z: w.z };
+        if (w.x % 5 === 0 && w.z % 5 === 0) {
+            this.trail.push(this.head);
+            if (this.trail.length > 320)
+                this.trail.shift();
+        }
     }
     outcome(s) {
         const h = s.sites.find((h) => h.id === this.farm);

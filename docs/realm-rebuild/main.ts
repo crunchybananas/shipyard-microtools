@@ -1,3 +1,4 @@
+import { PassageMap } from "./passage.js";
 import { heraldry, gateView, type Standard } from "./banners.js";
 import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
@@ -52,6 +53,7 @@ import {
   cutaway,
   streetView,
   crossingView,
+  harvestCutaway,
   laneCutaway,
 } from "./picking.js";
 import { Trace, commission, closed } from "./trace.js";
@@ -292,6 +294,7 @@ function buildFrame(now: number) {
     raising.atSite = true;
   }
 }
+const passageMap = new PassageMap($("passageMap"));
 let queuedDelivery: number | undefined;
 let showing:
   | {
@@ -3048,6 +3051,11 @@ function ui(now: number) {
     $("hint").textContent =
       h?.kind === "farm" ? harvestWait(s, h) : waiting(s, queuedDelivery);
   }
+  passageMap.show(
+    s,
+    showing?.trip instanceof Harvest ? showing.trip : undefined,
+    !!showing?.finished,
+  );
   if (showing && now >= until) {
     $("hint").classList.add("access");
     const carrier = s.workers.find((w) => w.id === showing!.trip.worker)!;
@@ -3446,6 +3454,7 @@ function ui(now: number) {
     project,
     labelTop,
   );
+  let haul: Set<number> | undefined;
   screened =
     traffic && h
       ? new Set()
@@ -3458,29 +3467,32 @@ function ui(now: number) {
   if (
     (returnGate ||
       (raising && !raising.atSite) ||
-      (showing && !showing.finished)) &&
+      (showing && (!showing.finished || showing.trip instanceof Harvest))) &&
     tracking &&
     target &&
     follow &&
     cam.dist < 10
   ) {
-    const p = people[s.workers.findIndex((w) => w.id === follow)];
-    screened = laneCutaway(
-      s,
-      p,
-      pointerRay(innerWidth / 2, innerHeight / 2).eye,
-    );
+    const p =
+      showing?.finished && showing.trip instanceof Harvest
+        ? showing.trip.head
+        : people[s.workers.findIndex((w) => w.id === follow)];
+    const eye = pointerRay(innerWidth / 2, innerHeight / 2).eye;
+    if (showing?.trip instanceof Harvest)
+      haul = harvestCutaway(s, p, eye, cam.dist);
+    else screened = laneCutaway(s, p, eye);
   }
   const free =
     !screened && (!follow || raising?.atSite) && !priorView && !traffic;
   freeView.update(
     s,
     now,
-    free && cam.dist < 18
-      ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
-      : free && freeView.opacity.size
-        ? new Set()
-        : undefined,
+    haul ??
+      (free && cam.dist < 18
+        ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
+        : free && freeView.opacity.size
+          ? new Set()
+          : undefined),
   );
   if (freeView.hidden.size) screened = freeView.hidden;
   // The close-up frames the person inside the arch. Keep the path ink on the wide view.
@@ -3545,7 +3557,7 @@ function ui(now: number) {
     streetQuote,
     clearArch ? undefined : gateChange,
     screened,
-    free ? freeView.opacity : undefined,
+    free || haul ? freeView.opacity : undefined,
     !!trip || traffic,
     cargoTick,
   );
@@ -3807,11 +3819,13 @@ function frame(now: number) {
     people,
     traffic && journeys.worker
       ? people[journeys.worker.id - 1]
-      : follow && !showing?.finished
-        ? people[s.workers.findIndex((w) => w.id === follow)]
-        : cargoTick !== undefined && s.tick - cargoTick < 1250
-          ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-          : undefined,
+      : showing?.finished && showing.trip instanceof Harvest
+        ? showing.trip.head
+        : follow && !showing?.finished
+          ? people[s.workers.findIndex((w) => w.id === follow)]
+          : cargoTick !== undefined && s.tick - cargoTick < 1250
+            ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
+            : undefined,
     draft,
     screened,
     screened === freeView.hidden,

@@ -7323,3 +7323,49 @@ await import("./sightlines.mjs");
 }
 
 await import("./visit.mjs");
+
+{
+  const { threeGates } = await import("./three-gates.mjs");
+  const { harvest } = await import("./build/harvest-watch.js");
+  const { nextPassage } = await import("./build/passage.js");
+  const { harvestCutaway } = await import("./build/picking.js");
+  const s = threeGates();
+  const farm = s.sites[24];
+  while (s.tick < 8341) step(s);
+  const trip = harvest(s, farm);
+  assert.ok(trip);
+  const driver = s.workers.find((w) => w.id === trip.worker);
+  const seen = new Map();
+  const reroute = [
+    { x: 3, z: 6 },
+    { x: 4, z: 6 },
+  ];
+  assert.equal(nextPassage(s, { x: 4, z: 6 }, reroute), undefined);
+  assert.equal(nextPassage(s, { x: 2, z: 6 }, reroute)?.flag?.banner, "Heron");
+  assert.equal(harvestCutaway(s, { x: 3, z: 6 }, [3, 4, 6], 7).has(14), false);
+  const blocked = harvestCutaway(s, { x: 0, z: 4 }, [5.5, 3, 3.5], 7);
+  assert.ok(blocked.has(23));
+  assert.ok(blocked.has(6));
+  while (s.tick < 8550) {
+    const next = nextPassage(s, trip.head, driver.path);
+    if (next) seen.set(next.h.id, next.flag?.banner);
+    step(s);
+    trip.observe(s);
+  }
+  assert.deepEqual(
+    [...seen],
+    [
+      [14, "Sheaf"],
+      [12, "Sun"],
+      [41, undefined],
+    ],
+  );
+  assert.deepEqual(trip.crossings, [14, 12, 41]);
+  assert.equal(trip.outcome(s), "delivered");
+  assert.deepEqual(trip.head, { x: -8, z: -4 });
+  assert.deepEqual(trip.trail.at(-1), trip.head);
+  assert.equal(farm.output, trip.initial + 6);
+  console.log(
+    "Three forecast and actual passages, map destination, guest gate and mill receipt passed",
+  );
+}

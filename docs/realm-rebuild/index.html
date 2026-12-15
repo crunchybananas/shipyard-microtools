@@ -43,6 +43,14 @@
       #routeLine .flow, #journeys .flow {animation:route-flow .65s linear infinite}
       @keyframes route-flow { to { stroke-dashoffset:-18 } }
     }
+    #passageMap {position:fixed;left:max(10px,env(safe-area-inset-left));padding:4px;min-width:72px;background:#0a2221f2;color:#f4dfa7;box-shadow:0 4px 14px #07211566}
+    #passageMap svg {display:block;background:#102c2b;width:clamp(128px,16vw,210px);margin-bottom:3px;border-radius:4px}
+    #passageMap span {font:600 12px system-ui;display:block}
+    #passageMap span:after {content:" −";color:#9ee8db}
+    #passageMap[aria-expanded="false"] span:after {content:" +"}
+    #passageMap[aria-expanded="false"] svg{display:none}
+    @media(max-height:620px){#passageMap svg{width:112px}#passageMap span{font-size:11px}}
+    @media(max-height:410px) and (max-width:530px){#passageMap svg{width:94px}#passageMap span{max-width:98px}}
     #ride {min-width:108px;color:#a7ffe8;border-color:#7eceb7}
     @media(max-height:480px){#ride{min-width:96px}}
     #gatePins span {
@@ -1472,6 +1480,16 @@
     <g stroke-width="2"><circle r="15" stroke="#122320" stroke-width="4"/><circle r="15" stroke="#fff1a7"/></g>
   </svg>
   <svg id="journeys" width="100%" height="100%" aria-hidden="true"></svg>
+  <button id="passageMap" hidden aria-expanded="true">
+    <svg viewBox="-23 -11 46 34" aria-hidden="true">
+      <g></g>
+      <polyline stroke="#ffc152" stroke-width=".76" stroke-linejoin="round" fill="none"/>
+      <polyline stroke="#8dffee" stroke-width=".68" stroke-linejoin="round" stroke-dasharray="1.1 .58" fill="none"/>
+      <circle r="1.65" stroke="#ffe688" fill="none" stroke-width=".4"/>
+      <circle r="1.12" stroke="#092022" fill="#fffcda" stroke-width=".5"/>
+    </svg>
+    <span></span>
+  </button>
   <div id="lotPins" aria-hidden="true"></div>
   <div id="anchor" hidden></div>
   <header>
