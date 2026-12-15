@@ -10,7 +10,14 @@ import { exchange } from "./exchange.js";
 import { staging, deckRise, gateFit } from "./staging.js";
 import { crane, cranePose } from "./quarry.js";
 import { houses, occupied, washLine } from "./houses.js";
-import { gateAxle, bellTilt, fallenArch, panels, opening } from "./gate.js";
+import {
+  gateAxle,
+  bellTilt,
+  fallenArch,
+  fallenLeaves,
+  panels,
+  opening,
+} from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
 import {
@@ -414,6 +421,7 @@ const models = [
   "gatebadge",
   "belfry",
   "gatebell",
+  "leaf0",
   "leaf1",
   "leaf2",
   "return1",
@@ -998,14 +1006,14 @@ function stormTimber() {
         );
       }
       for (let j = 0; j < 5; j++) {
-        const z = j % 2 ? -1 : 1;
+        const z = gate ? side : j % 2 ? -1 : 1;
         const x = side * (root + roll() * 0.32);
         split(
           [x, 0.084, 0.23 * z],
           [
             side * (1.25 + roll() * 0.65),
             0.085 + roll() * 0.17,
-            (0.47 + roll() * 0.86) * z,
+            (gate ? 0.34 + roll() * 0.34 : 0.47 + roll() * 0.86) * z,
           ],
           0.077 + roll() * 0.049,
           j % 2 ? wood : oak,
@@ -1013,7 +1021,11 @@ function stormTimber() {
       }
       split(
         [root * side, 0, 0],
-        [side * (root - 0.17), 0.47 + roll() * 0.22, -0.31],
+        [
+          side * (root - 0.17),
+          0.47 + roll() * 0.22,
+          gate ? 0.31 * side : -0.31,
+        ],
         0.122,
         wood,
       );
@@ -1040,18 +1052,19 @@ stormTimber();
 // new objects and must never replay an old storm.
 const strikes = new WeakMap<
   State["sites"][number],
-  { hp: number; at: number }
+  { hp: number; at: number; from: number }
 >();
 function storm(h: State["sites"][number], angle: number, t: number) {
   let strike = strikes.get(h);
   if (!strike) {
-    strike = { hp: h.hp, at: -10 };
+    strike = { hp: h.hp, at: -10, from: Number(h.open === true) };
     strikes.set(h, strike);
   }
   if (h.hp !== strike.hp) {
     strike.at = h.hp < strike.hp ? t : -10;
     strike.hp = h.hp;
   }
+  if (h.kind === "gate" && h.hp) strike.from = opening(h);
   if (h.hp === (h.masonry ? 3 : 2)) return;
   if (h.hp === 0 && (!h.masonry || h.kind === "gate"))
     model(h.kind === "gate" ? "sunderedGate" : "sunderedWall", h.x, h.z, angle);
@@ -1061,6 +1074,10 @@ function storm(h: State["sites"][number], angle: number, t: number) {
   const time = t - strike.at;
   const c = Math.cos(angle),
     s = Math.sin(angle);
+  if (h.kind === "gate" && !h.hp && !h.masonry) {
+    for (const pose of fallenLeaves(h, angle, strike.from, time))
+      instances.push({ mesh: kit.get("leaf0")!, ...pose, limit: 500 });
+  }
   if (h.kind === "gate" && h.masonry && !h.hp) {
     for (const p of fallenArch(time)) {
       instances.push({

@@ -7151,3 +7151,92 @@ await import("./sightlines.mjs");
     "Three enamel signs, locations, sail clearance and direct taps passed",
   );
 }
+
+{
+  const { fallenLeaves } = await import("./build/gate.js");
+  const { sceneTarget } = await import("./build/picking.js");
+  const mesh = readMesh(new URL("./models/leaf0.bin", import.meta.url));
+  const vertices = [];
+  const seen = new Set();
+  for (let i = 0; i < mesh.length; i += 12) {
+    const k = mesh.toString("hex", i, i + 6);
+    if (!seen.has(k))
+      vertices.push([0, 2, 4].map((j) => mesh.readInt16LE(i + j) / 2048));
+    seen.add(k);
+  }
+  let minimum = Infinity,
+    lane = Infinity;
+  for (const open of [0, 0.5, 1])
+    for (let f = 0; f <= 84; f++) {
+      for (const { x, z, angle, swing, pivot } of fallenLeaves(
+        { x: 0, z: 0 },
+        0,
+        open,
+        f / 60,
+      )) {
+        const c = Math.cos(swing),
+          s = Math.sin(swing),
+          a = Math.sin(angle),
+          b = Math.cos(angle);
+        for (const [u, y, v] of vertices) {
+          minimum = Math.min(minimum, pivot + (y - pivot) * c - v * s);
+          const depth = v * c + (y - pivot) * s;
+          lane = Math.min(lane, Math.abs(x + u * b - depth * a));
+          assert.ok(Math.abs(z + u * a + depth * b) < 0.85);
+        }
+      }
+    }
+  assert.ok(
+    minimum > 0 && minimum < 0.03 && lane > 1.14,
+    [minimum, lane].join(","),
+  );
+  assert.deepEqual(
+    fallenLeaves({ x: 0, z: 0 }, 0, 1, 2),
+    fallenLeaves({ x: 0, z: 0 }, 0, 0, 100),
+  );
+  for (const vertical of [false, true]) {
+    const s = initial(),
+      x = vertical ? 3 : 0,
+      z = vertical ? 0 : 3;
+    const send = (type) =>
+      assert.equal(step(s, { type, id: 3, tick: s.tick }), "");
+    assert.equal(
+      step(s, {
+        type: "build",
+        plans: [{ kind: "gate", vertical, x, z }],
+        tick: 0,
+      }),
+      "",
+    );
+    for (let i = 0; i < 500; i++) step(s);
+    const pos = (u, v) =>
+      vertical ? { x: x - v, z: z + u } : { x: x + u, z: z + v };
+    const eye = pos(0, 5),
+      d = pos(0, 4);
+    const tap = () =>
+      sceneTarget(
+        s,
+        { eye: [eye.x, 1, eye.z], d: [d.x - eye.x, 0, d.z - eye.z] },
+        0,
+        [pos(0, -1)],
+      );
+    assert.equal(tap().worker, 0);
+    send("toggle");
+    send("weather");
+    assert.equal(tap().site, 3);
+    send("weather");
+    assert.equal(tap().worker, 0);
+    for (const sign of [-1, 1]) {
+      const p = pos(1.56 * sign, -0.729 * sign);
+      assert.equal(
+        sceneTarget(s, { eye: [p.x, 1, p.z], d: [0, -1, 0] }, 0, []).site,
+        3,
+      );
+    }
+  }
+  console.log(
+    "Falling panels, through-gate worker picks and settled clearance passed",
+    minimum,
+    lane,
+  );
+}

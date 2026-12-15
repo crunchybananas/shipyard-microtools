@@ -396,7 +396,7 @@ function enamel(ray, x, z) {
     return closest;
 }
 export function sceneTarget(s, ray, time, people, hidden) {
-    let distance = Infinity, sign = Infinity, selected = 0;
+    let distance = Infinity, sign = Infinity, opening = Infinity, openingId = 0, selected = 0;
     for (const h of s.sites) {
         if (hidden?.has(h.id))
             continue;
@@ -437,6 +437,32 @@ export function sceneTarget(s, ray, time, people, hidden) {
                     t = Math.min(t, section(2.48 * side, 0.54, 1.03, side > 0 ? 3.48 : 3.16));
                 else
                     t = Math.min(t, section(2.65 * side, 0.35, 0.54, 2.83), section(2.13 * side, 0.35, 0.54, 1.52));
+            }
+        }
+        if (edge(h) &&
+            !h.masonry &&
+            (complete(h) || h.repair) &&
+            (!h.hp || (h.kind === "gate" && h.open && h.swing === undefined))) {
+            // Keep the gate as the fallback action through an empty arch.
+            if (t < opening) {
+                opening = t;
+                openingId = h.id;
+            }
+            // Keep the sill easy to tap in Plan. At street height the gap
+            // between the surviving posts is a window onto the next worker.
+            const local = localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0);
+            const gate = h.kind === "gate";
+            t = hit(local, 0, 0, 0, 0.14, 3, 0.78);
+            if (gate)
+                t = Math.min(t, hit(local, 0, 0, 2.45, 4.56, 3, 0.78));
+            for (const sign of [-1, 1]) {
+                t = Math.min(t, hit(local, sign * 2.26, 0, 0, gate ? 3.28 : 2.58, 0.75, 0.76));
+                if (gate && !h.hp) {
+                    t = Math.min(t, hit(local, sign * 1.59, -sign * 0.387, 0, 0.45, 0.357, 0.455));
+                }
+                else if (gate) {
+                    t = Math.min(t, hit(local, sign * 1.813, 0.456, 0, 2.45, 0.256, 0.551));
+                }
             }
         }
         if (h.kind === "home" && complete(h)) {
@@ -596,6 +622,8 @@ export function sceneTarget(s, ray, time, people, hidden) {
             distance = t;
         }
     }
+    if (worker < 0 && opening < distance)
+        return { site: openingId, worker };
     return {
         site: worker < 0 ? selected : 0,
         worker,

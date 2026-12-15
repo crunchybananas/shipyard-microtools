@@ -96,3 +96,44 @@ export function fallenArch(seconds: number) {
       }
   return stones;
 }
+
+// A broken leaf hangs on its low barrel. Integrate the rotation of a
+// uniform board about its foot once, then sample it in presentation time.
+// One short rebound lets it settle onto the rubble beside the crossing.
+const hinge = 0.345,
+  rest = 1.919,
+  rate = 240;
+const fall = [0];
+let velocity = 0.93;
+while (fall[fall.length - 1] < rest) {
+  const a = fall[fall.length - 1];
+  velocity += (((1.5 * 9.81) / 0.83) * Math.sin(a)) / rate;
+  fall.push(Math.min(rest, a + velocity / rate));
+}
+export function fallenLeaves(
+  h: Point,
+  angle: number,
+  from: number,
+  seconds: number,
+) {
+  return [0, 1].map((i) => {
+    const time = Math.max(0, seconds - i * 0.071);
+    // A folded door first tears free at the top and swings back toward
+    // the jamb. Both ends of the fall finish outside the central lane.
+    const phase = Math.min(1, time / 0.312);
+    const folded = from * (1 - phase * phase * (3 - 2 * phase));
+    const leaf = panels(h, angle, folded)[2 * i];
+    const sample = Math.max(0, time - 0.216 * from) * rate;
+    const k = Math.floor(sample),
+      u = sample - k;
+    const rebound = Math.min(
+      0.169,
+      Math.max(0, (sample - (fall.length - 1)) / rate),
+    );
+    const swing =
+      k + 1 < fall.length
+        ? fall[k] * (1 - u) + fall[k + 1] * u
+        : rest - 10.9 * rebound * (0.169 - rebound);
+    return { x: leaf.x, z: leaf.z, angle: leaf.angle, swing, pivot: hinge };
+  });
+}

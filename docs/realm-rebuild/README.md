@@ -33,6 +33,12 @@ The outer court and bell gate have recessed mortar courses. Their folding panels
 
 `surfaces.ts` assigns finish codes from the Blender palette and board orientation as each building loads. The shader works in model coordinates for timber and limewash, so grain stays with the opening panels. Metal reflects the sun and sky. Masonry takes on mineral stains and lichen near the ground. Keep palette changes in sync with the finish list. Unassigned colours use the general shading, including the glass that lights up at dusk.
 
+[Storm, reload, crossing and repair](hinges.webm) · [Damaged panels](hinges-damaged.jpg) · [First crossing](hinges-cross-1280.jpg) · [Repaired](hinges-restored.jpg)
+
+After a second storm hits a timber gate, the red-edged boards tear free at the upper straps and fall on the bottom hinge. Tap a visible villager through the opening to follow them. Tapping the empty opening selects the gate for repair. Reloading shows the settled boards without repeating the fall.
+
+Run `node hinges.mjs --shot --film` with the server running. It closes the only entrance to an enclosure, damages it twice, reloads the breach, sends Ivor through, follows him and checks that a worker restores the closed gate. The vertex test in `npm test` checks both sides of the falling boards from three starting folds. They stay within 0.83 m of the wall and leave a central lane wider than 2.3 m. Bake this part with `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --fallen-only`.
+
 ## Founding a market district
 
 [Watch the founding crew build](quarter.webm) · [Phone plan](quarter-plan.jpg) · [Finished quarter](quarter.jpg)
