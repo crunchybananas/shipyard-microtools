@@ -1,3 +1,5 @@
+import { townView } from "./overview.js";
+import { Harvest, harvest, harvestWait } from "./harvest-watch.js";
 import { survey, type Survey } from "./survey.js";
 import { ProjectBook } from "./timeline.js";
 import {
@@ -284,14 +286,14 @@ function buildFrame(now: number) {
     raising.atSite = true;
   }
 }
-let queuedSale: number | undefined;
+let queuedDelivery: number | undefined;
 let showing:
   | {
-      trip: Trip;
+      trip: Trip | Harvest;
       view: typeof cam;
       previousSpeed?: number;
       finished?: number;
-      stall: number;
+      origin: number;
     }
   | undefined;
 function pace(value: number) {
@@ -301,38 +303,38 @@ function pace(value: number) {
 function stopShow() {
   if (raising?.pace) pace(raising.pace);
   raising = undefined;
-  queuedSale = undefined;
+  queuedDelivery = undefined;
   if (showing?.previousSpeed) pace(showing.previousSpeed);
   showing = undefined;
 }
 $("watch").onclick = () => {
-  if (queuedSale !== undefined) {
+  if (queuedDelivery !== undefined) {
     stopShow();
     return;
   }
-  queuedSale = selected;
+  queuedDelivery = selected;
   until = 0;
 };
-function saleFrame(now: number) {
+function deliveryFrame(now: number) {
   if (showing) {
     const { trip, finished } = showing;
     if (finished) {
       if (now >= finished) back();
       return;
     }
-    const result = outcome(s, trip);
+    const result = trip instanceof Harvest ? trip.outcome(s) : outcome(s, trip);
     if (result === "lost") {
       back();
       note("Delivery interrupted");
       return;
     }
-    if (result === "paid") {
+    if (result === "paid" || result === "delivered") {
       showing.finished = now + 2100;
       until = 0;
     }
     return;
   }
-  if (queuedSale === undefined) return;
+  if (queuedDelivery === undefined) return;
   if (
     roster.open ||
     charterBook.dialog.open ||
@@ -340,24 +342,33 @@ function saleFrame(now: number) {
     grainBook.open ||
     wallBook.open ||
     accessBook.open ||
-    !s.sites.some((h) => localStall(h) && (!queuedSale || h.id === queuedSale))
+    !s.sites.some(
+      (h) =>
+        (localStall(h) && (!queuedDelivery || h.id === queuedDelivery)) ||
+        (h.kind === "farm" && h.id === queuedDelivery),
+    )
   ) {
     stopShow();
     return;
   }
-  const trip = delivery(s, queuedSale);
+  const farm = s.sites.find(
+    (h) => h.kind === "farm" && h.id === queuedDelivery,
+  );
+  const trip = farm ? harvest(s, farm) : delivery(s, queuedDelivery);
   if (!trip) return;
   const view = { ...cam },
     previousSpeed = speed,
-    stall = queuedSale;
+    origin = queuedDelivery;
   track(trip.worker);
   if (!target) return;
-  showing = { trip, view, previousSpeed, stall };
+  showing = { trip, view, previousSpeed, origin };
   pace(1);
 }
 
 reset();
+let frameTown = false;
 function overview() {
+  frameTown = !layout && !street && !trace && !mode && s.sites.length >= 10;
   stopShow();
   returnGate = undefined;
   traffic = false;
@@ -877,10 +888,10 @@ function back() {
     return;
   }
   if (showing) {
-    const { view, stall } = showing;
+    const { view, origin } = showing;
     clear();
     target = view;
-    selected = stall;
+    selected = origin;
     return;
   }
   const entry = returnGate;
@@ -2205,7 +2216,8 @@ function ui(now: number) {
       !street &&
       !mode &&
       !follow &&
-      (queuedSale !== undefined || (h ? localStall(h) : firstMarket(s))),
+      (queuedDelivery !== undefined ||
+        (h ? localStall(h) || h.kind === "farm" : firstMarket(s))),
     found: (s.next === 3 || gateStart?.open) && availableStart,
     tour: (s.next === 3 || !!gateStart) && availableStart,
     place: !!mode || !!street,
@@ -2276,7 +2288,7 @@ function ui(now: number) {
     crew: h?.kind === "hall" && complete(h),
     milestone:
       availableStart &&
-      queuedSale === undefined &&
+      queuedDelivery === undefined &&
       s.sites.some((a) => a.kind === "market" && a.output > 0 && complete(a)) &&
       s.sites.some((a) => a.kind === "gate" || a.charter !== undefined),
     charter: h?.kind === "market" && complete(h),
@@ -2298,8 +2310,12 @@ function ui(now: number) {
   $("trail").textContent = trip ? "Close-up" : "Route";
   $("trail").setAttribute("aria-pressed", String(!!trip));
   $("watch").textContent =
-    queuedSale !== undefined ? "Stop watch" : "Watch sale";
-  $("watch").setAttribute("aria-pressed", String(queuedSale !== undefined));
+    queuedDelivery !== undefined
+      ? "Stop watch"
+      : h?.kind === "farm"
+        ? "Watch harvest"
+        : "Watch sale";
+  $("watch").setAttribute("aria-pressed", String(queuedDelivery !== undefined));
   $("cancel").textContent =
     showing || raising ? "Return" : returnGate ? "Back to gate" : "Back";
   $("traffic").textContent = traffic ? "Close-up" : "Traffic";
@@ -2971,26 +2987,40 @@ function ui(now: number) {
     $("hint").classList.add("access");
   }
   $("status").parentElement!.classList.toggle("earned", !!showing?.finished);
-  if (queuedSale !== undefined && now >= until)
-    $("hint").textContent = waiting(s, queuedSale);
+  if (queuedDelivery !== undefined && now >= until) {
+    $("hint").classList.add("access");
+    $("hint").textContent =
+      h?.kind === "farm" ? harvestWait(s, h) : waiting(s, queuedDelivery);
+  }
   if (showing && now >= until) {
+    $("hint").classList.add("access");
     const carrier = s.workers.find((w) => w.id === showing!.trip.worker)!;
-    const shop = s.sites.find((h) => h.id === showing!.trip.market);
-    const price = shop
-      ? showing.finished
-        ? shop.output - showing.trip.output
-        : 3 + premium(s, shop)
-      : 3;
-    $("status").textContent =
-      carrier.name +
-      (showing.finished
-        ? " · +" + price + " crowns"
-        : carrier.phase === "Trading"
-          ? " · At the counter"
-          : " · Mill to market");
-    $("hint").textContent = showing.finished
-      ? "2 grain sold · " + s.coins + " crowns in town"
-      : "2 grain for " + price + " crowns · " + speed + "×";
+    const deliveryTrip = showing.trip;
+    if (deliveryTrip instanceof Harvest) {
+      const { title, detail } = deliveryTrip.caption(
+        carrier,
+        !!showing.finished,
+      );
+      $("status").textContent = title;
+      $("hint").textContent = detail;
+    } else {
+      const shop = s.sites.find((h) => h.id === deliveryTrip.market);
+      const price = shop
+        ? showing.finished
+          ? shop.output - deliveryTrip.output
+          : 3 + premium(s, shop)
+        : 3;
+      $("status").textContent =
+        carrier.name +
+        (showing.finished
+          ? " · +" + price + " crowns"
+          : carrier.phase === "Trading"
+            ? " · At the counter"
+            : " · Mill to market");
+      $("hint").textContent = showing.finished
+        ? "2 grain sold · " + s.coins + " crowns in town"
+        : "2 grain for " + price + " crowns · " + speed + "×";
+    }
   }
   if (layout && mode) {
     const key = s.revision + "/" + s.next + "/" + JSON.stringify(list);
@@ -3138,7 +3168,7 @@ function ui(now: number) {
       !cargoTick &&
       !bridgeView &&
       !blocked.length &&
-      queuedSale === undefined &&
+      queuedDelivery === undefined &&
       (!selected || (!!h && !complete(h))),
     selected,
     portraits,
@@ -3284,6 +3314,16 @@ function ui(now: number) {
     $("hint").textContent = cue.hint;
     flow.hidden = true;
     if (cue.action === "place") $("place").textContent = "Build gate & walls";
+  }
+  if (frameTown) {
+    frameTown = false;
+    const top = Math.max(
+      ...["header", "nav"].map(
+        (name) => document.querySelector(name)!.getBoundingClientRect().bottom,
+      ),
+    );
+    const bottom = $("controls").getBoundingClientRect().top;
+    Object.assign(cam, townView(s, innerWidth, innerHeight, top, bottom));
   }
   const project = groundProjector();
   routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
@@ -3520,13 +3560,15 @@ function frame(now: number) {
   last = now;
   while (acc >= 1000 / hz) {
     const error = bus.advance(s);
+    if (showing?.trip instanceof Harvest && !showing.finished)
+      showing.trip.observe(s);
     checkForecast(now);
     if (error) note(error);
     lesson?.observe(s);
     acc -= 1000 / hz;
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
-  saleFrame(now);
+  deliveryFrame(now);
   buildFrame(now);
   if (cargoTick !== undefined) {
     const load = s.freight.find((f) => f.tick === cargoTick);

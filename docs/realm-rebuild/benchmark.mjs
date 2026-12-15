@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 async function measureTown({ woods, night, streets, squares, masonry, bells }) {
   const { initial, step, complete, enclosure } = await import("./build/sim.js");
-  const { cam } = await import("./build/engine.js");
+  const { cam, groundProjector } = await import("./build/engine.js");
   const canvas = document.querySelector("canvas");
   const gl = canvas.getContext("webgl2");
   const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -205,15 +205,11 @@ async function measureTown({ woods, night, streets, squares, masonry, bells }) {
   click("map");
   await sleep(150);
   const tap = async (x, z) => {
-    const a = 1.37,
-      d = 49 + 1.85 * Math.sin(a) - (z - 7) * Math.cos(a);
+    const pt = groundProjector()(x, z);
     canvas.dispatchEvent(
       new PointerEvent("pointerup", {
-        clientX: innerWidth / 2 + (innerHeight * 1.05 * x) / d,
-        clientY:
-          innerHeight / 2 +
-          (innerHeight * 1.05 * ((z - 7) * Math.sin(a) + 1.85 * Math.cos(a))) /
-            d,
+        clientX: pt.x,
+        clientY: pt.y,
         pointerId: 9,
       }),
     );

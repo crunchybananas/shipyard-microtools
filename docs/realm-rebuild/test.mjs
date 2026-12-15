@@ -7006,3 +7006,60 @@ await import("./sightlines.mjs");
     "Three gate conversions, open breach, blocked path, hinged panels and every-tick restore passed",
   );
 }
+
+{
+  const { harvest } = await import("./build/harvest-watch.js");
+  const { annexes } = await import("./build/annex.js");
+  let fresh = initial();
+  const l = new Layout();
+  l.marketQuarter();
+  assert.equal(
+    step(fresh, { type: "build", tick: 0, plans: l.plans(fresh) }),
+    "",
+  );
+  while (fresh.tick < 3490) step(fresh);
+  const send = (type, id, data = {}) =>
+    assert.equal(step(fresh, { type, id, tick: fresh.tick, ...data }), "");
+  send("pave", 6);
+  send("charter", 6);
+  const a = annexes(fresh, fresh.sites[5])[0];
+  send("build", 0, { plans: a.plans, link: a.draft.link });
+  while (fresh.tick < 5894) step(fresh);
+  assert.equal(fresh.workers.length, 15);
+
+  const farm = () => fresh.sites[24];
+  const basket = harvest(fresh, farm());
+  assert.equal(basket.load, 3);
+  send("pave", 24);
+  send("pave", 25);
+  send("cart", 25);
+  assert.equal(harvest(fresh, farm()).load, 3);
+  const finish = (trip) => {
+    const replay = structuredClone(fresh);
+    while (trip.outcome(fresh) === "moving") {
+      assert.ok(fresh.tick < 7000);
+      step(fresh);
+      step(replay);
+      trip.observe(fresh);
+      fresh = restore(JSON.stringify(fresh));
+    }
+    assert.deepEqual(replay, fresh);
+    assert.equal(trip.outcome(fresh), "delivered");
+    assert.equal(farm().output, trip.initial + trip.load);
+  };
+  finish(basket);
+  while (!harvest(fresh, farm()) && fresh.tick < 6500) step(fresh);
+  const cart = harvest(fresh, farm());
+  assert.equal(cart.load, 6);
+  const missing = structuredClone(fresh);
+  assert.equal(
+    step(missing, { type: "remove", id: 25, tick: missing.tick }),
+    "",
+  );
+  assert.equal(cart.outcome(missing), "lost");
+  finish(cart);
+  assert.deepEqual(cart.crossings, [14, 3]);
+  console.log(
+    "Harvest watch, mid-delivery cart purchase, field removal, two crossings and 6 grain delivered passed",
+  );
+}

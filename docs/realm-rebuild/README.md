@@ -65,6 +65,20 @@ On a new timber gate, look for the temporary curved ribs above the lane, followe
 
 Up to three active builders appear in crew order when no project needs an access warning. Select a specific unfinished site to see its builder. Loading a save keeps the assignment and any cargo. Choose the name again to resume watching. Run `node builders.mjs --shot --film` for a desktop recording and reload checks on three touch layouts.
 
+### Follow a harvest home
+
+[New sites in the east](harvest-before.jpg) · [15 residents in two wards](harvest-after-1280.jpg) · [Both wards on a phone](harvest-after-390.jpg) · [Watch the trip](harvest-watch.webm)
+
+Select a croft and choose **Watch harvest**. From **Charter** you can also choose the market in the new ward and tap its croft row. Use **Pave** to connect the field and **Handcart** to carry six grain on future trips. Watches use the crew’s actual assignments. A job started by hand still delivers three grain.
+
+The camera joins the worker cutting the crop or bringing it back. The numbers after the croft identify wall sections crossed while watching the return journey, including open gates and gaps. Reaching a threshold and turning back does not count. The delivery total changes at the mill. **Stop watch** or **Return** cancels the camera. Reload keeps the trip and resets the camera.
+
+[Cutting barley](harvest-cut-1280.jpg) · [Shared arch](harvest-link-1280.jpg) · [Arrival at the mill](harvest-mill.jpg) · [Phone harvest](harvest-cut-390.jpg) · [Phone crossing](harvest-link-390.jpg)
+
+Run `node harvest-watch.mjs --shot --film` for the paved cart journey. The opening comparison loads two points in the same simulated expansion. The player then paves from the market to the mill and connects the barley croft, buys a cart and watches a real trip through gates 14 and 3. On touch layouts the test cancels and reloads before following the worker.
+
+**Plan** fits a town of ten or more sites between the visible controls, including occupied edges and plazas. Tap Plan again to refit after resizing. `node overview.mjs` checks all 40 site centres, taps all three gates and picks four outlying sites in four viewport sizes.
+
 ### Watch a grain sale
 
 [The first delivery in play](sale.webm) · [Through the gate](sale-gate.jpg) · [Payment](sale-counter.jpg) · [On a phone](sale-phone.jpg)
