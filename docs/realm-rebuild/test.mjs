@@ -4147,3 +4147,185 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "approach and construction poses",
   );
 }
+
+{
+  const { valley } = await import("./expansion.mjs");
+  const { staging } = await import("./build/staging.js");
+  const { guild, edge, crewRoute } = await import("./build/sim.js");
+  // Another carrier already picked a route when a new delivery starts.
+  for (let offset = 0; offset <= 4; offset++) {
+    const s = initial();
+    const plans = [0, 6].map((x) => ({
+      kind: "home",
+      vertical: false,
+      x,
+      z: 6,
+    }));
+    assert.equal(step(s, { type: "build", plans, tick: s.tick }), "");
+    const [builder, carrier] = s.workers;
+    const start = { x: -4, z: 6 },
+      goal = { x: 4, z: 6 };
+    for (const [w, id, x, z] of [
+      [builder, 3, 0, 4],
+      [carrier, 4, -4, 6],
+    ])
+      Object.assign(w, {
+        x: x * 5,
+        z: z * 5,
+        phase: "Carrying timber",
+        timber: 1,
+        job: id,
+        revision: s.revision,
+        path: [],
+      });
+    const direct = route(s, start, [goal]);
+    carrier.path = direct.slice();
+    carrier.x += offset;
+    assert.deepEqual(crewRoute(s, start, [goal]), direct);
+    step(s);
+    assert.equal(builder.phase, "Delivering");
+    if (offset) assert.equal(carrier.x, -20 + offset + 1);
+    for (let i = 0; i < 5; i++) step(s);
+    assert.ok(
+      carrier.path.every((p) => Math.abs(p.x) > 2 || Math.abs(p.z - 6) > 2),
+    );
+    assert.ok(carrier.path.length > direct.length);
+    const restored = restore(JSON.stringify(s));
+    for (let i = 0; i < 90; i++) {
+      const action =
+        i === 0 ? { type: "remove", id: 3, tick: s.tick } : undefined;
+      step(s, action);
+      step(restored, action);
+      assert.deepEqual(restored, s);
+      if (i === 5) assert.ok(carrier.path.every((p) => p.z <= 7));
+    }
+    assert.ok(s.sites[2].work > 0);
+  }
+  // Force a one-cell corridor between two parallel walls. A deck penalty
+  // cannot cut off the only route. An actual closed gate still must.
+  {
+    const s = initial();
+    s.sites = [s.sites[0]];
+    for (const z of [3, 9])
+      for (const x of [-6, 0, 6])
+        s.sites.push({
+          ...s.sites[0],
+          id: s.next++,
+          x,
+          z,
+          kind: "wall",
+          vertical: false,
+        });
+    for (const x of [-9, 9])
+      s.sites.push({
+        ...s.sites[0],
+        id: s.next++,
+        x,
+        z: 6,
+        kind: "wall",
+        vertical: true,
+      });
+    const gate = {
+      ...s.sites[0],
+      x: 3,
+      z: 6,
+      vertical: true,
+      id: s.next++,
+      kind: "gate",
+      open: true,
+    };
+    s.sites.push(gate);
+    const wall = s.sites[2];
+    wall.work = 27;
+    wall.repair = true;
+    Object.assign(s.workers[0], {
+      x: 0,
+      z: 10,
+      phase: "Building",
+      job: wall.id,
+    });
+    const start = { x: -5, z: 4 },
+      goal = { x: 6, z: 4 };
+    // The southern edge of the work zone can be avoided here.
+    const path = crewRoute(s, start, [goal]);
+    assert.ok(path && !path.some((p) => p.z === 4 && Math.abs(p.x) <= 2));
+    // A delivery to the north door must still reach the scaffold side.
+    for (const x of [-6, 0, 6])
+      s.sites.push({ ...s.sites[0], id: s.next++, kind: "home", x, z: 6 });
+    const door = { x: 0, z: 4 };
+    assert.deepEqual(crewRoute(s, goal, [door])?.at(-1), door);
+    gate.open = false;
+    assert.equal(crewRoute(s, goal, [door]), null);
+    gate.hp = 0;
+    assert.deepEqual(crewRoute(s, goal, [door])?.at(-1), door);
+  }
+  for (const grow of [false, true]) {
+    const s = valley();
+    let core = 0,
+      deck = 0,
+      other = 0,
+      total = 0,
+      stock = 0,
+      arrival = 0,
+      food = 0,
+      done = 0;
+    while (s.tick < 10000) {
+      const hall = guild(s);
+      step(
+        s,
+        grow && hall && !hall.growth
+          ? { type: "growth", tick: s.tick, id: hall.id }
+          : undefined,
+      );
+      if (!food && s.sites.some((h) => h.kind === "farm" && h.output))
+        food = s.tick;
+      if (!arrival && s.workers.length === 16) arrival = s.tick;
+      if (!done && s.sites.every(complete)) done = s.tick;
+      if (done && arrival && food) break;
+      const poses = standing(s);
+      for (const h of s.sites) {
+        if (complete(h) || !h.work) continue;
+        const worker = s.workers.find(
+          (w) => w.job === h.id && w.phase === "Building",
+        );
+        if (!worker) continue;
+        const { bays, gate, stock: pile } = staging(h, worker);
+        const a = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2,
+          c = Math.cos(a),
+          d = Math.sin(a);
+        for (const [i, w] of s.workers.entries()) {
+          if (w === worker) continue;
+          const dx = poses[i].x - h.x,
+            dz = poses[i].z - h.z;
+          if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
+          const u = dx * c + dz * d,
+            v = dz * c - dx * d;
+          total++;
+          if (!edge(h) && Math.max(Math.abs(u), Math.abs(v)) < 1.85) core++;
+          if (h.kind === "wall" && Math.abs(u) < 2.94 && Math.abs(v) < 0.41)
+            other++;
+          for (const q of bays) {
+            const x = u - q.x,
+              z = v - q.z;
+            const r = x * Math.cos(q.turn) + z * Math.sin(q.turn),
+              t = z * Math.cos(q.turn) - x * Math.sin(q.turn);
+            if (Math.abs(r) < (gate ? 0.85 : 2.22) && t < 0.63 && t > -0.52)
+              deck++;
+          }
+          if (
+            h.work < 52 &&
+            Math.abs(u - pile.x) < 1.09 &&
+            Math.abs(v - pile.z) < 0.34
+          )
+            stock++;
+        }
+      }
+    }
+    assert.ok(done && arrival && food && total > 400);
+    assert.deepEqual(
+      { core, other, deck, stock },
+      { core: 0, other: 0, deck: 0, stock: 0 },
+    );
+    console.log("Clear construction routes", { grow, done, total });
+  }
+}

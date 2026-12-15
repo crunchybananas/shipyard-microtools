@@ -1,3 +1,4 @@
+import { duration, workZone } from "./staging.js";
 import { swingTicks } from "./gate.js";
 export const hz = 20;
 export const regrowTicks = 480;
@@ -50,7 +51,7 @@ export type Site = Plan & {
   output: number;
 };
 export const edge = (p: Plan) => p.kind === "wall" || p.kind === "gate";
-export const duration = 60;
+export { duration };
 export const strength = (h: Site) => (h.masonry ? 3 : 2);
 export const stoneTarget = 8;
 export const toll = { x: -16, z: -34 };
@@ -289,8 +290,14 @@ function approach(h: Site) {
 export const paved = 255;
 export const trackAt = (s: State, x: number, z: number) => s.tracks[key(x, z)];
 // A small integer-weight Dijkstra search. Buckets are FIFO within each
-// arrival tick so ties retain a stable direction order across browsers.
-function search(s: State, from: Point, goals: Point[], seen: Set<number>) {
+// accumulated cost so ties retain a stable direction order across browsers.
+function search(
+  s: State,
+  from: Point,
+  goals: Point[],
+  seen: Set<number>,
+  work?: Map<number, number>,
+) {
   const blocked = new Set<number>();
   for (const h of s.sites)
     if (complete(h) || h.repair) for (const k of footprint(h)) blocked.add(k);
@@ -325,7 +332,8 @@ function search(s: State, from: Point, goals: Point[], seen: Set<number>) {
           blocked.has(k)
         )
           continue;
-        const arrival = time + (s.tracks[k] === paved ? 3 : 5);
+        const arrival =
+          time + (s.tracks[k] === paved ? 3 : 5) + (work?.get(k) ?? 0);
         if ((cost.get(k) ?? Infinity) <= arrival) continue;
         cost.set(k, arrival);
         prev.set(k, p);
@@ -928,7 +936,7 @@ function command(s: State, c: Order) {
         const midway = !!(candidate.x % 5 || candidate.z % 5);
         const origin = midway ? candidate.path[0] : from;
         if (!origin) continue;
-        const path = route(s, origin, sides);
+        const path = crewRoute(s, origin, sides);
         if (!path) continue;
         const ticks = path.reduce(
           (n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5),
@@ -1015,13 +1023,37 @@ function settleGates(s: State) {
     }
   }
 }
+function delivery(s: State, w: Worker, h: Site) {
+  phase(w, "Delivering");
+  // A path chosen before the scaffolding arrived may now cross the deck.
+  // Reconsider it at the next whole cell, without interrupting a step.
+  for (const a of s.workers)
+    if (
+      a.path.some((p) => Math.abs(p.x - h.x) <= 3 && Math.abs(p.z - h.z) <= 3)
+    )
+      a.revision = -1;
+}
+export function crewRoute(s: State, from: Point, goals: Point[]) {
+  let work: Map<number, number> | undefined;
+  for (const w of s.workers) {
+    if (w.phase !== "Delivering" && w.phase !== "Building") continue;
+    const h = s.sites.find((h) => h.id === w.job);
+    if (!h) continue;
+    const weights = (work ??= new Map<number, number>());
+    workZone(h, w, (x, z, cost) => {
+      const k = key(x, z);
+      weights.set(k, Math.max(cost, weights.get(k) ?? 0));
+    });
+  }
+  return search(s, from, goals, new Set(), work);
+}
 function walk(s: State, w: Worker, goals: Point[]) {
   const p = position(w);
   if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
     if (goals.some((a) => same(a, p))) return true;
     if (w.revision !== s.revision || !w.path.length) {
       if (w.blocked && w.revision === s.revision) return false;
-      const result = route(s, p, goals);
+      const result = crewRoute(s, p, goals);
       w.path = result || [];
       w.blocked = !result;
       w.revision = s.revision;
@@ -1206,9 +1238,9 @@ function supplier(s: State, w: Worker, h: Site) {
       0,
     );
   function trip(goals: Point[], loading: number) {
-    const pickup = route(s, start, goals);
+    const pickup = crewRoute(s, start, goals);
     if (!pickup) return Infinity;
-    const delivery = route(s, pickup.at(-1) ?? start, approach(h));
+    const delivery = crewRoute(s, pickup.at(-1) ?? start, approach(h));
     return delivery ? travel(pickup) + loading + travel(delivery) : Infinity;
   }
   let best = trip([mill], s.sites[0].stock ? 6 : 20),
@@ -1309,7 +1341,7 @@ function grow(s: State) {
         reachable(s, h),
     );
     if (options.length < 2) return options[0];
-    const path = route(s, mill, options.flatMap(approach));
+    const path = crewRoute(s, mill, options.flatMap(approach));
     if (!path) return;
     const end = path.at(-1) ?? mill;
     return options.find((h) => approach(h).some((a) => same(a, end)));
@@ -1344,7 +1376,7 @@ function grow(s: State) {
     let shortest = Infinity,
       index = -1;
     for (const [i, w] of free.entries()) {
-      const walk = route(s, position(w), approach(field));
+      const walk = crewRoute(s, position(w), approach(field));
       if (!walk) continue;
       const ticks = walk.reduce(
         (n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5),
@@ -1544,7 +1576,7 @@ function update(s: State, w: Worker) {
       }
       break;
     case "Carrying stone":
-      if (walk(s, w, approach(h))) phase(w, "Delivering");
+      if (walk(s, w, approach(h))) delivery(s, w, h);
       break;
     case "To the croft":
       if (walk(s, w, approach(h))) phase(w, "Harvesting");
@@ -1683,7 +1715,7 @@ function update(s: State, w: Worker) {
       }
       break;
     case "Carrying timber":
-      if (walk(s, w, approach(h))) phase(w, "Delivering");
+      if (walk(s, w, approach(h))) delivery(s, w, h);
       break;
     case "Delivering":
       if (++w.time >= 12) {
