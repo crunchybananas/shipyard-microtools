@@ -30,6 +30,7 @@ import {
   nextSeed,
   initial,
   capacity,
+  residence,
   arrivalGrain,
   arrivalTicks,
   saleGrain,
@@ -567,6 +568,24 @@ function track(id: number) {
     pitch: 0.42,
   };
 }
+function visit(id: number) {
+  const w = s.workers.find((w) => w.id === id);
+  if (!w) return;
+  const h = residence(s, w);
+  if (!h) return;
+  if (roster.open) roster.close();
+  clear();
+  selected = h.id;
+  const yaw = -(((h.facing ?? Number(h.vertical)) * Math.PI) / 2) - 0.18;
+  target = {
+    x: h.x,
+    z: h.z,
+    yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+    dist: innerWidth < innerHeight ? 18 : 12,
+    pitch: 0.54,
+  };
+}
+$("visit").onclick = () => visit(follow);
 $("refocus").onclick = () => track(follow);
 $("next").onclick = () =>
   track(
@@ -646,6 +665,11 @@ function refreshRoster() {
       const name = document.createElement("div");
       name.textContent = w.name;
       name.append(document.createElement("span"));
+      const address = document.createElement("button");
+      address.className = "address";
+      address.onclick = () => visit(w.id);
+      address.setAttribute("aria-label", "Visit " + w.name + "'s home");
+      name.append(address);
       const select = document.createElement("select");
       select.setAttribute("aria-label", w.name + " priority");
       for (const priority of priorities)
@@ -672,6 +696,15 @@ function refreshRoster() {
       members.append(row);
     }
     row.querySelector("select")!.hidden = !manage;
+    const address = row.querySelector<HTMLButtonElement>(".address")!;
+    const home = residence(s, w);
+    const label = home
+      ? home.kind === "mill"
+        ? "Mill ›"
+        : designs[home.paint & 3] + " ›"
+      : "Needs a bed";
+    if (address.textContent !== label) address.textContent = label;
+    address.disabled = !home;
     const action = w.blocked
       ? "Waiting for access"
       : w.cargo && !w.job
@@ -747,6 +780,12 @@ function ui(now: number) {
     streets: !!h && !barrier && complete(h),
     cancel: !!street || !!mode || !!selected || !!follow,
     next: !!follow,
+    visit:
+      !!follow &&
+      !!residence(
+        s,
+        s.workers.find((w) => w.id === follow)!,
+      ),
     refocus: !!follow && !tracking,
     trace: mode === "wall" && !district,
     undo: !!street || !!trace || !!layout,
@@ -1028,9 +1067,26 @@ function ui(now: number) {
         : s.coins < quote.cost
           ? "Trade grain at the market to pave this route"
           : "Paved routes cut travel time by 40%";
-  if (h?.kind === "home" && complete(h) && now >= until)
-    $("status").textContent =
-      "Cottage · Complete · " + designs[h.paint & 3] + " · 2 beds";
+  $("hint").classList.toggle("residents", h?.kind === "home" && complete(h));
+  if (h?.kind === "home" && complete(h)) {
+    const residents = s.workers.filter((w) => w.home === h.id);
+    if (now >= until)
+      $("status").textContent =
+        "Cottage · Complete · " +
+        designs[h.paint & 3] +
+        " · " +
+        residents.length +
+        "/2 beds";
+    const household = residents.map((w) => w.name).join(" & ") || "Vacant";
+    $("hint").textContent =
+      household +
+      " · " +
+      (!quote
+        ? "No route to the mill"
+        : quote.cost
+          ? "Pave to shorten walks"
+          : "Paved road to the mill");
+  }
   if (h?.kind === "market" && complete(h) && quote) {
     const carrier = s.workers.find((w) => w.job === h.id);
     if (carrier?.blocked)
@@ -1131,7 +1187,15 @@ function ui(now: number) {
     $("status").textContent =
       w.name + " · " + (w.blocked ? "Waiting for access" : w.phase);
     $("hint").textContent = [
-      job ? labels[job.kind] : "",
+      job
+        ? labels[job.kind]
+        : !residence(s, w)
+          ? "Needs a bed"
+          : w.phase === "At home" || w.phase === "Going home"
+            ? w.id === 1
+              ? "Mill"
+              : designs[residence(s, w)!.paint & 3]
+            : "",
       cargo,
       w.blocked
         ? "Open a route"

@@ -42,7 +42,15 @@ function run(interval) {
   build("wall", -6, 9, false, 3);
   wait(950);
   assert.ok(s.sites.every(complete));
-  send("toggle", { id });
+  // A returning villager changes departure times for the next harvest.
+  // Keep protecting the worker on the threshold until both feet clear it.
+  for (let i = 0; i < 60; i++) {
+    const error = step(s, { type: "toggle", id, tick: s.tick });
+    if (!error) break;
+    assert.equal(error, "Wait for the crossing to clear");
+    assert.equal(dist(), 2);
+    if (s.tick % interval === 0) s = restore(JSON.stringify(s));
+  }
   assert.equal(dist(), undefined);
   build("home", 0, 12);
   wait(450);
@@ -424,6 +432,8 @@ import { bridgeOpen, toll } from "./build/sim.js";
   assert.ok(s.sites.every(complete));
   const [stranded, far, near] = s.workers;
   // An earlier crossing left the first worker inside the sealed district.
+  for (const w of s.workers)
+    Object.assign(w, { phase: "Idle", time: 0, path: [] });
   Object.assign(stranded, { x: 0, z: 70 });
   Object.assign(far, { x: -20, z: 0 });
   Object.assign(near, { x: 30, z: 10 });
@@ -712,7 +722,7 @@ import {
     plans: line({ kind: "home", x: 0, z: 6, vertical: false }, 1),
   });
   assert.equal(s.workers[0].source, 7);
-  wait(14);
+  for (let i = 0; i < 80 && !s.workers[0].timber; i++) wait(1);
   assert.equal(s.workers[0].timber, 1);
   order("toggle", { id: 3 });
   wait(140);
@@ -1715,6 +1725,7 @@ import { shaft } from "./build/picking.js";
     const town = restore(JSON.stringify(s));
     town.grain = arrivalGrain;
     town.workers.forEach((w, i) => {
+      Object.assign(w, { phase: "Idle", time: 0, path: [] });
       w.x = 5 * (i + 1);
       w.z = 5 * 2;
     });
@@ -1862,7 +1873,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   const { streetTown, pins } = await import("./street-town.mjs");
   const { streetPlan, paved } = await import("./build/sim.js");
   const s = streetTown();
-  const { revision, next } = s;
+  const { revision, next, coins } = s;
   const makeOrder = (pins) => ({
     type: "street",
     revision,
@@ -1880,7 +1891,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   assert.equal(step(s, makeOrder(pins)), "");
   assert.equal(step(t, { ...makeOrder(pins), tick: t.tick }), "");
   assert.deepEqual(s, t);
-  assert.equal(s.coins, 42);
+  assert.equal(s.coins, coins - q.cost);
   assert.equal(s.tracks[192], paved);
   assert.equal(streetPlan(s, pins).cost, 0);
   // Reusing a street pays only for the branch beyond its last stop.
@@ -2163,4 +2174,122 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     assert.equal(cast(0, 6.02), 3);
     assert.notEqual(cast(2.72, 5.92), 3);
   }
+}
+
+// Bed ownership survives closure, demolition, missed ticks and restoration.
+{
+  const { doorstep, residence, capacity } = await import("./build/sim.js");
+  const send = (s, type, extra = {}) =>
+    assert.equal(step(s, { type, tick: s.tick, ...extra }), "");
+  const copy = (s) => restore(JSON.stringify(s));
+  const wait = (s, n) => {
+    while (n--) step(s);
+  };
+  const old = initial();
+  for (const w of old.workers) delete w.home;
+  assert.deepEqual(copy(old), initial());
+  const wrong = initial();
+  wrong.workers[0].home = 2;
+  assert.throws(() => copy(wrong), /residence/);
+  for (let facing = 0; facing < 4; facing++) {
+    const s = initial(2991);
+    const homes = [
+      { kind: "home", x: 0, z: 6, vertical: false, facing },
+      { kind: "home", x: 12, z: 6, vertical: false, facing },
+    ];
+    send(s, "build", { plans: homes });
+    wait(s, 1050);
+    assert.equal(s.workers.length, 5);
+    assert.deepEqual(
+      s.workers.map((w) => residence(s, w).id),
+      [1, 2, 2, 3, 3],
+    );
+    assert.equal(capacity(s), 7);
+    assert.ok(s.workers.every((w) => w.phase === "At home"));
+    assert.equal(new Set(s.workers.map((w) => w.x + 64 * w.z)).size, 5);
+    for (const w of s.workers)
+      assert.deepEqual(doorstep(s, w), { x: w.x / 5, z: w.z / 5 });
+    send(s, "remove", { id: 2 });
+    assert.deepEqual(
+      s.workers.map((w) => residence(s, w).id),
+      [1, 4, 4, 3, 3],
+    );
+    const resumed = copy(s);
+    wait(resumed, 480);
+    wait(s, 480);
+    assert.deepEqual(s, resumed);
+    send(s, "remove", { id: 3 });
+    assert.deepEqual(
+      s.workers.map((w) => w.home),
+      [0, 4, 4, 0, 0],
+    );
+    send(s, "build", { plans: [homes[0]] });
+    wait(s, 750);
+    assert.deepEqual(
+      s.workers.map((w) => w.home),
+      [0, 4, 4, 5, 5],
+    );
+    assert.ok(s.workers.every((w) => w.phase === "At home"));
+  }
+  const court = initial();
+  const ring = enclosure(court, { x: 6, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 3 });
+  send(court, "build", ring);
+  wait(court, 800);
+  const gate = court.sites.find((h) => h.kind === "gate");
+  assert.ok(court.workers.every((w) => w.phase === "At home"));
+  send(court, "toggle", { id: gate.id });
+  assert.equal(capacity(court), 1);
+  assert.deepEqual(
+    court.workers.map((w) => w.home),
+    [0, 2, 2],
+  );
+  send(court, "build", {
+    plans: line({ kind: "wall", x: -12, z: 3, vertical: false }, 3),
+  });
+  assert.deepEqual(
+    court.workers.map((w) => !!w.job),
+    [true, false, false],
+  );
+  send(court, "toggle", { id: gate.id });
+  assert.ok(court.workers.every((w) => w.job));
+  wait(court, 1000);
+  assert.ok(court.sites.every(complete));
+  const midway = initial();
+  for (
+    let i = 0;
+    i < 300 &&
+    !midway.workers.every(
+      (w) => w.phase === "Going home" && (w.x % 5 || w.z % 5),
+    );
+    i++
+  )
+    step(midway);
+  assert.ok(
+    midway.workers.every(
+      (w) => w.phase === "Going home" && (w.x % 5 || w.z % 5),
+    ),
+  );
+  for (const interrupt of ["build", "remove"]) {
+    let s = copy(midway);
+    send(
+      s,
+      interrupt,
+      interrupt === "remove"
+        ? { id: 2 }
+        : { plans: line({ kind: "wall", x: -6, z: 9, vertical: false }, 3) },
+    );
+    const reference = copy(s);
+    for (let i = 0; i < 500; i++) {
+      s = copy(s);
+      step(s);
+      step(reference);
+      if (i === 6 && interrupt === "build")
+        assert.ok(s.workers.every((w) => w.job));
+    }
+    assert.deepEqual(s, reference);
+    assert.ok(s.sites.every(complete));
+  }
+  console.log(
+    "Households kept through relocation, four orientations, gate closure and 1,000 interrupted journey restores passed",
+  );
 }

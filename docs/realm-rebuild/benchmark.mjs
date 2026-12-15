@@ -66,10 +66,16 @@ async function measureTown({ night, streets }) {
   build(plans.map(([kind, x, z]) => ({ kind, x, z, vertical: false })));
   advance(10000);
   build(enclosure(town, { x: -18, z: -6 }, { x: 18, z: 12 }).plans);
-  advance(104);
-  result.activeBuilders = town.workers.filter(
-    (w) => w.phase === "Building",
-  ).length;
+  // Workers may start at different cottages. Sample actual concurrent
+  // construction rather than a fixed delay after the job order.
+  for (let ticks = 0; ticks < 600; ticks++) {
+    advance(1);
+    result.activeBuilders = town.workers.filter(
+      (w) => w.phase === "Building",
+    ).length;
+    if (result.activeBuilders >= 3) break;
+  }
+  if (result.activeBuilders < 3) throw Error("No parallel builds in progress");
   show();
   await measure("construction", 120);
   advance(2000);

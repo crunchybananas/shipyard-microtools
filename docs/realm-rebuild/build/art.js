@@ -7,7 +7,7 @@ import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { lamps, localTick } from "./lighting.js";
 import { terrainMesh, height, deck, channel } from "./terrain.js";
 import { Mesh, PlantMesh, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { toll, edge, reachable, ripenTicks, complete, duration, } from "./sim.js";
+import { toll, edge, reachable, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -1514,8 +1514,23 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 : w.phase === "Gathering timber"
                     ? { x: -6, z: -6 }
                     : s.sites.find((h) => h.id === (w.source || w.job)));
+        // At the doorstep, housemates face one another and alternate gestures.
+        // A lone resident looks out towards the road. No change to simulation time.
+        const home = w.phase === "At home" ? residence(s, w) : undefined;
+        const mate = home && w.home
+            ? s.workers.find((a) => a !== w && a.home === w.home && a.phase === "At home")
+            : undefined;
+        const first = mate && w.id < mate.id;
+        const beat = t * 0.69 + (home?.id ?? 0) * 1.41 + (first ? Math.PI : 0);
+        const speaking = mate ? Math.max(0, Math.sin(beat)) ** 2 : 0;
+        const restAngle = home
+            ? ((home.facing ?? Number(home.vertical)) * Math.PI) / 2 +
+                (mate ? (first ? -1.12 : 1.12) : 0.22) +
+                0.081 * Math.sin(beat * 1.27)
+            : undefined;
         const last = faces.get(w.id) ?? 0;
-        const target = sawyer(s, w, subtick)?.angle ??
+        const target = restAngle ??
+            sawyer(s, w, subtick)?.angle ??
             reap?.angle ??
             (goal
                 ? Math.atan2((w.path.length ? w.x / 5 : x) - goal.x, goal.z - (w.path.length ? w.z / 5 : z))
@@ -1560,7 +1575,10 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 limit: 500,
             });
         }
-        part("person" + (w.id - 1), 0, 0, 0);
+        const lean = home
+            ? 0.014 * Math.sin(t * 2.01 + w.id) + speaking * 0.028 * Math.cos(t * 5.2)
+            : 0;
+        part("person" + (w.id - 1), 0, 0.648, lean);
         const stroke = Math.sin((s.tick + subtick) * 0.47);
         const handoff = w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
         const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
@@ -1573,9 +1591,18 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             const leg = i === 1 ? pose.right : pose.left;
             part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
             const active = (work || reap) && i === 1;
-            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, push ? -0.79 - 0.64 * reach : active ? sa : leg.z * 1.32 + 0.08, 0.786, push ? -0.76 - 0.19 * reach : active ? ea : -0.32 - 0.11 * gait.pace);
+            const gesture = speaking * (i === 1 ? 1 : 0.23) * (0.89 + 0.11 * Math.cos(beat * 9));
+            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, push
+                ? -0.79 - 0.64 * reach
+                : active
+                    ? sa
+                    : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean, 0.786, push
+                ? -0.76 - 0.19 * reach
+                : active
+                    ? ea
+                    : -0.32 - 0.11 * gait.pace - gesture * 0.85);
         }
-        if (lit) {
+        if (lit && !home) {
             const [u, v, k] = at(-0.263, 0.53, 0.178);
             beam(at(-0.195, 0.715, 0.123), [u, v + 0.13, k], 0.024, dark);
             cone(u, v, k, 0.069, 0.14, 0x1ffca75, 6, 0.079);

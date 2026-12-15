@@ -73,7 +73,17 @@ With the local server running, `node projects.mjs --shot` checks 22 projects on 
 
 ## Settlement economy
 
-Three workers start by the mill. Each cottage accommodates two people in addition to one permanent resident. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
+Three workers start by the mill. The mill houses one permanent resident and each cottage accommodates two more. Wheat ripens ten simulation seconds after planting or harvest. A free worker harvests the field and carries three grain back to the mill. If housing and four grain are available, one new worker moves in, up to ten. Couriers collect two grain at the mill and earn three crowns when they deliver it to a market. Removing the market during delivery sends its grain back to the mill. Construction takes priority over new trade trips. Only buildings reachable from the mill contribute to growth and trade. The mill always supplies basic timber. Workers can share a path cell. The mill remains fixed.
+
+### Households
+
+[Villagers on a phone](households.jpg) · [Back at the cottage](doorstep.jpg)
+
+Tap the worker count, then the address under a name to visit that home. **Follow** watches the worker instead. While following, **Home** goes to the same address. Select a cottage to see both residents and bed occupancy. Brynne lives at the mill. Ivor and Petra share the first cottage. New arrivals take empty beds in connected cottages.
+
+After six to eight quiet seconds villagers start home. They use real paths, wear trails and stop at their own doorway. Housemates turn towards one another and chat. A work order takes precedence as soon as they reach the next whole metre. Gate closure can delay that walk or isolate someone already home. Addresses survive disconnection. Removing a cottage frees its residents to take other available beds. Those without one still work and the roster reports **Needs a bed**. Older version 2 saves allocate beds on their first load.
+
+Run `node households.mjs --shot` to follow a new arrival, save on the walk, reload and visit cottages, then remove one and check both households. The Chrome test covers mouse and emulated touch in four viewport sizes. `npm test` checks all four orientations, re-housing, closed gates and interrupted walks.
 
 ### Grain at the mill
 

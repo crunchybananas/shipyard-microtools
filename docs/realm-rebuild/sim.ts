@@ -73,6 +73,7 @@ function worker(id: number, x: number, z: number) {
     x: x * 5,
     z: z * 5,
     job: 0,
+    home: id === 2 || id === 3 ? 2 : 0,
     cargo: 0,
     source: 0,
     timber: 0,
@@ -550,6 +551,12 @@ function command(s: State, c: Order) {
         w.job = 0;
         phase(w, "Returning");
       }
+    if (h.kind === "home")
+      for (const w of s.workers)
+        if (w.home === h.id) {
+          w.home = 0;
+          if (heading(w)) phase(w, "Returning");
+        }
     s.sites.splice(s.sites.indexOf(h), 1);
     s.revision++;
     return "";
@@ -599,7 +606,7 @@ function command(s: State, c: Order) {
           !w.stone &&
           !w.timber &&
           !w.payment &&
-          w.phase === "Idle",
+          available(w),
       );
       if (!free.length) return "All workers busy";
       const sides = approach(h);
@@ -609,11 +616,19 @@ function command(s: State, c: Order) {
       let w: Worker | undefined,
         best = Infinity;
       for (const candidate of free) {
-        const path = route(s, position(candidate), sides);
+        const from = position(candidate);
+        const midway = !!(candidate.x % 5 || candidate.z % 5);
+        const origin = midway ? candidate.path[0] : from;
+        if (!origin) continue;
+        const path = route(s, origin, sides);
         if (!path) continue;
         const ticks = path.reduce(
           (n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5),
-          0,
+          Math.ceil(
+            Math.round(
+              5 * (Math.abs(from.x - origin.x) + Math.abs(from.z - origin.z)),
+            ) / (s.tracks[key(origin.x, origin.z)] === paved ? 2 : 1),
+          ),
         );
         if (ticks < best) {
           w = candidate;
@@ -622,8 +637,10 @@ function command(s: State, c: Order) {
         if (!best) break;
       }
       if (!w) return "No passage · no idle worker can reach this section";
+      const finish = w.x % 5 || w.z % 5 ? w.path[0] : undefined;
       w.job = h.id;
       phase(w, "Approaching");
+      if (finish) w.path.push(finish);
       break;
     }
   }
@@ -669,6 +686,67 @@ export function capacity(s: State) {
     (h) => h.kind === "home" && complete(h) && reachable(s, h),
   ).length;
   return Math.min(guild(s) ? names.length : 10, 1 + 2 * homes);
+}
+// Home addresses are stable site IDs. Closing a gate cuts the journey,
+// not the family's claim on a bed. Refill vacancies in crew order.
+export function residence(s: State, w: Worker) {
+  return s.sites.find((h) => h.id === (w.id === 1 ? s.sites[0].id : w.home));
+}
+function house(s: State) {
+  const homes = s.sites.filter(
+    (h) => h.kind === "home" && complete(h) && reachable(s, h),
+  );
+  for (const w of s.workers) {
+    if (w.id === 1 || w.home) continue;
+    const h = homes.find(
+      (h) => s.workers.filter((a) => a.home === h.id).length < 2,
+    );
+    if (!h) break;
+    w.home = h.id;
+    for (const mate of s.workers)
+      if (mate.home === h.id && mate !== w && heading(mate)) {
+        if (
+          mate.phase === "At home" &&
+          !same(doorstep(s, mate)!, position(mate))
+        )
+          phase(mate, "Idle");
+        else mate.revision = -1;
+      }
+  }
+}
+export function doorstep(s: State, w: Worker) {
+  const h = residence(s, w);
+  if (!h) return;
+  if (h.kind === "mill") return { x: mill.x + 1, z: mill.z };
+  const side = s.workers.find((a) => a.home === h.id) === w ? -1 : 1;
+  const [u, v] = [
+    [side, 2],
+    [-2, side],
+    [-side, -2],
+    [2, -side],
+  ][h.facing ?? Number(h.vertical)];
+  return { x: h.x + u, z: h.z + v };
+}
+function heading(w: Worker) {
+  return w.phase === "Going home" || w.phase === "At home";
+}
+function available(w: Worker) {
+  return w.phase === "Idle" || heading(w);
+}
+function homeward(s: State, w: Worker) {
+  if (w.phase === "At home") return;
+  if (w.phase === "Idle") {
+    if (w.time < 120 + (w.id % 5) * 7) {
+      w.time++;
+      return;
+    }
+    const h = residence(s, w);
+    if (!h || !reachable(s, h)) return;
+    phase(w, "Going home");
+  }
+  const goal = doorstep(s, w);
+  if (!goal || !connected(s, goal)) phase(w, "Idle");
+  else if (walk(s, w, [goal])) phase(w, "At home");
 }
 function claimed(s: State, h: Site) {
   return s.workers.some((a) => a.job === h.id);
@@ -793,7 +871,7 @@ function dispatch(s: State) {
   for (const w of s.workers) {
     if (
       w.priority === "General" ||
-      w.phase !== "Idle" ||
+      !available(w) ||
       w.job ||
       w.cargo ||
       w.stone ||
@@ -910,9 +988,18 @@ function update(s: State, w: Worker) {
       }
       return;
     }
-    if (!connected(s, position(w))) return;
+    // Finish the current fractional metre before rerouting. An ordinary
+    // walk never leaves a worker between cells without a path.
+    if (w.phase === "Going home" && (w.x % 5 || w.z % 5)) {
+      walk(s, w, [w.path[0]]);
+      return;
+    }
+    if (!connected(s, position(w))) {
+      if (w.phase === "Going home") phase(w, "Idle");
+      return;
+    }
     const next = project(s) ?? service(s);
-    if (!next) return;
+    if (!next) return homeward(s, w);
     take(s, w, next);
   }
   const h = s.sites.find((h) => h.id === w.job)!;
@@ -1089,7 +1176,8 @@ function update(s: State, w: Worker) {
             !a.payment &&
             !a.stone &&
             !a.timber &&
-            a.phase === "Idle" &&
+            available(a) &&
+            !(a.x % 5 || a.z % 5) &&
             footprint({ ...h, hp: 2 }).has(key(a.x / 5, a.z / 5))
           ) {
             a.job = h.id;
@@ -1140,15 +1228,18 @@ function update(s: State, w: Worker) {
   }
 }
 export function step(s: State, c?: Order) {
+  const revision = s.revision;
   const error = c ? command(s, c) : "";
   s.tick++;
   dispatch(s);
   admitCourier(s);
   for (const w of s.workers) update(s, w);
+  if (revision !== s.revision) house(s);
   if (s.tick % arrivalTicks === 0) {
     if (s.grain >= arrivalGrain && s.workers.length < capacity(s)) {
       s.grain -= arrivalGrain;
       s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
+      house(s);
     }
   }
   return error;
@@ -1274,6 +1365,37 @@ export function restore(raw: string): State {
     )
       throw Error("Invalid timber trip");
   }
+  let migrate = false;
+  for (const w of s.workers) {
+    if (w.home === undefined) {
+      w.home = 0;
+      migrate = true;
+    }
+    if (
+      !Number.isSafeInteger(w.home) ||
+      w.home < 0 ||
+      (w.home &&
+        (w.id === 1 ||
+          !s.sites.some(
+            (h) => h.id === w.home && h.kind === "home" && complete(h),
+          ) ||
+          s.workers.filter((a) => a.home === w.home).length > 2))
+    )
+      throw Error("Invalid residence");
+    if (
+      heading(w) &&
+      (w.job ||
+        w.timber ||
+        w.cargo ||
+        w.payment ||
+        w.stone ||
+        !residence(s, w) ||
+        (w.phase === "At home" && !same(doorstep(s, w)!, position(w))) ||
+        ((w.x % 5 || w.z % 5) && !w.path.length))
+    )
+      throw Error("Invalid home trip");
+  }
+  if (migrate) house(s);
   return s;
 }
 export class LocalTransport {

@@ -598,7 +598,9 @@ function updateLights(state, moving, people) {
     // Merge by maximum, so several carriers sharing a path cannot overexpose it.
     if (moving) {
         mobile.set(radiance);
-        for (const w of people) {
+        for (const [index, w] of people.entries()) {
+            if (state.workers[index]?.phase === "At home")
+                continue;
             const u = (w.x + 40) * 4 - 0.5, v = (w.z + 40) * 4 - 0.5;
             for (let a = Math.floor(u - 6); a <= u + 6; a++)
                 for (let b = Math.floor(v - 6); b <= v + 6; b++) {
