@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+const flight = process.argv.includes("--flight");
 const film = process.argv.includes("--film");
 const b = await chromium.launch({
   channel: "chrome",
@@ -97,63 +98,115 @@ try {
   await p.goto("http://127.0.0.1:8743/realm-rebuild/");
   await status("Choose a building");
   assert.equal(await p.evaluate(() => !!window.mix), false);
+  let town;
+  if (flight) {
+    const { avenueTown } = await import("./avenue-town.mjs");
+    const { step } = await import("./build/sim.js");
+    town = avenueTown(true);
+    for (let i = 0; i < 174; i++) step(town);
+    await p.evaluate(
+      (raw) => (localStorage["oakmoot.v2"] = raw),
+      JSON.stringify(town),
+    );
+    await hit("load");
+    await hit("light");
+    await glide(
+      { x: -4.185, z: 13.815, yaw: 0.89, dist: 3.5, pitch: 0.215 },
+      0.04,
+    );
+  }
   await hit("sound");
   await p.getByText("Sound on").waitFor();
   await checkMusic(true);
   await wait(640);
   assert.ok((await level()) > 0.001);
-  await glide({ x: -5, z: -4, dist: 16, pitch: 0.17, yaw: -0.24 }, 1.94);
-  await wait(550);
-  await hit("speed");
-  await hit("map");
-  for (const [kind, x, z] of [
-    ["gate", 0, 3],
-    ["wall", -6, 3],
-    ["wall", 6, 3],
-  ]) {
-    await hit(kind);
-    await tap(x, z);
-    await hit("place");
+  let ambient;
+  if (flight) {
+    await hit("music");
+    ambient = await level();
+    const shot = async (name) => {
+      if (process.argv.includes("--shot"))
+        await p.screenshot({ path: name + ".jpg", quality: 94 });
+    };
+    await shot("roost");
+    await glide({ x: -6, z: 12, dist: 8.4, yaw: 0.82, pitch: 0.315 }, 2.5);
+    await wait(650);
+    await shot("flight");
+    await glide({ x: -6, z: 12, dist: 17, yaw: 0.52, pitch: 0.48 }, 2.1);
+    await glide({ x: -6, z: 10, dist: 29, yaw: -0.23, pitch: 0.81 }, 3.85);
+    await glide({ x: -6, z: 12, dist: 7.8, yaw: -0.92, pitch: 0.32 }, 4.68);
+    await wait(1280);
+    await hit("save");
+    const end = await p.evaluate(() => JSON.parse(localStorage["oakmoot.v2"]));
+    const { step } = await import("./build/sim.js");
+    let harvest = false,
+      loaded = false;
+    while (town.tick < end.tick) {
+      step(town);
+      const w = town.workers.find((w) => w.job === 3);
+      if (w?.phase === "Harvesting") harvest = true;
+      if (harvest && w?.cargo === 6) loaded = true;
+    }
+    assert.ok(harvest && loaded);
+    assert.deepEqual(town, end);
+  } else {
+    await glide({ x: -5, z: -4, dist: 16, pitch: 0.17, yaw: -0.24 }, 1.94);
+    await wait(550);
+    await hit("speed");
+    await hit("map");
+    for (const [kind, x, z] of [
+      ["gate", 0, 3],
+      ["wall", -6, 3],
+      ["wall", 6, 3],
+    ]) {
+      await hit(kind);
+      await tap(x, z);
+      await hit("place");
+    }
+    await glide({ x: 0, z: 2.6, dist: 16, pitch: 0.46, yaw: 0.45 }, 1.6);
+    await status("Choose a building");
+    await wait(510);
+    await tap(0, 3);
+    await hit("toggle");
+    await status("Closed");
+    await wait(930);
+    await hit("weather");
+    await status("Damaged");
+    await wait(1250);
+    await hit("weather");
+    await status("Breached");
+    await wait(1350);
+    await hit("save");
+    const before = await p.evaluate(() =>
+      JSON.parse(localStorage["oakmoot.v2"]),
+    );
+    assert.equal(before.sites[2].hp, 0);
+    await hit("repair");
+    await hit("cancel");
+    await glide({ x: 0, z: 3, dist: 12, pitch: 0.245, yaw: -0.38 }, 2.7);
+    await status("Choose a building");
+    await wait(1650);
+    await hit("save");
+    const after = await p.evaluate(() =>
+      JSON.parse(localStorage["oakmoot.v2"]),
+    );
+    assert.equal(after.sites[2].hp, 2);
+    assert.equal(after.sites[2].open, false);
+    await hit("vista");
+    await wait(1600);
+    await p.mouse.move(645, 315);
+    await p.mouse.wheel(0, 1);
+    await wait(120);
+    await glide({ x: -19, z: -19, yaw: -1.2, dist: 13, pitch: 0.22 }, 2.8);
+    await hit("music");
+    await checkMusic(false);
+    await wait(900);
+    ambient = await level();
+    assert.ok(ambient > 0.002);
+    await hit("light");
+    await hit("light");
+    await wait(2500);
   }
-  await glide({ x: 0, z: 2.6, dist: 16, pitch: 0.46, yaw: 0.45 }, 1.6);
-  await status("Choose a building");
-  await wait(510);
-  await tap(0, 3);
-  await hit("toggle");
-  await status("Closed");
-  await wait(930);
-  await hit("weather");
-  await status("Damaged");
-  await wait(1250);
-  await hit("weather");
-  await status("Breached");
-  await wait(1350);
-  await hit("save");
-  const before = await p.evaluate(() => JSON.parse(localStorage["oakmoot.v2"]));
-  assert.equal(before.sites[2].hp, 0);
-  await hit("repair");
-  await hit("cancel");
-  await glide({ x: 0, z: 3, dist: 12, pitch: 0.245, yaw: -0.38 }, 2.7);
-  await status("Choose a building");
-  await wait(1650);
-  await hit("save");
-  const after = await p.evaluate(() => JSON.parse(localStorage["oakmoot.v2"]));
-  assert.equal(after.sites[2].hp, 2);
-  assert.equal(after.sites[2].open, false);
-  await hit("vista");
-  await wait(1600);
-  await p.mouse.move(645, 315);
-  await p.mouse.wheel(0, 1);
-  await wait(120);
-  await glide({ x: -19, z: -19, yaw: -1.2, dist: 13, pitch: 0.22 }, 2.8);
-  await hit("music");
-  await checkMusic(false);
-  await wait(900);
-  const ambient = await level();
-  assert.ok(ambient > 0.002);
-  await hit("light");
-  await hit("light");
-  await wait(2500);
   const result = await p.evaluate(async (film) => {
     const { recorder, c, parts, mimeType } = window.mix;
     await new Promise((resolve) => {
@@ -202,70 +255,79 @@ try {
       result.stereo > 0.001,
   );
   assert.equal(result.channels, 2);
-  await hit("sound");
-  await p.getByText("Sound off").waitFor();
-  assert.equal(await p.evaluate(() => window.mix.c.state), "suspended");
-  await hit("sound");
-  await p.getByText("Sound on").waitFor();
-  await checkMusic(false);
-  await hit("music");
-  await checkMusic(true);
-  await hit("sound");
-  await p.getByText("Sound off").waitFor();
-  // Stress the two bars near their CSS breakpoints with late-game totals.
-  await p.evaluate(async () => {
-    const { initial } = await import("./build/sim.js");
-    const s = initial();
-    s.workers = Array.from({ length: 16 }, (_, i) => ({
-      ...s.workers[0],
-      id: i + 1,
-    }));
-    s.grain = 120;
-    s.coins = 326;
-    s.stone = 8;
-    localStorage["oakmoot.v2"] = JSON.stringify(s);
-    document.getElementById("load").click();
-  });
-  await hit("sound");
-  await checkMusic(true);
-  for (const [width, height] of [
-    [320, 568],
-    [540, 320],
-    [568, 320],
-    [601, 660],
-    [660, 360],
-    [801, 610],
-    [941, 680],
-    [1280, 720],
-  ]) {
-    await p.setViewportSize({ width, height });
-    await wait(150);
-    assert.ok(
-      await p.evaluate(() => {
-        const rect = (id) => document.querySelector(id).getBoundingClientRect();
-        const a = rect("header"),
-          b = rect("nav");
-        return (
-          a.right <= innerWidth &&
-          b.right <= innerWidth &&
-          b.left >= 0 &&
-          (a.right <= b.left || a.bottom <= b.top) &&
-          ["#music", "#sound", "#light", "#save"].every((id) => {
-            const r = rect(id);
-            return (
-              document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-                ?.id === id.slice(1)
-            );
-          })
-        );
-      }),
-      "Overlapping controls at " + width + "x" + height,
-    );
+  if (!flight) {
+    await hit("sound");
+    await p.getByText("Sound off").waitFor();
+    assert.equal(await p.evaluate(() => window.mix.c.state), "suspended");
+    await hit("sound");
+    await p.getByText("Sound on").waitFor();
+    await checkMusic(false);
+    await hit("music");
+    await checkMusic(true);
+    await hit("sound");
+    await p.getByText("Sound off").waitFor();
+    // Stress the two bars near their CSS breakpoints with late-game totals.
+    await p.evaluate(async () => {
+      const { initial } = await import("./build/sim.js");
+      const s = initial();
+      s.workers = Array.from({ length: 16 }, (_, i) => ({
+        ...s.workers[0],
+        id: i + 1,
+      }));
+      s.grain = 120;
+      s.coins = 326;
+      s.stone = 8;
+      localStorage["oakmoot.v2"] = JSON.stringify(s);
+      document.getElementById("load").click();
+    });
+    await hit("sound");
+    await checkMusic(true);
+    for (const [width, height] of [
+      [320, 568],
+      [540, 320],
+      [568, 320],
+      [601, 660],
+      [660, 360],
+      [801, 610],
+      [941, 680],
+      [1280, 720],
+    ]) {
+      await p.setViewportSize({ width, height });
+      await wait(150);
+      assert.ok(
+        await p.evaluate(() => {
+          const rect = (id) =>
+            document.querySelector(id).getBoundingClientRect();
+          const a = rect("header"),
+            b = rect("nav");
+          return (
+            a.right <= innerWidth &&
+            b.right <= innerWidth &&
+            b.left >= 0 &&
+            (a.right <= b.left || a.bottom <= b.top) &&
+            ["#music", "#sound", "#light", "#save"].every((id) => {
+              const r = rect(id);
+              return (
+                document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+                  ?.id === id.slice(1)
+              );
+            })
+          );
+        }),
+        "Overlapping controls at " + width + "x" + height,
+      );
+    }
   }
   assert.deepEqual(errors, []);
-  if (film) await writeFile("vale.webm", Buffer.concat(pieces));
+  if (film)
+    await writeFile(
+      flight ? "flight.webm" : "vale.webm",
+      Buffer.concat(pieces),
+    );
   console.log(
-    "Stereo audio, gate build and repair, ambience, score and suspend/resume passed",
+    flight
+      ? "Stereo flight, harvest, loaded cart and replay passed"
+      : "Stereo audio, gate build and repair, ambience, score and suspend/resume passed",
   );
 } finally {
   await b.close();

@@ -1833,6 +1833,7 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "wind",
     "water",
     "sails",
+    "wings",
     "bird",
     "cricket",
     "lute",
@@ -5549,5 +5550,69 @@ await import("./sightlines.mjs");
   assert.deepEqual(replay, s);
   console.log(
     "Newly free mill bay, old route recovery, single credit and 500 consecutive saves passed",
+  );
+}
+
+{
+  const { pigeon, roostAt } = await import("./build/birds.js");
+  const { avenueTown } = await import("./avenue-town.mjs");
+  const s = avenueTown(true);
+  const sounds = new TownSounds();
+  const field = s.sites[2];
+  assert.ok(roostAt(0) && !roostAt(1) && roostAt(3));
+  const flight = (town, f = 0) => {
+    const h = town.sites[2];
+    const w = town.workers.find(
+      (w) => w.job === h.id && w.phase === "Harvesting",
+    );
+    return [0, 1].map((i) => pigeon(h, town.tick, w, f, i));
+  };
+  const active = (b) => b.wing !== undefined;
+  let previous,
+    launches = 0,
+    landings = 0,
+    maximum = 0,
+    cues = 0;
+  for (let i = 0; i < 494; i++) {
+    const alerts = sounds
+      .read(s)
+      .filter((e) => e.cue === "wings" && e.x === field.x && e.z === field.z);
+    cues += alerts.length;
+    assert.equal(sounds.read(s).length, 0);
+    if (i % 9 === 0) {
+      const saved = restore(JSON.stringify(s));
+      assert.deepEqual(flight(s, 0.4), flight(saved, 0.4));
+      assert.deepEqual(new TownSounds().read(saved), []);
+    }
+    for (let n = 0; n < 5; n++) {
+      const pair = flight(s, n / 5);
+      for (const [j, b] of pair.entries()) {
+        const a = previous?.[j];
+        if (a) {
+          if (!active(a) && active(b)) launches++;
+          if (active(a) && !active(b)) landings++;
+          const speed = 100 * Math.hypot(a.x - b.x, a.z - b.z, a.lift - b.lift);
+          assert.ok(speed < 13);
+          maximum = Math.max(speed, maximum);
+        }
+        const dx = Math.abs(b.x - field.x),
+          dz = Math.abs(b.z - field.z);
+        if (!active(b)) {
+          assert.ok(Math.abs(dx - 1.815) < 0.01 && Math.abs(dz - 1.815) < 0.01);
+          assert.equal(b.lift, 0.798);
+        }
+        if (b.lift < 8.8) assert.ok(Math.max(dx, dz) < 2.4);
+        assert.ok(Number.isFinite(b.angle + b.swing + (b.wing ?? 0)));
+      }
+      previous = pair;
+    }
+    step(s);
+  }
+  assert.equal(cues, 1);
+  assert.equal(launches, 2);
+  assert.equal(landings, 4);
+  console.log(
+    "Two fence launches, four landings, one takeoff sound, restored wing beats, peak metres per second",
+    maximum,
   );
 }

@@ -1,3 +1,4 @@
+import { roostAt } from "./birds.js";
 import { strike } from "./clocktower.js";
 import { complete } from "./sim.js";
 import { daylight } from "./lighting.js";
@@ -33,15 +34,24 @@ export class TownSounds {
             return [];
         if (fresh)
             this.marks.clear();
+        const previous = this.tick;
         const chime = !fresh && strike(this.tick, s.tick);
         this.world = s;
         this.tick = s.tick;
         const events = [];
+        let index = 0;
         for (const h of s.sites) {
+            const roost = h.kind === "farm" && roostAt(index++);
             const prev = this.marks.get(h.id);
             const { x, z, hp, work, open, output } = h;
             let cue;
             if (prev) {
+                if (roost &&
+                    s.workers.some((w) => w.job === h.id &&
+                        w.phase === "Harvesting" &&
+                        w.time >= 1 &&
+                        w.time - 1 < s.tick - previous))
+                    events.push({ cue: "wings", x, z });
                 if (chime && h.kind === "hall" && complete(h) && prev.work === work)
                     cue = "bell";
                 else if (hp < prev.hp)
@@ -105,6 +115,7 @@ const durations = {
     storm: 1.42,
     collapse: 2.56,
     harvest: 0.5,
+    wings: 1.1,
     pick: 0.84,
 };
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -142,6 +153,25 @@ export function synth(voice, seed = 9837) {
                         (0.31 * Math.sin(phase) + 0.105 * Math.sin(phase * 2) + mid * 0.22) *
                             Math.exp(-(((t - 0.51) * 7) ** 2));
                 break;
+            case "wings": {
+                // Two slightly offset bursts of feather rustle and lower air pressure.
+                for (const [delay, pace] of [
+                    [0, 5.6],
+                    [0.15, 5.77],
+                ]) {
+                    const u = t - delay;
+                    if (u < 0)
+                        continue;
+                    const beat = u * pace;
+                    const pulse = Math.sin(Math.PI * (beat % 1)) ** 5;
+                    const pressure = Math.sin(tau * beat);
+                    v +=
+                        (0.48 * (soft - mid) + 0.75 * mid + 1.45 * deep * pressure) *
+                            pulse *
+                            Math.exp(-u * 1.64);
+                }
+                break;
+            }
             case "bird": {
                 const note = t < 0.31 ? t : t < 0.54 ? t - 0.31 : t - 0.54;
                 const span = t < 0.31 ? 0.215 : t < 0.54 ? 0.176 : 0.241;
@@ -302,6 +332,7 @@ const limit = {
     storm: 0.15,
     collapse: 0.19,
     harvest: 0.18,
+    wings: 1.1,
 };
 const levels = {
     bell: 0.272,
@@ -313,6 +344,7 @@ const levels = {
     storm: 0.31,
     collapse: 0.43,
     harvest: 0.135,
+    wings: 0.245,
 };
 export class Soundscape {
     context;
@@ -437,7 +469,13 @@ export class Soundscape {
             const { cue } = event;
             if ((this.next.get(cue) ?? 0) > now)
                 continue;
-            const { gain, pan } = spatial(cam, event, cue === "bell" ? 34 : cue === "collapse" || cue === "storm" ? 26 : 16);
+            const { gain, pan } = spatial(cam, event, cue === "wings"
+                ? 6
+                : cue === "bell"
+                    ? 34
+                    : cue === "collapse" || cue === "storm"
+                        ? 26
+                        : 16);
             this.play(cue, gain * levels[cue], pan, cue === "bell" ? 1 : 1 + 0.067 * Math.sin(event.x + event.z + now * 5));
             if (cue === "trade")
                 this.play(cue, gain * 0.094, pan, 1.332, 0.096);

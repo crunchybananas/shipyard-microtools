@@ -76,6 +76,7 @@ def output_mesh(name,count):
   temp.unlink(missing_ok=True)
 
 def bake(name,bevel=.022):
+ if "--dove-only" in sys.argv and not name.startswith("dove"):return
  if '--belfry-only' in sys.argv and name not in ('belfry','gatebell'):return
  if '--canvas-only' in sys.argv and name not in ('market1','market2','market3'):return
  if '--hoist-only' in sys.argv and name!='millhoist':return
@@ -109,7 +110,7 @@ def bake(name,bevel=.022):
    c=palette[tri.material_index];n=tri.normal
    for i in tri.vertices:
     v=m.vertices[i].co
-    if name.startswith(('person','face','factor')):
+    if name.startswith(('person','face','factor','dove')):
      smooth=m.vertices[i].normal
      n=(smooth*.68+tri.normal*.32).normalized() if tri.normal.dot(smooth)>.52 else tri.normal
     out.write(struct.pack('<hhhbbbBBB',*(round(a*2048) for a in v),*(round(a*127) for a in n),c>>16,c>>8&255,c&255))
@@ -1578,4 +1579,8 @@ if full or "--cart-only" in sys.argv:
 
 if full or "--hoist-only" in sys.argv:
     path=root/"hoist.py"
+    exec(compile(path.read_text(),str(path),"exec"))
+
+if full or "--dove-only" in sys.argv:
+    path=root/"dove.py"
     exec(compile(path.read_text(),str(path),"exec"))

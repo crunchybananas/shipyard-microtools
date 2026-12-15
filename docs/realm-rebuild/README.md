@@ -99,6 +99,14 @@ Choose **Sound off** to enable audio. The note button toggles the music independ
 
 The original sixteen-bar theme alternates plucked strings and a flute melody with quiet stretches. The mixer synthesizes all instruments and effects locally using Web Audio. It follows the settlement clock for day and night, but keeps music and wind at normal speed. Repeated strikes are limited when several crews work at 6×. Loading a snapshot resets the event history, so earlier repairs and trades stay silent.
 
+### Flight over the crofts
+
+[Harvest with stereo sound](flight.webm) · [On the fence](roost.jpg) · [Taking flight](flight.jpg)
+
+The first croft and every third one after it host a pair of wood pigeons. Watch the posts at opposite corners when the grain is ripe. As the harvester walks in, the birds leave a few ticks apart, circle above the roofs, then settle again before the next harvest. A short burst of feather noise follows the field's position. Their motion comes from the saved harvesting and growth timers. The birds are visual and don't affect grain yield or block the workers. Their arcs are authored around the plot and do not simulate collisions with individual workers or other birds.
+
+Rebuild the folded body, flying body and separate feathered wings with `blender -b --python-exit-code 1 -t 4 -P models/craft.py -- --dove-only`. Run `node sound.mjs --flight --shot --film` for a 1280 × 720 capture from Chrome. The script loads a town, moves the camera through a harvest, records the WebGL canvas with game audio, checks the stereo levels and compares the saved town with a replay. Run `npm test` to check the perch positions, low flight bounds, saved animation phase and sound timing.
+
 ## Changing light
 
 The clock next to Realm starts at 09:15. A day lasts 24 minutes at 1× speed. Tap the clock to cycle through Day, Dusk, Night and the live clock. A fixed view changes the lighting on this device only. The simulation and guildhall hands keep moving. Returning to live lighting follows the saved tick.

@@ -1,3 +1,4 @@
+import { pigeon, roostAt } from "./birds.js";
 import { Wheels, pullAngle, sling } from "./cart.js";
 import { exchange } from "./exchange.js";
 import { staging, deckRise } from "./staging.js";
@@ -397,6 +398,10 @@ const models = [
   "weighpan",
   "purse",
   "wheat",
+  "dove",
+  "doveRest",
+  "doveL",
+  "doveR",
   ...booths,
   "marketstaff",
   "factor",
@@ -1512,7 +1517,9 @@ export function animate(
         lift: light.y,
         limit: 500,
       });
+  let fieldIndex = 0;
   for (const h of s.sites) {
+    const roost = h.kind === "farm" && roostAt(fieldIndex++);
     const visible = opacity?.get(h.id) ?? 1;
     if (visible === 0 || (!opacity && hidden?.has(h.id))) continue;
     const begin = instances.length,
@@ -1857,6 +1864,32 @@ export function animate(
         (w) => w.job === h.id && w.phase === "Harvesting",
       );
       const cutting = worker && reaping(s, worker, subtick);
+      if (roost)
+        for (let i = 0; i < 2; i++) {
+          const bird = pigeon(h, s.tick, worker, subtick, i);
+          const { x, z, angle, lift, swing, wing, bank } = bird;
+          instances.push({
+            mesh: kit.get(wing === undefined ? "doveRest" : "dove")!,
+            x,
+            z,
+            angle,
+            swing,
+            lift,
+            limit: 500,
+          });
+          if (wing !== undefined)
+            for (const side of [-1, 1]) {
+              instances.push({
+                mesh: kit.get(side === 1 ? "doveR" : "doveL")!,
+                x: x + 0.064 * side * Math.cos(angle),
+                z: z + 0.064 * side * Math.sin(angle),
+                angle: angle - (side * Math.PI) / 2,
+                lift,
+                swing: wing + side * bank,
+                limit: 500,
+              });
+            }
+        }
       for (let i = 0; i < 4; i++) {
         instances.push({
           mesh: kit.get("wheat")!,
