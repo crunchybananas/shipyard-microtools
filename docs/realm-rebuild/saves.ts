@@ -1,4 +1,11 @@
-import { restore, complete, edge, strength, type State } from "./sim.js";
+import {
+  restore,
+  complete,
+  projectDue,
+  edge,
+  strength,
+  type State,
+} from "./sim.js";
 import { localTick } from "./lighting.js";
 
 export const currentKey = "oakmoot.v2";
@@ -81,7 +88,7 @@ function stamp(s: State) {
 }
 
 // Small plan cut from the saved footprint, independent of the live camera.
-function map(s: State) {
+export function siteMap(s: State, highlight?: Set<number>) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "-23 -11 46 34");
@@ -119,13 +126,17 @@ function map(s: State) {
         h.z + (h.vertical ? offset : 0),
         h.vertical ? 0.86 : len,
         h.vertical ? len : 0.86,
-        !complete(h)
-          ? "#92a99a"
-          : !h.hp
-            ? "#ff7164"
-            : h.kind === "gate"
-              ? "#ffc555"
-              : "#fff2cf",
+        highlight
+          ? highlight.has(h.id)
+            ? "#ffcf65"
+            : "#73978d"
+          : !complete(h)
+            ? "#92a99a"
+            : !h.hp
+              ? "#ff7164"
+              : h.kind === "gate"
+                ? "#ffc555"
+                : "#fff2cf",
       );
     }
   }
@@ -151,9 +162,9 @@ export function saveRows(
     info.textContent = world ? stamp(world) : "This save could not be read";
     detail.append(info);
     if (world) {
-      row.append(map(world));
+      row.append(siteMap(world));
       const text = document.createElement("span");
-      const jobs = world.sites.filter((h) => !complete(h)).length;
+      const jobs = world.sites.filter(projectDue).length;
       const gaps = world.sites.filter((h) => edge(h) && !h.hp).length;
       const damaged = world.sites.filter(
         (h) => edge(h) && h.hp > 0 && h.hp < strength(h),

@@ -1,5 +1,5 @@
 import {
-  complete,
+  projectDue,
   duration,
   labels,
   reachable,
@@ -12,13 +12,14 @@ import {
 // The list follows site order so rows remain stable while crews take jobs.
 // The single Next choice is also shown beside the work order summary.
 export function projectTitle(h: Site) {
-  const kind = h.upgrade
-    ? "Stone " + labels[h.kind].toLowerCase()
-    : h.fittingGate
-      ? "Fit gate"
-      : h.repair
-        ? "Repair " + labels[h.kind].toLowerCase()
-        : labels[h.kind];
+  const kind =
+    h.upgrade || h.request === "Stone"
+      ? "Stone " + labels[h.kind].toLowerCase()
+      : h.fittingGate
+        ? "Fit gate"
+        : h.repair || h.request === "Repair"
+          ? "Repair " + labels[h.kind].toLowerCase()
+          : labels[h.kind];
   return kind + " · " + h.id;
 }
 export function workList(
@@ -42,7 +43,7 @@ export function workList(
       held = 0,
       ready = 0;
     for (const h of s.sites) {
-      if (complete(h)) {
+      if (!projectDue(h)) {
         rows.get(h.id)?.remove();
         rows.delete(h.id);
         continue;
@@ -81,34 +82,40 @@ export function workList(
       );
       const off = !reachable(s, h);
       const stopped = h.schedule === "Hold";
-      if (worker) active++;
+      if (worker && !h.request) active++;
       else if (stopped) held++;
       else if (off) blocked++;
       else ready++;
-      const desc = worker
-        ? worker.name + " · " + (worker.blocked ? "Blocked" : worker.phase)
-        : stopped
-          ? "On hold"
-          : off
-            ? "No route to mill"
-            : h.schedule === "Next"
-              ? "Next available crew"
-              : "Queued";
+      const desc =
+        worker && h.request
+          ? "Waiting for crossing"
+          : worker
+            ? worker.name + " · " + (worker.blocked ? "Blocked" : worker.phase)
+            : stopped
+              ? "On hold"
+              : off
+                ? "No route to mill"
+                : h.request === "Stone" && !s.stone
+                  ? "Waiting for stone"
+                  : h.schedule === "Next"
+                    ? "Next available crew"
+                    : "Queued";
       const state = row.querySelector("span")!;
       if (state.textContent !== desc) state.textContent = desc;
       const status = stopped
         ? "hold"
         : off
           ? "blocked"
-          : worker
+          : worker && !h.request
             ? "active"
             : h.schedule === "Next"
               ? "next"
               : "queue";
       if (row.dataset.state !== status) row.dataset.state = status;
       const progress = row.querySelector("progress")!;
-      if (progress.value !== h.work) progress.value = h.work;
-      progress.hidden = !h.work;
+      const done = h.request ? 0 : h.work;
+      if (progress.value !== done) progress.value = done;
+      progress.hidden = !done;
       const select = row.querySelector("select")!;
       select.hidden = !!worker;
       if (select.value !== (h.schedule ?? "Normal"))

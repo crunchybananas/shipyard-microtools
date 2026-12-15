@@ -283,7 +283,7 @@ export function previewGate(s, h) {
     const path = route(shut, a, [b]);
     const sites = s.sites.filter((p) => p !== h &&
         p.kind !== "mill" &&
-        (!edge(p) || !complete(p)) &&
+        (!edge(p) || projectDue(p)) &&
         reachable(opened, p) &&
         !reachable(shut, p));
     const bridge = bridgeOpen(opened) && !bridgeOpen(shut);
@@ -304,12 +304,12 @@ export function previewGate(s, h) {
 export function forecastTown(s, plans = []) {
     const before = {
         ...s,
-        sites: s.sites.map((h) => complete(h)
+        sites: s.sites.map((h) => !projectDue(h)
             ? h
             : {
                 ...h,
                 work: duration,
-                hp: h.upgrade ? 3 : strength(h),
+                hp: h.upgrade || h.request === "Stone" ? 3 : strength(h),
                 ...(h.fittingGate ? { kind: "gate", open: true } : {}),
             }),
     };
@@ -323,7 +323,21 @@ export function forecastTown(s, plans = []) {
 // Count only connections lost because of this proposed wall order.
 export function accessLoss(s, plans) {
     const before = forecastTown(s);
-    const after = forecastTown(before, plans);
+    return lostRoutes(before, forecastTown(before, plans));
+}
+export function restorationLoss(s, targets) {
+    const gaps = new Set(targets
+        .filter((h) => !h.hp && !(h.kind === "gate" && h.open))
+        .map((h) => h.id));
+    if (!gaps.size)
+        return { lots: 0, bridge: false };
+    const before = forecastTown(s);
+    return lostRoutes(before, {
+        ...before,
+        sites: before.sites.map((h) => gaps.has(h.id) ? { ...h, hp: strength(h) } : h),
+    });
+}
+function lostRoutes(before, after) {
     let lots = 0;
     for (let z = -6; z <= 18; z += 6)
         for (let x = -18; x <= 18; x += 6) {
@@ -445,6 +459,55 @@ function phase(w, p) {
     if (p === "Idle")
         w.job = 0;
 }
+export const projectDue = (h) => !!h.request || !complete(h);
+// Follow shared posts, including corners and both branches of a junction.
+// A breach still belongs to its wall. An empty construction plot does not.
+export function linkedWalls(s, id) {
+    const links = new Map();
+    function ends(h) {
+        return [-3, 3].map((k) => {
+            const p = offset(h, k, 0);
+            return key(p.x, p.z);
+        });
+    }
+    const root = s.sites.find((h) => h.id === id && edge(h) && (complete(h) || h.repair));
+    if (!root)
+        return [];
+    for (const h of s.sites)
+        if (edge(h) && (complete(h) || h.repair)) {
+            for (const k of ends(h)) {
+                if (!links.has(k))
+                    links.set(k, []);
+                links.get(k).push(h);
+            }
+        }
+    const seen = new Set([root]);
+    for (const h of seen)
+        for (const k of ends(h))
+            for (const part of links.get(k))
+                seen.add(part);
+    return [...seen];
+}
+export function wallTargets(s, parts, action) {
+    return parts.filter((h) => {
+        if (action === "Cancel")
+            return !!h.request;
+        if (!complete(h) || h.request || claimed(s, h))
+            return false;
+        return action === "Stone"
+            ? !h.masonry
+            : action === "Repair" && h.hp < strength(h);
+    });
+}
+function beginWork(s, h, stone) {
+    if (stone) {
+        s.stone--;
+        h.upgrade = "reserved";
+    }
+    delete h.request;
+    h.repair = true;
+    h.work = 0;
+}
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
@@ -483,10 +546,29 @@ function command(s, c) {
     }
     if (!h || h.kind === "mill")
         return "Select a structure";
+    if (c.type === "walls") {
+        const targets = wallTargets(s, linkedWalls(s, c.id), c.action);
+        if (!targets.length ||
+            !Array.isArray(c.ids) ||
+            targets.length !== c.ids.length ||
+            targets.some((v, i) => v.id !== c.ids[i]))
+            return "Wall changed · review the sections";
+        if (targets.some((h) => !h.hp))
+            s.revision++;
+        for (const part of targets) {
+            if (c.action === "Cancel") {
+                delete part.request;
+                delete part.schedule;
+            }
+            else
+                part.request = c.action;
+        }
+        return "";
+    }
     if (c.type === "schedule") {
         if (!schedules.includes(c.schedule))
             return "Unknown work order";
-        if (complete(h))
+        if (!projectDue(h))
             return "Already complete";
         if (claimed(s, h))
             return "Crew already assigned";
@@ -531,6 +613,8 @@ function command(s, c) {
     }
     if (!edge(h) || !complete(h))
         return "Finish construction first";
+    if (h.request && !["weather", "toggle", "cross"].includes(c.type))
+        return "Already queued · use Wall crew";
     switch (c.type) {
         case "masonry":
             if (h.masonry)
@@ -541,10 +625,7 @@ function command(s, c) {
                 return "Open a route to the mill";
             if (claimed(s, h))
                 return "Wait for the crossing to finish";
-            s.stone--;
-            h.upgrade = "reserved";
-            h.repair = true;
-            h.work = 0;
+            beginWork(s, h, true);
             break;
         case "fitGate":
             if (h.kind !== "wall")
@@ -572,8 +653,7 @@ function command(s, c) {
                 return "Already sound";
             if (s.workers.some((w) => w.job === h.id))
                 return "Wait for the crossing to finish";
-            h.repair = true;
-            h.work = 0;
+            beginWork(s, h, false);
             break;
         case "cross": {
             const free = s.workers.filter((w) => !w.job &&
@@ -730,7 +810,8 @@ function claimed(s, h) {
 function project(s, onlyNext = false) {
     let normal;
     for (const h of s.sites) {
-        if (complete(h) ||
+        if (!projectDue(h) ||
+            (h.request === "Stone" && !s.stone) ||
             h.schedule === "Hold" ||
             ((onlyNext || normal) && h.schedule !== "Next") ||
             claimed(s, h) ||
@@ -803,6 +884,8 @@ function supplier(s, w, h) {
 }
 function take(s, w, h) {
     w.job = h.id;
+    if (h.request)
+        beginWork(s, h, h.request === "Stone");
     if (!complete(h)) {
         delete h.schedule;
         if (h.upgrade) {
@@ -1333,10 +1416,18 @@ export function restore(raw) {
         plots.add(cell);
         if (h.schedule !== undefined &&
             ((h.schedule !== "Next" && h.schedule !== "Hold") ||
-                complete(h) ||
-                claimed(s, h) ||
+                !projectDue(h) ||
+                (!h.request && claimed(s, h)) ||
                 (h.schedule === "Next" && ++nextJobs > 1)))
             throw Error("Invalid work order");
+        if (h.request !== undefined &&
+            (!["Repair", "Stone"].includes(h.request) ||
+                !edge(h) ||
+                !complete(h) ||
+                h.repair ||
+                h.fittingGate ||
+                (h.request === "Repair" ? h.hp === strength(h) : h.masonry)))
+            throw Error("Invalid wall request");
         h.ready ??= s.tick;
         h.output ??= 0;
         h.stock ??= 0;

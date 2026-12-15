@@ -141,6 +141,20 @@ Run `node market.mjs --shot` to switch a local market to export, restore it, pho
 
 The clerk weighs one load at a time. The next courier waits one metre from the counter. The oldest waiting load goes first, with worker ID breaking ties. During the 36-tick exchange the basket moves onto the counter and the balance tilts. Removing a market before payment sends the grain back to the mill. Removing it after payment sends the purse back instead. Both the queue and the exchange timer survive a save. Outbound and returning couriers take opposite sides of the bridge visually. They share a single navigation path.
 
+## Working on a whole wall
+
+[Watch 17 upgrades and three repairs](walls.webm) · [Stone district](masonry-town.jpg) · [Desktop order](walls-1280.jpg) · [Phone order](walls-390.jpg) · [Last exit warning](walls-risk.jpg)
+
+Select a built wall or gate and choose **Wall crew**. The map follows every joined post, including branches, corners and breached sections. A gap where no wall has been built ends the run. Gold highlights the sections the order will affect. Check the estimate before confirming, especially when a breach is your only route to the bridge.
+
+- **Stone** queues one block for each available timber section. You can order more than the mill holds or even start before building a quarry. A worker reserves each block on taking the job. Sections waiting for supplies remain usable.
+- **Repairs** sends workers with timber to damaged sections. Crews keep the previous gate setting. Repairing a broken closed gate blocks the passage again.
+- **Unqueue** withdraws waiting requests on that wall, including held requests. Crews finish trips already started. Use **Projects** to hold a single request or give one the next available worker.
+
+The command includes the selected section, operation and exact list of target IDs. The simulation checks that list again before changing any sections. If the group changed, reopen the preview. A section with a crossing underway or work already assigned is excluded from new orders.
+
+Run `node walls.mjs --shot --film` against the local server. The desktop recording starts from a settlement built by simulation commands. It queues upgrades with zero stone, adds three quarries at 6× speed, reloads during construction, waits for the full wall and repairs three breaches. Phone checks cover held orders, withdrawal and the warning for closing the last exit.
+
 ## Quarry and masonry
 
 [Watch Ivor deliver a block](lifting.webm) · [Swinging the jib](lifting.jpg) · [Collecting stone](handoff-stone.jpg)
@@ -151,7 +165,7 @@ Each load adds one stone when it reaches the mill. Crews aim to keep eight free 
 
 Removing the section before pickup releases the reservation. Canceling during transport sends the block back to the mill. A block already fitted into the wall is spent. A mason cut off from the site can return the block to the mill for the same job. Reopen the path to resume. A stranded quarry worker keeps the load until a path opens.
 
-**Storm** progressively strips the battlements and stonework. The stone gate loses its embroidered banners, then its parapet and upper door planks. The last storm drops the arch between the standing piers. The stones settle on either side of the lane. You can select a building through the gap or tap the debris from above to order repairs. Loading a breach shows the settled rubble. The third strike leaves rubble and a passable gap. **Repair** reuses the fallen stone with a fresh timber delivery, even if the quarry is gone. **Fit gate** preserves stonework.
+**Storm** progressively strips the battlements and stonework. The stone gate loses its embroidered banners, then its parapet and upper door planks. The last storm drops the arch between the standing piers. The stones settle on either side of the lane. You can select a building through the gap or tap the debris from above to order repairs. Loading a breach shows the settled rubble. **Repair** reuses the fallen stone with a fresh timber delivery, even if the quarry is gone. **Fit gate** preserves stonework.
 
 [Quarry at work](quarry.jpg) · [Completed gate and walls](stonewall.jpg) · [Damaged stonework](chipped.jpg) · [Reopened passage after reload](stonegap.jpg)
 

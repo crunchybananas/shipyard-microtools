@@ -30,6 +30,7 @@ export type Site = Plan & {
   open: boolean;
   work: number;
   repair: boolean;
+  request?: "Stone" | "Repair";
   schedule?: "Next" | "Hold";
   fittingGate?: boolean;
   masonry?: boolean;
@@ -140,6 +141,7 @@ export type Action =
 export const schedules = ["Normal", "Next", "Hold"] as const;
 export type Schedule = (typeof schedules)[number];
 export type Order = (
+  | { type: "walls"; id: number; action: WallAction; ids: number[] }
   | { type: "schedule"; id: number; schedule: Schedule }
   | { type: "street"; pins: Point[]; revision: number; next: number }
   | { type: "build"; plans: Plan[] }
@@ -352,7 +354,7 @@ export function previewGate(s: State, h: Site) {
     (p) =>
       p !== h &&
       p.kind !== "mill" &&
-      (!edge(p) || !complete(p)) &&
+      (!edge(p) || projectDue(p)) &&
       reachable(opened, p) &&
       !reachable(shut, p),
   );
@@ -376,12 +378,12 @@ export function forecastTown(s: State, plans: Plan[] = []): State {
   const before: State = {
     ...s,
     sites: s.sites.map((h) =>
-      complete(h)
+      !projectDue(h)
         ? h
         : {
             ...h,
             work: duration,
-            hp: h.upgrade ? 3 : strength(h),
+            hp: h.upgrade || h.request === "Stone" ? 3 : strength(h),
             ...(h.fittingGate ? { kind: "gate" as const, open: true } : {}),
           },
     ),
@@ -396,7 +398,24 @@ export function forecastTown(s: State, plans: Plan[] = []): State {
 // Count only connections lost because of this proposed wall order.
 export function accessLoss(s: State, plans: Plan[]) {
   const before = forecastTown(s);
-  const after = forecastTown(before, plans);
+  return lostRoutes(before, forecastTown(before, plans));
+}
+export function restorationLoss(s: State, targets: Site[]) {
+  const gaps = new Set(
+    targets
+      .filter((h) => !h.hp && !(h.kind === "gate" && h.open))
+      .map((h) => h.id),
+  );
+  if (!gaps.size) return { lots: 0, bridge: false };
+  const before = forecastTown(s);
+  return lostRoutes(before, {
+    ...before,
+    sites: before.sites.map((h) =>
+      gaps.has(h.id) ? { ...h, hp: strength(h) } : h,
+    ),
+  });
+}
+function lostRoutes(before: State, after: State) {
   let lots = 0;
   for (let z = -6; z <= 18; z += 6)
     for (let x = -18; x <= 18; x += 6) {
@@ -524,6 +543,53 @@ function phase(w: Worker, p: string) {
   if (p === "Idle" || p === "Returning") w.source = 0;
   if (p === "Idle") w.job = 0;
 }
+export type WallAction = "Stone" | "Repair" | "Cancel";
+export const projectDue = (h: Site) => !!h.request || !complete(h);
+
+// Follow shared posts, including corners and both branches of a junction.
+// A breach still belongs to its wall. An empty construction plot does not.
+export function linkedWalls(s: State, id: number) {
+  const links = new Map<number, Site[]>();
+  function ends(h: Site) {
+    return [-3, 3].map((k) => {
+      const p = offset(h, k, 0);
+      return key(p.x, p.z);
+    });
+  }
+  const root = s.sites.find(
+    (h) => h.id === id && edge(h) && (complete(h) || h.repair),
+  );
+  if (!root) return [];
+  for (const h of s.sites)
+    if (edge(h) && (complete(h) || h.repair)) {
+      for (const k of ends(h)) {
+        if (!links.has(k)) links.set(k, []);
+        links.get(k)!.push(h);
+      }
+    }
+  const seen = new Set([root]);
+  for (const h of seen)
+    for (const k of ends(h)) for (const part of links.get(k)!) seen.add(part);
+  return [...seen];
+}
+export function wallTargets(s: State, parts: Site[], action: WallAction) {
+  return parts.filter((h) => {
+    if (action === "Cancel") return !!h.request;
+    if (!complete(h) || h.request || claimed(s, h)) return false;
+    return action === "Stone"
+      ? !h.masonry
+      : action === "Repair" && h.hp < strength(h);
+  });
+}
+function beginWork(s: State, h: Site, stone: boolean) {
+  if (stone) {
+    s.stone--;
+    h.upgrade = "reserved";
+  }
+  delete h.request;
+  h.repair = true;
+  h.work = 0;
+}
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (c.type === "street") {
@@ -561,9 +627,27 @@ function command(s: State, c: Order) {
     return "";
   }
   if (!h || h.kind === "mill") return "Select a structure";
+  if (c.type === "walls") {
+    const targets = wallTargets(s, linkedWalls(s, c.id), c.action);
+    if (
+      !targets.length ||
+      !Array.isArray(c.ids) ||
+      targets.length !== c.ids.length ||
+      targets.some((v, i) => v.id !== c.ids[i])
+    )
+      return "Wall changed · review the sections";
+    if (targets.some((h) => !h.hp)) s.revision++;
+    for (const part of targets) {
+      if (c.action === "Cancel") {
+        delete part.request;
+        delete part.schedule;
+      } else part.request = c.action;
+    }
+    return "";
+  }
   if (c.type === "schedule") {
     if (!schedules.includes(c.schedule)) return "Unknown work order";
-    if (complete(h)) return "Already complete";
+    if (!projectDue(h)) return "Already complete";
     if (claimed(s, h)) return "Crew already assigned";
     if (c.schedule === "Next")
       for (const job of s.sites)
@@ -599,16 +683,15 @@ function command(s: State, c: Order) {
     return "";
   }
   if (!edge(h) || !complete(h)) return "Finish construction first";
+  if (h.request && !["weather", "toggle", "cross"].includes(c.type))
+    return "Already queued · use Wall crew";
   switch (c.type) {
     case "masonry":
       if (h.masonry) return "Already built in stone";
       if (!s.stone) return "Deliver stone from a quarry first";
       if (!reachable(s, h)) return "Open a route to the mill";
       if (claimed(s, h)) return "Wait for the crossing to finish";
-      s.stone--;
-      h.upgrade = "reserved";
-      h.repair = true;
-      h.work = 0;
+      beginWork(s, h, true);
       break;
     case "fitGate":
       if (h.kind !== "wall") return "Choose a wall";
@@ -632,8 +715,7 @@ function command(s: State, c: Order) {
       if (h.hp === strength(h)) return "Already sound";
       if (s.workers.some((w) => w.job === h.id))
         return "Wait for the crossing to finish";
-      h.repair = true;
-      h.work = 0;
+      beginWork(s, h, false);
       break;
     case "cross": {
       const free = s.workers.filter(
@@ -794,7 +876,8 @@ function project(s: State, onlyNext = false) {
   let normal: Site | undefined;
   for (const h of s.sites) {
     if (
-      complete(h) ||
+      !projectDue(h) ||
+      (h.request === "Stone" && !s.stone) ||
       h.schedule === "Hold" ||
       ((onlyNext || normal) && h.schedule !== "Next") ||
       claimed(s, h) ||
@@ -881,6 +964,7 @@ function supplier(s: State, w: Worker, h: Site) {
 }
 function take(s: State, w: Worker, h: Site) {
   w.job = h.id;
+  if (h.request) beginWork(s, h, h.request === "Stone");
   if (!complete(h)) {
     delete h.schedule;
     if (h.upgrade) {
@@ -1431,11 +1515,21 @@ export function restore(raw: string): State {
     if (
       h.schedule !== undefined &&
       ((h.schedule !== "Next" && h.schedule !== "Hold") ||
-        complete(h) ||
-        claimed(s, h) ||
+        !projectDue(h) ||
+        (!h.request && claimed(s, h)) ||
         (h.schedule === "Next" && ++nextJobs > 1))
     )
       throw Error("Invalid work order");
+    if (
+      h.request !== undefined &&
+      (!["Repair", "Stone"].includes(h.request) ||
+        !edge(h) ||
+        !complete(h) ||
+        h.repair ||
+        h.fittingGate ||
+        (h.request === "Repair" ? h.hp === strength(h) : h.masonry))
+    )
+      throw Error("Invalid wall request");
     h.ready ??= s.tick;
     h.output ??= 0;
     h.stock ??= 0;

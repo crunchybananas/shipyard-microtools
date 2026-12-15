@@ -1,4 +1,4 @@
-import { restore, complete, edge, strength } from "./sim.js";
+import { restore, complete, projectDue, edge, strength, } from "./sim.js";
 import { localTick } from "./lighting.js";
 export const currentKey = "oakmoot.v2";
 export const previousKey = currentKey + ".previous";
@@ -78,7 +78,7 @@ function stamp(s) {
         pad(minutes % 60));
 }
 // Small plan cut from the saved footprint, independent of the live camera.
-function map(s) {
+export function siteMap(s, highlight) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "-23 -11 46 34");
@@ -111,13 +111,17 @@ function map(s) {
         for (const sign of [-1, 1]) {
             const offset = sign * (cut ? 2.2 : 1.5);
             const len = cut ? 1.9 : 3.1;
-            rect(h.x + (h.vertical ? 0 : offset), h.z + (h.vertical ? offset : 0), h.vertical ? 0.86 : len, h.vertical ? len : 0.86, !complete(h)
-                ? "#92a99a"
-                : !h.hp
-                    ? "#ff7164"
-                    : h.kind === "gate"
-                        ? "#ffc555"
-                        : "#fff2cf");
+            rect(h.x + (h.vertical ? 0 : offset), h.z + (h.vertical ? offset : 0), h.vertical ? 0.86 : len, h.vertical ? len : 0.86, highlight
+                ? highlight.has(h.id)
+                    ? "#ffcf65"
+                    : "#73978d"
+                : !complete(h)
+                    ? "#92a99a"
+                    : !h.hp
+                        ? "#ff7164"
+                        : h.kind === "gate"
+                            ? "#ffc555"
+                            : "#fff2cf");
         }
     }
     return svg;
@@ -137,9 +141,9 @@ export function saveRows(parent, items, load) {
         info.textContent = world ? stamp(world) : "This save could not be read";
         detail.append(info);
         if (world) {
-            row.append(map(world));
+            row.append(siteMap(world));
             const text = document.createElement("span");
-            const jobs = world.sites.filter((h) => !complete(h)).length;
+            const jobs = world.sites.filter(projectDue).length;
             const gaps = world.sites.filter((h) => edge(h) && !h.hp).length;
             const damaged = world.sites.filter((h) => edge(h) && h.hp > 0 && h.hp < strength(h)).length;
             const shut = world.sites.filter((h) => h.kind === "gate" && !h.open && h.hp).length;

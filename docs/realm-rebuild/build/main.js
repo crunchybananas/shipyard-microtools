@@ -1,4 +1,4 @@
-import { checkpoint, currentKey, entries, saveRows, } from "./saves.js";
+import { checkpoint, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
 import { Layout, layoutReport } from "./layout.js";
 import { workList } from "./projects.js";
@@ -8,7 +8,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, nextSeed, initial, capacity, residence, arrivalGrain, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, line, labels, complete, snap, } from "./sim.js";
+import { designs, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, capacity, residence, arrivalGrain, arrivalTicks, saleGrain, bridgeOpen, guild, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, streetPlan, route, reachable, restore, edge, center, enclosure, accessLoss, previewGate, line, labels, complete, snap, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
@@ -485,7 +485,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
-    if (roster.open)
+    if (roster.open || wallBook.open)
         return;
     if ((trace || layout || street) &&
         (e.key === "Backspace" ||
@@ -503,6 +503,98 @@ window.onkeydown = (e) => {
 };
 let lastQuote = "", gateChange, passage = null, quote = null;
 const roster = document.querySelector("#roster");
+const wallBook = document.querySelector("#wallBook");
+let wallAction = "Stone", shownIds = [], wallStamp = "";
+function showWallOrder() {
+    const group = linkedWalls(s, selected);
+    const gates = group.filter((h) => h.kind === "gate").length;
+    const targets = wallTargets(s, group, wallAction);
+    const count = targets.length;
+    const ids = targets.map((h) => h.id);
+    const stamp = [wallAction, s.revision, s.next, s.stone, ...ids].join("/");
+    if (stamp === wallStamp)
+        return;
+    wallStamp = stamp;
+    shownIds = ids;
+    for (const choice of ["Stone", "Repair", "Cancel"])
+        $("wall" + choice).setAttribute("aria-pressed", String(choice === wallAction));
+    $("wallCount").textContent =
+        group.length +
+            (group.length === 1 ? " section · " : " sections · ") +
+            gates +
+            (gates === 1 ? " gate" : " gates") +
+            " · " +
+            s.stone +
+            " stone in stock";
+    $("wallPlan").replaceChildren(siteMap(s, new Set(ids)));
+    const info = wallAction === "Stone"
+        ? count
+            ? count +
+                " stone for the gold sections. " +
+                (s.stone >= count
+                    ? "Crews collect one block per section."
+                    : s.sites.some((h) => h.kind === "quarry")
+                        ? "Crews wait for further quarry deliveries."
+                        : "Build a quarry to supply the remaining blocks.")
+            : "No free timber sections to upgrade."
+        : wallAction === "Repair"
+            ? count
+                ? "Crews bring timber to the damaged sections in gold. Breaches close as repairs finish."
+                : "No unassigned damage on this wall."
+            : count
+                ? "Release the gold sections from the queue. Workers finish jobs already started."
+                : "No pending wall orders to withdraw.";
+    const risk = wallAction === "Cancel" ? undefined : restorationLoss(s, targets);
+    const lost = [
+        risk?.bridge ? "the bridge" : "",
+        risk?.lots ? risk.lots + (risk.lots === 1 ? " plot" : " plots") : "",
+    ].filter(Boolean);
+    $("wallInfo").textContent =
+        info +
+            (lost.length ? " Closing gaps cuts off " + lost.join(" and ") + "." : "");
+    $("wallInfo").classList.toggle("risk", lost.length > 0);
+    $("wallApply").disabled = !count;
+    $("wallApply").textContent =
+        (wallAction === "Stone"
+            ? "Upgrade"
+            : wallAction === "Repair"
+                ? "Repair"
+                : "Unqueue") +
+            " · " +
+            count;
+}
+$("wallCrew").onclick = () => {
+    if (bus.pending)
+        return;
+    const group = linkedWalls(s, selected);
+    wallAction = wallTargets(s, group, "Repair").length
+        ? "Repair"
+        : group.some((h) => h.request)
+            ? "Cancel"
+            : "Stone";
+    wallStamp = "";
+    showWallOrder();
+    wallBook.showModal();
+};
+for (const choice of ["Stone", "Repair", "Cancel"])
+    $("wall" + choice).onclick = () => {
+        wallAction = choice;
+        showWallOrder();
+    };
+$("wallExit").onclick = () => wallBook.close();
+$("wallApply").onclick = () => {
+    if (!shownIds.length || bus.pending)
+        return;
+    bus.send({
+        type: "walls",
+        id: selected,
+        action: wallAction,
+        ids: shownIds,
+        tick: s.tick,
+    });
+    wallBook.close();
+    clear();
+};
 function track(id) {
     if (roster.open)
         roster.close();
@@ -604,7 +696,7 @@ function refreshRoster() {
             " workers · " +
             capacity(s) +
             " beds · " +
-            s.sites.filter((h) => !complete(h)).length +
+            s.sites.filter(projectDue).length +
             " projects";
     if (jobsTab) {
         updateWork(s);
@@ -715,6 +807,8 @@ function ui(now) {
     const lighting = look ? looks[look] : clock;
     if ($("light").textContent !== lighting)
         $("light").textContent = lighting;
+    if (wallBook.open)
+        showWallOrder();
     if (roster.open && s.tick !== rosterTick)
         refreshRoster();
     const list = plans(), why = list.map((p) => reason(s, p)).find(Boolean);
@@ -738,10 +832,12 @@ function ui(now) {
         lastQuote = quoteKey;
     }
     const active = s.workers.filter((w) => w.job);
-    const jobs = s.sites.filter((h) => !complete(h));
+    const jobs = s.sites.filter(projectDue);
     const blocked = jobs.filter((h) => h.schedule !== "Hold" && !reachable(s, h));
     const held = jobs.filter((h) => h.schedule === "Hold").length;
-    const builders = jobs.filter((h) => active.some((w) => w.job === h.id)).length;
+    const builders = jobs.filter((h) => !h.request && active.some((w) => w.job === h.id)).length;
+    const waitingStone = !s.stone &&
+        jobs.some((h) => h.request === "Stone" && h.schedule !== "Hold");
     palette.classList.toggle("layout", !!layout);
     for (const k of kinds) {
         $(k).hidden = layout
@@ -753,7 +849,7 @@ function ui(now) {
             $(k).removeAttribute("aria-pressed");
     }
     const stoneTrade = s.stone > 0 ||
-        s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry);
+        s.sites.some((a) => a.kind === "quarry" || a.upgrade || a.masonry || a.request === "Stone");
     const visible = {
         place: !!mode || !!street,
         streets: !!h && !barrier && complete(h),
@@ -771,7 +867,8 @@ function ui(now) {
         redraw: !!district,
         reserveGrain: h?.kind === "mill",
         tradeRoute: h?.kind === "market" && complete(h),
-        fitGate: actions && h?.kind === "wall",
+        wallCrew: barrier && (actions || !!h?.repair),
+        fitGate: actions && !h?.request && h?.kind === "wall",
         design: mode === "home",
         rotate: !trace &&
             !district &&
@@ -784,10 +881,10 @@ function ui(now) {
         more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
         weather: actions && !!h?.hp,
-        repair: actions && h.hp < strength(h),
-        masonry: actions && !h.masonry && stoneTrade,
+        repair: actions && !h.request && h.hp < strength(h),
+        masonry: actions && !h.request && !h.masonry && stoneTrade,
         cross: actions,
-        orders: !!h && !complete(h),
+        orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
         pave: !!quote?.cost,
         remove: !!h && h.kind !== "mill",
@@ -895,6 +992,10 @@ function ui(now) {
                                                 : navigator.maxTouchPoints
                                                     ? "Drag to pan · pinch to zoom · slide two fingers to turn"
                                                     : "Drag to pan · right drag to turn · scroll to zoom";
+    if (waitingStone && !mode && !h && !blocked.length && !follow && !builders)
+        $("hint").textContent = s.sites.some((a) => a.kind === "quarry")
+            ? "Waiting for stone · check quarry access"
+            : "Build a quarry to supply your wall crew";
     $("hint").classList.remove("access");
     $("toggle").classList.remove("risk");
     if (h && actions) {
@@ -1119,6 +1220,14 @@ function ui(now) {
         if (!quote.cost)
             $("hint").textContent += " · Paved road to the mill";
     }
+    if (h?.request && now >= until)
+        $("status").textContent +=
+            " · " +
+                (h.schedule === "Hold"
+                    ? "On hold"
+                    : h.request === "Stone" && !s.stone
+                        ? "Waiting for stone"
+                        : h.request + " queued");
     if (district && now >= until) {
         const design = ring();
         $("status").textContent = !district.a

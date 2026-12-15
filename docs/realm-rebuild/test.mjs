@@ -2827,3 +2827,154 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     "2896 falling arch samples and sight lines through both breached stone orientations passed",
   );
 }
+
+import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
+{
+  let s = initial();
+  const act = (type, data = {}) => step(s, { type, ...data, tick: s.tick });
+  const issue = (...args) => assert.equal(act(...args), "");
+  const wait = (n) => {
+    for (let i = 0; i < n; i++) step(s);
+  };
+  const enc = (await import("./build/sim.js")).enclosure;
+  const plans = enc(s, { x: -12, z: -6 }, { x: 12, z: 6 }).plans;
+  plans.push(
+    { kind: "gate", x: 12, z: 3, vertical: false },
+    { kind: "wall", x: 18, z: 21, vertical: false },
+    ...[
+      ["farm", 0, 0],
+      ["home", 0, 6],
+      ["home", -6, 6],
+    ].map(([kind, x, z]) => ({ kind, x, z, vertical: false })),
+  );
+  issue("build", { plans });
+  wait(2400);
+  const group = () => linkedWalls(s, 3);
+  const order = (action) => ({
+    id: 3,
+    action,
+    ids: wallTargets(s, group(), action).map((h) => h.id),
+  });
+  assert.equal(group().length, 17);
+  assert.equal(group().filter((h) => h.kind === "gate").length, 2);
+  assert.equal(linkedWalls(s, 20).length, 1);
+  const all = order("Stone");
+  for (const ids of [
+    [3],
+    [...all.ids, 20],
+    all.ids.map(() => 3),
+    [],
+    all.ids.slice().reverse(),
+  ]) {
+    assert.ok(act("walls", { ...all, ids }));
+    assert.equal(s.sites.filter(projectDue).length, 0);
+  }
+  issue("walls", all);
+  assert.ok(group().every((h) => h.request === "Stone" && complete(h)));
+  assert.ok(act("walls", all));
+  issue("schedule", { id: 4, schedule: "Hold" });
+  issue("schedule", { id: 8, schedule: "Next" });
+  issue("toggle", { id: 3 });
+  issue("toggle", { id: 3 });
+  issue("cross", { id: 3 });
+  const copy = () => restore(JSON.stringify(s));
+  s = copy();
+  issue("walls", order("Cancel"));
+  assert.ok(group().every((h) => !h.request && !h.schedule));
+  wait(350);
+  issue("walls", order("Stone"));
+  for (const [i, bad] of [
+    [0, "Stone"],
+    [2, "Repair"],
+    [4, "Other"],
+  ]) {
+    const broken = copy();
+    broken.sites[i].request = bad;
+    assert.throws(() => restore(JSON.stringify(broken)), /wall request/);
+  }
+  issue("schedule", { id: 4, schedule: "Hold" });
+  issue("schedule", { id: 8, schedule: "Next" });
+  issue("build", {
+    plans: [
+      { kind: "quarry", vertical: true, x: -6, z: 0 },
+      { kind: "quarry", vertical: false, x: 6, z: 6 },
+    ],
+  });
+  let control = copy(),
+    first,
+    loads = 0,
+    resumes = 0,
+    maxCrew = 0;
+  for (let i = 0; i < 6700; i++) {
+    step(s);
+    step(control);
+    if (i % 59 === 0) {
+      s = copy();
+      resumes++;
+    }
+    const sections = group();
+    const inProgress = sections.filter((h) => h.upgrade);
+    first ??= inProgress[0]?.id;
+    maxCrew = Math.max(maxCrew, inProgress.length);
+    loads = s.sites
+      .filter((h) => h.kind === "quarry")
+      .reduce((n, h) => n + h.output, 0);
+    assert.equal(
+      loads,
+      s.stone + sections.filter((h) => h.masonry || h.upgrade).length,
+    );
+    assert.ok(sections.every((h) => !h.upgrade || h.repair));
+  }
+  assert.deepEqual(s, control);
+  assert.equal(first, 8);
+  assert.equal(group().filter((h) => h.masonry).length, 16);
+  assert.equal(s.sites.find((h) => h.id === 4).schedule, "Hold");
+  assert.ok(maxCrew > 1);
+  assert.equal(s.sites.find((h) => h.id === 20).masonry, undefined);
+  issue("schedule", { id: 4, schedule: "Normal" });
+  wait(600);
+  assert.ok(group().every((h) => h.masonry && h.hp === 3));
+  for (const id of [3, 4, 6, 11, 16])
+    for (let n = 0; n < 3; n++) issue("weather", { id });
+  const fix = order("Repair");
+  assert.equal(fix.ids.length, 5);
+  issue("walls", fix);
+  s = copy();
+  wait(800);
+  assert.ok(group().every((h) => h.masonry && h.hp === 3 && !h.request));
+  console.log(
+    "Connected masonry, delayed supply, isolated section, repair and cancellation passed",
+    { loads, maxCrew, resumes },
+  );
+}
+
+{
+  const { enclosure, restorationLoss, forecastTown, bridgeOpen } =
+    await import("./build/sim.js");
+  let s = initial();
+  const send = (type, data) =>
+    assert.equal(step(s, { type, tick: s.tick, ...data }), "");
+  send("build", enclosure(s, { x: -12, z: -6 }, { x: 12, z: 6 }));
+  for (let i = 0; i < 2600; i++) step(s);
+  const parts = linkedWalls(s, 3);
+  assert.ok(bridgeOpen(s));
+  send("toggle", { id: 3 });
+  assert.ok(!bridgeOpen(s));
+  for (let i = 0; i < 2; i++) send("weather", { id: 4 });
+  assert.ok(bridgeOpen(s));
+  const targets = wallTargets(s, parts, "Repair");
+  const report = restorationLoss(s, targets);
+  assert.ok(report.bridge && report.lots > 0);
+  send("walls", { action: "Stone", id: 3, ids: parts.map((h) => h.id) });
+  assert.equal(s.sites[3].request, "Stone");
+  assert.ok(!bridgeOpen(forecastTown(s)));
+  assert.ok(bridgeOpen(s));
+  send("walls", { action: "Cancel", id: 3, ids: parts.map((h) => h.id) });
+  assert.ok(bridgeOpen(forecastTown(s)));
+  send("toggle", { id: 3 });
+  assert.deepEqual(restorationLoss(s, targets), { bridge: false, lots: 0 });
+  console.log(
+    "Preview of the last breach matched bridge and lot cutoff, cancellation and gate reopening",
+    report,
+  );
+}
