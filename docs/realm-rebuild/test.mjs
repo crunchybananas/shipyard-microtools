@@ -3141,3 +3141,64 @@ import { linkedWalls, wallTargets, projectDue } from "./build/sim.js";
     "Minimal gate count matched exhaustive search across 64 configurations of four linked courts",
   );
 }
+
+{
+  const { court } = await import("./gate-access.mjs");
+  const { lookoutLit } = await import("./build/sim.js");
+  const { pennant } = await import("./build/trace.js");
+  const { readFileSync } = await import("node:fs");
+  let widest = 0;
+  for (const courses of [8, 12, 17]) {
+    const mesh = readFileSync(
+      new URL("./models/watch" + courses + ".bin", import.meta.url),
+    );
+    assert.ok(mesh.length > 0 && mesh.length % 36 === 0);
+    for (let i = 0; i < mesh.length; i += 12) {
+      const x = mesh.readInt16LE(i) / 2048,
+        y = mesh.readInt16LE(i + 2) / 2048,
+        z = mesh.readInt16LE(i + 4) / 2048;
+      if (y < 2.08) widest = Math.max(widest, Math.hypot(x, z));
+    }
+  }
+  assert.ok(widest < 0.855);
+  for (const second of [true, false]) {
+    let s = court(second);
+    const send = (type, id) =>
+      assert.equal(step(s, { type, tick: s.tick, id }), "");
+    const check = (expected) => {
+      const posts = lookouts(s);
+      assert.equal(posts.length, 4);
+      assert.ok(posts.every((p) => lookoutLit(s, p) === expected));
+    };
+    check(true);
+    send("toggle", 3);
+    check(second);
+    if (second)
+      send("toggle", s.sites.find((h) => h.kind === "gate" && h.id !== 3).id);
+    check(false);
+    s = restore(JSON.stringify(s));
+    check(false);
+    send("weather", 3);
+    check(false);
+    send("weather", 3);
+    check(true);
+    send("repair", 3);
+    for (let i = 0; i < 550; i++) step(s);
+    check(false);
+    send("toggle", 3);
+    check(true);
+  }
+  for (const lit of [false, true])
+    for (const courses of [12, 17]) {
+      const tower = { x: 3, z: 9, stone: true, courses };
+      for (let frame = 0; frame < 120; frame++)
+        for (let i = 0; i <= 14; i++) {
+          const p = pennant(tower, lit, frame / 30, i / 14, 1);
+          assert.ok(p[1] > courses * 0.335 + 1.75);
+        }
+    }
+  console.log(
+    "Tower clearance, 7200 pennant poses and gallery lights with alternate gate, breach and repair passed",
+    widest,
+  );
+}

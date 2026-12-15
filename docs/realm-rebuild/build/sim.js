@@ -262,6 +262,14 @@ function connected(s, p) {
     }
     return network.seen.has(key(p.x, p.z));
 }
+// Each quadrant contains one walkable cell between the shared post and a lot.
+export function lookoutLit(s, p) {
+    for (const x of [p.x - 1, p.x + 1])
+        for (const z of [p.z - 1, p.z + 1])
+            if (!connected(s, { x, z }))
+                return false;
+    return true;
+}
 export function bridgeOpen(s) {
     return connected(s, toll);
 }

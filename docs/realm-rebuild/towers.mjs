@@ -84,6 +84,93 @@ try {
       .waitFor();
     await p.click("#cancel");
   }
+  const project = async (x, z, y = 0) =>
+    p.evaluate(
+      async ([x, z, y]) =>
+        (await import("./build/engine.js")).groundProjector()(x, z, y),
+      [x, z, y],
+    );
+  const focus = async (stone) => {
+    const x = stone ? 9 : -9;
+    await aim(x, 9, stone ? 0.32 : -0.27, 13.6, 0.18);
+    return project(x, 9, stone ? 4.81 : 4.026);
+  };
+  for (const stone of [false, true]) {
+    await focus(stone);
+    const point = stone
+      ? await project(9.72, 9.072, 6.43)
+      : await project(-9, 9, 6.547);
+    await p.touchscreen.tap(point.x, point.y);
+    await p
+      .locator("#status")
+      .filter({ hasText: stone ? /Stone Wall/ : /^Wall/ })
+      .waitFor();
+    await p.click("#cancel");
+  }
+  for (let k = 0; k < 3; k++) await p.tap("#light");
+  const gate = async (close) => {
+    await p.tap("#map");
+    const { x, y } = await project(0, 9);
+    await p.touchscreen.tap(x, y);
+    const button = p.locator("#toggle");
+    await button.waitFor();
+    for (let i = 0; i < 24; i++) {
+      if ((await button.textContent()) === (close ? "Open gate" : "Close gate"))
+        break;
+      await button.tap();
+      await p.waitForTimeout(120);
+    }
+    assert.equal(
+      await button.textContent(),
+      close ? "Open gate" : "Close gate",
+    );
+    await p.tap("#cancel");
+  };
+  async function glass(stone, name) {
+    const pt = await focus(stone);
+    const clip = {
+      x: Math.round(pt.x) - 20,
+      y: Math.round(pt.y) - 20,
+      width: 40,
+      height: 40,
+    };
+    const pic = await p.screenshot({ clip });
+    if (name && process.argv.includes("--shot"))
+      await p.screenshot({
+        clip: { x: 498, y: 32, width: 444, height: 528 },
+        path: name + ".jpg",
+        quality: 94,
+      });
+    return p.evaluate(
+      async (src) => {
+        const pic = new Image();
+        pic.src = src;
+        await pic.decode();
+        const c = document.createElement("canvas");
+        c.width = pic.width;
+        c.height = pic.height;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(pic, 0, 0);
+        const px = ctx.getImageData(0, 0, c.width, c.height).data;
+        let amber = 0;
+        for (let i = 0; i < px.length; i += 4)
+          if (px[i] > 231 && px[i + 1] > 139 && px[i + 2] < 125) amber++;
+        return amber;
+      },
+      "data:image/png;base64," + pic.toString("base64"),
+    );
+  }
+  const bright = [await glass(true, "signal"), await glass(false, "slate")];
+  await gate(true);
+  const dim = [await glass(true, "silent"), await glass(false)];
+  await gate(false);
+  const restored = [await glass(true), await glass(false)];
+  console.log({ bright, dim, restored });
+  for (let k = 0; k < 2; k++) {
+    assert.ok(bright[k] > 120);
+    assert.ok(dim[k] < bright[k] * 0.1);
+    assert.ok(restored[k] > bright[k] * 0.85);
+  }
   assert.deepEqual(errors, []);
   console.log(
     "Four joined towers and nine workers restored. Picked timber and stone galleries above the horizon with mouse and touch.",

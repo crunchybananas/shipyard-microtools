@@ -21,7 +21,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold;
+uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff;uniform bool preview,inFocus,gatePreview,cold;
 uniform highp int mode;
 uniform highp sampler2D paths;
 vec3 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.)).rgb;}
@@ -358,6 +358,14 @@ void main(){
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
    col+=(max(albedo,vec3(0.))*.87+.23)*vec3(1.27,.66,.197)*intensity;
    col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
+   if(galleryY>0.){
+     // The lamp map describes street level. Light the gallery's eaves and
+     // carved capitals locally, without bleeding down onto the path.
+     float dy=P.y-galleryY;
+     float spill=1./(1.+dy*dy*7.);
+     float flicker=.96+.04*sin(6.1*t+placement.x+placement.y);
+     col+=vec3(.88,.37,.11)*(albedo+.22)*lampsOn*spill*flicker*.51;
+   }
    if(C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38){
     vec3 glass=cold?vec3(.121,.19,.26)+.07*sh:vec3(1.22,.754,.291);
     col=mix(col,glass,lampsOn);
@@ -552,9 +560,9 @@ function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
 // Project plot centers with the same ground plane and field of view as pick().
 export function groundProjector() {
   const { R, U, F, eye } = basis();
-  return (x: number, z: number) => {
+  return (x: number, z: number, y = 0) => {
     const dot = (v: V) =>
-      (x - eye[0]) * v[0] - eye[1] * v[1] + (z - eye[2]) * v[2];
+      (x - eye[0]) * v[0] + (y - eye[1]) * v[1] + (z - eye[2]) * v[2];
     const scale = (1.05 * innerHeight) / dot(F);
     return {
       x: innerWidth / 2 + scale * dot(R),
@@ -598,6 +606,7 @@ export const instances: {
   preview?: boolean | "gate";
   focus?: boolean;
   cold?: boolean;
+  galleryY?: number;
   coat?: [number, number];
 }[] = [];
 function pose(
@@ -648,7 +657,9 @@ function drawAll(meshes: Mesh[], shadow = false) {
       m.coat,
     );
     if (m.cold) gl.uniform1i(loc("cold"), 1);
+    if (m.galleryY) gl.uniform1f(loc("galleryY"), m.galleryY);
     m.mesh.draw();
+    if (m.galleryY) gl.uniform1f(loc("galleryY"), 0);
     if (m.cold) gl.uniform1i(loc("cold"), 0);
   }
   pose();

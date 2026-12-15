@@ -3,7 +3,14 @@ import { houses, occupied } from "./houses.js";
 import { fallenArch, panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { shaft } from "./picking.js";
-import { lookouts, posts, closed, type Trace, type Fence } from "./trace.js";
+import {
+  pennant,
+  lookouts,
+  posts,
+  closed,
+  type Trace,
+  type Fence,
+} from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
@@ -25,6 +32,7 @@ import {
   type Plan,
   edge,
   reachable,
+  lookoutLit,
   ripenTicks,
   residence,
   complete,
@@ -1396,7 +1404,7 @@ function drawLayout(s: State, plans: Plan[], cut: Plan[]) {
 }
 let lastTrace: Fence | undefined;
 let editingGates = false;
-let corners: ReturnType<typeof lookouts> = [];
+let corners: (ReturnType<typeof lookouts>[number] & { lit: boolean })[] = [];
 let cornerRevision = -1;
 export function animate(
   s: State,
@@ -1447,29 +1455,18 @@ export function animate(
   }
   instances.length = 0;
   if (cornerRevision !== s.revision) {
-    corners = lookouts(s);
+    corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
     cornerRevision = s.revision;
   }
-  for (const { x, z, stone, courses } of corners) {
+  for (const post of corners) {
+    const { x, z, stone, courses, lit: powered } = post;
     if (stone) {
       // Two tapered tails share a wind direction, with a slower wave at the hoist.
-      const pin = courses * 0.335 + 2.807;
-      const fabric = (q: number, v: number): V => {
-        const u = q * (1 - 0.31 * (1 - Math.abs(v * 2 - 1)) * q);
-        return [
-          x + 0.046 + u * 1.424,
-          pin - v * 0.623 - 0.14 * u + 0.082 * u * Math.sin(4 * t - 6 * u + v),
-          z +
-            u *
-              (0.148 *
-                Math.sin(5 * t - 7 * u + x * 0.37 + z * 0.29 + v * 0.64) +
-                0.14),
-        ];
-      };
-      for (let i = 0; i < 10; i++)
+      const fabric = (q: number, v: number) => pennant(post, powered, t, q, v);
+      for (let i = 0; i < 14; i++)
         for (let j = 0; j < 6; j++) {
-          const a = i / 10,
-            b = (i + 1) / 10,
+          const a = i / 14,
+            b = (i + 1) / 14,
             c = j / 6,
             d = (j + 1) / 6;
           quad(
@@ -1477,17 +1474,29 @@ export function animate(
             fabric(a, d),
             fabric(b, d),
             fabric(b, c),
-            i === 1 || j === 0 || j === 5 ? 0xeab040 : 0xb6241d,
+            i === 0 ||
+              j === 0 ||
+              j === 5 ||
+              i === 3 + Math.min(j, 5 - j) ||
+              i === 7 - Math.min(j, 5 - j)
+              ? powered
+                ? 0xf4c455
+                : 0xffd699
+              : powered
+                ? 0x087973
+                : 0xb6241d,
           );
         }
     }
-    model("watch" + courses, x, z);
+    model("watch" + courses, x, z, 0, 500, !powered);
     instances.push({
       mesh: kit.get(stone ? "watchstone" : "watchwood")!,
       x,
       z,
       angle: 0,
       lift: courses * 0.335,
+      cold: !powered,
+      galleryY: powered ? courses * 0.335 + (stone ? 0.802 : 1.349) : 0,
       limit: 500,
     });
   }

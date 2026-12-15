@@ -1,8 +1,8 @@
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
-import { lookouts } from "./trace.js";
-import { complete, duration, edge, type State } from "./sim.js";
+import { lookouts, pennant } from "./trace.js";
+import { complete, duration, edge, lookoutLit, type State } from "./sim.js";
 
 export type Ray = { eye: number[]; d: number[] };
 
@@ -294,19 +294,32 @@ export function structure(s: State, ray: Ray, time = 0) {
     const cast = (y: number, top: number, r: number) =>
       hit(ray, tower.x, tower.z, y, top, r);
     let t = Math.min(
-      cast(0, base + 0.35, 0.71),
-      cast(base + 0.35, base + (tower.stone ? 1.54 : 1.75), 1.16),
+      cast(0, base + 0.35, 0.8),
+      cast(base + 0.35, base + 1.75, tower.stone ? 1.21 : 1.16),
     );
-    if (!tower.stone)
-      for (let i = 0; i < 8; i++)
+    if (tower.stone) {
+      t = Math.min(t, cast(base + 1.75, base + 3.146, 0.12));
+      const lit = lookoutLit(s, tower);
+      for (let i = 0; i <= 14; i++) {
+        for (let j = 0; j < 6; j++) {
+          const [x, y, z] = pennant(tower, lit, time, i / 14, (j + 0.5) / 6);
+          t = Math.min(t, hit(ray, x, z, y - 0.09, y + 0.09, 0.094));
+        }
+      }
+    } else {
+      t = Math.min(t, cast(base + 3.49, base + 4.08, 0.114));
+      for (let i = 0; i < 10; i++) {
+        const u = i / 10;
         t = Math.min(
           t,
           cast(
-            base + 1.75 + i * 0.23,
-            base + 1.75 + (i + 1) * 0.23,
-            1.46 - 0.188 * i,
+            base + 1.65 + i * 0.19,
+            base + 1.84 + i * 0.19,
+            1.416 * (1 - u) + 0.147 - 0.411 * Math.sin(Math.PI * u),
           ),
         );
+      }
+    }
     if (t >= distance) continue;
     // Select the adjoining section closest to the actual point of contact.
     const x = ray.eye[0] + t * ray.d[0],

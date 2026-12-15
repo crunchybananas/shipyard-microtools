@@ -142,3 +142,20 @@ export function lookouts(s) {
         courses: gate ? 17 : stone ? 12 : 8,
     }));
 }
+// Hoist the swallowtail above the crown when all surrounding lanes are open.
+// A gust travels from the fixed edge to each free tip.
+export function pennant(p, lit, t, q, v) {
+    const u = q * (1 - 0.29 * (1 - Math.abs(v * 2 - 1)) * q);
+    const wave = 4.71 * t - 7.1 * u + p.x * 0.37 + p.z * 0.29 + v * 0.64;
+    return [
+        p.x + 0.046 + u * (lit ? 1.584 : 1.124),
+        p.courses * 0.335 +
+            (lit ? 2.816 : 2.655) -
+            v * 0.594 -
+            (lit ? 0.13 : 0.186) * u +
+            0.066 * u * Math.sin(wave),
+        p.z +
+            u * (0.181 * Math.sin(wave) + 0.14) +
+            0.032 * Math.sin(v * 6.28 + wave) * q,
+    ];
+}

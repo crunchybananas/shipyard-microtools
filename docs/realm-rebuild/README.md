@@ -183,9 +183,13 @@ The timber entrance has a half-timbered gallery, lanterns and an acorn shield on
 
 A shared lookout rises where two finished sections turn a corner. A three-way or four-way junction still gets one tower. Timber walls have a roofed gallery. Upgrading an adjoining section to masonry replaces the gallery with a stone parapet and pennant. The central breach leaves the end posts standing. Dismantle one arm of a corner and its lookout disappears. Tap the tower on the side of the section you want to select. Towers share the existing wall footprint and have no independent crew or collision.
 
+After dusk, the leaded windows glow as long as the lanes on all four sides of the post connect to the mill. Cut off one side and that lookout goes dark. Stone lookouts also fly a high teal pennant when connected and a shorter red one when cut off. Opening another gate or making a breach restores the signal if the workers can get through. These signals follow the same routes the workers use and are recomputed from a loaded settlement.
+
+[Timber lookout](slate.jpg) · [Connected stone gallery](signal.jpg) · [The same gallery after closing the final gate](silent.jpg)
+
 ![Nine villagers in a district with timber and stone lookouts](watch.jpg)
 
-Run `node towers.mjs --shot` to build this settlement and check low-angle mouse and touch selection in Chrome. Use `blender -b -t 4 -P models/craft.py -- --tower-only` to regenerate the five tower parts.
+Run `node towers.mjs --shot` to build this settlement and check low-angle mouse and touch selection in Chrome. The test taps the timber finial and moving stone pennant, then measures window light before closure, after closure and following reopening. Use `blender -b -t 4 -P models/craft.py -- --tower-only` to regenerate the five tower parts.
 
 Choose **Wall → Trace** to draw a wall that turns corners. Tap a post, then tap the end of each stretch. A diagonal tap takes the longer axis first unless that would cross the draft. Tap **Undo** or press Backspace to undo a stretch. Return to the first post to close the loop. Existing sections count as shared edges. Each trace makes one path without self-intersections. Extend it later by starting another trace on a shared post.
 
