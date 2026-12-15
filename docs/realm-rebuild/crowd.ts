@@ -5,6 +5,8 @@ import { sawyer } from "./coppice.js";
 import {
   harvestTicks,
   toll,
+  mill,
+  unloading,
   complete,
   residence,
   edge,
@@ -51,7 +53,7 @@ export function steer(
     room(s, x + Math.sin(a) * shaftReach, z - Math.cos(a) * shaftReach);
   if (clear(angle)) return angle;
   const side = Math.sin(previous - angle) < 0 ? -1 : 1;
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= 24; i++) {
     const da = (side * i * Math.PI) / 24;
     if (clear(angle + da)) return angle + da;
     if (clear(angle - da)) return angle - da;
@@ -112,7 +114,13 @@ export function standing(s: State, previous?: Point[]) {
   // worker order at the end so that names and follow targets stay stable.
   if (s.workers.some((w) => w.cart)) {
     const rank = (i: number) =>
-      !s.workers[i].cart ? 2 : s.workers[i].phase === "Harvesting" ? 0 : 1;
+      !s.workers[i].cart
+        ? 2
+        : unloading(s.workers[i])
+          ? -1
+          : s.workers[i].phase === "Harvesting"
+            ? 0
+            : 1;
     order.sort((a, b) => rank(a) - rank(b));
   }
   for (const index of order) {
@@ -241,19 +249,102 @@ export function standing(s: State, previous?: Point[]) {
   return result;
 }
 
+type Footing = Point & { bearing?: number };
+// The tick chooses a free standing place, but interpolating two opposing
+// paths can still move someone through a loaded cart. Resolve that final
+// overlap in the receiving yard. Treat both shafts and driver as one team.
+function passHoists(s: State, poses: Footing[]) {
+  const teams = [];
+  for (const [i, p] of poses.entries()) {
+    const w = s.workers[i];
+    const aim = pullAngle(w);
+    const last = p.bearing ?? aim;
+    if (aim === undefined || last === undefined) delete p.bearing;
+    else
+      p.bearing = steer(
+        s,
+        p.x,
+        p.z,
+        last + 0.32 * Math.atan2(Math.sin(aim - last), Math.cos(aim - last)),
+        last,
+      );
+    if (Math.abs(p.x - mill.x) > 4.5 || Math.abs(p.z - mill.z) > 3.35) continue;
+    if (reaping(s, w) || w.phase === "Baking" || sawyer(s, w)) continue;
+    const a = p.bearing;
+    const bed =
+      a === undefined
+        ? undefined
+        : {
+            x: p.x + shaftReach * Math.sin(a),
+            z: p.z - shaftReach * Math.cos(a),
+          };
+    const mobility = unloading(w) ? 0 : bed ? 0.38 : 1;
+    const nudge = (x: number, z: number) => {
+      if (!mobility) return;
+      const ok = (u: number, v: number) =>
+        room(s, p.x + u, p.z + v) && (!bed || room(s, bed.x + u, bed.z + v));
+      if (!ok(x, z)) {
+        if (x && ok(x, 0)) z = 0;
+        else if (z && ok(0, z)) x = 0;
+        else return;
+      }
+      if (Math.hypot(p.x + x - w.x / 5, p.z + z - w.z / 5) > 1.55) return;
+      p.x += x;
+      p.z += z;
+      if (bed) {
+        bed.x += x;
+        bed.z += z;
+      }
+    };
+    teams.push({ p, bed, mobility, nudge });
+  }
+  for (let pass = 0; pass < 2; pass++)
+    for (let i = 0; i < teams.length; i++) {
+      const a = teams[i];
+      for (let j = 0; j < i; j++) {
+        const b = teams[j];
+        const total = a.mobility + b.mobility;
+        if (
+          !total ||
+          Math.abs(a.p.x - b.p.x) > 3.2 ||
+          Math.abs(a.p.z - b.p.z) > 3.2
+        )
+          continue;
+        const separate = (p: Point, q: Point, r: number) => {
+          const dx = p.x - q.x,
+            dz = p.z - q.z,
+            d = Math.hypot(dx, dz);
+          if (d >= r) return;
+          const scale = Math.min(0.18, r - d) / total;
+          const x = d ? (dx * scale) / d : scale,
+            z = d ? (dz * scale) / d : 0;
+          a.nudge(x * a.mobility, z * a.mobility);
+          b.nudge(-x * b.mobility, -z * b.mobility);
+        };
+        separate(a.p, b.p, 0.64);
+        if (a.bed) separate(a.bed, b.p, 0.81);
+        if (b.bed) separate(a.p, b.bed, 0.81);
+        if (a.bed && b.bed) separate(a.bed, b.bed, 1.04);
+      }
+    }
+}
+
 export class Crowd {
   private world?: State;
   private tick = -1;
-  private poses: Point[] = [];
+  private poses: Footing[] = [];
   private goals: Point[] = [];
   update(s: State, elapsed: number, subtick = 0) {
+    // At 6× the cart can already be through a turn between frames.
+    // Keep the axle with the team instead of trailing several cells.
+    const lag = s === this.world ? s.tick - this.tick : 0;
     if (s !== this.world || s.tick !== this.tick) {
       if (this.world !== s) this.poses = [];
       this.goals = standing(s, this.poses);
       this.tick = s.tick;
       this.world = s;
     }
-    const k = 1 - Math.exp(-elapsed * 0.018);
+    const k = 1 - Math.exp(-elapsed * (lag > 1 ? 0.058 : 0.018));
     this.goals.forEach((to, i) => {
       const p = this.poses[i];
       if (!p) {
@@ -263,6 +354,7 @@ export class Crowd {
       p.x += (to.x - p.x) * k;
       p.z += (to.z - p.z) * k;
     });
+    passHoists(s, this.poses);
     for (const gate of s.sites) {
       if (gate.swing === undefined) continue;
       const amount = opening(gate, subtick);

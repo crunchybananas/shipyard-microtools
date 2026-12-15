@@ -322,6 +322,8 @@ If a nearer bay becomes available on a cart's route, the driver stops there and 
 
 [Three simultaneous lifts](three-bays.jpg) · [Approach, transfer and reload](unloading.webm)
 
+At the mill, people step away from the axle and shafts as well as the driver. A driver under a hoist holds position while approaching carts and walkers give way. Run `node cart-clearance.mjs --mill` and repeat with `--fast` to check 5,000 ticks with 15 workers and 52 sites. At 60 samples per second and 1× speed, near-mill cart and pedestrian proximity counts fell from 671 to 247, and pedestrian pair counts from 508 to 144. Each count is a pair in one frame inside the test radius. Mesh contact remains possible in heavy traffic. These movements affect drawing alone.
+
 Run `node unloading.mjs --shot --film` to follow the five-croft economy through its first simultaneous transfer at all three bays. The test loads an earlier snapshot from that run, sets daylight for visibility, moves the camera, saves during the lifts, reloads and compares the result to uninterrupted play. Run `blender -b -t 4 -P models/craft.py -- --hoist-only` to bake the mill fittings.
 
 [Loaded handcart](handcart.jpg) · [Harvest, detour and delivery after reload](handcart.webm)

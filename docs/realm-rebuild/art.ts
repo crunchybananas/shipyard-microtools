@@ -1509,7 +1509,7 @@ export function animate(
   paving: { x: number; z: number }[],
   passage: { x: number; z: number }[] | null = null,
   lit = false,
-  people: { x: number; z: number }[] = [],
+  people: { x: number; z: number; bearing?: number }[] = [],
   follow = 0,
   subtick = 0,
   trace?: Trace,
@@ -2432,7 +2432,8 @@ export function animate(
     const turned =
       last +
       0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
-    const angle = towing ? steer(s, x, z, turned, last) : turned;
+    const angle =
+      people[index].bearing ?? (towing ? steer(s, x, z, turned, last) : turned);
     faces.set(w.id, angle);
     const c = Math.cos(angle),
       d = Math.sin(angle);

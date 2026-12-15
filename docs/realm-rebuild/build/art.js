@@ -1924,7 +1924,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 : last);
         const turned = last +
             0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
-        const angle = towing ? steer(s, x, z, turned, last) : turned;
+        const angle = people[index].bearing ?? (towing ? steer(s, x, z, turned, last) : turned);
         faces.set(w.id, angle);
         const c = Math.cos(angle), d = Math.sin(angle);
         // Drive footfall from the distance the figure actually covers, including
