@@ -1,3 +1,4 @@
+import { Hoists } from "./receiving.js";
 import { townView } from "./overview.js";
 import { Harvest, harvest, harvestWait } from "./harvest-watch.js";
 import { survey } from "./survey.js";
@@ -30,6 +31,7 @@ import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, 
 const $ = (id) => document.getElementById(id);
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
 const crowd = new Crowd();
+const hoists = new Hoists($("hoists"));
 let trip;
 const projectBook = new ProjectBook();
 const forecasts = new ForecastBook();
@@ -562,7 +564,7 @@ const plans = () => lesson && !lesson.placed
                                 : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
-    if (!h || !edge(h))
+    if (!h || (!edge(h) && h.kind !== "mill"))
         return;
     until = 0;
     if (priorView) {
@@ -583,6 +585,17 @@ function watchSection() {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || !priorView)
         return;
+    if (h.kind === "mill") {
+        const yaw = -0.112;
+        target = {
+            x: mill.x,
+            z: mill.z + 0.98,
+            yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+            pitch: 0.59,
+            dist: 10,
+        };
+        return;
+    }
     const shared = adjoining(s, h), both = traffic && shared;
     const yaw = both
         ? -0.04
@@ -970,6 +983,7 @@ $("save").onclick = () => {
     try {
         checkpoint(localStorage, s);
         if (follow ||
+            priorView ||
             traffic ||
             cargoTick !== undefined ||
             (selected && s.sites.some((h) => h.id === selected && edge(h)))) {
@@ -992,6 +1006,7 @@ function openWorld(next) {
     clearSaved();
     beforeLoad = s;
     s = next;
+    hoists.observe(s, performance.now());
     if (roster.open)
         roster.close();
     lastQuote = "";
@@ -2015,7 +2030,8 @@ function ui(now) {
         undo: !!street || !!trace || !!layout,
         layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
         boundary: !!layout,
-        inspect: barrier,
+        inspect: barrier ||
+            (h?.kind === "mill" && (!!priorView || s.sites.some((a) => a.cart))),
         ride: traffic,
         review: traffic &&
             actions &&
@@ -2072,6 +2088,12 @@ function ui(now) {
     if (raising)
         visible.next = visible.trail = visible.visit = false;
     if (priorView) {
+        if (h?.kind === "mill")
+            visible.streets =
+                visible.square =
+                    visible.harvestPlan =
+                        visible.reserveGrain =
+                            false;
         visible.remove =
             visible.pave =
                 visible.masonry =
@@ -2102,7 +2124,11 @@ function ui(now) {
     $("more").disabled = length >= 7;
     $("less").disabled = length === 1;
     $("trace").textContent = trace ? "Line" : "Trace";
-    $("inspect").textContent = priorView ? "Return" : "Inspect";
+    $("inspect").textContent = priorView
+        ? "Return"
+        : h?.kind === "mill"
+            ? "Hoists"
+            : "Inspect";
     $("inspect").setAttribute("aria-pressed", String(!!priorView));
     $("fill").setAttribute("aria-pressed", String(filling));
     $("fill").textContent = filling ? "Stop" : "Fill";
@@ -2403,9 +2429,9 @@ function ui(now) {
             $("status").textContent =
                 "Mill · " +
                     s.grain +
-                    " grain · " +
-                    saleGrain(s) +
-                    " for trade" +
+                    (priorView
+                        ? " grain stored"
+                        : " grain · " + saleGrain(s) + " for trade") +
                     (s.sites.some((p) => p.cart)
                         ? " · " + s.workers.filter(unloading).length + "/3 bays busy"
                         : "");
@@ -2950,6 +2976,7 @@ function ui(now) {
         $("hint").classList.add("access");
     }
     drawPins();
+    hoists.show(s, !!priorView && h?.kind === "mill", now);
     let labelTop = 0;
     if (priorView && h) {
         const top = Math.max(...["header", "nav"].map((t) => document.querySelector(t).getBoundingClientRect().bottom));
@@ -2958,9 +2985,19 @@ function ui(now) {
         if (traffic && wards)
             labelTop = top + 17;
         const factor = traffic ? 1 : Math.min(1, Math.max(0, (31 - cam.dist) / 6));
-        const y = top + available * (traffic ? 0.5 : h.kind === "gate" ? 0.628 : 0.445);
+        const y = top +
+            available *
+                (traffic
+                    ? 0.5
+                    : h.kind === "mill"
+                        ? 0.49
+                        : h.kind === "gate"
+                            ? 0.628
+                            : 0.445);
         frameSection(innerHeight * 0.5 + (y - innerHeight * 0.5) * factor);
-        if (traffic && target) {
+        if (h.kind === "mill" && target)
+            target.dist = Math.max(9.8, (8.2 * innerHeight) / innerWidth, (4.45 * innerHeight) / available);
+        else if (traffic && target) {
             const around = [h, ...(wards ?? []), ...(aroundSection ?? [])];
             const rotated = h.vertical && !wards;
             if (wards &&
@@ -3099,7 +3136,9 @@ function ui(now) {
         complete(h) &&
         cam.dist < 20 &&
         Math.hypot(cam.x - h.x, cam.z - h.z) < 2;
-    animate(s, now / 1000, list, !why, closeTour || visiting ? 0 : selected, lesson || visiting ? [] : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic
+    animate(s, now / 1000, list, !why, closeTour || visiting || (priorView && h?.kind === "mill") ? 0 : selected, lesson || visiting || (priorView && h?.kind === "mill")
+        ? []
+        : (quote?.cells ?? []), closeTour ? null : passage, daylight(s.tick, look).day < 0.72, people, traffic
         ? (journeys.worker?.id ?? 0)
         : showing?.finished || raising?.finished
             ? 0
@@ -3212,6 +3251,7 @@ function frame(now) {
     last = now;
     while (acc >= 1000 / hz) {
         const error = bus.advance(s);
+        hoists.observe(s, now);
         if (showing?.trip instanceof Harvest && !showing.finished)
             showing.trip.observe(s);
         checkForecast(now);

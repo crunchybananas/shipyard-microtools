@@ -244,6 +244,15 @@
         18px Georgia,
         serif;
     }
+    aside:has(#hoists:not([hidden])) #hint{display:none}
+    #hoists:not([hidden]) {display:grid;grid-column:1/-1;grid-template-columns:repeat(3,1fr);gap:5px;margin:5px 0}
+    #hoists div{display:grid;position:relative;min-width:min(25vw,119px);padding:5px 3px;background:#071e1f99;color:#d8dfcc;border-radius:5px;font:11px system-ui}
+    #hoists strong{font:17px Georgia;color:#fff4d8}
+    #hoists small{letter-spacing:0;text-transform:none;font:600 12px system-ui}
+    #hoists .received{background:#225147;color:#b6f7d7}
+    #hoists .lifting{color:#ffe595;background:#59411e}
+    #hoists .lifting::after{content:"";height:3px;position:absolute;bottom:0;width:100%;transform-origin:left;transform:scaleX(var(--lift));background:#ffd168}
+    @media(max-height:500px){#hoists:not([hidden]){margin:1px 0}#hoists div{grid-template-columns:auto auto;gap:0 6px;align-items:center}#hoists span{display:none}#hoists strong{font-size:15px}}
     #builders:not([hidden]){display:flex;gap:4px;pointer-events:auto;justify-content:center;margin-top:5px}
     #builders button{display:grid;grid-template-columns:33px 1fr;grid-template-rows:1fr 1fr;align-items:center;column-gap:4px;text-align:left;padding:3px 6px;font-size:12px;color:#ffefce;min-height:44px;min-width:131px}
     #builders strong{font:600 13px system-ui;letter-spacing:0}
@@ -1498,6 +1507,7 @@
     <aside>
       <div id="status"></div>
       <div id="hint"></div>
+      <div id="hoists" aria-label="Mill deliveries" hidden></div>
       <div id="builders" hidden></div>
       <div id="household" hidden>
         <button id="resident0" hidden><img alt=""/>Follow</button>

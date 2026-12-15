@@ -4,7 +4,14 @@ import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
 import { lookouts, pennant } from "./trace.js";
-import { complete, duration, edge, lookoutLit, type State } from "./sim.js";
+import {
+  bays,
+  complete,
+  duration,
+  edge,
+  lookoutLit,
+  type State,
+} from "./sim.js";
 
 export type Ray = { eye: number[]; d: number[] };
 
@@ -313,9 +320,10 @@ export function foreground(
   s: State,
   focus: { x: number; z: number; dist: number },
   eye: number[],
+  millView = false,
 ) {
   const ids = new Set<number>();
-  if (focus.dist >= 18) return ids;
+  if (!millView && focus.dist >= 18) return ids;
   const { x, z, dist } = focus;
   const y = deck(z) + 0.62;
   const ray = { eye, d: [x - eye[0], y - eye[1], z - eye[2]] };
@@ -412,6 +420,14 @@ export function cutaway(
   eye: number[],
 ) {
   const hidden = new Set<number>();
+  if (section.kind === "mill") {
+    for (const bay of bays) {
+      const dist = Math.hypot(eye[0] - bay.x, eye[1], eye[2] - bay.z);
+      for (const id of foreground(s, { ...bay, dist }, eye, true))
+        if (id !== section.id) hidden.add(id);
+    }
+    return hidden;
+  }
   if (!edge(section)) return hidden;
   const rays: Ray[] = [];
   for (const u of [-2.45, 0, 2.45])

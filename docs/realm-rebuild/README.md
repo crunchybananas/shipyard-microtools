@@ -322,6 +322,12 @@ If a nearer bay becomes available on a cart's route, the driver stops there and 
 
 [Three simultaneous lifts](three-bays.jpg) · [Approach, transfer and reload](unloading.webm)
 
+[Three hoists in motion](receiving.webm) · [Loads arriving](mill-lift-1280.jpg) · [Grain credited](mill-receipt-1280.jpg) · [Phone view](mill-receipt-390.jpg)
+
+After buying a handcart at a croft, tap the mill and choose **Hoists**. The three bays show the driver, croft number and lift progress from west to east. A green receipt appears when the croft records a delivery. Markets and new arrivals can spend that grain immediately. A new driver replaces the last receipt. **Return** restores your previous view.
+
+Run `node receiving.mjs --shot --film` with the local server running. It loads a 52-site playthrough, selects the mill from Plan, saves during three simultaneous lifts and reloads that save. The test compares all three crofts and the full state against uninterrupted play at four screen sizes. The test of a farm removed on the final tick is in `npm test`.
+
 At the mill, people step away from the axle and shafts as well as the driver. A driver under a hoist holds position while approaching carts and walkers give way. Run `node cart-clearance.mjs --mill` and repeat with `--fast` to check 5,000 ticks with 15 workers and 52 sites. At 60 samples per second and 1× speed, near-mill cart and pedestrian proximity counts fell from 671 to 247, and pedestrian pair counts from 508 to 144. Each count is a pair in one frame inside the test radius. Mesh contact remains possible in heavy traffic. These movements affect drawing alone.
 
 Run `node unloading.mjs --shot --film` to follow the five-croft economy through its first simultaneous transfer at all three bays. The test loads an earlier snapshot from that run, sets daylight for visibility, moves the camera, saves during the lifts, reloads and compares the result to uninterrupted play. Run `blender -b -t 4 -P models/craft.py -- --hoist-only` to bake the mill fittings.

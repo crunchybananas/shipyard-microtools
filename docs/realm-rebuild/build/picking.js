@@ -4,7 +4,7 @@ import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
 import { lookouts, pennant } from "./trace.js";
-import { complete, duration, edge, lookoutLit } from "./sim.js";
+import { bays, complete, duration, edge, lookoutLit, } from "./sim.js";
 // Intersect a ray with either a rectangular prism or an upright cylinder.
 // Both shapes use a vertical interval, including when the ray is horizontal.
 function hit({ eye, d }, x, z, base, top, w, depth) {
@@ -240,9 +240,9 @@ export function crossingView(s, id, yaw) {
 // Short free orbits can put the camera inside a neighbour. Test the
 // segment from the eye to the lower part of the subject.
 // Keep the plot beneath the orbit centre intact, even at very low pitch.
-export function foreground(s, focus, eye) {
+export function foreground(s, focus, eye, millView = false) {
     const ids = new Set();
-    if (focus.dist >= 18)
+    if (!millView && focus.dist >= 18)
         return ids;
     const { x, z, dist } = focus;
     const y = deck(z) + 0.62;
@@ -331,6 +331,15 @@ export function laneCutaway(s, p, eye) {
 // section at t = 1, so a roof on the far side never disappears.
 export function cutaway(s, section, eye) {
     const hidden = new Set();
+    if (section.kind === "mill") {
+        for (const bay of bays) {
+            const dist = Math.hypot(eye[0] - bay.x, eye[1], eye[2] - bay.z);
+            for (const id of foreground(s, { ...bay, dist }, eye, true))
+                if (id !== section.id)
+                    hidden.add(id);
+        }
+        return hidden;
+    }
     if (!edge(section))
         return hidden;
     const rays = [];

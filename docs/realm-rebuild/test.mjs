@@ -7063,3 +7063,56 @@ await import("./sightlines.mjs");
     "Harvest watch, mid-delivery cart purchase, field removal, two crossings and 6 grain delivered passed",
   );
 }
+
+{
+  const { millRush } = await import("./mill-yard.mjs");
+  const { Receiving } = await import("./build/receiving.js");
+  const { unloading, unloadTicks } = await import("./build/sim.js");
+  const s = millRush();
+  while (s.tick < 8000 && s.workers.filter(unloading).length < 3) step(s);
+  assert.equal(s.workers.length, 15);
+  const panel = new Receiving();
+  panel.observe(s, 0);
+  assert.ok(panel.rows(s, 0).every((row) => row.progress > 0));
+  const drivers = s.workers
+    .filter(unloading)
+    .map((w) => ({ name: w.name, field: w.job, due: unloadTicks - w.time }));
+  assert.equal(drivers.length, 3);
+  for (let frame = 1; frame <= unloadTicks; frame++) {
+    for (const delivery of drivers.filter((d) => d.due === frame)) {
+      const canceled = restore(JSON.stringify(s));
+      const board = new Receiving();
+      board.observe(canceled, 0);
+      assert.equal(
+        step(canceled, {
+          type: "remove",
+          id: delivery.field,
+          tick: canceled.tick,
+        }),
+        "",
+      );
+      board.observe(canceled, 50);
+      assert.ok(
+        !board
+          .rows(canceled, 50)
+          .some((row) => row.paid?.field === delivery.field),
+      );
+    }
+    step(s);
+    panel.observe(s, frame * 50);
+    for (const d of drivers) {
+      assert.equal(
+        panel.rows(s, frame * 50).find((row) => row.paid?.field === d.field)
+          ?.paid.amount,
+        frame >= d.due ? 6 : undefined,
+      );
+    }
+  }
+  assert.ok(panel.rows(s, 3000).every((r) => !r.paid));
+  const loaded = restore(JSON.stringify(s));
+  panel.observe(loaded, 810);
+  assert.ok(panel.rows(loaded, 810).every((r) => !r.paid));
+  console.log(
+    "Three simultaneous receipts, last-tick cancellation, expiry and load passed",
+  );
+}
