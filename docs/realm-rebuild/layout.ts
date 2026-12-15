@@ -54,7 +54,14 @@ export class Layout {
       ...rim.filter((p) => p.kind === "wall"),
     ];
   }
-  tap(s: State, point: Point, kind: Brush, paint: number, facing: number) {
+  tap(
+    s: State,
+    point: Point,
+    kind: Brush,
+    paint: number,
+    facing: number,
+    vertical = false,
+  ) {
     const draft = this.draft;
     const rim = this.boundary(s);
     const onEdge = (a: Plan) => {
@@ -70,7 +77,11 @@ export class Layout {
     }
     if (rim?.existing.some(onEdge))
       return "Shared edge · fit a gate after building";
-    const lot = snap(point, kind);
+    const lot = snap(
+      point,
+      kind,
+      (kind === "quarry" || kind === "wood") && vertical,
+    );
     if (kind === "home") Object.assign(lot, { paint, facing });
     const why = reason(s, lot);
     if (why) return why;
@@ -80,6 +91,7 @@ export class Layout {
     if (
       old &&
       old.kind === kind &&
+      old.vertical === lot.vertical &&
       old.paint === lot.paint &&
       old.facing === lot.facing
     )

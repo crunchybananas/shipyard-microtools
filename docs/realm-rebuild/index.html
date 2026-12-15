@@ -818,7 +818,8 @@
       background: #b9873838;
       box-shadow: inset 0 -3px #ffcb73;
     }
-    footer.layout:has(#design[hidden]) :is(#boundary, #place) {
+    footer.layout:has(#design[hidden]) #place,
+    footer.layout:has(#design[hidden]):has(#rotate[hidden]) #boundary {
       grid-column: span 2;
     }
     @media (max-width: 420px), (max-height: 500px) {
@@ -951,6 +952,19 @@
   </dialog>
   <script type="module">
     try {
+      // A small HTTP/1 development server can reset a burst of module
+      // connections. Warm the same module graph in groups on loopback.
+      if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+        for (const group of [
+          ["sim", "terrain", "gate"],
+          ["houses", "trace", "coppice", "quarry"],
+          ["lighting", "layout", "projects", "flora"],
+          ["clocktower", "engine", "crowd", "picking"],
+        ])
+          await Promise.all(
+            group.map((name) => import("./build/" + name + ".js")),
+          );
+      }
       await import("./build/main.js");
     } catch (error) {
       const note = document.querySelector("#arrival span");

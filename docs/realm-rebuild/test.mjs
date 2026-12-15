@@ -1022,6 +1022,13 @@ import { accessLoss, reason, reachable } from "./build/sim.js";
   advance(pocket, 1300);
   send(pocket, "build", { plans: [plan("quarry", 0, 12)] });
   until(pocket, () => pocket.workers.some((w) => w.phase === "Hauling stone"));
+  // The builder walks home through the gate just before the carrier.
+  const { previewGate } = await import("./build/sim.js");
+  const threshold = previewGate(pocket, pocket.sites[2]);
+  until(pocket, () => !threshold.busy());
+  assert.ok(
+    pocket.workers.some((w) => w.phase === "Hauling stone" && w.z > 50),
+  );
   send(pocket, "toggle", { id: 3 });
   advance(pocket, 300);
   assert.equal(pocket.stone, 0);
@@ -2689,5 +2696,79 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
   }
   console.log(
     "100 saves of a 59-site town, all four retained versions agree after resuming",
+  );
+}
+
+{
+  const { crane, cranePose } = await import("./build/quarry.js");
+  const { yardPoint, road } = await import("./build/sim.js");
+  const { Layout } = await import("./build/layout.js");
+  let checks = 0;
+  for (const vertical of [false, true]) {
+    const s = initial(),
+      plan = { kind: "quarry", x: 0, z: 6, vertical };
+    const l = new Layout();
+    assert.equal(l.tap(s, plan, "quarry", 0, 0, !vertical), "");
+    assert.equal(l.tap(s, plan, "quarry", 0, 0, vertical), "");
+    assert.deepEqual(l.plans(s), [plan]);
+    assert.equal(
+      step(s, { tick: s.tick, type: "build", plans: l.plans(s) }),
+      "",
+    );
+    const h = s.sites[2];
+    while (s.tick < 650 && !s.workers.some((w) => w.phase === "Cutting stone"))
+      step(s);
+    const w = s.workers.find((w) => w.phase === "Cutting stone");
+    assert.ok(w);
+    const pickup = yardPoint(h, 2, 1);
+    assert.deepEqual({ x: w.x / 5, z: w.z / 5 }, pickup);
+    assert.deepEqual(road(s, h).path.at(-1), pickup);
+    let prior;
+    for (let i = 0; i <= 96; i++) {
+      const copy = restore(JSON.stringify(s));
+      const pose = crane(s, h);
+      assert.deepEqual(pose, crane(copy, copy.sites[2]));
+      assert.equal(pose.hasLoad, i < 50 || i >= 91);
+      if (i === 49) {
+        assert.ok(
+          Math.abs(pose.hook.x - (pickup.x - 0.426 * Math.sin(pose.facing))) <
+            1e-6,
+        );
+        assert.ok(
+          Math.abs(pose.hook.z - (pickup.z + 0.426 * Math.cos(pose.facing))) <
+            1e-6,
+        );
+        assert.equal(pose.lift, 0);
+      }
+      if (i === 50) assert.equal(w.stone, 1);
+      for (let j = 0; j < 8; j++) {
+        const q = crane(s, h, j / 8);
+        const { x, z } = q.hook;
+        assert.equal(structure(s, { eye: [x, 6, z], d: [0, -1, 0] }), h.id);
+        assert.ok(q.lift >= 0 && q.lift <= 1.503);
+        if (prior)
+          assert.ok(
+            Math.hypot(
+              x - prior.hook.x,
+              z - prior.hook.z,
+              q.lift - prior.lift,
+            ) < 0.033,
+          );
+        prior = q;
+        checks++;
+      }
+      assert.equal(
+        step(copy, { type: "remove", tick: copy.tick, id: h.id }),
+        "",
+      );
+      for (let j = 0; j < 220; j++) step(copy);
+      assert.equal(copy.stone, Number(i >= 50));
+      step(s);
+    }
+    assert.deepEqual(crane(s, h), cranePose(h));
+  }
+  console.log(
+    "Crane clearance, handoff, pickup paving, yaw, picking and 194 cancellations",
+    checks,
   );
 }

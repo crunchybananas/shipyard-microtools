@@ -195,7 +195,7 @@ const palette = document.querySelector("footer")!;
 $("layout").onclick = () => {
   if (!mode || mode === "wall" || mode === "gate" || mode === "mill") return;
   layout = new Layout();
-  if (touched) layout.tap(s, lot, mode, paint, facing);
+  if (touched) layout.tap(s, lot, mode, paint, facing, vertical);
   until = 0;
   overview();
 };
@@ -321,7 +321,13 @@ $("design").onclick = () => {
 function rotate() {
   if (trace || district) return;
   if (mode === "home") facing = (facing + 1) % 4;
-  else if (mode === "gate" || mode === "wall") vertical = !vertical;
+  else if (
+    mode === "gate" ||
+    mode === "wall" ||
+    mode === "wood" ||
+    mode === "quarry"
+  )
+    vertical = !vertical;
 }
 $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
@@ -389,7 +395,7 @@ function tap(x: number, y: number) {
   if (mode) {
     const point = pick(x, y);
     if (layout) {
-      const why = layout.tap(s, point, mode as Brush, paint, facing);
+      const why = layout.tap(s, point, mode as Brush, paint, facing, vertical);
       if (why) note(why);
       return;
     }
@@ -850,7 +856,11 @@ function ui(now: number) {
     rotate:
       !trace &&
       !district &&
-      (mode === "wall" || mode === "gate" || mode === "home"),
+      (mode === "wall" ||
+        mode === "gate" ||
+        mode === "home" ||
+        mode === "wood" ||
+        mode === "quarry"),
     less: !trace && !district && mode === "wall",
     more: !trace && !district && mode === "wall",
     toggle: actions && h?.kind === "gate" && !!h.hp,
@@ -944,7 +954,7 @@ function ui(now: number) {
       : mode === "gate"
         ? "Gates start open · Rotate to align"
         : mode === "quarry"
-          ? "Bring stone to the mill to strengthen walls and gates"
+          ? "Rotate the crane · Supply stone for walls and gates"
           : mode === "wood"
             ? "Crews cut 3 bundles here · place near future projects"
             : mode === "farm"
@@ -1085,7 +1095,13 @@ function ui(now: number) {
       $("status").textContent =
         "Quarry · " +
         (courier
-          ? courier.phase
+          ? courier.phase === "Cutting stone"
+            ? courier.time < 15
+              ? "Lifting block"
+              : courier.time < 36
+                ? "Turning crane"
+                : "Lowering block"
+            : courier.phase
           : s.stone >= stoneTarget
             ? "Mill stocked"
             : remaining > 0

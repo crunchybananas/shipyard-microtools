@@ -85,6 +85,7 @@ def bake(name,bevel=.022):
  if '--market-only' in sys.argv and not name.startswith('market'):return
  if '--crossing-only' in sys.argv and not name.startswith(('toll','weigh','purse','span','pier','lampstand')):return
  if '--tower-only' in sys.argv and not name.startswith('watch'):return
+ if '--quarry-only' in sys.argv and name not in ('quarry','quarryarm','quarryhook','wheel','cutstone'):return
  if '--stone-only' in sys.argv and not name.startswith(('rubble','ashlar','stonegate','crest','quarry','cutstone','stockstone','wheel')):return
  if '--wood-only' in sys.argv and name not in ('wood','bundle','grove','grove1','grove2','framesaw'): return
  if '--people-only' in sys.argv and not (name.startswith('person') or name in ('arm','leg')): return
@@ -560,62 +561,6 @@ for j in range(2): limestone((j-.5)*.33,.021,0,.318,.293,.416)
 limestone(0,.318,0,.513,.182,.372)
 bake("stockstone",.009)
 
-# Quarry, lifting frame and treadwheel. Origin of the wheel lies on its axle.
-start()
-for k in range(20):
-    a=k*2.39
-    x=cos(a)*1.74;z=sin(a)*1.66
-    limestone(x,.016,z,random.uniform(.41,.82),random.uniform(.12,.44),random.uniform(.35,.7))
-for j in range(6):
-    for i in range(6):
-        x=-1.55+i*.62
-        h=.277*j
-        limestone(x,h,-1.48+.28*sin(i*.8),.618,.293,1.42-.136*j)
-for k in range(8):
-    x=-1.43+.402*k
-    limestone(x,1.685,-1.42,.375,.25+.22*cos(k*2),.56)
-for x in [-1.25,.32]:
-    for k in [-1,1]:
-        board(x,.281,k*.677,.216,3.04,.203,wood)
-        beam((x,.39,k*.881),(x,3.47,0),.184,.189,oak)
-        for y in [.38,2.81]:
-            board(x,y,k*.677,.254,.156,.264,iron)
-    board(x,3.19,0,.27,.239,1.816,wood)
-    board(x,1.644,0,.28,.264,1.78,wood)
-    beam((x,3.43,0),(x,4.26,-.28),.216,.23,wood)
-beam((-1.62,1.78,0),(.61,1.78,0),.21,.218,iron)
-beam((-1.69,3.36,0),(1.52,4.09,0),.229,.243,oak)
-beam((.31,2.66,0),(1.344,4.02,0),.156,.161,wood)
-beam((-.467,3.26,0),(-.467,4.61,0),.205,.215,wood)
-for z in [-.084,.084]:
-    beam((-.47,4.53,z),(1.43,4.15,z),.031,.03,cream)
-    beam((-.47,4.53,z),(-1.61,3.43,z),.031,.03,cream)
-    beam((1.337,4.06,z),(1.337,3.91,z),.223,.114,iron)
-for j in range(9):
-    board(-1.473,.37+j*.32,.76,.55,.075,.125,ash)
-for side in [-1,1]:
-    board(-1.47+side*.25,.08,.74,.081,3.18,.112,oak)
-for i in range(16):
-    x=1.097+.547*sin(i*1.91)
-    z=.667+.821*cos(i*1.91)
-    limestone(x,.079,z,.24,.18+random.random()*.205,.24)
-for i in range(3):
-    limestone(-.075,.064+i*.303,1.386,.859,.284,.579)
-barrel(-.991,.04,1.41)
-bake("quarry",.011)
-start()
-for j in range(24):
-    a=j*pi/12
-    b=a+pi/12
-    def rim(x,a,r):
-        return (x,sin(a)*r,cos(a)*r)
-    beam(rim(-.495,a,1.09),rim(.495,a,1.09),.208,.096,tint(oak,random.uniform(.78,1.28)))
-    for side in [-1,1]:
-        beam(rim(side*.475,a,1.12),rim(side*.475,b,1.12),.144,.122,wood)
-        if j%3==0:
-            beam((side*.475,0,0),rim(side*.475,a,1.097),.116,.104,ash)
-            beam(rim(side*.475,a,1.145),rim(side*.475,b,1.145),.162,.132,iron)
-bake("wheel",.008)
 
 # Corner posts share a narrow footing. The wider lookout overhangs above head height.
 def facet(a,r,y,u=0):
@@ -1659,7 +1604,7 @@ for hp in [1,2]:
 
 # Shared joinery includes a local coordinate frame for each facade.
 full=not any(arg.endswith("-only") for arg in sys.argv)
-if full or "--houses-only" in sys.argv or "--guild-only" in sys.argv:
+if full or "--houses-only" in sys.argv or "--guild-only" in sys.argv or "--quarry-only" in sys.argv or "--stone-only" in sys.argv:
     path=root/"joinery.py"
     exec(compile(path.read_text(), str(path), "exec"))
 if full or "--houses-only" in sys.argv:
@@ -1668,4 +1613,8 @@ if full or "--houses-only" in sys.argv:
 
 if full or "--guild-only" in sys.argv:
     path=root/"guild.py"
+    exec(compile(path.read_text(), str(path), "exec"))
+
+if full or "--stone-only" in sys.argv or "--quarry-only" in sys.argv:
+    path=root/"quarry.py"
     exec(compile(path.read_text(), str(path), "exec"))

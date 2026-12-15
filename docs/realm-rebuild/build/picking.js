@@ -1,3 +1,4 @@
+import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
 import { lookouts } from "./trace.js";
@@ -62,7 +63,7 @@ export function structure(s, ray, time = 0) {
             hall: 10.76,
             market: 3.84,
             wood: 3.55,
-            quarry: 4.58,
+            quarry: 4.7,
             farm: 1.1,
             gate: h.masonry ? 5.3 : 6.09,
             wall: h.masonry ? 3.6 : 2.4,
@@ -107,6 +108,15 @@ export function structure(s, ray, time = 0) {
                 t = Math.min(t, hit(local, 0, 2, 2.64, 4.36, 0.778, 0.411));
                 for (const side of [-1, 1])
                     t = Math.min(t, hit(local, 1.312 * side, 0.467, 3.33, 4.822, 0.526, 0.632));
+            }
+        }
+        if (h.kind === "quarry" && complete(h)) {
+            const { mast, axle, hook, lift } = crane(s, h);
+            const patch = (x, z, lo, hi, w, d) => hit(ray, x, z, lo, hi, h.vertical ? d : w, h.vertical ? w : d);
+            t = Math.min(hit(ray, h.x, h.z, 0, 0.62, 1.88, 1.81), patch(axle.x, axle.z, 0.24, 3.47, 0.92, 1.089), patch(axle.x, axle.z, 3.47, 3.96, 0.91, 0.33), hit(ray, mast.x, mast.z, 0, 4.702, 0.243), hit(ray, hook.x, hook.z, lift + 0.826, lift + 1.548, 0.318), hit(ray, hook.x, hook.z, lift + 1.548, 4.013, 0.104), patch(h.x + (h.vertical ? 1.445 : 0), h.z - (h.vertical ? 0 : 1.445), 0.61, 1.86, 1.88, 0.446));
+            for (let i = 0; i <= 9; i++) {
+                const a = i / 9;
+                t = Math.min(t, hit(ray, mast.x + (hook.x - mast.x) * a, mast.z + (hook.z - mast.z) * a, 3.301 + a * 0.444, 4.528 - a * 0.391, 0.212));
             }
         }
         if (h.kind === "gate" && !h.masonry && top > 3.38) {

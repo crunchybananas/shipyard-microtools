@@ -1,3 +1,4 @@
+import { crane, cranePose } from "./quarry.js";
 import { houses, occupied } from "./houses.js";
 import { panels, Swing } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
@@ -335,6 +336,8 @@ const models = [
   "farm",
   "wood",
   "quarry",
+  "quarryarm",
+  "quarryhook",
   "wheel",
   "cutstone",
   "stockstone",
@@ -445,6 +448,59 @@ export function crewIcons() {
     return portrait(1.07, 1.295, -0.26, 0.11);
   });
 }
+function hoist(
+  p: ReturnType<typeof cranePose>,
+  preview = false,
+  ropes = true,
+  limit = 500,
+) {
+  const { base, axle, mast, arm, wheel, hook, lift, facing, hasLoad } = p;
+  function place(
+    name: string,
+    pos: { x: number; z: number },
+    angle: number,
+    lift = 0,
+    swing = 0,
+  ) {
+    instances.push({
+      mesh: kit.get(name)!,
+      ...pos,
+      angle,
+      lift,
+      swing,
+      preview,
+      limit,
+    });
+  }
+  place("wheel", axle, base, 1.62, wheel);
+  place("quarryarm", mast, arm);
+  place("quarryhook", hook, facing, lift + 0.855);
+  if (hasLoad)
+    place(
+      "cutstone",
+      {
+        x: hook.x + 0.426 * Math.sin(facing),
+        z: hook.z - 0.426 * Math.cos(facing),
+      },
+      facing,
+      lift,
+    );
+  if (ropes)
+    for (const k of [-1, 1]) {
+      const x = hook.x + 0.063 * k * Math.cos(arm),
+        z = hook.z + 0.063 * k * Math.sin(arm);
+      beam(
+        [x, 3.922, z],
+        [
+          hook.x + 0.062 * k * Math.cos(facing),
+          lift + 1.418,
+          hook.z + 0.062 * k * Math.sin(facing),
+        ],
+        0.023,
+        linen,
+      );
+    }
+}
 export function buildingIcons() {
   function icon(name: string, d: number, height: number) {
     model(name, 0, 0);
@@ -456,14 +512,11 @@ export function buildingIcons() {
   for (const tree of stools) model(tree.name, tree.x, tree.z);
   model("bundle", 0, 0);
   const wood = icon("wood", 8.1, 2.25);
-  instances.push({
-    mesh: kit.get("wheel")!,
-    x: -0.47,
-    z: 0,
-    angle: 0,
-    lift: 1.78,
-    limit: 500,
-  });
+  hoist(
+    cranePose({ x: 0, z: 0, kind: "quarry", vertical: false }),
+    false,
+    false,
+  );
   const quarry = icon("quarry", 8.3, 2.2);
   const market = icon("market", 7.15, 1.99);
   const hall = icon("hall", 12.85, 4.82);
@@ -1541,7 +1594,7 @@ export function animate(
                 market: 4.28,
                 gate: 6.34,
                 wood: 3.85,
-                quarry: 4.63,
+                quarry: 4.72,
                 farm: 0.68,
               }[kind],
           );
@@ -1641,51 +1694,19 @@ export function animate(
           );
         }
     }
-    if (kind === "quarry" && complete(h)) {
-      const cutter = s.workers.find(
-        (w) => w.job === h.id && w.phase === "Cutting stone",
-      );
-      const progress = cutter ? (cutter.time + subtick) / 50 : 0;
-      const pulley = progress * Math.PI * 2;
-      const c = Math.cos(angle),
-        d = Math.sin(angle);
-      instances.push({
-        mesh: kit.get("wheel")!,
-        x: x - 0.47 * c,
-        z: z - 0.47 * d,
-        angle,
-        lift: 1.78,
-        swing: pulley,
-        limit: 500,
-      });
-      const y = 0.63 + 1.49 * Math.sin(progress * Math.PI);
-      const crane = (u: number, y: number, v: number): V => [
-        x + u * c - v * d,
-        y,
-        z + u * d + v * c,
-      ];
-      for (const k of [-1, 1]) {
-        beam(
-          crane(1.34, 4, k * 0.076),
-          crane(1.34, y + 0.65, k * 0.2),
-          0.034,
-          linen,
-        );
-        beam(
-          crane(1.34, y + 0.65, k * 0.2),
-          crane(1.34, y + 0.13, k * 0.24),
-          0.044,
-          wood,
-        );
+    if (kind === "quarry") {
+      hoist(crane(s, h, subtick), false, complete(h), limit);
+      if (
+        complete(h) &&
+        !s.workers.some(
+          (w) => w.job === h.id && w.phase === "Cutting stone" && w.time < 37,
+        )
+      ) {
+        const b = yardPoint(h, 1.12, 1.312),
+          end = yardPoint(h, 1.28, 1.312);
+        beam([b.x, 1.488, b.z], [end.x, 0.677, end.z], 0.029, linen);
+        cone(end.x, 0.611, end.z, 0.047, 0.069, wood, 7, 0.05);
       }
-      instances.push({
-        mesh: kit.get("stockstone")!,
-        x: x + 1.34 * c,
-        z: z + 1.34 * d,
-        angle,
-        limit: 500,
-        lift: y,
-      });
     }
     if (kind === "wood" && complete(h)) {
       const yard = coppice(s, h, subtick);
@@ -1810,16 +1831,18 @@ export function animate(
             limit: 500,
             preview: true,
           });
-      if (p.kind === "quarry")
-        instances.push({
-          mesh: kit.get("wheel")!,
-          x: p.x - 0.47,
-          z: p.z,
-          angle: 0,
-          lift: 1.78,
-          limit: 500,
-          preview: true,
-        });
+      if (p.kind === "quarry") hoist(cranePose(p), true);
+      if (p.kind === "quarry" || p.kind === "wood") {
+        const entry = yardPoint(p, 2, p.kind === "quarry" ? 1 : -1);
+        for (const k of [-1, 1]) {
+          const end = yardPoint(
+            p,
+            2.53,
+            (p.kind === "quarry" ? 1 : -1) + k * 0.293,
+          );
+          beam([entry.x, 0.142, entry.z], [end.x, 0.142, end.z], 0.128, gold);
+        }
+      }
       if (p.kind === "home") {
         const dir = (d: number, k: number): V => [
           p.x - Math.sin(angle) * d + Math.cos(angle) * k,
@@ -1900,8 +1923,11 @@ export function animate(
         0.081 * Math.sin(beat * 1.27)
       : undefined;
     const last = faces.get(w.id) ?? 0;
+    const cutter =
+      w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
     const target =
       restAngle ??
+      (cutter ? (cutter.vertical ? Math.PI : Math.PI / 2) : undefined) ??
       sawyer(s, w, subtick)?.angle ??
       reap?.angle ??
       (goal
@@ -1968,7 +1994,8 @@ export function animate(
       w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
     const reach = handoff * Math.min(1, (36 - w.time - subtick) / 9);
     const gathered = reap?.cut.every((value) => value === 1);
-    const push = carry || w.cargo || w.stone || gathered;
+    const push =
+      carry || w.cargo || w.stone || gathered || (cutter && w.time >= 37);
     const sawing = w.phase === "Cutting poles";
     const draw = Math.sin(((w.time + subtick) * Math.PI * 2) / 7);
     const sa = sawing ? -0.46 + 0.49 * draw : -0.81 + 0.44 * stroke,
@@ -2027,7 +2054,7 @@ export function animate(
       const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;
       if (n > 0) part("load" + n, 0, 0, 0);
     }
-    if (work) {
+    if (work && !push) {
       // Keep the joiner's mallet anchored in the palm through both joints.
       const a = sa + ea;
       const y =
@@ -2038,16 +2065,23 @@ export function animate(
       const v =
         -0.212 * Math.sin(sa) - 0.178 * Math.sin(a) + 0.036 * Math.cos(a);
       const [mx, my, mz] = at(0.282, y, v);
-      instances.push({
-        mesh: kit.get(sawing ? "framesaw" : "mallet")!,
-        x: mx,
-        z: mz,
-        angle: sawing ? angle + 0.47 : angle,
-        swing: sawing ? 0.035 * draw : a,
-        lift: my,
-        limit: 500,
-        focus: w.id === follow,
-      });
+      if (cutter) {
+        // The operator works a haul line until the block reaches the landing.
+        const bight = yardPoint(cutter, 1.12, 1.312);
+        beam([bight.x, 1.488, bight.z], [mx, my, mz], 0.029, linen);
+        beam([mx, my, mz], [mx, my - 0.195, mz], 0.029, linen);
+        cone(mx, my - 0.241, mz, 0.047, 0.069, wood, 7, 0.05);
+      } else
+        instances.push({
+          mesh: kit.get(sawing ? "framesaw" : "mallet")!,
+          x: mx,
+          z: mz,
+          angle: sawing ? angle + 0.47 : angle,
+          swing: sawing ? 0.035 * draw : a,
+          lift: my,
+          limit: 500,
+          focus: w.id === follow,
+        });
     }
     if (w.id === follow || (!follow && selected && selected === w.job))
       for (const p of w.path) {

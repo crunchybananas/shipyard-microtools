@@ -6,6 +6,8 @@ An independent, local settlement study. The world takes its cue from Realm's fir
 
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1 --directory docs` and open [Oakmoot Vale](http://127.0.0.1:8743/realm-rebuild/). The compiled modules in build/ run directly. No installation is needed to play. Opening index.html as a file may block module loading. The original /realm/ URL still serves the original game.
 
+Loopback launches stagger module requests to avoid overwhelming the local Python server. Run `node launches.mjs 80` from this folder with the server running to test repeated starts and refreshes in Chrome.
+
 1. Choose **Plan** or press M for the overhead view. Drag to pan, right-drag or Shift-drag to orbit, and scroll to zoom. On touch, drag with one finger or pinch and slide with two. **View** returns to the mill. **Bridge** visits the toll towers.
 2. Pick **Cottage**, **Croft**, **Yard** or **Market**, tap an empty lot and choose **Build**. The tinted preview shows the finished shape. For a cottage, tap **Design** to cycle through Hearth, Slate loft, Gallery and Porch. **Rotate** turns the entrance marked in gold. Each style houses two workers. Keep placing orders while crews work. The speed control cycles among 1×, 3× and 6×.
 3. Use **Wall** on the boundary of a lot. The plus button extends a run east or south. Rotate or press R to turn 90 degrees. Leave a section free for a **Gate**. Gate leaves start open.
@@ -141,7 +143,11 @@ The clerk weighs one load at a time. The next courier waits one metre from the c
 
 ## Quarry and masonry
 
-Build a **Quarry** and watch the treadwheel turn as a worker cuts a block. Each load adds one stone when it reaches the mill. Crews aim to keep eight free blocks in stock. Select a completed wall or gate and choose **Masonry · 1 stone** to reserve one block. A mason collects it, carries it to the section and builds up the new stone courses. The old passage stays open or closed during construction. A finished gate keeps its setting.
+[Watch Ivor deliver a block](lifting.webm) · [Swinging the jib](lifting.jpg) · [Collecting stone](handoff-stone.jpg)
+
+Use **Rotate** before placing a **Quarry** or **Yard** to turn the collection point a quarter turn. The gold arrow indicates the working side. At the quarry the worker hoists a block from the cutting shelf, swings the jib and lowers the straps into reach. Save during the lift and the wheel, arm and block resume together on load.
+
+Each load adds one stone when it reaches the mill. Crews aim to keep eight free blocks in stock. Select a completed wall or gate and choose **Masonry · 1 stone** to reserve one block. A mason collects it, carries it to the section and builds up the new stone courses. The old passage stays open or closed during construction. A finished gate keeps its setting.
 
 Removing the section before pickup releases the reservation. Canceling during transport sends the block back to the mill. A block already fitted into the wall is spent. A mason cut off from the site can return the block to the mill for the same job. Reopen the path to resume. A stranded quarry worker keeps the load until a path opens.
 
@@ -149,7 +155,7 @@ Removing the section before pickup releases the reservation. Canceling during tr
 
 [Quarry at work](quarry.jpg) · [Completed gate and walls](stonewall.jpg) · [Damaged stonework](chipped.jpg) · [Reopened passage after reload](stonegap.jpg)
 
-Run `node quarry.mjs --shot` against the local server to repeat the touch sequence in Chrome and refresh these images. Rebuild only the quarry and masonry models with `blender -b -t 4 -P models/craft.py -- --stone-only`.
+Run `node lifting.mjs --film --shot` to record construction, the handoff and the first delivery. The test moves the camera and checks the saved worker position and stock before and after delivery. Run `node quarry.mjs --shot` against the local server to repeat the touch sequence in Chrome and refresh these images. Rebuild the crane alone with `blender -b -t 4 -P models/craft.py -- --quarry-only` or the quarry and masonry models with `blender -b -t 4 -P models/craft.py -- --stone-only`.
 
 ## Connected districts
 

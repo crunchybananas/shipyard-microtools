@@ -262,6 +262,7 @@ function footprint(h: Site) {
   return cells;
 }
 function approach(h: Site) {
+  if (h.kind === "quarry" && complete(h)) return [yardPoint(h, 2, 1)];
   if (edge(h)) return [offset(h, 0, 1), offset(h, 0, -1)];
   return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
 }

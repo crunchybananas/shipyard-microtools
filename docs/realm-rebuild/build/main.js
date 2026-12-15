@@ -111,7 +111,7 @@ $("layout").onclick = () => {
         return;
     layout = new Layout();
     if (touched)
-        layout.tap(s, lot, mode, paint, facing);
+        layout.tap(s, lot, mode, paint, facing, vertical);
     until = 0;
     overview();
 };
@@ -242,7 +242,10 @@ function rotate() {
         return;
     if (mode === "home")
         facing = (facing + 1) % 4;
-    else if (mode === "gate" || mode === "wall")
+    else if (mode === "gate" ||
+        mode === "wall" ||
+        mode === "wood" ||
+        mode === "quarry")
         vertical = !vertical;
 }
 $("rotate").onclick = rotate;
@@ -314,7 +317,7 @@ function tap(x, y) {
     if (mode) {
         const point = pick(x, y);
         if (layout) {
-            const why = layout.tap(s, point, mode, paint, facing);
+            const why = layout.tap(s, point, mode, paint, facing, vertical);
             if (why)
                 note(why);
             return;
@@ -772,7 +775,11 @@ function ui(now) {
         design: mode === "home",
         rotate: !trace &&
             !district &&
-            (mode === "wall" || mode === "gate" || mode === "home"),
+            (mode === "wall" ||
+                mode === "gate" ||
+                mode === "home" ||
+                mode === "wood" ||
+                mode === "quarry"),
         less: !trace && !district && mode === "wall",
         more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
@@ -867,7 +874,7 @@ function ui(now) {
             : mode === "gate"
                 ? "Gates start open · Rotate to align"
                 : mode === "quarry"
-                    ? "Bring stone to the mill to strengthen walls and gates"
+                    ? "Rotate the crane · Supply stone for walls and gates"
                     : mode === "wood"
                         ? "Crews cut 3 bundles here · place near future projects"
                         : mode === "farm"
@@ -1007,7 +1014,13 @@ function ui(now) {
             $("status").textContent =
                 "Quarry · " +
                     (courier
-                        ? courier.phase
+                        ? courier.phase === "Cutting stone"
+                            ? courier.time < 15
+                                ? "Lifting block"
+                                : courier.time < 36
+                                    ? "Turning crane"
+                                    : "Lowering block"
+                            : courier.phase
                         : s.stone >= stoneTarget
                             ? "Mill stocked"
                             : remaining > 0
