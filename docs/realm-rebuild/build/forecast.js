@@ -19,7 +19,7 @@ function branch(s, h, workers, close) {
     }));
     let shut = 0;
     const passages = trial.sites.filter(edge);
-    for (let i = 1; i <= horizon; i++) {
+    for (let i = 1; i <= horizon && !trial.siege?.result; i++) {
         const error = step(trial, close && i === 1
             ? { type: "closeWhenClear", id: h.id, tick: trial.tick }
             : undefined);

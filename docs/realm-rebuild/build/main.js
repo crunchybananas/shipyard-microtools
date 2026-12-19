@@ -1,3 +1,4 @@
+import { Nightfall } from "./nightfall.js";
 import { PassageMap } from "./passage.js";
 import { heraldry, gateView } from "./banners.js";
 import { Squall } from "./squall.js";
@@ -125,6 +126,7 @@ function reset() {
     }
 }
 let target;
+let pursuing;
 let raising;
 const builderStrip = new Builders((worker, site) => {
     const w = s.workers.find((a) => a.id === worker);
@@ -649,6 +651,9 @@ $("laneView").onclick = () => {
     until = 0;
 };
 function clear() {
+    if (pursuing && pursuing === target)
+        target = undefined;
+    pursuing = undefined;
     bannerMarket = 0;
     watching = undefined;
     rearView = false;
@@ -918,7 +923,7 @@ for (const type of [
             clear();
     };
 function tap(x, y) {
-    if (lesson)
+    if (lesson || watchGame.replaying)
         return;
     until = 0;
     if (street) {
@@ -1008,6 +1013,7 @@ $("save").onclick = () => {
         return;
     try {
         checkpoint(localStorage, s);
+        watchGame.remember(s);
         if (follow ||
             priorView ||
             traffic ||
@@ -1032,6 +1038,7 @@ function openWorld(next) {
     clearSaved();
     beforeLoad = s;
     s = next;
+    watchGame.reset(s);
     squall = new Squall();
     hoists.observe(s, performance.now());
     if (roster.open)
@@ -1041,7 +1048,17 @@ function openWorld(next) {
     acc = 0;
     reset();
     clear();
-    note("Vale restored");
+    if (s.siege) {
+        pace(1);
+        look = 0;
+        aimFront({ x: -5, z: -0.35 }, true);
+        if (watchGame.planning)
+            note("Paused · Give orders, then resume");
+        else
+            until = 0;
+    }
+    else
+        note("Vale restored");
 }
 $("load").onclick = () => {
     if (bus.pending)
@@ -1155,6 +1172,18 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 window.onkeydown = (e) => {
+    if (watchGame.paused || watchGame.replaying)
+        return;
+    if (s.siege &&
+        e.code === "Space" &&
+        !e.repeat &&
+        !document.querySelector("dialog[open]") &&
+        !(e.target instanceof HTMLButtonElement &&
+            e.target.matches(":focus-visible"))) {
+        e.preventDefault();
+        $("holdTime").click();
+        return;
+    }
     if (forecasts.dialog.open || projectBook.dialog.open)
         return;
     if (charterBook.dialog.open ||
@@ -1888,6 +1917,16 @@ $("savesTab").onclick = () => {
     }
     $("members").replaceChildren();
     saveRows($("members"), list, openWorld);
+    if (!s.siege) {
+        const start = document.createElement("button");
+        start.id = "newWatch";
+        start.textContent = "Start a new scenario";
+        start.onclick = () => {
+            roster.close();
+            watchGame.brief();
+        };
+        $("members").append(start);
+    }
     refreshRoster();
     roster.scrollTop = 0;
 };
@@ -2096,14 +2135,15 @@ function ui(now) {
         less: !trace && !district && mode === "wall",
         more: !trace && !district && mode === "wall",
         toggle: actions && h?.kind === "gate" && !!h.hp,
-        weather: actions && !!h?.hp,
+        weather: !s.siege && actions && !!h?.hp,
         repair: actions && !h.closing && !h.request && h.hp < strength(h),
         masonry: actions && !h.closing && !h.request && !h.masonry && stoneTrade,
-        cross: actions && !h.closing,
+        cross: !s.siege && actions && !h.closing,
         access: !!lostDestination(),
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
-        milestone: availableStart &&
+        milestone: !s.siege &&
+            availableStart &&
             queuedDelivery === undefined &&
             s.sites.some((a) => a.kind === "market" && a.output > 0 && complete(a)) &&
             s.sites.some((a) => a.kind === "gate" || a.charter !== undefined),
@@ -2286,7 +2326,7 @@ function ui(now) {
                         ? blocked.length + " waiting for access"
                         : jobs.length
                             ? jobs.length +
-                                " projects · " +
+                                (jobs.length === 1 ? " project · " : " projects · ") +
                                 builders +
                                 " active" +
                                 (held ? " · " + held + " held" : "")
@@ -3125,6 +3165,19 @@ function ui(now) {
         const bottom = $("controls").getBoundingClientRect().top;
         Object.assign(cam, townView(s, innerWidth, innerHeight, top, bottom));
     }
+    watchGame.draw(s, s.next === 3 &&
+        s.workers.length === 3 &&
+        !s.stone &&
+        !s.coins &&
+        availableStart &&
+        !lesson, h, !!s.siege &&
+        now >= until &&
+        availableStart &&
+        !bridgeView &&
+        !jobs.length &&
+        !showing &&
+        !raising &&
+        cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected);
     const project = groundProjector();
     routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
     if (trip && cam.pitch > 1) {
@@ -3352,19 +3405,76 @@ async function visitTown() {
     until = performance.now() + 5000;
 }
 $("visitTown").onclick = visitTown;
+function aimFront(p, wide) {
+    clear();
+    target = {
+        ...p,
+        yaw: wide ? -0.58 : -0.33,
+        pitch: wide ? 0.8 : 0.42,
+        dist: wide
+            ? Math.min(72, Math.max(34, (24 * innerHeight) / innerWidth))
+            : Math.max(15, (9 * innerHeight) / innerWidth),
+    };
+    if (!wide)
+        pursuing = target;
+}
+const watchGame = new Nightfall((next) => {
+    if (bus.pending)
+        return;
+    openWorld(next);
+    if (!s.siege)
+        note("Free build · New scenario under Workers → Saves");
+}, (c) => {
+    if (!bus.pending)
+        bus.send({ ...c, tick: s.tick });
+}, aimFront, note, (id, focus) => {
+    const post = s.sites.find((h) => h.id === id);
+    if (!post)
+        return;
+    clear();
+    if (focus)
+        target = {
+            x: post.x,
+            z: post.z,
+            yaw: post.vertical ? -0.95 : 0.22,
+            pitch: 0.83,
+            dist: Math.max(22, (innerHeight * 13) / innerWidth),
+        };
+    selected = id;
+}, (id) => track(id), pace, () => !!target && target === pursuing);
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.min(250, now - last);
-    if (!forecasts.dialog.open && !projectBook.dialog.open)
+    if (watchGame.planning && bus.pending)
+        acc = 1000 / hz;
+    if (!watchGame.planning &&
+        !forecasts.dialog.open &&
+        !projectBook.dialog.open &&
+        !watchGame.paused &&
+        !s.siege?.result &&
+        !(s.siege && document.querySelector("dialog[open]")))
         acc +=
             (slowChoice &&
                 ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
                 ? 0.25
                 : speed) * elapsed;
     last = now;
-    while (acc >= 1000 / hz) {
-        const storm = bus.pending?.type === "weather";
+    while (acc >= 1000 / hz && !s.siege?.result) {
+        if (watchGame.replaying) {
+            const next = watchGame.next(s);
+            if (next)
+                bus.send(next);
+        }
+        const command = bus.pending;
+        const storm = command?.type === "weather";
         const error = bus.advance(s);
+        if (s.siege) {
+            watchGame.tick(s, command);
+            if (s.siege.result) {
+                bus = new LocalTransport();
+                acc = 1000 / hz;
+            }
+        }
         if (storm && !error)
             squall.strike(now / 1000);
         hoists.observe(s, now);
@@ -3428,6 +3538,21 @@ function frame(now) {
             cam.z += (p.z - cam.z) * ease;
         }
     }
+    if (target && target === pursuing && s.siege) {
+        const foe = s.siege.foes[0];
+        if (foe) {
+            const p = foe.path[Math.min(2, foe.path.length - 1)];
+            const x = foe.x / 5, z = foe.z / 5;
+            const near = 1 - Math.min(1, Math.hypot(x - mill.x, z - mill.z) / 20);
+            target.x = x + (p ? p.x - x : 0) * 0.28;
+            target.z = z + (p ? p.z - z : 0) * 0.28;
+            target.pitch = 0.28 + 0.36 * near;
+            target.dist = Math.max(9.5 + near * 7, (innerHeight * 7) / innerWidth);
+            target.yaw = s.siege.wave === 1 ? -0.42 - near * 0.46 : -0.45;
+        }
+        else
+            aimFront({ x: -5, z: 0 }, true);
+    }
     if (target)
         for (const k of Object.keys(cam))
             cam[k] +=
@@ -3457,5 +3582,7 @@ function frame(now) {
 }
 if (new URLSearchParams(location.search).has("town"))
     await visitTown();
+else if (new URLSearchParams(location.search).has("nightfall"))
+    watchGame.brief();
 last = performance.now();
 requestAnimationFrame(frame);

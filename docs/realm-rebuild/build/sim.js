@@ -1,3 +1,6 @@
+import { assigned, callDriver, driveCart } from "./convoy.js";
+import { actSiege, siegeOutcome, advanceSiege, checkSiege, } from "./siege.js";
+import { overlapsFoe } from "./assault.js";
 import { ward } from "./ward.js";
 import { roll } from "./ruts.js";
 import { counter, tradeTicks, marketRest, stowTicks } from "./exchange.js";
@@ -92,7 +95,7 @@ function newWorker(id, x, z) {
         blocked: false,
     };
 }
-function site(id, p, paint = 0, work = duration) {
+export function site(id, p, paint = 0, work = duration) {
     return {
         x: p.x,
         z: p.z,
@@ -115,6 +118,7 @@ function site(id, p, paint = 0, work = duration) {
 export function initial(seed = 935) {
     return {
         version: 2,
+        ...{},
         tick: 0,
         seed,
         next: 3,
@@ -208,7 +212,7 @@ export function reason(s, p) {
         return "Plot already reserved";
     return "";
 }
-const key = (x, z) => x + 64 * z;
+export const key = (x, z) => x + 64 * z;
 const offset = (h, a, b) => ({
     x: h.x + (h.vertical ? b : a),
     z: h.z + (h.vertical ? a : b),
@@ -225,7 +229,7 @@ export function yardPoint(h, u, v) {
             return { x: h.x + u, z: h.z + v };
     }
 }
-function footprint(h) {
+export function footprint(h) {
     const cells = new Set();
     if (edge(h)) {
         for (let i = -3; i <= 3; i++) {
@@ -254,7 +258,7 @@ export const paved = 255;
 export const trackAt = (s, x, z) => s.tracks[key(x, z)];
 // A small integer-weight Dijkstra search. Buckets are FIFO within each
 // accumulated cost so ties retain a stable direction order across browsers.
-function search(s, from, goals, seen, work, axis) {
+export function search(s, from, goals, seen, work, axis) {
     const blocked = new Set();
     for (const h of s.sites)
         if (complete(h) || h.repair)
@@ -812,12 +816,14 @@ function position(w) {
 }
 function occupied(s, h) {
     const cells = footprint(h);
+    if (s.siege?.foes.some((f) => overlapsFoe(f, h)))
+        return true;
     return s.workers.some((w) => {
         const inside = ({ x, z }) => [Math.floor(x / 5), Math.ceil(x / 5)].some((i) => [Math.floor(z / 5), Math.ceil(z / 5)].some((j) => cells.has(key(i, j))));
         return inside(w) || w.cart?.trail.some(inside);
     });
 }
-function phase(w, p) {
+export function phase(w, p) {
     if (p !== "At the plaza")
         delete w.visit;
     w.phase = p;
@@ -892,6 +898,8 @@ export function linkError(s, id) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
+    if (c.type === "watch" || c.type === "relief" || c.type === "volley")
+        return actSiege(s, c);
     if (c.type === "reconnect") {
         if (!c.target || typeof c.target !== "object")
             return "Select a route";
@@ -1099,6 +1107,8 @@ function command(s, c) {
         return quote ? buyRoad(s, quote) : "No route to the mill";
     }
     if (c.type === "remove") {
+        if (s.siege?.guards.some((g) => g.site === h.id))
+            return "Recall the watch before dismantling";
         for (const w of s.workers)
             if (w.post === h.id)
                 delete w.post;
@@ -1138,7 +1148,7 @@ function command(s, c) {
         case "closeWhenClear":
             if (h.kind !== "gate" || !h.open || !h.hp)
                 return "Select an open gate";
-            if (gateCrew(s, h).length) {
+            if (gateCrew(s, h).length || hostileCrossing(s, h)) {
                 h.closing = true;
                 return "";
             }
@@ -1255,12 +1265,15 @@ export function gateCrew(s, h) {
         inLane(h, w.x / 5, w.z / 5) ||
         w.cart?.trail.some((p) => inLane(h, p.x / 5, p.z / 5)));
 }
+function hostileCrossing(s, h) {
+    return s.siege?.foes.some((f) => inLane(h, f.x / 5, f.z / 5));
+}
 function settleGates(s) {
     for (const h of s.sites) {
         if (!h.closing)
             continue;
         const crew = gateCrew(s, h);
-        if (!crew.length) {
+        if (!crew.length && !hostileCrossing(s, h)) {
             delete h.closing;
             moveDoors(h, false);
             s.revision++;
@@ -1403,7 +1416,7 @@ function rollCart(s, w) {
     }
     cart.entry = (out + 2) % 4;
 }
-function walk(s, w, goals) {
+export function walk(s, w, goals) {
     const p = position(w);
     if (Number.isInteger(p.x) && Number.isInteger(p.z)) {
         if (goals.some((a) => same(a, p)))
@@ -1603,7 +1616,9 @@ function cropLoad(w) {
     }
 }
 export function incomingGrain(s) {
-    return s.workers.reduce((n, w) => n + cropLoad(w) + (!w.job && !w.blocked && !w.bread ? w.cargo : 0), 0);
+    return s.workers.reduce((n, w) => n +
+        cropLoad(w) +
+        (!w.job && !w.blocked && !w.bread && !assigned(w) ? w.cargo : 0), 0);
 }
 export function harvestOpen(s) {
     return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
@@ -1915,6 +1930,8 @@ function deliverGrain(s, w) {
     return ++w.time >= unloadTicks;
 }
 function update(s, w) {
+    if (assigned(w))
+        return driveCart(s, w);
     if (w.phase === "Returning") {
         // A cancelled trip can end between two nodes. Retreat to the nearest node.
         if (w.x % 5 || w.z % 5) {
@@ -1998,6 +2015,20 @@ function update(s, w) {
         if ((w.phase === "Going home" || w.visit) && (w.x % 5 || w.z % 5)) {
             walk(s, w, [w.path[0]]);
             return;
+        }
+        if (s.siege) {
+            const duty = s.siege.guards.find((g) => g.worker === w.id);
+            if (duty) {
+                const post = s.sites.find((h) => h.id === duty.site);
+                if (post) {
+                    if (w.phase !== "To the watch" && w.phase !== "On watch")
+                        phase(w, "To the watch");
+                    if (w.phase === "To the watch" &&
+                        walk(s, w, post.id === 1 ? [mill] : approach(post)))
+                        phase(w, "On watch");
+                    return;
+                }
+            }
         }
         if (!connected(s, position(w))) {
             if (w.phase === "Going home" || w.visit)
@@ -2292,6 +2323,8 @@ function update(s, w) {
     }
 }
 export function step(s, c) {
+    if (s.siege?.result)
+        return "The watch is over";
     const revision = s.revision;
     const error = c ? command(s, c) : "";
     s.tick++;
@@ -2303,6 +2336,21 @@ export function step(s, c) {
             delete h.premium;
         }
     advanceDoors(s);
+    if (s.siege?.convoy)
+        callDriver(s);
+    if (s.siege)
+        for (const g of s.siege.guards) {
+            const w = s.workers[g.worker - 1];
+            if (available(w) &&
+                !(w.x % 5 || w.z % 5) &&
+                !w.job &&
+                !w.cargo &&
+                !w.cart &&
+                !w.timber &&
+                !w.stone &&
+                !w.payment)
+                phase(w, "To the watch");
+        }
     dispatch(s);
     admitCourier(s);
     for (const w of s.workers) {
@@ -2318,6 +2366,8 @@ export function step(s, c) {
             w.cart.trail.shift();
     }
     settleGates(s);
+    if (s.siege)
+        advanceSiege(s, s.siege);
     if (revision !== s.revision)
         house(s);
     if (s.tick % arrivalTicks === 0) {
@@ -2327,9 +2377,17 @@ export function step(s, c) {
             house(s);
         }
     }
+    // A family arriving on the deadline counts toward shelter before scoring.
+    if (s.siege)
+        s.siege.result = siegeOutcome(s, s.siege);
     return error;
 }
 const phases = new Set([
+    "Fetching relief",
+    "Winter convoy",
+    "Returning from the pass",
+    "On watch",
+    "To the watch",
     "Idle",
     "Returning",
     "Returning timber",
@@ -2376,7 +2434,7 @@ const phases = new Set([
     "Bringing crowns",
 ]);
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
-function onMap(p, scale = 1) {
+export function onMap(p, scale = 1) {
     return (Number.isSafeInteger(p.x) &&
         Number.isSafeInteger(p.z) &&
         Math.abs(p.x) <= 22 * scale &&
@@ -2530,7 +2588,7 @@ export function restore(raw) {
                 !complete(h) ||
                 !h.hp ||
                 !h.open ||
-                !gateCrew(s, h).length))
+                (!gateCrew(s, h).length && !hostileCrossing(s, h))))
             throw Error("Invalid closing gate");
         if (h.swing !== undefined &&
             (h.kind !== "gate" || !h.hp || !count(h.swing) || h.swing > swingTicks))
@@ -2610,7 +2668,8 @@ export function restore(raw) {
     }
     for (const w of s.workers) {
         const job = s.sites.find((h) => h.id === w.job);
-        if (typeof w.bread !== "boolean" ||
+        if ((w.phase === "Building" && (!job || complete(job))) ||
+            typeof w.bread !== "boolean" ||
             (w.phase === "Baking" &&
                 (w.bread ||
                     w.cargo !== 2 ||
@@ -2665,7 +2724,13 @@ export function restore(raw) {
                         ? !job?.cart ||
                             !["To the croft", "Harvesting", "Hauling grain"].includes(w.phase) ||
                             w.cargo !== (w.phase === "Hauling grain" ? cartLoad : 0)
-                        : !["Returning", "Returning cart", "Returning grain"].includes(w.phase) || ![0, cartLoad].includes(w.cargo)))))
+                        : ![
+                            "Returning",
+                            "Returning cart",
+                            "Returning grain",
+                            "Winter convoy",
+                            "Returning from the pass",
+                        ].includes(w.phase) || ![0, cartLoad].includes(w.cargo)))))
             throw Error("Invalid cart trip");
         const stoneTrip = w.phase === "Hauling stone"
             ? job?.kind === "quarry"
@@ -2731,6 +2796,7 @@ export function restore(raw) {
     }
     if (migrate)
         house(s);
+    checkSiege(s);
     return s;
 }
 export class LocalTransport {

@@ -184,7 +184,13 @@ void main(){
     C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
   }
  }
- if(mode==6){
+ if(mode==9){
+   // The CPU places dust along a footstep or impact trajectory. Expand
+   // its corners in camera space without lighting or shadow geometry.
+   P=p+n.z*(R*n.x+U*n.y);
+   N=n;
+   C=c;
+ }else if(mode==6){
    // The lower column rises in a narrow thread before the valley breeze
    // catches it. Sample gusts at emission time so eddies travel upwards.
    float age=fract(t*.213+c.y+n.z);
@@ -260,6 +266,16 @@ void main(){
   sky=mix(sky,overcast,shower.x*.89);
   frag=vec4(sky,1);return;
  }
+ if(mode==9){
+   float age=C.x;
+   vec2 q=N.xy*1.73+vec2(C.z,age*1.67);
+   float edge=noise(q)+.41*noise(q*2.73);
+   float mask=1.-smoothstep(.04,.97,length(N.xy)+.46*(.67-edge));
+   float alpha=C.y*mask*(1.-age)*(1.-age)*smoothstep(.0,.045,age);
+   vec3 grain=mix(vec3(.47,.36,.33),vec3(1.,.83,.59),day);
+   frag=vec4(grain*(.82+.24*edge),alpha);
+   return;
+ }
  if(mode==6){
    float age=N.z;
    vec2 uv=N.xy;
@@ -270,6 +286,8 @@ void main(){
    alpha*=smoothstep(nearPlane,nearPlane+2.,length(P-eye));
    vec3 plume=mix(vec3(.46,.5,.63),vec3(.96,.936,.87),day);
    plume+=dusk*vec3(.23,.095,.014);
+   // Denser pitch smoke above the mill darkens as it cools.
+   if(C.x>1.)plume=mix(vec3(.64,.32,.14),vec3(.18,.16,.2),smoothstep(0.,.26,age));
    frag=vec4(plume*(.86+.14*billow),alpha);
    return;
  }
@@ -972,28 +990,68 @@ export class PlantMesh extends Mesh {
         gl.uniform1i(loc("floraKind"), 0);
     }
 }
-const smoke = new Mesh();
-let lastHearths, lastRevisionFire = -1, lastPopulation = -1;
+const smoke = new Mesh(), dust = new Mesh();
+const grains = [];
+const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+];
+// At most 96 billboards share a single additional draw, and only during
+// a march or impact. No idle particle system or state in the save file.
+export function dustPuff(x, y, z, radius, age, density, seed) {
+    if (still.matches || age <= 0 || age >= 1 || grains.length >= 96 * 54)
+        return;
+    for (const [u, v] of corners)
+        grains.push(x, y, z, u, v, radius, age, density, seed);
+}
+let lastHearths, lastRevisionFire = -1, lastMillHP = 4, lastPopulation = -1;
 let chimneyKey = "";
+export function millEmber(site, i) {
+    const a = 0.61 + (i * Math.PI) / 2;
+    return { x: site.x + 1.76 * Math.sin(a), z: site.z + 1.76 * Math.cos(a) };
+}
 function drawSmoke(s, hidden) {
+    const hp = s.siege?.millHP ?? 4;
     const key = hidden?.size ? [...hidden].join(",") : "";
     if (chimneyKey !== key ||
         lastHearths !== s ||
         lastRevisionFire !== s.revision ||
+        lastMillHP !== hp ||
         lastPopulation !== s.workers.length) {
         lastHearths = s;
         lastRevisionFire = s.revision;
         lastPopulation = s.workers.length;
         chimneyKey = key;
-        smoke.upload(smokeVertices(hearths(s, hidden)));
+        lastMillHP = hp;
+        const sources = hearths(s, hidden);
+        if (!hidden?.has(s.sites[0].id))
+            for (let i = 0; i < 4 - hp; i++)
+                sources.push({
+                    ...millEmber(s.sites[0], i),
+                    y: 4.13,
+                    density: 1.42,
+                    phase: 0.22 * i,
+                });
+        smoke.upload(smokeVertices(sources));
     }
-    if (!smoke.count)
+    if (!smoke.count && !grains.length)
         return;
     gl.uniform1i(loc("mode"), 6);
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    smoke.draw();
+    if (smoke.count)
+        smoke.draw();
+    if (grains.length) {
+        gl.uniform1i(loc("mode"), 9);
+        dust.upload(grains);
+        dust.draw();
+        grains.length = 0;
+    }
     gl.disable(gl.BLEND);
     gl.depthMask(true);
 }

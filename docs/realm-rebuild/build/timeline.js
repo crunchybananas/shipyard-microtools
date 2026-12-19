@@ -11,6 +11,12 @@ export function timeline(s, next = 0) {
         .map((h) => ({ h, line: { id: h.id, title: projectTitle(h) } }));
     let left = rows.length;
     for (let t = 0; t <= windowTicks && left; t++) {
+        if (trial.siege?.result) {
+            for (const { line } of rows)
+                if (!line.finish)
+                    line.reason = "Scenario ends first";
+            break;
+        }
         if (t) {
             const err = step(trial, t === 1 && next
                 ? { type: "schedule", id: next, tick: trial.tick, schedule: "Next" }

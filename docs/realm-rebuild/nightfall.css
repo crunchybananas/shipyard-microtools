@@ -1,0 +1,565 @@
+#scenario,
+#siegeBar {
+  position: fixed;
+  left: 16px;
+  top: 134px;
+  background: linear-gradient(125deg, #203831fa, #0d2221f7);
+  border: 1px solid #dca958ad;
+  box-shadow: 0 5px 18px #06120d4d;
+  border-radius: 10px;
+}
+#scenario:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  padding: 10px 18px;
+  font:
+    20px Georgia,
+    serif;
+  color: var(--vellum);
+}
+#scenario small {
+  font-size: 10px;
+  margin-bottom: 3px;
+}
+#scenario:hover {
+  border-color: #ffe892;
+}
+#scenario svg {
+  color: var(--brass);
+}
+#siegeBar:not([hidden]) {
+  display: flex;
+  left: auto;
+  right: 16px;
+  top: 78px;
+  gap: 4px;
+  padding: 5px;
+  align-items: stretch;
+}
+#siegeBar button {
+  min-height: 45px;
+  padding: 5px 10px;
+  font: 600 13px system-ui;
+}
+#siegeBar button span {
+  display: block;
+  white-space: nowrap;
+}
+#siegeBar button span + span {
+  color: #ecca8c;
+  font: 600 11px system-ui;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#siegeBar #station {
+  color: #a0f7df;
+}
+#siegeBar #salvo,
+#siegeBar[data-alarm] #frontView {
+  background: #602621;
+  color: #ffddaa;
+  border-color: #f4a466;
+}
+#siegeBar #council {
+  text-align: left;
+}
+#siegeBar #frontView {
+  min-width: 108px;
+  color: var(--brass);
+}
+#siegeBar button[data-ready] {
+  background: #375142;
+  border-color: #92d8a9;
+}
+#front {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#front .march {
+  stroke-dasharray: 3 8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #front .march {
+    animation: flowToMill 0.85s linear infinite;
+  }
+  @keyframes flowToMill {
+    to {
+      stroke-dashoffset: -22;
+    }
+  }
+}
+#warRoom {
+  box-sizing: border-box;
+  width: min(94vw, 506px);
+  max-height: 94dvh;
+  border-radius: 16px;
+  padding: clamp(15px, 3vw, 28px);
+  background:
+    radial-gradient(ellipse at 88% -40%, #48523c, #19312dfa 59%, #102221),
+    #102221;
+  border: 1px solid #cda45f;
+  color: var(--vellum);
+  box-shadow: 0 14px 70px #06130e99;
+}
+#warRoom::backdrop {
+  background: linear-gradient(0deg, #07120e88, #07120e42);
+}
+#warRoom h1 {
+  font:
+    clamp(27px, 4vw, 38px) Georgia,
+    serif;
+  margin: 8px 0;
+}
+#warRoom p {
+  line-height: 1.46;
+  color: #eee3ca;
+  margin: 10px 0 16px;
+}
+#warRoom #advice {
+  color: #d7ddd1;
+  font-size: 13px;
+}
+#tally {
+  border-block: 1px solid #dfbc774a;
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  gap: 6px;
+}
+#tally b,
+#levies b {
+  display: block;
+  font: 20px Georgia;
+  color: #ffe0a0;
+  margin: 1px 0 4px;
+}
+#tally span,
+#levies span {
+  font: 12px system-ui;
+  color: #e8e5d8;
+}
+#levies:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0;
+}
+#levies button {
+  background: #27453d;
+  border: 1px solid #8ca390;
+  padding: 13px 5px;
+}
+#levies button:hover {
+  background: #385848;
+  border-color: #e5bc77;
+}
+#responses {
+  display: flex;
+  gap: 7px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#responses button {
+  padding: 8px 11px;
+}
+#warRoom :is(#resumeWatch, #rewind) {
+  background: linear-gradient(#ffdf9a, #dca44b);
+  color: #2c2316;
+}
+@media (max-width: 900px), (max-height: 500px) {
+  #scenario {
+    top: 86px;
+    left: 6px;
+  }
+  #siegeBar:not([hidden]) {
+    top: 60px;
+    right: 6px;
+    padding: 3px;
+    gap: 2px;
+  }
+  #siegeBar button {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+  #siegeBar #frontView {
+    min-width: 84px;
+  }
+}
+@media (min-width: 801px) and (max-width: 900px) and (min-height: 501px) {
+  #scenario {
+    top: 134px;
+  }
+  #siegeBar:not([hidden]) {
+    top: 78px;
+  }
+}
+@media (max-width: 700px) {
+  #siegeBar button {
+    font-size: 11px;
+    padding: 4px 5px;
+  }
+  #siegeBar button span + span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 600px) {
+  #scenario:not([hidden]) {
+    top: 6px;
+    left: auto;
+    right: 6px;
+    font-size: 16px;
+    min-height: 64px;
+    padding: 5px 9px;
+    gap: 7px;
+  }
+  #scenario small {
+    font-size: 8px;
+  }
+  #scenario svg {
+    width: 21px;
+  }
+  #siegeBar:not([hidden]) {
+    top: 130px;
+    width: calc(100% - 12px);
+  }
+  #siegeBar button {
+    flex: 1;
+    padding: 4px 2px;
+  }
+  #siegeBar #council {
+    padding: 4px 5px;
+  }
+  #siegeBar #frontView {
+    min-width: 71px;
+  }
+  #siegeBar button span {
+    white-space: normal;
+  }
+  #levies b {
+    font-size: 17px;
+  }
+}
+@media (max-width: 390px) {
+  #scenario svg {
+    display: none;
+  }
+  #scenario:not([hidden]) {
+    font-size: 15px;
+    padding: 4px 6px;
+  }
+  #responses button {
+    font-size: 12px;
+    padding: 7px;
+  }
+}
+@media (max-width: 355px) {
+  #scenario:not([hidden]) {
+    font-size: 13px;
+  }
+  #siegeBar button {
+    font-size: 10px;
+  }
+}
+@media (max-height: 500px) {
+  #warRoom {
+    padding: 12px 18px;
+  }
+  #warRoom p,
+  #levies:not([hidden]) {
+    margin: 7px 0;
+  }
+  #warRoom h1 {
+    font-size: 23px;
+    margin: 4px 0;
+  }
+  #tally {
+    padding: 5px 0;
+  }
+  #tally b {
+    font-size: 16px;
+  }
+  #levies button {
+    padding: 6px 4px;
+  }
+}
+
+#defencePins {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#defencePins button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  padding: 0 7px;
+  min-height: 27px;
+  background: #381f14ee;
+  border-color: #ffbb72;
+  color: #ffe3ac;
+  font-size: 12px;
+  box-shadow: 0 3px 8px #1e120782;
+}
+#defencePins button:after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: #efb265;
+}
+#defencePins button[data-broken] {
+  background: #6a261e;
+  border-color: #ff8961;
+  color: white;
+}
+#defencePins button[data-guard] {
+  background: #133932;
+  border-color: #6ad6bf;
+  color: #ccffee;
+}
+#holdTime {
+  font-weight: bold;
+  color: #ffda95;
+}
+#holdTime[aria-pressed="true"] {
+  color: #ffdc8e;
+  background: #60431f;
+}
+#warRoom #resumeWatch[data-exit] {
+  background: none;
+  color: var(--vellum);
+}
+#warRoom #levies button:first-child {
+  background: linear-gradient(#f1d28e, #daab5d);
+  border-color: #e8bf79;
+}
+#warRoom #levies button:first-child * {
+  color: #2e2717;
+}
+#warRoom #levies button:first-child:hover {
+  filter: brightness(1.13);
+}
+#muster:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 24vh;
+  overflow: auto;
+  margin-top: 14px;
+}
+#muster button {
+  padding: 6px 8px;
+  font-size: 12px;
+  flex: 1 0 28%;
+  color: #fdc997;
+}
+#muster button span {
+  display: block;
+  font-size: 11px;
+  color: var(--vellum);
+  margin-top: 2px;
+}
+#muster [data-broken] {
+  background: #702217;
+}
+#muster [data-guard] {
+  color: #96eaca;
+}
+@media (max-width: 600px) {
+  #siegeBar:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1.5fr 1.3fr 1fr 1fr;
+  }
+  #siegeBar:has(#salvo:not([hidden])):not([hidden]) {
+    grid-template-columns: 1.6fr 1.3fr 1fr 0.85fr 0.9fr;
+  }
+  #siegeBar #frontView {
+    min-width: 0;
+  }
+  #siegeBar button {
+    line-height: 1.1;
+  }
+  #siegeBar button span + span {
+    font-size: 10px;
+    line-height: 1.18;
+  }
+  #defencePins button {
+    min-height: 30px;
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+}
+@media (min-width: 601px) and (max-width: 828px) {
+  #siegeBar:not([hidden]) {
+    top: 90px;
+  }
+}
+@media (max-height: 500px) and (min-width: 601px) {
+  #siegeBar:not([hidden]) {
+    top: 58px;
+  }
+  #siegeBar button {
+    padding: 2px 4px;
+    min-height: 36px;
+  }
+  #siegeBar #council span {
+    white-space: normal;
+    max-width: 92px;
+  }
+}
+
+#chapterChoice:not([hidden]) {
+  display: flex;
+  margin: 14px 0;
+  gap: 3px;
+  background: #0d2424;
+  padding: 4px;
+  border-radius: 9px;
+}
+#chapterChoice button {
+  flex: 1;
+  padding: 4px 6px;
+  min-height: 37px;
+  border-color: transparent;
+  color: #dad8bd;
+}
+#chapterChoice button[aria-pressed="true"] {
+  background: #324c40;
+  color: #ffdd9d;
+  border-color: #d0b46991;
+}
+#chapterChoice:not([hidden]) + h1 {
+  display: none;
+}
+#siegeBar [data-road]:not(:disabled) {
+  border-color: #71e9cb;
+  color: #a7fadc;
+}
+@media (max-height: 500px) {
+  #chapterChoice:not([hidden]) {
+    margin: 6px 0;
+  }
+  #chapterChoice button {
+    min-height: 33px;
+  }
+}
+
+footer #station {
+  background: #234e42;
+  border-color: #82dbb0;
+  color: #c2ffe5;
+  padding: 4px 8px;
+}
+footer #station span {
+  display: block;
+}
+footer #station span + span {
+  margin-top: 2px;
+  color: #f0cf91;
+  font-size: 11px;
+}
+@media (max-width: 600px) {
+  #siegeBar:not(:has(#station)):not([hidden]) {
+    grid-template-columns: 1.6fr 1.3fr 1fr;
+  }
+  #siegeBar:not(:has(#station)):has(#salvo:not([hidden])):not([hidden]) {
+    grid-template-columns: 1.6fr 1.3fr 1fr 0.9fr;
+  }
+}
+
+#playback:not([hidden]) {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  background: var(--panel);
+  border-radius: 12px;
+  border: 1px solid var(--rim);
+  padding: 6px 8px;
+  z-index: 1;
+}
+#playback span {
+  padding: 0 6px;
+}
+#playback b {
+  font:
+    16px Georgia,
+    serif;
+  display: block;
+  margin-top: 2px;
+}
+#playback #branch {
+  background: #e8bf79;
+  color: #1b2b25;
+}
+body:has(#playback:not([hidden])) #controls {
+  visibility: hidden;
+}
+body:has(#playback:not([hidden])) #defencePins {
+  display: none;
+}
+#responses:has(#reviewRaid:not([hidden])) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 420px) {
+  #playback * {
+    font-size: 11px;
+  }
+  #playback small {
+    font-size: 8px;
+  }
+  #playback button {
+    padding: 4px 6px;
+  }
+  #playback b {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 540px) and (max-width: 600px) and (max-height: 500px) {
+  #scenario:not([hidden]) {
+    left: 6px;
+    right: auto;
+    top: 86px;
+    min-height: 42px;
+    padding: 5px 10px;
+  }
+  #siegeBar:not([hidden]) {
+    top: 82px;
+    max-width: calc(100% - 12px);
+  }
+  #siegeBar button {
+    min-height: 36px;
+    padding: 2px 4px;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 780px) and (max-height: 500px) {
+  #siegeBar:not([hidden]) {
+    top: 76px;
+  }
+}
+@media (min-width: 801px) and (max-width: 935px) and (min-height: 501px) {
+  #siegeBar:not([hidden]) {
+    top: 134px;
+  }
+}
+@media (min-width: 601px) and (max-width: 800px) {
+  #scenario:not([hidden]) {
+    top: 93px;
+  }
+}

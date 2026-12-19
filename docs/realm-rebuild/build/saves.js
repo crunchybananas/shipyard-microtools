@@ -176,6 +176,12 @@ export function saveRows(parent, items, load) {
             const damaged = world.sites.filter((h) => edge(h) && h.hp > 0 && h.hp < strength(h)).length;
             const shut = world.sites.filter((h) => h.kind === "gate" && !h.open && h.hp).length;
             text.textContent = [
+                world.siege
+                    ? (world.siege.convoy ? "Winter Road" : "Before Nightfall") +
+                        " · Mill " +
+                        world.siege.millHP +
+                        "/4"
+                    : "",
                 world.workers.length + " workers",
                 world.sites.length + " sites",
                 jobs ? jobs + (jobs === 1 ? " project" : " projects") : "",

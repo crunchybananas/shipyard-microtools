@@ -1465,6 +1465,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="./nightfall.css" />
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
     ><span>Preparing the valley…</span>
@@ -1492,6 +1493,7 @@
   </button>
   <div id="lotPins" aria-hidden="true"></div>
   <div id="anchor" hidden></div>
+  <svg id="front" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="100%" height="100%"></svg>
   <header>
     <svg
       viewBox="0 0 48 54"
@@ -1526,7 +1528,7 @@
   </header>
   <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
-    ><button id="vista">Bridge</button
+    ><button id="vista">Bridge</button><button id="holdTime" hidden title="Pause to issue orders · Space">Pause</button
     ><button id="sound" aria-pressed="false">Sound off</button
     ><button
       id="music"
@@ -1544,6 +1546,40 @@
       Load</button
     ><button id="reset">⌂ View</button>
   </nav>
+  <button id="scenario" hidden aria-haspopup="dialog">
+    <svg viewBox="0 0 30 35" width="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h26v15q-2 9-13 14Q4 27 2 18Z" fill="#263934"/><path stroke="#fcdc96" d="M8 11h14l-1 12H9Zm0 3h14M8 8v3m7-3v3m7-3v3m-9 12v-4a2 2 0 0 1 4 0v4"/></svg>
+    <span><small>Play scenario</small>Before Nightfall</span>
+  </button>
+  <div id="defencePins"></div>
+  <div id="siegeBar" hidden>
+    <button id="council" aria-haspopup="dialog" title="Pause and view objectives"><span id="health"></span><span id="targets"></span></button>
+    <button id="frontView" title="Show the approach to the mill"><span id="frontTitle"></span><span id="frontClock"></span></button>
+    <button id="station"><span id="watchLabel"></span><span id="watchCost"></span></button>
+    <button id="supply" title="Send 6 grain to winter stores and repair one mill hit"><span id="loadLabel"></span><span id="loadCost"></span></button>
+    <button id="salvo" hidden title="Hit every raider within 14 metres of the mill for 3 damage"><span id="shotLabel"></span><span id="shotCost"></span></button>
+  </div>
+  <dialog id="warRoom" aria-labelledby="chapter">
+    <small id="chapterTag"></small>
+    <div id="chapterChoice" role="group" aria-label="Scenario">
+      <button id="villageStory">Before Nightfall</button>
+      <button id="convoyStory">The Winter Road</button>
+    </div>
+    <h1 id="chapter"></h1>
+    <p id="account"></p>
+    <section id="tally"></section>
+    <div id="muster" hidden></div>
+    <p id="advice"></p>
+    <div id="levies">
+      <button id="provisions"><b>Grain wagons</b><span>16 grain · Recruit sooner</span></button>
+      <button id="masons"><b>Stone barges</b><span>8 grain · Fortify 3 walls</span></button>
+    </div>
+    <div id="responses">
+      <button id="standDown">Free build</button><button id="retry">Play again</button>
+      <button id="reviewRaid">Replay raid</button>
+      <button id="rewind">Rewind</button><button id="resumeWatch">Resume</button>
+    </div>
+  </dialog>
+  <div id="playback" hidden><span><small>Raid replay</small><b id="timeLeft"></b></span><button id="branch">Take command</button><button id="skipRaid">End replay</button></div>
   <section id="controls" aria-label="Settlement">
     <aside>
       <div id="status"></div>

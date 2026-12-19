@@ -13,6 +13,7 @@ import { crane, cranePose } from "./quarry.js";
 import { houses, occupied, washLine } from "./houses.js";
 import { gateAxle, bellTilt, fallenArch, fallenLeaves, panels, opening, } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
+import { waves } from "./siege.js";
 import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
 import { pennant, lookouts, posts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
@@ -20,7 +21,7 @@ import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd
 import { axle, clockwork } from "./clocktower.js";
 import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
-import { Mesh, cam, cameraPitch, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
+import { Mesh, cam, cameraPitch, millEmber, dustPuff, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, banners, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -254,6 +255,10 @@ const kit = new Map();
 const clothes = [];
 const heads = [];
 const models = [
+    "ironCloak",
+    "ironAxe",
+    "ironShield",
+    "ironStandard",
     "arm",
     "leg",
     "person0",
@@ -775,9 +780,65 @@ function stormTimber() {
         split([-1.76 * side, 0.56, 0.21 * side], [-0.21 * side, 0.28, 0.39 * side], 0.085, dark);
     }
     save("fracture");
+    // The upper truss gives way when an oak gate is breached. Leave a split
+    // ridge and shards of blue slate visible from above and both approaches.
+    for (const side of [-1, 1]) {
+        const end = side * 2.64;
+        split([end, 5.48, 0], [side * (1.41 + 0.35 * side), 5.02, 0], 0.122, wood);
+        for (const face of [-1, 1]) {
+            beam([end, 4.31, face * 1.14], [end, 5.48, 0], 0.159, dark);
+            split([side * 1.45, 4.4, face * 1.13], [side * 1.45, 4.87, face * 0.57], 0.077, oak);
+            split([side * 0.89, 4.37, face * 1.11], [side * 0.72, 4.55, face * 0.86], 0.099, wood);
+            for (let i = 0; i < 5; i++) {
+                const x = side * (1.747 + i * 0.258);
+                beam([x, 4.4, face * 1.204], [x, 4.481 + 0.239 * i + 0.29 * roll(), face * (0.86 - 0.187 * i)], 0.092, 0x234158, 0.279);
+                box(side * (1.36 + roll() * 0.78), 0.072 + roll() * 0.062, face * (0.78 + 0.51 * roll()), 0.339, 0.069, 0.271, 0x295169);
+            }
+        }
+    }
+    box(0, 4.36, 0, 5.49, 0.081, 1.828, 0x3d2c2b);
+    save("fallenRidge");
+    // The bell remains in its yoke when the copper spire is torn off.
+    // Fold the loose seams in opposite directions and expose the oak ribs.
+    for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const foot = (angle) => [
+            1.377 * Math.sin(angle),
+            7.175,
+            1.377 * Math.cos(angle),
+        ];
+        const tip = (angle, j) => [
+            (0.43 + 0.09 * (j % 3)) * Math.sin(angle) + 0.25,
+            7.285 + 0.152 * (j % 4) + 0.35 * Math.sin(angle),
+            0.67 * Math.cos(angle),
+        ];
+        split(foot(a), tip(a, i), 0.086, wood);
+        const b = a + Math.PI / 4;
+        if (i !== 2 && i !== 5) {
+            quad(foot(a), foot(b), tip(b, (i + 1) % 8), tip(a, i), i % 2 ? 0x27776a : 0x215452);
+            beam(foot(a), tip(a, i), 0.054, 0xc27e34);
+        }
+    }
+    split([0, 7.126, 0], [0.457, 7.86, 0.127], 0.129, dark);
+    beam([0.401, 7.672, 0.124], [1.526, 7.13, 0.392], 0.147, 0xaf712e);
+    cone(1.514, 7.066, 0.396, 0.152, 0.213, 0xd69345, 8, 0.093);
+    save("tornSpire");
     for (const gate of [false, true]) {
         for (const side of [-1, 1]) {
             const root = gate ? 1.89 : 1.63;
+            // Stay outside the three navigable cells. The split ends and fallen
+            // cross-braces catch the light from a high campaign camera.
+            for (const face of [-1, 1]) {
+                const base = root * side;
+                split([base, 0.605, face * 0.179], [side * (root + 0.33), 0.15, face * 1.45], 0.152, oak);
+                split([side * (root + 0.21), 0.115, face * 1.01], [side * (root - 0.201), 0.69, face * 0.737], 0.131, 0x975a30);
+                beam([side * (root + 0.35), 0.142, face * 0.26], [side * (root - 0.221), 0.227, face * 1.431], 0.127, 0xdd9a51, 0.113);
+                for (let j = 0; j < 4; j++) {
+                    const x = side * (root - 0.242 + 0.19 * j);
+                    const z = face * (0.802 + 0.63 * roll());
+                    beam([x, 0.103, z], [x + 0.265 * side, 0.163 + j * 0.071, z + 0.375 * face], 0.086, j % 2 ? 0xf0c387 : 0x8b4f2c, 0.129);
+                }
+            }
             if (gate) {
                 for (const y of [0.36, 1, 2.61]) {
                     beam([side * 2, y, 0], [side * 1.64, y - 0.123, 0.16], 0.106, 0x353036);
@@ -838,6 +899,8 @@ function storm(h, angle, t) {
     else if (h.kind === "wall" && !h.masonry) {
         model("fracture", h.x, h.z, angle);
     }
+    if (h.kind === "gate" && !h.hp && !h.masonry)
+        model(h.belfry ? "tornSpire" : "fallenRidge", h.x, h.z, angle);
     const time = t - strike.at;
     const c = Math.cos(angle), s = Math.sin(angle);
     if (h.kind === "gate" && !h.hp && !h.masonry) {
@@ -857,8 +920,20 @@ function storm(h, angle, t) {
             });
         }
     }
-    if (time > 1.3)
+    if (time > 1.65)
         return;
+    // A concentrated puff at axe height, then two lower banks from the
+    // debris landing on either shoulder. Fade in real time even at 6×.
+    for (let i = 0; i < (h.hp ? 6 : 15); i++) {
+        const age = (time - (i % 3) * 0.047 - (i > 5 ? 0.201 : 0)) / (h.hp ? 0.85 : 1.34);
+        if (age <= 0 || age >= 1)
+            continue;
+        const n = h.id * 17 + i * 2.41;
+        const u = (i > 5 ? 1.39 : 0.686) * Math.cos(n) * (1 + age * 0.64);
+        const v = Math.sin(n) * (0.537 + age * 2.3);
+        const y = (i > 5 ? 0.244 : 1.019) + age * (1.72 + 0.61 * Math.cos(n * 3));
+        dustPuff(h.x + u * c - v * s, y, h.z + u * s + v * c, 0.47 + age * 1.431, age, 0.729, n);
+    }
     for (let i = 0; i < 29; i++) {
         const id = i + 31 * h.id + 19 * h.hp;
         const dt = time - (i % 5) * 0.018;
@@ -872,19 +947,19 @@ function storm(h, angle, t) {
             : h.hp
                 ? 1.94
                 : 0.94) +
-            dt * (1.87 + a * 1.76) -
+            dt * (3.35 + a * 2.31) -
             4.905 * dt * dt;
         if (height < 0.11)
             continue;
-        const u = 1.34 * Math.cos(id * 1.37) + dt * a, v = dt * Math.sin(id * 2.17) * 1.83;
+        const u = 1.34 * Math.cos(id * 1.37) + dt * a, v = dt * Math.sin(id * 2.17) * 2.589;
         const p = [h.x + u * c - v * s, height, h.z + u * s + v * c];
-        const spin = 10 * dt + id, r = 0.083 + 0.074 * a;
+        const spin = 10 * dt + id, r = h.masonry ? 0.163 + 0.072 * a : 0.299 + 0.155 * a;
         const q = [
             p[0] + r * Math.cos(spin),
             height + r * Math.sin(spin),
             p[2] + r * Math.sin(id),
         ];
-        beam(p, q, (h.masonry ? 0.08 : 0.022) + 0.018 * (i % 3), h.masonry ? 0x9d9282 : i % 2 ? 0xe2a25a : wood, h.masonry ? 0.096 : 0.031);
+        beam(p, q, (h.masonry ? 0.115 : 0.059) + 0.022 * (i % 3), h.masonry ? 0xb8a88e : i % 2 ? 0xf6c77a : oak, h.masonry ? 0.135 : 0.071);
     }
 }
 // Brass-and-copper bracket lantern, origin at the burning wick.
@@ -1191,6 +1266,7 @@ let corners = [];
 let cornerRevision = -1;
 export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false, cargoTick) {
     if (lastWorld !== s) {
+        raiderPoses.clear();
         faces.clear();
         walks.clear();
         wheels.clear();
@@ -1439,6 +1515,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             outline(h, 0x1ffda77);
         if (kind === "mill") {
             model("mill", x, z);
+            if (s.siege && s.siege.millHP < 4)
+                millFires(x, z, 4 - s.siege.millHP, t);
             if (s.sites.some((p) => p.cart))
                 model("millhoist", x, z);
             instances.push({
@@ -1447,7 +1525,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 z: z + shaft.reach,
                 angle: Math.PI / 2,
                 lift: shaft.height,
-                swing: t * shaft.speed,
+                swing: s.siege?.millHP === 0 ? 0.46 : t * shaft.speed,
                 limit: 500,
             });
             for (let i = 0; i < Math.min(4, Math.ceil(s.grain / 2)); i++) {
@@ -1530,7 +1608,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                                 ? "belfry"
                                 : kind, x, z, angle, h.bakery === "building" && h.work > 0
                 ? (h.work / duration) * 5.66
-                : limit, kind === "home" && !occupied(s, h.id));
+                : kind === "gate" && !hp
+                    ? h.belfry
+                        ? 7.18
+                        : 4.425
+                    : limit, kind === "home" && !occupied(s, h.id));
         if (kind === "home" && complete(h)) {
             const hanging = washLine(s, h, t);
             if (hanging.length)
@@ -1914,6 +1996,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             beam(post(-3, 0.54), post(3, 0.54), 0.063, c);
         }
     }
+    if (s.siege)
+        drawSiege(s, s.siege, t, subtick);
     for (const [index, w] of s.workers.entries()) {
         const actorStart = instances.length;
         const { x, z } = people[index];
@@ -1943,7 +2027,10 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Loading timber" ||
             w.phase === "Building" ||
             w.phase === "Gathering timber";
-        const goal = w.path[0] ??
+        const watch = w.phase === "On watch";
+        const enemy = watch && s.siege?.foes[0];
+        const goal = (enemy ? { x: enemy.x / 5, z: enemy.z / 5 } : undefined) ??
+            w.path[0] ??
             (w.phase === "At the tollhouse" || w.phase === "Waiting for scales"
                 ? { x: toll.x, z: officeZ }
                 : w.phase === "Gathering timber"
@@ -2096,21 +2183,39 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
             const active = (work || reap) && i === 1;
             const gesture = speaking * (i === 1 ? 1 : 0.23) * (0.89 + 0.11 * Math.cos(beat * 9));
-            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, towing
-                ? 0.41
-                : push
-                    ? -0.79 - 0.64 * reach
-                    : active
-                        ? sa
-                        : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean, 0.786, towing
-                ? -0.26
-                : push
-                    ? -0.76 - 0.19 * reach
-                    : active
-                        ? ea
-                        : -0.32 - 0.11 * gait.pace - gesture * 0.85);
+            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, watch && i < 0
+                ? -0.78
+                : towing
+                    ? 0.41
+                    : push
+                        ? -0.79 - 0.64 * reach
+                        : active
+                            ? sa
+                            : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean, 0.786, watch && i < 0
+                ? -0.69
+                : towing
+                    ? -0.26
+                    : push
+                        ? -0.76 - 0.19 * reach
+                        : active
+                            ? ea
+                            : -0.32 - 0.11 * gait.pace - gesture * 0.85);
         }
-        if (lit && !home) {
+        if (watch) {
+            // Yew bow, taut linen string and a quiver of white-fletched arrows.
+            for (const k of [-1, 1]) {
+                const nock = at(-0.262, 0.77 + k * 0.627, 0.174);
+                const shoulder = at(-0.262, 0.77 + k * 0.363, 0.416);
+                beam(nock, shoulder, 0.042, oak);
+                beam(shoulder, at(-0.262, 0.77, 0.44), 0.064, wood);
+                beam(nock, at(-0.262, 0.77, 0.121), 0.011, linen);
+                const tail = at(0.137 + k * 0.043, 1.31, -0.263);
+                beam(at(0.127, 0.921, -0.21), tail, 0.026, wood);
+                beam(tail, at(0.136 + k * 0.039, 1.207, -0.246), 0.051, linen);
+            }
+            beam(at(0.073, 0.629, -0.2), at(0.127, 1.08, -0.25), 0.166, wood);
+        }
+        else if (lit && !home) {
             const [u, v, k] = at(-0.263, 0.53, 0.178);
             beam(at(-0.195, 0.715, 0.123), [u, v + 0.13, k], 0.024, dark);
             cone(u, v, k, 0.069, 0.14, 0x1ffca75, 6, 0.079);
@@ -2253,4 +2358,238 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         }
     }
     flush(moving);
+}
+const raiderPoses = new Map();
+function drawSiege(s, siege, t, subtick) {
+    const tick = s.tick + subtick;
+    for (const id of raiderPoses.keys())
+        if (!siege.foes.some((f) => f.id === id))
+            raiderPoses.delete(id);
+    // Wave members enter round-robin, so each column carries one standard
+    // until its last marcher falls. Recompute from IDs on load or casualty.
+    const fronts = waves[siege.wave - 1]?.entries.length ?? 1;
+    let flags = 0;
+    for (const f of siege.foes) {
+        const wall = f.target ? s.sites.find((h) => h.id === f.target) : undefined;
+        const goal = f.path[0] ?? wall ?? s.sites[0];
+        const gx = f.x / 5, gz = f.z / 5;
+        const target = Math.atan2(gx - goal.x, goal.z - gz);
+        const flank = (f.id % 2 ? 1 : -1) * (wall ? 0.513 : 0.287);
+        const laneX = gx + flank * Math.cos(target);
+        const laneZ = gz + flank * Math.sin(target);
+        const pose = raiderPoses.get(f.id) ?? {
+            x: laneX,
+            z: laneZ,
+            turn: target,
+            tick,
+            cycle: f.id,
+        };
+        // Keep adjacent shields on alternate sides of the march. Ease into
+        // corners over a few ticks instead of jumping every fifth of a tile.
+        const dt = Math.max(0, tick - pose.tick);
+        const weight = 1 - Math.exp(-dt * 0.69);
+        const dx = weight * (laneX - pose.x);
+        const dz = weight * (laneZ - pose.z);
+        pose.x += dx;
+        pose.z += dz;
+        pose.turn +=
+            Math.atan2(Math.sin(target - pose.turn), Math.cos(target - pose.turn)) *
+                weight;
+        pose.tick = tick;
+        pose.cycle =
+            (pose.cycle + (Math.hypot(dx, dz) * Math.PI) / (2 * strideLength)) %
+                (2 * Math.PI);
+        raiderPoses.set(f.id, pose);
+        const { x, z, turn: angle } = pose;
+        const gait = walkPose(pose.cycle, wall || siege.result ? 0 : 1);
+        const c = Math.cos(angle), d = Math.sin(angle);
+        const base = {
+            x,
+            z,
+            angle,
+            lift: deck(z) + gait.lift,
+            limit: 500,
+            actor: true,
+        };
+        for (const k of [-1, 1]) {
+            const foot = k === 1 ? gait.right : gait.left;
+            instances.push({
+                ...base,
+                mesh: kit.get("leg"),
+                x: x + k * 0.122 * c,
+                z: z + k * 0.122 * d,
+                swing: foot.hip,
+                pivot: 0.59,
+                hinge: 0.324,
+                bend: foot.knee,
+            });
+        }
+        const wind = wall ? (f.windup + subtick) / 40 : 0;
+        // Recover, draw back slowly, then drive the axe home on the strike tick.
+        const chop = wall
+            ? wind < 0.23
+                ? 1.13 * (1 - wind / 0.23)
+                : wind < 0.85
+                    ? -0.94 * Math.sin((((wind - 0.23) / 0.62) * Math.PI) / 2)
+                    : -0.94 + 2.07 * ((wind - 0.85) / 0.15) ** 2
+            : 0.087 + gait.right.z * 0.61;
+        instances.push({
+            ...base,
+            mesh: kit.get("ironCloak"),
+            pivot: 0.68,
+            swing: 0.088 + chop * 0.125,
+        }, {
+            ...base,
+            mesh: kit.get("ironShield"),
+            pivot: 1.06,
+            swing: wall ? -0.08 : gait.left.z * 0.49,
+        }, { ...base, mesh: kit.get("ironAxe"), pivot: 1.06, swing: chop });
+        if (!wall && !siege.result && z >= -10 && f.path.length) {
+            // Pace the puffs from stride phase. Recede behind the trailing heel
+            // along the heading instead of attaching a sprite to the foot.
+            const step = pose.cycle / Math.PI;
+            for (let k = 0; k < 3; k++) {
+                const u = ((step % 1) + k) / 3;
+                const side = (Math.floor(step) + k) % 2 ? 0.155 : -0.155;
+                const trail = u * strideLength * 6;
+                dustPuff(x + trail * d + side * c, 0.13 + 0.241 * u, z - trail * c + side * d, 0.286 + 0.783 * u, u, 0.87, f.id * 2.3 + k);
+            }
+        }
+        const standard = 1 << (f.id % fronts);
+        if (!(flags & standard)) {
+            flags |= standard;
+            instances.push({ ...base, mesh: kit.get("ironStandard") });
+            // A black chevron in bone-white cloth, streaming away from the spear.
+            // Widen the split towards the two ragged tails.
+            const sx = x + 0.331 * d, sz = z - 0.331 * c;
+            const cloth = (u, v) => {
+                const l = u * (1.06 + 0.57 * Math.abs(v - 0.5) * 2);
+                return [
+                    sx + 1.208 * l,
+                    base.lift +
+                        2.723 -
+                        0.887 * v -
+                        0.13 * u +
+                        0.082 * u * Math.sin(t * 5.9 - u * 5),
+                    sz +
+                        (0.25 + 0.25 * Math.cos(t * 1.13)) * l +
+                        0.165 * u * Math.sin(t * 6.1 - u * 7 + v * 0.7) +
+                        0.51 * (v - 0.5) * u,
+                ];
+            };
+            for (let j = 0; j < 8; j++) {
+                const a = j / 8, b = (j + 1) / 8;
+                for (const [u, v, color] of [
+                    [0, 0.11, 0xaf303c],
+                    [0.11, 0.37, 0xffebbc],
+                    [0.37, 0.6, 0x211c33],
+                    [0.6, 1, 0xffebbc],
+                ]) {
+                    quad(cloth(u, a), cloth(u, b), cloth(v, b), cloth(v, a), color);
+                }
+            }
+        }
+    }
+    for (const shot of siege.shots) {
+        const age = tick - shot.tick;
+        if (age < 0 || age >= 20)
+            continue;
+        const { from, to, kill } = shot;
+        const length = Math.hypot(to.x - from.x, to.z - from.z);
+        const path = (p) => [
+            from.x + (to.x - from.x) * p,
+            1.16 +
+                deck(from.z) * (1 - p) +
+                deck(to.z) * p +
+                Math.min(3.8, 2.19 + 0.143 * length) * 4 * p * (1 - p),
+            from.z + (to.z - from.z) * p,
+        ];
+        const end = Math.min(1, age / 5);
+        // A tapered luminous wake is legible even across dark rooflines.
+        for (let i = 0; i < 6; i++) {
+            const a = end * (i / 6), b = end * ((i + 1) / 6);
+            if (age > 5 + a * 5 || !end || length < 0.01)
+                continue;
+            beam(path(a), path(b), 0.023 + i * 0.009, i < 2 ? 0xd49e58 : 0x1fff29a);
+        }
+        if (age < 5 && length > 0.01) {
+            const shaft = Math.min(0.67 / length, end);
+            if (shaft > 0) {
+                beam(path(end - shaft), path(end), 0.053, wood);
+                beam(path(end - shaft * 0.2), path(end), 0.085, 0x1ffffdf);
+            }
+        }
+        if (age < 5)
+            continue;
+        const p = (age - 5) / 15;
+        const hit = path(1);
+        for (let i = 0; i < (kill ? 11 : 5); i++) {
+            const dir = i * 2.39 + shot.tick;
+            const spark = (u) => [
+                to.x + u * Math.sin(dir),
+                hit[1] + u * (1.32 + Math.sin(dir * 2.7)) - u * u * 3.34,
+                to.z + u * Math.cos(dir),
+            ];
+            if (spark(p)[1] > deck(to.z) + 0.12)
+                beam(spark(p), spark(p + 0.119), 0.054, i % 2 ? 0x1fffabb : 0x1ff8639);
+        }
+        if (kill) {
+            // The fallen shield tumbles once, landing face up on the road.
+            const fall = Math.min(1, p * 1.9);
+            instances.push({
+                mesh: kit.get("ironShield"),
+                x: to.x,
+                z: to.z,
+                angle: Math.atan2(from.x - to.x, to.z - from.z),
+                swing: -Math.PI * 0.5 * fall,
+                pivot: 0.85,
+                lift: deck(to.z) + 0.26 * Math.sin(fall * Math.PI) - 1.076 * fall,
+                limit: 500,
+                dissolve: Math.max(0, (p - 0.76) / 0.24),
+            });
+        }
+    }
+}
+function millFires(x, z, loss, t) {
+    // The first ember is on the balcony. Additional fires spread around the
+    // windmill as supplies are lost. The flame count is restored on reload.
+    for (let i = 0; i < loss; i++) {
+        const { x: sx, z: sz } = millEmber({ x, z }, i);
+        for (let j = 0; j < 5; j++) {
+            const phase = i * 26 + j * 1.31;
+            const high = 1.12 + 0.29 * Math.sin(phase + t * 7.2) + 0.28 * loss;
+            const ring = (u) => {
+                const r = 0.186 * (1 - u * u);
+                const a = sx +
+                    0.31 * Math.cos(phase) +
+                    u * (0.17 + 0.203 * Math.sin(phase - u * 7 + t * 7));
+                const b = sz +
+                    0.31 * Math.sin(phase) +
+                    u * 0.176 * Math.sin(t * 6.18 - u * 6 + phase);
+                const y = 3.115 + high * u;
+                return [
+                    [a - r, y, b],
+                    [a, y, b + r],
+                    [a + r, y, b],
+                    [a, y, b - r],
+                ];
+            };
+            let base = ring(0);
+            for (const [k, color] of [
+                0x1ffffc1, 0x1ffcd38, 0x1ff8217, 0x1ff3d09,
+            ].entries()) {
+                const next = ring((k + 1) * 0.25);
+                for (let n = 0; n < 4; n++) {
+                    const m = (n + 1) % 4;
+                    if (k === 3)
+                        tri(base[n], base[m], next[n], color);
+                    else
+                        quad(base[n], base[m], next[m], next[n], color);
+                }
+                base = next;
+            }
+            const lift = (t * 0.53 + i * 0.13 + j * 0.2) % 1;
+            cone(sx + lift * 1.39, 4.23 + lift * 4.68, sz + 0.194 * Math.sin(phase), 0.047 * (1 - lift), 0.166, 0x1ff9c28, 4);
+        }
+    }
 }

@@ -27,6 +27,10 @@ export function riverSource(cam) {
 export class TownSounds {
     world;
     tick = -1;
+    wave = 0;
+    strikes = 0;
+    leaks = 0;
+    over = false;
     marks = new Map();
     read(s) {
         const fresh = s !== this.world || this.tick > s.tick;
@@ -39,6 +43,33 @@ export class TownSounds {
         this.world = s;
         this.tick = s.tick;
         const events = [];
+        const raid = s.siege;
+        const attack = !!raid && !fresh && raid.strikes > this.strikes;
+        if (raid && !fresh) {
+            const first = raid.foes[0];
+            const { x, z } = s.sites[0];
+            if (raid.wave > this.wave && first)
+                events.push({ cue: "horn", x: first.x / 5, z: first.z / 5 });
+            if (raid.leaks > this.leaks)
+                events.push({ cue: "alarm", x, z });
+            if (raid.result && !this.over)
+                events.push({
+                    cue: raid.result === "won" ? "victory" : "defeat",
+                    x,
+                    z,
+                });
+            for (const { tick, from, to, kill } of raid.shots) {
+                if (tick <= previous)
+                    continue;
+                events.push({ cue: "string", x: from.x, z: from.z });
+                if (kill)
+                    events.push({ cue: "shield", x: to.x, z: to.z });
+            }
+        }
+        this.wave = raid?.wave ?? 0;
+        this.strikes = raid?.strikes ?? 0;
+        this.leaks = raid?.leaks ?? 0;
+        this.over = !!raid?.result;
         let index = 0;
         for (const h of s.sites) {
             const roost = h.kind === "farm" && roostAt(index++);
@@ -54,8 +85,14 @@ export class TownSounds {
                     events.push({ cue: "wings", x, z });
                 if (chime && h.kind === "hall" && complete(h) && prev.work === work)
                     cue = "bell";
-                else if (hp < prev.hp)
-                    cue = hp ? "storm" : "collapse";
+                else if (hp < prev.hp) {
+                    if (attack)
+                        events.push({ cue: "axe", x, z });
+                    if (!hp)
+                        cue = "collapse";
+                    else if (!attack)
+                        cue = "storm";
+                }
                 else if (work > prev.work) {
                     if (complete(h))
                         cue = "finished";
@@ -118,6 +155,13 @@ const durations = {
     harvest: 0.5,
     wings: 1.1,
     pick: 0.84,
+    horn: 1.93,
+    axe: 0.54,
+    string: 0.36,
+    shield: 0.72,
+    alarm: 1.28,
+    victory: 3.52,
+    defeat: 3.76,
 };
 const clamp = (x) => Math.max(0, Math.min(1, x));
 // Build our instrument and Foley samples once, on the first sound gesture.
@@ -307,6 +351,89 @@ export function synth(voice, seed = 9837) {
                 }
                 break;
             }
+            case "horn": {
+                // Two breaths on a natural horn, falling a fourth. A gentle
+                // pitch scoop and breath noise keep the attack soft.
+                const u = t < 0.708 ? t : t - 0.708;
+                const length = t < 0.708 ? 0.604 : 1.176;
+                const air = clamp(u / 0.096) * clamp((length - u) / 0.294);
+                const pitch = (t < 0.708 ? 195.998 : 146.832) *
+                    (1 -
+                        0.074 * Math.exp(-26 * u) -
+                        0.013 * (1 - air) +
+                        0.0021 * Math.sin(5 * a));
+                phase += (tau * pitch) / rate;
+                v =
+                    air *
+                        (0.33 * Math.sin(phase) +
+                            0.2 * Math.sin(phase * 2) +
+                            air *
+                                (0.117 * Math.sin(phase * 3) +
+                                    0.071 * Math.sin(phase * 4) +
+                                    0.043 * Math.sin(phase * 5)) +
+                            0.09 * mid);
+                break;
+            }
+            case "axe":
+                v =
+                    0.47 * pluck(123, 15) +
+                        0.26 * pluck(221, 23) +
+                        0.125 * pluck(970, 16) +
+                        0.082 * pluck(1671, 11) +
+                        0.63 * soft * Math.exp(-52 * t) +
+                        0.29 * mid * Math.exp(-56 * Math.abs(0.12 - t));
+                break;
+            case "string":
+                phase += (tau * (218 + 169 * Math.exp(-t * 40))) / rate;
+                v =
+                    (0.4 * Math.sin(phase) + 0.18 * Math.sin(2 * phase) + 0.52 * soft) *
+                        Math.exp(-24 * t) +
+                        0.32 *
+                            (soft - deep) *
+                            Math.sin(Math.PI * clamp((t - 0.04) / 0.25)) ** 2;
+                break;
+            case "shield":
+                v =
+                    0.27 * pluck(311, 13) +
+                        0.215 * pluck(729, 11) +
+                        0.14 * pluck(1192, 10) +
+                        (0.23 * Math.sin(a * 233) + 0.49 * mid) *
+                            Math.exp(-31 * Math.abs(0.259 - t));
+                break;
+            case "alarm":
+                // Short uneven peal, unlike the clock's single bell.
+                for (const d of [0, 0.197, 0.45]) {
+                    const u = t - d;
+                    if (u < 0)
+                        continue;
+                    v +=
+                        Math.exp(-u * 5) *
+                            (0.264 * Math.sin(tau * u * 437) +
+                                0.144 * Math.sin(tau * u * 656) +
+                                0.107 * Math.sin(tau * u * 908) +
+                                0.14 * soft * Math.exp(-u * 67));
+                }
+                break;
+            case "victory":
+            case "defeat": {
+                const win = voice === "victory";
+                const notes = win
+                    ? [146.832, 220, 293.66, 369.994, 440, 587.33]
+                    : [146.832, 220, 207.65, 174.61, 164.81, 110];
+                for (let j = 0; j < notes.length; j++) {
+                    const u = t - j * (win ? 0.234 : 0.339);
+                    if (u < 0)
+                        break;
+                    const p = tau * u * notes[j];
+                    v +=
+                        clamp(u / 0.013) *
+                            Math.exp(-1.92 * u) *
+                            (0.235 * Math.sin(p) +
+                                0.129 * Math.sin(p * 2.004) +
+                                0.065 * Math.sin(p * 3.005) * Math.exp(-2 * u));
+                }
+                break;
+            }
             case "harvest":
                 v = (mid + 0.28 * white) * Math.sin((Math.PI * t) / length) ** 2;
                 break;
@@ -348,6 +475,13 @@ const limit = {
     collapse: 0.19,
     harvest: 0.18,
     wings: 1.1,
+    horn: 1.5,
+    axe: 0.119,
+    string: 0.12,
+    shield: 0.159,
+    alarm: 0.58,
+    victory: 2,
+    defeat: 2,
 };
 const levels = {
     bell: 0.272,
@@ -360,6 +494,13 @@ const levels = {
     collapse: 0.43,
     harvest: 0.135,
     wings: 0.245,
+    horn: 0.334,
+    axe: 0.444,
+    string: 0.261,
+    shield: 0.273,
+    alarm: 0.34,
+    victory: 0.285,
+    defeat: 0.318,
 };
 export class Soundscape {
     context;
@@ -378,6 +519,7 @@ export class Soundscape {
     wheel = -1;
     updated = -1;
     playingMusic = true;
+    underAttack = false;
     constructor(context) {
         this.context = context;
         const c = context;
@@ -419,7 +561,7 @@ export class Soundscape {
     }
     toggleMusic() {
         this.playingMusic = !this.playingMusic;
-        this.score.gain.setTargetAtTime(this.playingMusic ? 1 : 0, this.context.currentTime, 0.057);
+        this.score.gain.setTargetAtTime(this.playingMusic ? (this.underAttack ? 0.21 : 1) : 0, this.context.currentTime, 0.057);
         // Let already scheduled notes finish before starting a new phrase.
         if (this.playingMusic && this.musicAt > this.context.currentTime + 2.4)
             this.musicAt = this.context.currentTime + 0.14;
@@ -485,18 +627,30 @@ export class Soundscape {
         if (!this.running)
             return;
         const now = this.context.currentTime;
+        const combat = !!(s.siege?.foes.length || s.siege?.result);
+        if (combat !== this.underAttack) {
+            this.underAttack = combat;
+            if (this.playingMusic)
+                this.score.gain.setTargetAtTime(combat ? 0.21 : 1, now, combat ? 0.129 : 1.18);
+        }
         for (const event of this.events.read(s)) {
             const { cue } = event;
             if ((this.next.get(cue) ?? 0) > now)
                 continue;
-            const { gain, pan } = spatial(cam, event, cue === "wings"
-                ? 6
-                : cue === "bell"
-                    ? 34
-                    : cue === "collapse" || cue === "storm"
-                        ? 26
-                        : 16);
-            this.play(cue, gain * levels[cue], pan, cue === "bell" ? 1 : 1 + 0.067 * Math.sin(event.x + event.z + now * 5));
+            const ending = cue === "victory" || cue === "defeat";
+            const alert = cue === "horn" || cue === "alarm";
+            const { gain, pan } = spatial(cam, event, alert
+                ? 43
+                : cue === "wings"
+                    ? 6
+                    : cue === "bell"
+                        ? 34
+                        : cue === "collapse" || cue === "storm" || cue === "axe"
+                            ? 26
+                            : 16);
+            this.play(cue, (ending ? 1 : alert ? 0.66 + 0.34 * gain : gain) * levels[cue], ending ? 0 : alert ? pan * 0.74 : pan, ending || alert || cue === "bell"
+                ? 1
+                : 1 + 0.067 * Math.sin(event.x + event.z + now * 5), cue === "shield" ? 0.24 : 0);
             if (cue === "trade")
                 this.play(cue, gain * 0.094, pan, 1.332, 0.096);
             this.next.set(cue, now + limit[cue]);
@@ -509,7 +663,7 @@ export class Soundscape {
         this.course.pan.setTargetAtTime(water.pan, now, 0.162);
         this.river.gain.setTargetAtTime(0.147 * water.gain, now, 0.19);
         const turn = Math.floor((t * shaft.speed * 4) / tau);
-        if (this.wheel !== turn) {
+        if (this.wheel !== turn && s.siege?.millHP !== 0) {
             const at = spatial(cam, s.sites[0], 9);
             this.play("sails", at.gain * 0.142, at.pan, 1 + 0.038 * Math.sin(turn));
             this.wheel = turn;

@@ -441,7 +441,15 @@ export function sceneTarget(s, ray, time, people, hidden) {
             wood: 3.55,
             quarry: 4.7,
             farm: 1.1,
-            gate: h.masonry ? 5.3 : h.belfry ? 9.15 : 6.09,
+            gate: h.masonry
+                ? 5.3
+                : !h.hp
+                    ? h.belfry
+                        ? 7.62
+                        : 4.23
+                    : h.belfry
+                        ? 9.15
+                        : 6.09,
             wall: h.masonry ? 3.6 : 2.4,
             mill: 5.79,
         }[h.kind];
@@ -547,7 +555,7 @@ export function sceneTarget(s, ray, time, people, hidden) {
                 : hit(ray, h.x, h.z, low, Math.min(high, top), h.vertical ? d : w, h.vertical ? w : d);
             if (h.belfry) {
                 const outer = gallery(3.21, 9.42, 3.1, 1.5);
-                if (complete(h) && belfry.belfry && belfry.gatebell) {
+                if (complete(h) && h.hp && belfry.belfry && belfry.gatebell) {
                     if (Number.isFinite(outer)) {
                         const local = localRay(ray, h.x, h.z, h.vertical ? Math.PI / 2 : 0);
                         t = triangles(local, belfry.gatebell, triangles(local, belfry.belfry, t));

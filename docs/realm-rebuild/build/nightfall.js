@@ -1,0 +1,629 @@
+import { RaidReview } from "./after-action.js";
+import { complete, edge, mill, restore, strength, } from "./sim.js";
+import { foundingVale, leaveWatch, night, waves, sheltered, range, } from "./siege.js";
+import { forecastApproach } from "./assault.js";
+import { PostPins, muster } from "./watch-posts.js";
+import { groundProjector } from "./engine.js";
+import { deck } from "./terrain.js";
+const el = (id) => document.getElementById(id);
+const say = (id, label) => {
+    const x = el(id);
+    if (x.textContent !== label)
+        x.textContent = label;
+};
+const room = document.querySelector("#warRoom");
+const ink = document.querySelector("#front");
+const clock = (t) => {
+    const seconds = Math.max(0, Math.ceil(t / 20));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+};
+const village = { x: -4, z: -1.8 };
+const waveAt = (s) => {
+    const d = s.siege;
+    return d.wave &&
+        (d.foes.length ||
+            s.tick <
+                waves[d.wave - 1].at +
+                    (waves[d.wave - 1].count - 1) * waves[d.wave - 1].interval)
+        ? d.wave - 1
+        : d.wave;
+};
+export class Nightfall {
+    load;
+    order;
+    aim;
+    notice;
+    select;
+    follow;
+    pace;
+    trackingRaid;
+    world;
+    review = new RaidReview();
+    get replaying() {
+        return this.review.active;
+    }
+    next(s) {
+        return this.review.next(s);
+    }
+    controls(review) {
+        el("playback").hidden = !review;
+        for (const item of document.querySelectorAll("header,nav,#siegeBar,#defencePins,#controls"))
+            item.inert = review;
+    }
+    pins;
+    frozen = false;
+    winter = false;
+    sacksLost = 0;
+    paths = [];
+    showPins = false;
+    get planning() {
+        return this.frozen;
+    }
+    freeze(value) {
+        this.frozen = value;
+        el("holdTime").setAttribute("aria-pressed", String(value));
+        say("holdTime", value ? "Resume" : "Pause");
+        if (value)
+            this.notice("Paused · Give orders, then resume");
+    }
+    post = 1;
+    fallback = "";
+    lastRoute = "";
+    approaches = [];
+    endShown = false;
+    focusUntil = 0;
+    lastPin = "";
+    lastChange = "";
+    constructor(load, order, aim, notice, select, follow, pace, trackingRaid) {
+        this.load = load;
+        this.order = order;
+        this.aim = aim;
+        this.notice = notice;
+        this.select = select;
+        this.follow = follow;
+        this.pace = pace;
+        this.trackingRaid = trackingRaid;
+        this.pins = new PostPins((id) => this.select(id, false));
+        el("holdTime").onclick = () => this.freeze(!this.frozen);
+        el("scenario").onclick = () => this.brief();
+        el("villageStory").onclick = () => {
+            this.winter = false;
+            this.brief();
+        };
+        el("convoyStory").onclick = () => {
+            this.winter = true;
+            this.brief();
+        };
+        el("council").onclick = () => this.brief(this.world);
+        el("frontView").onclick = () => {
+            const s = this.world;
+            const d = s.siege;
+            if (this.trackingRaid()) {
+                this.aim(village, true);
+                return;
+            }
+            const first = d.foes[0];
+            const i = waveAt(s);
+            this.focusUntil = s.tick + 400;
+            this.aim(first
+                ? { x: first.x / 5, z: first.z / 5 }
+                : i === 0
+                    ? { x: -11, z: -8 }
+                    : i === 1
+                        ? { x: -6, z: 4 }
+                        : village, !first);
+        };
+        el("station").onclick = () => this.order({ type: "watch", id: this.post });
+        el("salvo").onclick = () => this.order({ type: "volley" });
+        el("supply").onclick = () => {
+            const driver = this.world?.siege?.convoy?.driver;
+            if (driver)
+                this.follow(driver);
+            else
+                this.order({ type: "relief" });
+        };
+        el("resumeWatch").onclick = () => this.world?.siege?.result ? this.brief(this.world) : room.close();
+        el("standDown").onclick = () => {
+            const s = structuredClone(this.world);
+            leaveWatch(s);
+            room.close();
+            this.load(s);
+        };
+        el("provisions").onclick = () => {
+            room.close();
+            this.load(foundingVale("grain", 935, this.winter));
+        };
+        el("masons").onclick = () => {
+            room.close();
+            this.load(foundingVale("stone", 935, this.winter));
+        };
+        el("retry").onclick = () => this.brief();
+        el("reviewRaid").onclick = () => {
+            const journal = this.review;
+            const next = journal.begin(this.world, this.fallback);
+            room.close();
+            this.load(next);
+            this.review = journal;
+            this.fallback = journal.bookmark;
+            this.freeze(false);
+            this.controls(true);
+            this.pace(3);
+        };
+        el("branch").onclick = () => {
+            this.review.branch();
+            this.controls(false);
+            this.pace(1);
+            this.freeze(true);
+            this.notice("Your turn · Give orders, then resume");
+        };
+        el("skipRaid").onclick = () => {
+            const journal = this.review;
+            const end = journal.original;
+            this.load(end);
+            journal.finish(end);
+            this.review = journal;
+            this.fallback = journal.bookmark;
+        };
+        el("rewind").onclick = () => {
+            const s = restore(this.fallback);
+            room.close();
+            this.load(s);
+            this.notice("Back before the assault · Change your defence");
+        };
+        room.oncancel = (e) => {
+            if (this.world?.siege?.result)
+                e.preventDefault();
+        };
+    }
+    brief(s) {
+        const d = s?.siege, done = !!d?.result;
+        const winterRoad = d ? !!d.convoy : this.winter;
+        el("chapterChoice").hidden = !!d;
+        el("villageStory").setAttribute("aria-pressed", String(!winterRoad));
+        el("convoyStory").setAttribute("aria-pressed", String(winterRoad));
+        const w = d && s ? waveAt(s) : 0;
+        const wave = waves[w];
+        const winter = d?.relief ?? 0, folk = d && s ? sheltered(s) : 3;
+        say("chapterTag", done
+            ? "Oakmoot Vale  /  After the raids"
+            : d
+                ? "War council  /  Paused"
+                : winterRoad
+                    ? "Oakmoot Vale  /  Convoy challenge"
+                    : "Oakmoot Vale  /  Founding scenario");
+        say("chapter", done
+            ? d.result === "won"
+                ? "The vale holds"
+                : !d.millHP
+                    ? "The mill has fallen"
+                    : "Winter comes early"
+            : winterRoad
+                ? "The Winter Road"
+                : "Before Nightfall");
+        say("account", done
+            ? d.result === "won"
+                ? winterRoad
+                    ? "Your final cart made the crossing. The valley can close the pass with every family fed."
+                    : "The neighbours make it through the pass. Your mill has grain for every family."
+                : !d.millHP
+                    ? !d.guards.length
+                        ? "The mill had no watch. Select the gate, close it and post a worker for 2 grain. Put a second watch at the mill."
+                        : !d.breaches
+                            ? "Raiders slipped through without breaking a wall. Follow the copper trail, close exposed gates and guard the new approach."
+                            : "The last storehouse burned. Rebuild breached walls to restore their watch. Market sales pay for volleys when several raiders draw near."
+                    : d.foes.length
+                        ? "Raiders still surround the mill at dusk. Reinforce the final approach."
+                        : folk < 7
+                            ? "Too few families had shelter at dusk. A cottage has two beds. Each arrival eats four grain."
+                            : winterRoad
+                                ? "Too little grain reached the tollhouse. Allow time for each cart to return and send it while the road is clear."
+                                : "The store carts went away short. Grow more grain or hold back from trading."
+            : winterRoad
+                ? "The pass shelters families beyond the river. Hold the mill through three raids, house seven people and deliver three carts of 6 grain across the bridge before 17:45."
+                : d
+                    ? "Hold the mill through three raids. House seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain."
+                    : "At noon, three settlers take over the old toll gate. By dusk the pass will close. Keep the mill standing through three raids and lay in food for the families on the road.");
+        const cells = done
+            ? [
+                [d.repelled + " held", "Raiders stopped"],
+                [d.breaches + " broken", "Walls & gates"],
+                [d.millHP + " / 4", "Mill health"],
+            ]
+            : [
+                [folk + " / 7", "Housed"],
+                [winter + " / 18", winterRoad ? "Over the bridge" : "Grain stored"],
+                [d ? clock(night - s.tick) : "5:45", "Until dusk"],
+            ];
+        el("tally").replaceChildren(...cells.map(([n, label]) => {
+            const box = document.createElement("div"), a = document.createElement("b"), b = document.createElement("span");
+            a.textContent = n;
+            b.textContent = label;
+            box.append(a, b);
+            return box;
+        }));
+        say("advice", done
+            ? "Sheltered " +
+                folk +
+                (winterRoad ? " of 7 · Delivered " : " of 7  ·  Stored ") +
+                winter +
+                " of 18 grain. " +
+                (d.convoy?.lost ? d.convoy.lost + " carts raided. " : "") +
+                (this.fallback
+                    ? "Rewind to try a different defence with this town."
+                    : "")
+            : winterRoad
+                ? "Use Send 6 to reserve one worker and a cart. Tap the driver’s name to follow. Raiders can steal an outgoing load. Each arrival restores one mill hit. " +
+                    (d
+                        ? "Choose a post to issue orders."
+                        : "The first raid reaches the bridge in 70 seconds. Choose a cargo.")
+                : d
+                    ? (wave ? wave.name + " · " + wave.count + " raiders. " : "") +
+                        "Choose a post above to pause and issue orders. Closing a gate extends watch range. Repair a breach to restore fire. Volleys hit all raiders within 14 m. Storing 6 grain heals one mill hit."
+                    : "Build crofts for grain and cottages for beds. The first raid comes over the bridge in 70 seconds. Select a wall or the mill to post a worker for 2 grain. Choose your starting cargo.");
+        el("muster").hidden = !d || done;
+        if (d && s && !done)
+            muster(s, (id) => {
+                room.close();
+                this.freeze(true);
+                this.select(id, true);
+            });
+        el("levies").hidden = !!d;
+        el("resumeWatch").toggleAttribute("data-exit", !d);
+        el("retry").hidden = !done;
+        el("reviewRaid").hidden = !done || !this.review.available;
+        el("rewind").hidden = !done || !this.fallback;
+        el("standDown").hidden = !d;
+        say("standDown", done ? "Keep building" : "End raids & free build");
+        el("resumeWatch").hidden = done;
+        say("resumeWatch", d
+            ? this.frozen
+                ? "Back to orders"
+                : "Resume"
+            : this.world?.siege
+                ? "Back"
+                : "Free build");
+        if (!room.open)
+            room.showModal();
+    }
+    get paused() {
+        return room.open;
+    }
+    // Keep one rewind point, separate from the manual save ring.
+    remember(s) {
+        if (s.siege && this.fallback)
+            try {
+                sessionStorage.setItem("oakmoot.watch", JSON.stringify([JSON.stringify(s), this.fallback, this.frozen]));
+            }
+            catch {
+                /* Manual save is independent of session storage. */
+            }
+    }
+    reset(s) {
+        this.world = s;
+        this.review = new RaidReview();
+        this.review.start(s);
+        this.controls(false);
+        this.winter = !!s.siege?.convoy;
+        this.sacksLost = s.siege?.convoy?.lost ?? 0;
+        this.pins.clear();
+        this.freeze(false);
+        this.paths = [];
+        this.endShown = false;
+        this.lastPin = "";
+        this.focusUntil = 0;
+        this.lastRoute = "";
+        this.fallback = "";
+        this.lastChange = "";
+        ink.replaceChildren();
+        if (!s.siege)
+            return;
+        if (!s.siege.result)
+            this.fallback = JSON.stringify(s);
+        try {
+            const [at, backup, held] = JSON.parse(sessionStorage.getItem("oakmoot.watch") || "[]");
+            if (at === JSON.stringify(s) && backup) {
+                this.freeze(held === true);
+                const prior = restore(backup);
+                if (prior.siege && !prior.siege.result && prior.tick <= s.tick)
+                    this.fallback = backup;
+            }
+        }
+        catch {
+            /* Previous session data is optional. */
+        }
+    }
+    tick(s, order) {
+        const d = s.siege;
+        if (this.replaying) {
+            say("timeLeft", clock(this.review.original.tick - s.tick) + " · 3×");
+            try {
+                this.review.finish(s);
+            }
+            catch (err) {
+                console.error(err);
+                this.load(this.review.original);
+                return;
+            }
+            if (!this.replaying)
+                this.controls(false);
+            return;
+        }
+        this.review.record(s, order);
+        if (waves.some((w) => s.tick === w.at - 800))
+            this.fallback = JSON.stringify(s);
+        const change = [
+            d.wave,
+            d.leaks,
+            d.breaches,
+            d.relief,
+            d.guards.map((g) => g.worker + "/" + g.site),
+        ].join(".");
+        if (this.lastChange && this.lastChange !== change) {
+            const [wave, leaks, breaks, reserve] = this.lastChange
+                .split(".")
+                .map(Number);
+            const last = d.guards.at(-1);
+            const recall = d.guards.length < this.lastChange.split(".")[4].split(",").length;
+            this.notice(d.leaks > leaks
+                ? "Mill hit · " + d.millHP + " of 4 left"
+                : d.breaches > breaks
+                    ? "Breach · Send a repair crew"
+                    : d.wave > wave
+                        ? "Raid " + d.wave + " · " + waves[d.wave - 1].name
+                        : d.relief > reserve
+                            ? "Winter stores · " + d.relief + " of 18 grain"
+                            : last && !recall
+                                ? s.workers[last.worker - 1].name + " assigned to the watch"
+                                : "Worker recalled");
+        }
+        if (d.convoy && d.convoy.lost !== this.sacksLost) {
+            this.notice("Cart raided · Six grain lost");
+            this.sacksLost = d.convoy.lost;
+        }
+        this.lastChange = change;
+    }
+    draw(s, canStart, selected, quiet, pins) {
+        this.showPins = pins;
+        const d = s.siege;
+        el("scenario").hidden = !!d || !canStart;
+        el("siegeBar").hidden = !d;
+        el("vista").hidden = !!d;
+        el("holdTime").hidden = !d;
+        const station = el("station");
+        const inPalette = !!d && !!selected && (edge(selected) || selected.id === 1);
+        if (inPalette && station.parentElement !== el("toggle").parentElement)
+            el("toggle").before(station);
+        if (!inPalette && station.parentElement !== el("siegeBar"))
+            el("supply").before(station);
+        if (!d)
+            return;
+        if (!this.endShown && d.result) {
+            this.endShown = true;
+            for (const dlg of document.querySelectorAll("dialog[open]"))
+                dlg.close();
+            this.brief(s);
+        }
+        const w = waveAt(s), wave = waves[w], alert = !!d.foes.length;
+        const guardable = selected && (edge(selected) || selected.id === 1);
+        this.post = guardable ? selected.id : 1;
+        const guard = d.guards.find((g) => g.site === this.post);
+        const post = s.sites.find((h) => h.id === this.post);
+        const worker = guard ? s.workers[guard.worker - 1] : null;
+        const millPost = post.id === 1;
+        say("watchLabel", guard ? "Recall " + worker.name : millPost ? "Guard mill" : "Post watch");
+        say("watchCost", guard
+            ? !post.hp
+                ? "Breach"
+                : worker.phase === "On watch"
+                    ? "On watch · " + range(post) + " m"
+                    : worker.blocked
+                        ? "Cut off"
+                        : "On the way"
+            : "1 worker · 2 grain");
+        el("station").title = guard
+            ? worker.name + " · " + worker.phase + " · " + range(post) + " m"
+            : "One worker · 2 grain · " + range(post) + " m";
+        el("station").disabled = !guard && (!complete(post) || !post.hp);
+        const driver = d.convoy?.driver
+            ? s.workers[d.convoy.driver - 1]
+            : undefined;
+        el("supply").toggleAttribute("data-road", !!driver);
+        el("supply").title = driver
+            ? "Follow " + driver.name + " · " + driver.phase
+            : d.convoy
+                ? "Send six grain to the tollhouse"
+                : "Store six grain and heal one mill hit";
+        el("supply").toggleAttribute("data-ready", s.grain >= 6 && d.relief < 18);
+        el("supply").disabled = d.relief === 18 && !driver;
+        say("loadLabel", driver
+            ? driver.name
+            : d.relief === 18
+                ? "Stored"
+                : d.convoy
+                    ? "Send 6"
+                    : "Store 6");
+        say("loadCost", driver
+            ? driver.blocked
+                ? "Blocked"
+                : driver.phase === "Winter convoy"
+                    ? "Follow cart"
+                    : driver.phase === "Returning from the pass"
+                        ? "Returning"
+                        : "Fetching"
+            : d.convoy
+                ? "Tollhouse"
+                : d.relief === 18
+                    ? "Winter"
+                    : d.millHP < 4
+                        ? "+1 mill"
+                        : "Grain");
+        const targets = d.foes.filter((f) => (f.x - mill.x * 5) ** 2 + (f.z - mill.z * 5) ** 2 <= 70 ** 2).length;
+        el("salvo").hidden = !s.coins && !s.sites.some((h) => h.kind === "market");
+        say("shotLabel", d.volley > s.tick ? clock(d.volley - s.tick) : "Volley");
+        say("shotCost", targets && d.volley <= s.tick && s.coins >= 3
+            ? targets + " in range"
+            : "3 crowns");
+        el("salvo").disabled = d.volley > s.tick || s.coins < 3 || !targets;
+        say("health", "Mill " + d.millHP + "/4  ·  Council");
+        say("targets", sheltered(s) + "/7 housed · " + d.relief + "/18 grain");
+        say("frontTitle", this.trackingRaid() ? "Overview" : wave ? wave.name : "Dusk");
+        say("frontClock", alert
+            ? d.foes.length + " attacking"
+            : (wave ? "Raid " + (w + 1) + " · " : "") +
+                clock((wave?.at ?? night) - s.tick));
+        el("siegeBar").toggleAttribute("data-alarm", alert);
+        const wounded = s.sites.find((h) => edge(h) && complete(h) && !h.hp);
+        if (quiet) {
+            const advice = alert
+                ? d.foes.length + " raiding · " + d.repelled + " repelled"
+                : wounded
+                    ? "Breach at " + wounded.kind + " #" + wounded.id
+                    : !s.sites.some((h) => h.kind === "farm")
+                        ? "Plant a croft for grain"
+                        : d.guards.length < 2
+                            ? "Post a watch on the copper route"
+                            : sheltered(s) < 7
+                                ? "Make room for seven settlers"
+                                : d.relief < 18
+                                    ? d.convoy
+                                        ? driver
+                                            ? driver.name + " · " + driver.phase
+                                            : "Send grain over the bridge"
+                                        : "Pack grain for winter"
+                                    : "Hold the mill until the last raid";
+            say("status", advice);
+            say("hint", wounded
+                ? "Select the breach to send a repair crew"
+                : alert
+                    ? s.coins < 3
+                        ? "Post workers for 2 grain · Markets pay for volleys"
+                        : "Post a watch or fire when raiders are in range"
+                    : !d.guards.length
+                        ? "Select a wall or guard the mill · Costs 2 grain"
+                        : sheltered(s) < 7
+                            ? "Cottages add 2 beds · Arrivals eat 4 grain"
+                            : d.convoy
+                                ? "Avoid the bridge during raids · 3 deliveries needed"
+                                : "Store 6 grain to restore one mill hit");
+        }
+        const lines = wave?.entries ?? [];
+        const key = s.revision + "/" + w + "/" + lines.length;
+        if (key !== this.lastRoute) {
+            this.lastRoute = key;
+            this.approaches = lines.map((p) => forecastApproach(s, p));
+        }
+        this.paths = alert
+            ? d.foes.map((f) => [{ x: f.x / 5, z: f.z / 5 }, ...f.path])
+            : this.approaches;
+        this.project(s, guardable ? post : undefined);
+    }
+    project(s, selected) {
+        const d = s.siege;
+        const project = groundProjector();
+        const path = (points) => points
+            .map((p, i) => {
+            const a = project(p.x, p.z, deck(p.z) + 0.18);
+            return a.scale <= 0
+                ? ""
+                : (i ? "L" : "M") + Math.round(a.x) + " " + Math.round(a.y);
+        })
+            .join("")
+            .replace(/^L/, "M");
+        let html = "";
+        if (this.showPins)
+            this.pins.draw(s, this.paths, project);
+        else
+            this.pins.clear();
+        for (const points of this.paths.slice(0, d.foes.length && this.focusUntil <= s.tick ? 1 : 3)) {
+            const p = path(points);
+            if (p)
+                html +=
+                    '<path d="' +
+                        p +
+                        '" stroke="#40251bd4" stroke-width="4"/><path class="march" d="' +
+                        p +
+                        '" stroke="#ffb167" stroke-width="2.4"/>';
+        }
+        if (selected && selected.hp) {
+            const radius = range(selected);
+            const g = d.guards.find((g) => g.site === selected.id);
+            const worker = g ? s.workers[g.worker - 1] : undefined;
+            const center = worker?.phase === "On watch"
+                ? { x: worker.x / 5, z: worker.z / 5 }
+                : selected.id === 1
+                    ? mill
+                    : selected;
+            const ring = Array.from({ length: 49 }, (_, i) => ({
+                x: center.x + radius * Math.cos((i * Math.PI) / 24),
+                z: center.z + radius * Math.sin((i * Math.PI) / 24),
+            }));
+            html +=
+                '<path d="' +
+                    path(ring) +
+                    '" stroke="#8cffdd" stroke-width="2" stroke-dasharray="5 4"/>';
+        }
+        const bar = (p, y, ratio, color, width = 30) => {
+            const a = project(p.x, p.z, y);
+            if (a.scale <= 0 ||
+                a.x < 0 ||
+                a.y < 0 ||
+                a.x > innerWidth ||
+                a.y > innerHeight)
+                return;
+            html +=
+                '<g transform="translate(' +
+                    Math.round(a.x - width / 2) +
+                    " " +
+                    Math.round(a.y) +
+                    ')"><rect x="-2" y="-2" width="' +
+                    (width + 4) +
+                    '" height="8" rx="3" fill="#0c1618"/><rect width="' +
+                    Math.max(1, Math.round(width * ratio)) +
+                    '" height="4" rx="1" fill="' +
+                    color +
+                    '"/></g>';
+        };
+        for (const h of s.sites) {
+            if (!edge(h) || (!complete(h) && !h.repair))
+                continue;
+            const height = h.kind === "gate" ? 5.9 : 3.1;
+            if (h.hp < strength(h))
+                bar(h, height, h.hp / strength(h), "#ffae4f", 40);
+        }
+        for (const g of d.guards) {
+            const w = s.workers[g.worker - 1], p = project(w.x / 5, w.z / 5, 2.65);
+            if (p.scale > 0)
+                html +=
+                    '<path transform="translate(' +
+                        Math.round(p.x) +
+                        " " +
+                        Math.round(p.y) +
+                        ')" d="M-6 -6H6V0L0 7L-6 0Z" stroke="#103c35" stroke-width="2" fill="' +
+                        (w.phase === "On watch" ? "#8effd5" : "#ffda7d") +
+                        '"/>';
+        }
+        const driver = d.convoy?.driver
+            ? s.workers[d.convoy.driver - 1]
+            : undefined;
+        if (driver && driver.phase === "Winter convoy") {
+            html +=
+                '<path stroke="#ffe794" stroke-width="2.5" class="march" d="' +
+                    path([{ x: driver.x / 5, z: driver.z / 5 }, ...driver.path]) +
+                    '"/>';
+            const c = project(driver.x / 5, driver.z / 5, deck(driver.z / 5) + 2.85);
+            if (c.scale > 0)
+                html +=
+                    '<g transform="translate(' +
+                        Math.round(c.x) +
+                        " " +
+                        Math.round(c.y) +
+                        ')"><circle r="11" fill="#233734" stroke="#ffd875" stroke-width="2"/><path d="M0 7V-6m-5 3L0 1l5-4m-10 4L0 5l5-4" stroke="#ffe8a1" stroke-width="2"/></g>';
+        }
+        for (const f of d.foes)
+            bar({ x: f.x / 5, z: f.z / 5 }, deck(f.z / 5) + 2.85, f.hp / waves[d.wave - 1].hp, "#ff7156");
+        if (this.lastPin !== html) {
+            this.lastPin = html;
+            ink.innerHTML = html;
+        }
+    }
+}
