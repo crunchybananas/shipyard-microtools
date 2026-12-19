@@ -1,7 +1,9 @@
+import { noon, kitchenOrder, postingCost, feedWatch, shotDelay, validKitchen, } from "./provisions.js";
 import { cartOrder, releaseDriver, sendCart, checkConvoy, } from "./convoy.js";
 import { initial, site, mill, edge, complete, available, reachable, phase, onMap, approach, same, } from "./sim.js";
 import { spawn, march, validateFoe } from "./assault.js";
-export const noon = 3300, night = noon + 345 * 20;
+export { noon };
+export const night = noon + 345 * 20;
 export const waves = [
     {
         name: "Toll bridge",
@@ -38,6 +40,15 @@ const raids = waves.flatMap((w, i) => Array.from({ length: w.count }, (_, n) => 
     entry: w.entries[n % w.entries.length],
     hp: w.hp,
 })));
+// An empty lane between spawns is still part of the current assault.
+export function waveAt(s) {
+    const d = s.siege;
+    const wave = waves[d.wave - 1];
+    return wave &&
+        (d.foes.length || s.tick < wave.at + (wave.count - 1) * wave.interval)
+        ? d.wave - 1
+        : d.wave;
+}
 export function nextBridgeRaid(s) {
     return raids.find((r) => r.at > s.tick && r.entry.z < -10)?.at;
 }
@@ -65,6 +76,7 @@ export function foundingVale(levy = "grain", seed = 935, convoy = false) {
     s.stone = levy === "stone" ? 3 : 0;
     s.siege = {
         version: 1,
+        kitchen: { plan: 2, served: 2, spent: 0, shortages: 0, bought: 0 },
         ...(convoy ? { convoy: { driver: 0, lost: 0 } } : {}),
         levy,
         wave: 0,
@@ -116,8 +128,27 @@ export function actSiege(s, c) {
     const d = s.siege;
     if (!d || d.result)
         return "No active watch";
+    if (c.type === "rations" || c.type === "buyGrain")
+        return kitchenOrder(s, d, c);
     if (c.type === "convoy")
         return cartOrder(s, d, c);
+    if (c.type === "mendMill") {
+        if (d.millHP === 4)
+            return "Mill at full strength";
+        if (d.relief < 18)
+            return d.convoy
+                ? "Finish the deliveries first"
+                : "Fill the winter stores first";
+        if (d.convoy?.driver)
+            return "Wait for the last cart to return";
+        if (waveAt(s) !== d.wave)
+            return "Mend the mill between raids";
+        if (s.grain < 6)
+            return "Mending the mill takes 6 spare grain";
+        s.grain -= 6;
+        d.millHP++;
+        return "";
+    }
     if (c.type === "relief") {
         if (d.relief === 18)
             return "Winter stores are full";
@@ -157,8 +188,9 @@ export function actSiege(s, c) {
     }
     if (!complete(post) || !post.hp || !reachable(s, post))
         return "Finish and connect this section first";
-    if (s.grain < 2)
-        return "Each watch needs 2 grain";
+    const cost = postingCost(d);
+    if (s.grain < cost)
+        return "Each watch needs " + cost + " grain";
     const crew = s.workers.filter((w) => !d.guards.some((g) => g.worker === w.id) &&
         !w.blocked &&
         w.id !== d.convoy?.driver);
@@ -168,7 +200,7 @@ export function actSiege(s, c) {
         Math.abs(post.x * 5 - w.x) +
         Math.abs(post.z * 5 - w.z);
     crew.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
-    s.grain -= 2;
+    s.grain -= cost;
     d.guards.push({ site: post.id, worker: crew[0].id, ready: 0 });
     return "";
 }
@@ -180,6 +212,7 @@ export function advanceSiege(s, d) {
             d.wave = r.wave;
             d.foes.push(spawn(i + 1, r.entry, r.hp));
         }
+    feedWatch(s, d);
     // A defender finishes the current delivery and must walk to the post.
     // Site IDs anchor the watch even when its wall is repaired or upgraded.
     for (const guard of d.guards) {
@@ -201,7 +234,7 @@ export function advanceSiege(s, d) {
             }
         }
         if (target) {
-            guard.ready = tick + (post.masonry ? 21 : 30);
+            guard.ready = tick + shotDelay(d.kitchen?.served ?? 2, post.masonry);
             fire(s, d, at, target);
         }
     }
@@ -245,6 +278,7 @@ export function checkSiege(s) {
     const fired = raids.filter((r) => r.at <= s.tick);
     if (!d ||
         d.version !== 1 ||
+        !validKitchen(s, d) ||
         !["grain", "stone"].includes(d.levy) ||
         s.tick < noon ||
         s.tick > night ||
@@ -277,7 +311,7 @@ export function checkSiege(s) {
         if (!g ||
             !count(g.worker, s.workers.length) ||
             !g.worker ||
-            !count(g.ready, s.tick + 30))
+            !count(g.ready, s.tick + shotDelay(d.kitchen ? 0 : 2)))
             fail();
         const h = s.sites.find((a) => a.id === g.site);
         if (!h ||

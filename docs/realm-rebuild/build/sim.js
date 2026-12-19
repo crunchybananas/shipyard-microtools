@@ -1,3 +1,4 @@
+import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
 import { actSiege, siegeOutcome, advanceSiege, checkSiege, } from "./siege.js";
 import { overlapsFoe } from "./assault.js";
@@ -898,7 +899,10 @@ export function linkError(s, id) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
-    if (c.type === "watch" ||
+    if (c.type === "rations" ||
+        c.type === "buyGrain" ||
+        c.type === "watch" ||
+        c.type === "mendMill" ||
         c.type === "relief" ||
         c.type === "volley" ||
         c.type === "convoy")
@@ -1600,7 +1604,7 @@ function project(s, onlyNext = false) {
 // Check again at pickup. An arrival or a policy change may spend or
 // protect stock after a courier has already started walking to the mill.
 export function saleGrain(s) {
-    return Math.max(0, s.grain - (s.reserveGrain ? arrivalGrain : 0));
+    return Math.max(0, s.grain - Math.max(setAside(s), s.reserveGrain ? arrivalGrain : 0));
 }
 // Committed harvests count for dispatch only. Workers finish complete
 // loads and the mill never spends anything until a delivery lands.

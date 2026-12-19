@@ -1,4 +1,5 @@
-import { edge, complete, strength, } from "./sim.js";
+import { line, reason, edge, complete, strength, } from "./sim.js";
+import { forecastApproach } from "./assault.js";
 import { range } from "./siege.js";
 const host = document.getElementById("defencePins");
 const list = document.getElementById("muster");
@@ -14,12 +15,62 @@ const direction = (h) => h.id === 1
             : h.vertical
                 ? "East "
                 : "South ") + h.kind;
-export function muster(s, choose) {
+// Label the first crossing on each approach using the raiders' own path
+// search. A proposed curtain is only an editable plan, never a free wall.
+export function muster(s, entries, choose, preview) {
     const d = s.siege;
     const sections = s.sites
         .filter((h) => h.id === 1 || (edge(h) && (complete(h) || h.repair)))
         .sort((a, b) => a.hp - b.hp || a.id - b.id);
-    list.replaceChildren(...sections.map((h) => {
+    const fronts = new Map();
+    const gaps = [];
+    for (const entry of entries) {
+        const side = entry.z < -10 ? "Bridge" : entry.x > 20 ? "East" : "South";
+        const path = forecastApproach(s, entry);
+        const crossing = path
+            .map((p) => s.sites.find((h) => edge(h) && touches(h, p)))
+            .find((h) => !!h);
+        if (crossing && (complete(crossing) || crossing.repair)) {
+            fronts.set(crossing.id, [...(fronts.get(crossing.id) ?? []), side]);
+            continue;
+        }
+        const gap = document.createElement("button");
+        const label = document.createElement("span");
+        if (crossing) {
+            gap.textContent = side + " · Building";
+            label.textContent = "See #" + crossing.id;
+            gap.onclick = () => choose(crossing.id);
+        }
+        else {
+            const east = side === "East";
+            const seed = {
+                kind: "wall",
+                x: east ? 3 : -12,
+                z: east ? -6 : side === "South" ? 3 : -9,
+                vertical: east,
+            };
+            const parts = line(seed, 3);
+            const start = parts.every((h) => !reason(s, h))
+                ? seed
+                : parts.find((h) => !reason(s, h) && path.some((p) => touches(h, p)));
+            const count = start === seed ? 3 : 1;
+            gap.textContent = side + " · Exposed";
+            if (start) {
+                gap.dataset.plan = side;
+                label.textContent = "Plan " + (count === 3 ? "3 walls" : "wall");
+                gap.onclick = () => preview(start, count);
+            }
+            else {
+                label.textContent = "Guard mill";
+                gap.onclick = () => choose(1);
+            }
+        }
+        gap.append(label);
+        gap.dataset.front = side;
+        gaps.push(gap);
+    }
+    sections.sort((a, b) => Number(fronts.has(b.id)) - Number(fronts.has(a.id)));
+    list.replaceChildren(...gaps, ...sections.map((h) => {
         const b = document.createElement("button");
         const g = d.guards.find((g) => g.site === h.id);
         const worker = g ? s.workers[g.worker - 1] : null;
@@ -32,7 +83,12 @@ export function muster(s, choose) {
                     (h.open ? "Open · " : "") +
                     range(h) +
                     " m";
-        b.textContent = direction(h) + (h.id === 1 ? "" : " #" + h.id);
+        const paths = fronts.get(h.id);
+        if (paths)
+            b.dataset.front = paths.join(" + ");
+        b.textContent =
+            (paths ? paths.join(" + ") + " → " + h.kind : direction(h)) +
+                (h.id === 1 ? "" : " #" + h.id);
         b.dataset.site = String(h.id);
         b.append(label);
         b.toggleAttribute("data-broken", !h.hp);

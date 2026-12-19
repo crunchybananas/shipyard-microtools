@@ -92,7 +92,8 @@
     }
   }
 }
-#warRoom {
+#warRoom,
+#mess {
   box-sizing: border-box;
   width: min(94vw, 506px);
   max-height: 94dvh;
@@ -105,7 +106,8 @@
   color: var(--vellum);
   box-shadow: 0 14px 70px #06130e99;
 }
-#warRoom::backdrop {
+#warRoom::backdrop,
+#mess::backdrop {
   background: linear-gradient(0deg, #07120e88, #07120e42);
 }
 #warRoom h1 {
@@ -620,4 +622,178 @@ aside:has(#roadOrder:not([hidden])) {
   aside:has(#roadOrder:not([hidden])) #hint {
     font-size: 11px;
   }
+}
+
+#kitchen:not([hidden]) {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  color: #b9f6d8;
+  text-align: left;
+  margin-top: 6px;
+  background: linear-gradient(110deg, #254739, #162b28);
+  border-color: #91caa066;
+  font: 600 12px system-ui;
+}
+#kitchen svg {
+  width: 26px;
+  grid-row: auto;
+  color: #f5ce82;
+}
+#kitchenTime {
+  font-size: 11px;
+  color: #efd39d;
+  font-variant-numeric: tabular-nums;
+}
+#kitchen[data-low]:not([hidden]) {
+  background: #662e23;
+  color: #ffe2ad;
+  border-color: #ec9459;
+}
+#mess h2 {
+  font:
+    30px Georgia,
+    serif;
+  margin: 8px 0;
+}
+#mess p {
+  font: 14px/1.42 system-ui;
+}
+#mess #provisionTip,
+#buyHelp {
+  color: #d4dfcf;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#mealLedger,
+#buyFood {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  color: #ffe3a2;
+  font: 600 13px system-ui;
+  border-top: 1px solid #c7a46966;
+  padding-top: 12px;
+  margin: 12px 0;
+}
+#buyFood {
+  justify-content: start;
+  gap: 12px;
+}
+#buyFood button {
+  flex: none;
+  color: #b5ffdd;
+}
+#servings:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+#servings button {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  align-content: center;
+  padding: 9px 1px;
+}
+#servings b {
+  font: 19px Georgia;
+  color: #ffe4a6;
+}
+#servings button[aria-pressed="true"] {
+  background: #385848;
+  border-color: #efc784;
+  box-shadow: inset 0 0 0 1px #dcb976;
+}
+#servings em {
+  font: 12px system-ui;
+  color: #c7d9cc;
+}
+#mealForecast[data-low] {
+  color: #ffb472;
+}
+#messClose {
+  background: #ebc480;
+  color: #2e2012;
+  width: 100%;
+}
+@media (max-width: 940px), (max-height: 500px) {
+  header:has(#kitchen:not([hidden])) > :is(svg, small, strong) {
+    display: none;
+  }
+  header:has(#kitchen:not([hidden])) {
+    grid-template-columns: auto;
+  }
+  #kitchen:not([hidden]) {
+    grid-row: 1;
+    min-height: 30px;
+    padding: 2px 1px;
+    grid-template-columns: 18px auto auto;
+    gap: 3px;
+    margin: 0 41px 0 0;
+    font-size: 11px;
+  }
+  #kitchen svg {
+    width: 17px;
+  }
+  #kitchenTime {
+    font-size: 10px;
+  }
+}
+@media (max-width: 600px) and (min-height: 501px) {
+  header:has(#kitchen:not([hidden])) {
+    max-width: calc(100vw - 12px);
+    width: calc(100vw - 12px);
+    height: 68px;
+    grid-template-columns: 1fr 1fr;
+  }
+  header:has(#kitchen:not([hidden])) #stores {
+    grid-column: 1/-1;
+    white-space: normal;
+  }
+  #kitchen:not([hidden]) {
+    font-size: 13px;
+    min-height: 32px;
+    gap: 8px;
+    grid-template-columns: 22px auto 1fr;
+    justify-items: start;
+    padding: 2px 7px;
+  }
+  #kitchenTime {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) and (min-width: 540px) and (max-width: 940px) {
+  #kitchen:not([hidden]) {
+    grid-template-columns: auto auto;
+    min-height: 24px;
+  }
+  #kitchen svg {
+    display: none;
+  }
+}
+@media (max-width: 450px) {
+  #servings em {
+    font-size: 11px;
+  }
+  #mess #provisionTip {
+    font-size: 12px;
+  }
+}
+
+#muster button[data-front] {
+  border-color: #f7c67b;
+  background: #4e3622;
+  color: #ffe4ad;
+}
+#muster button[data-front][data-guard] {
+  background: #21483d;
+  color: #aaf6da;
+}
+#muster button[data-front][data-broken] {
+  background: #702217;
 }

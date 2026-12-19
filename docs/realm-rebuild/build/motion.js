@@ -1,0 +1,233 @@
+import { strideLength, walkPose, steer } from "./crowd.js";
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (n, max = 1) => Math.max(-max, Math.min(n, max));
+const tau = 2 * Math.PI;
+const ease = (dt, speed) => 1 - Math.exp(-speed * dt);
+// Render history belongs to a single actor. None of the smoothing or gaze
+// targets enter the simulation, save stream, or navigation decisions.
+export class VillagerMotion {
+    x;
+    z;
+    speed = 0;
+    pace = 0;
+    cycle;
+    gaze = 0;
+    nod = 0;
+    lean = 0;
+    twist = 0;
+    roll = 0;
+    crouch = 0;
+    gesture = 0;
+    load = 0;
+    tick = -1;
+    time = 0;
+    clock = 0;
+    feet = [
+        { x: 0, z: 0, planted: false, step: 0 },
+        { x: 0, z: 0, planted: false, step: 0 },
+    ];
+    constructor(x, z, id) {
+        this.x = x;
+        this.z = z;
+        this.cycle = id;
+    }
+    pose(s, w, x, z, t, subtick, target, last, bearing, working, reaping, speaking, carrying, towing) {
+        const tick = s.tick + subtick;
+        const first = this.tick < 0;
+        const dt = first
+            ? 1 / 60
+            : Math.max(0, Math.min(0.1, t - this.time, (tick - this.tick) / 20));
+        this.time = t;
+        this.tick = tick;
+        this.clock += dt;
+        const distance = Math.hypot(x - this.x, z - this.z);
+        this.x = x;
+        this.z = z;
+        const walking = w.path.length > 0 && !w.blocked;
+        this.speed +=
+            (Math.min(8, distance / Math.max(0.001, dt)) - this.speed) * ease(dt, 14);
+        const pace = Math.max(0, Math.min(1, (this.speed - 0.12) / 1.26));
+        this.pace += (pace - this.pace) * ease(dt, 18);
+        const run = clamp(Math.max(0, this.speed - 1.5) / 2.45);
+        const sprint = clamp(Math.max(0, this.speed - 4) / 2.65);
+        const stride = 4 * strideLength + 0.86 * run + 0.55 * sprint;
+        // At fast-forward, bound the visual cadence to keep knees and arms
+        // readable. Normal travel uses actual distance, including on paving.
+        this.cycle =
+            (this.cycle + tau * Math.min(distance / stride, dt * 3.5)) % tau;
+        const turn = wrap(target - last);
+        const pivot = this.pace < 0.09 && !walking && !towing && bearing === undefined;
+        const facing = last + clamp(turn * ease(dt, 14), dt * (pivot ? 5.8 : 10.8));
+        const angle = bearing ?? (towing ? steer(s, x, z, facing, last) : facing);
+        const anticipation = w.path[1], corner = w.path[0];
+        let ahead = wrap(target - angle);
+        if (anticipation && walking) {
+            const distance = Math.hypot(corner.x - x, corner.z - z);
+            const turn = Math.atan2(corner.x - anticipation.x, anticipation.z - corner.z);
+            ahead += wrap(turn - target) * Math.max(0, 1 - distance / 1.12) * 0.73;
+        }
+        const id = w.id, beat = this.clock * (1.34 + 0.053 * (id % 7)) + id * 2.44;
+        const breath = Math.sin(beat) + 0.28 * Math.sin(beat * 1.67);
+        const idle = !(walking || working || reaping || carrying || towing);
+        const settling = 1 - this.pace;
+        const resting = idle && w.phase !== "On watch";
+        const glance = Math.sin(0.67 * beat + id) * 0.31 + Math.sin(1.41 * beat) * 0.09;
+        // Look at a passing neighbour for a beat, then break eye contact.
+        // The glance is limited to the natural forward field of view.
+        let interest = glance;
+        if (resting && Math.sin(beat * 0.83) > 0.08) {
+            let nearest = 3.8;
+            for (const other of s.workers) {
+                if (other.id === id || other.phase === "At home")
+                    continue;
+                const dx = x - other.x / 5, dz = other.z / 5 - z;
+                const distance = Math.hypot(dx, dz);
+                if (distance < 0.4 || distance >= nearest)
+                    continue;
+                const aim = wrap(Math.atan2(dx, dz) - angle);
+                if (Math.abs(aim) > 1.38)
+                    continue;
+                nearest = distance;
+                interest = clamp(aim, 0.75);
+            }
+        }
+        const scan = resting
+            ? interest
+            : idle && !s.siege?.foes.length
+                ? glance * 1.45
+                : 0;
+        const gesture = resting && !speaking ? Math.max(0, Math.sin(0.45 * beat + id)) ** 16 : 0;
+        this.gesture += (gesture - this.gesture) * ease(dt, 8);
+        const loaded = carrying && !towing;
+        this.load += (Number(loaded) - this.load) * ease(dt, 14);
+        const swing = Math.sin(this.cycle), pulse = Math.cos(this.cycle * 2);
+        const effort = working || reaping;
+        const stroke = w.phase === "Cutting poles"
+            ? Math.sin(((w.time + subtick) * tau) / 7)
+            : Math.sin(tick * 0.47);
+        const bend = effort ? (reaping ? 0.21 : 0.1) - stroke * 0.078 : 0;
+        const fatigue = loaded ? 0.048 : towing ? (w.cargo ? 0.179 : 0.1) : 0;
+        const lean = bend +
+            fatigue * (0.65 + 0.35 * this.pace) +
+            0.012 * breath +
+            this.pace * ((towing ? 0.01 : 0.058) * run + 0.02 * pulse) +
+            speaking * 0.048 +
+            this.gesture * 0.06;
+        const wind = clamp(turn, 0.85) * this.pace;
+        const twist = (towing ? 0 : loaded ? 0.029 : 0.118) * this.pace * Math.cos(this.cycle) +
+            (effort ? 0.082 * stroke : 0) +
+            0.29 * scan +
+            0.13 * wind;
+        const roll = (idle ? 0.03 * Math.sin(beat * 0.74) : 0) +
+            this.pace * ((loaded || towing ? 0.021 : 0.044) * swing - 0.08 * wind);
+        const crouch = effort
+            ? 0.014 + 0.036 * (1 - stroke)
+            : 0.004 * (1 + Math.sin(beat)) * settling + 0.012 * this.load;
+        const body = ease(dt, 16);
+        this.twist += (twist - this.twist) * body;
+        this.lean += (lean - this.lean) * body;
+        this.roll += (roll - this.roll) * body;
+        this.crouch += (crouch - this.crouch) * body;
+        const gaze = clamp(ahead + scan - this.twist + 0.027 * Math.sin(beat * 2.26), 0.65);
+        this.gaze += (gaze - this.gaze) * ease(dt, 18);
+        const nod = (effort ? 0.11 : loaded ? 0.055 : 0) +
+            0.037 * Math.sin(beat * 0.68) +
+            speaking * 0.074 * Math.sin(beat * 3.4) -
+            0.65 * this.lean;
+        this.nod += (nod - this.nod) * ease(dt, 12);
+        const c = Math.cos(angle), sn = Math.sin(angle);
+        // At a standstill, turn in short alternating steps. Lift the ankle
+        // furthest from its neutral stance while the other supports the body.
+        if (pivot &&
+            dt &&
+            Math.abs(turn) > 0.28 &&
+            this.feet.every((f) => f.planted)) {
+            const offset = (i) => {
+                const f = this.feet[i], side = i ? 0.109 : -0.109;
+                return Math.hypot(f.x - x - c * side, f.z - z - sn * side);
+            };
+            const lead = this.feet[offset(0) > offset(1) ? 0 : 1];
+            lead.planted = false;
+            lead.step = 0.1;
+        }
+        const plant = (sign, forward, high) => {
+            const foot = this.feet[sign > 0 ? 1 : 0];
+            const side = 0.109 * sign;
+            // Retain a planted ankle in world space while the hips pivot. If the
+            // new stance exceeds the width of the hip joint, lift and replant.
+            if (pivot)
+                high = 0;
+            if (high > 0.004)
+                foot.planted = false;
+            if (foot.planted) {
+                const dx = foot.x - x, dz = foot.z - z;
+                const local = dz * c - dx * sn, shift = dx * c + dz * sn - side;
+                if (Math.abs(shift) < (pivot ? 0.069 : 0.045) &&
+                    Math.abs(local) < 0.267 &&
+                    Math.abs(local - forward) < (pivot ? 0.119 : 0.09)) {
+                    return { z: local, high: 0, shift };
+                }
+                foot.planted = false;
+                foot.step = 0.1;
+            }
+            if (foot.step > 0) {
+                high = Math.max(high, 0.058 * Math.sin(Math.PI * Math.min(0.92, foot.step / 0.135)));
+                const fade = foot.step / 0.1;
+                foot.step = Math.max(0, foot.step - dt);
+                if (pivot) {
+                    const dx = foot.x - x, dz = foot.z - z;
+                    return {
+                        high,
+                        z: forward + clamp(dz * c - dx * sn - forward, 0.14) * fade,
+                        shift: clamp(dx * c + dz * sn - side, 0.06) * fade,
+                    };
+                }
+            }
+            if (high <= 0.004) {
+                foot.planted = true;
+                foot.x = x + c * side - sn * forward;
+                foot.z = z + sn * side + c * forward;
+                high = 0;
+            }
+            return { z: forward, high, shift: 0 };
+        };
+        return {
+            angle,
+            ...walkPose(this.cycle, this.pace, stride, this.crouch, plant),
+        };
+    }
+}
+// Reach the grip and the string with the same upper/lower lengths as the
+// model. The elbow bends in the plane between shoulder and target hand.
+export function reachHand(side, [x, y, z]) {
+    const dx = side * 0.251 - x;
+    const depth = Math.hypot(dx, z);
+    const down = 0.998 - y;
+    const upper = 0.212, lower = 0.18;
+    const elbow = -Math.acos(clamp((depth * depth + down * down - upper * upper - lower * lower) /
+        (2 * upper * lower)));
+    return {
+        yaw: Math.atan2(dx, z),
+        swing: Math.atan2(-depth, down) -
+            Math.atan2(lower * Math.sin(elbow), upper + lower * Math.cos(elbow)),
+        elbow,
+    };
+}
+export function drawBow(aim, pull) {
+    const grip = [
+        -0.247 + 0.15 * aim,
+        0.786 + 0.29 * aim,
+        0.307 + 0.033 * aim,
+    ];
+    const string = [
+        grip[0] + 0.045 * (aim + pull),
+        grip[1],
+        grip[2] - 0.117 - 0.119 * pull,
+    ];
+    const hand = [
+        0.251 + (string[0] - 0.251) * aim,
+        0.629 + (string[1] - 0.629) * aim,
+        0.072 + (string[2] - 0.072) * aim,
+    ];
+    return { grip, string, hand };
+}

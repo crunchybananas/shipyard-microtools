@@ -2778,6 +2778,23 @@ function ui(now) {
     if (h?.kind === "hall" && guild(s))
         $("hint").textContent =
             "Crew sets job priorities · " + capacity(s) + " beds available";
+    if (s.siege && mode && !trace && !district && !layout && !why && !street) {
+        const benefits = {
+            farm: "3 grain per harvest",
+            home: "2 beds · 4 grain per arrival",
+            market: "Trade 2 grain for 3 crowns",
+            wall: "Slows raiders · Post guards when built",
+            gate: "Close to block the route",
+        };
+        const benefit = benefits[mode];
+        if (benefit)
+            $("hint").textContent =
+                (mode === "wall" && length > 1
+                    ? "1 builder per section"
+                    : "1 builder · No grain cost") +
+                    " · " +
+                    benefit;
+    }
     if (follow && now >= until) {
         const w = s.workers.find((w) => w.id === follow);
         const cutOff = isolated(s, w);
@@ -3174,7 +3191,7 @@ function ui(now) {
         now >= until &&
         availableStart &&
         !bridgeView &&
-        !jobs.length &&
+        (!jobs.length || !!s.siege?.foes.length || (s.siege?.wave ?? 0) < 2) &&
         !showing &&
         !raising &&
         cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
@@ -3441,7 +3458,15 @@ const watchGame = new Nightfall((next) => {
             dist: Math.max(22, (innerHeight * 13) / innerWidth),
         };
     selected = id;
-}, (id) => track(id), pace, () => !!target && target === pursuing);
+}, (id) => track(id), pace, () => !!target && target === pursuing, (wall, count) => {
+    clear();
+    mode = "wall";
+    vertical = wall.vertical;
+    length = count;
+    lot = { x: wall.x, z: wall.z };
+    overview();
+    note("Wall plan · Build, then resume time");
+});
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.min(250, now - last);

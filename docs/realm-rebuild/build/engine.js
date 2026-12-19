@@ -30,7 +30,7 @@ const head = `#version 300 es
 precision highp float;
 uniform vec3 eye,R,U,F;
 uniform vec4 watching;
-uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec2 growth; uniform float cutoff,dissolve;uniform bool preview,gatePreview,cold,limestone;
+uniform float aspect,t,nearPlane,galleryY; uniform vec4 placement;uniform vec4 joint;uniform vec3 hinge;uniform vec3 expression;uniform vec2 growth; uniform float cutoff,dissolve;uniform bool preview,gatePreview,cold,limestone;
 uniform int subject; // 0 scenery, 1 tracked, 2 other workers and carried goods
 uniform highp int mode;
 uniform highp sampler2D paths,oldRoad,grooves;
@@ -103,6 +103,24 @@ void main(){
    float hem=max(0.,.643-p.y);
    P.z+=leg*hem*.72;
    P.y+=abs(leg)*hem*.26;
+ }
+ // The head and hair follow the neck as a single rigid part. The body
+ // mesh contains clothing followed by all vertices of this villager's head.
+ if(hinge.z < -1.){
+   if(gl_VertexID>=int(-hinge.z)){
+     vec2 a=vec2(cos(expression.x),sin(expression.x));
+     vec2 b=vec2(cos(expression.y),sin(expression.y));
+     mat2 look=mat2(a.x,a.y,-a.y,a.x);
+     mat2 nod=mat2(b.x,b.y,-b.y,b.x);
+     P.y-=1.16;
+     P.yz=nod*P.yz;N.yz=nod*N.yz;
+     P.xz=look*P.xz;N.xz=look*N.xz;
+     P.y+=1.16;
+   }
+   vec2 tilt=vec2(cos(expression.z),sin(expression.z));
+   mat2 side=mat2(tilt.x,tilt.y,-tilt.y,tilt.x);
+   P.xy=side*(P.xy-vec2(0.,joint.z))+vec2(0.,joint.z);
+   N.xy=side*N.xy;
  }
  // Blend the elbow or knee across a narrow band of fabric.
  if(hinge.z>0. && p.y<hinge.z+.051){
@@ -1146,7 +1164,8 @@ function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift =
         old.reaped = reaped;
     }
     if (coat) {
-        gl.uniform3f(loc("hinge"), coat[0], coat[1], -1);
+        gl.uniform3f(loc("hinge"), coat[0], coat[1], -coat[2]);
+        gl.uniform3f(loc("expression"), coat[3], coat[4], coat[5]);
         old.hinge = NaN;
     }
     else if (hinge !== old.hinge || bend !== old.bend) {

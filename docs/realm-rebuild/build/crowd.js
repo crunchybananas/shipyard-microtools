@@ -230,7 +230,7 @@ export function standing(s, previous) {
 // The tick chooses a free standing place, but interpolating two opposing
 // paths can still move someone through a loaded cart. Resolve that final
 // overlap in the receiving yard. Treat both shafts and driver as one team.
-function passHoists(s, poses) {
+function passHoists(s, poses, elapsed) {
     const teams = [];
     for (const [i, p] of poses.entries()) {
         const w = s.workers[i];
@@ -239,7 +239,9 @@ function passHoists(s, poses) {
         if (aim === undefined || last === undefined)
             delete p.bearing;
         else
-            p.bearing = steer(s, p.x, p.z, last + 0.32 * Math.atan2(Math.sin(aim - last), Math.cos(aim - last)), last);
+            p.bearing = steer(s, p.x, p.z, last +
+                (1 - Math.exp(-elapsed * 0.018)) *
+                    Math.atan2(Math.sin(aim - last), Math.cos(aim - last)), last);
         if (Math.abs(p.x - mill.x) > 4.5 || Math.abs(p.z - mill.z) > 3.35)
             continue;
         if (reaping(s, w) || w.phase === "Baking" || sawyer(s, w))
@@ -330,7 +332,7 @@ export class Crowd {
             p.x += (to.x - p.x) * k;
             p.z += (to.z - p.z) * k;
         });
-        passHoists(s, this.poses);
+        passHoists(s, this.poses, elapsed);
         for (const gate of s.sites) {
             if (gate.swing === undefined)
                 continue;
@@ -352,22 +354,31 @@ export const dyes = [
 // One full cycle advances four half-strides. During the planted half,
 // retreat at walking speed relative to the hips. Return on a raised arc.
 export const strideLength = 0.248;
-export function walkPose(cycle, pace) {
+export function walkPose(cycle, pace, stride = 4 * strideLength, crouch = 0, plant) {
     const phase = cycle / (Math.PI * 2);
     function foot(side) {
-        const t = ((phase + (side < 0 ? 0.5 : 0)) % 1) * 2;
-        const planted = t < 1;
-        const u = planted ? t : t - 1;
+        const t = (phase + (side < 0 ? 0.5 : 0)) % 1;
+        // A runner spends less of each stride on the ground. The ankle still
+        // travels the exact same distance as the body while the sole is planted.
+        const stance = (2 * strideLength) / stride;
+        const planted = t < stance;
+        const u = planted ? t / stance : (t - stance) / (1 - stance);
         const z = strideLength *
             pace *
             (planted ? 1 - 2 * u : -1 + 2 * u - Math.sin(u * 2 * Math.PI) * 0.49);
-        const high = planted ? 0 : 0.095 * Math.sin(u * Math.PI) * pace;
-        return { z, high };
+        const flight = 1 - stance * 2;
+        const high = planted
+            ? 0
+            : (0.095 + flight * 0.14) *
+                Math.sin(u * Math.PI) *
+                (1 + flight * 0.38 * Math.cos(u * Math.PI)) *
+                pace;
+        return plant ? plant(side, z, high) : { z, high, shift: 0 };
     }
     const left = foot(-1), right = foot(1);
     const upper = 0.266, lower = 0.224;
     const reach = (f) => Math.sqrt((upper + lower - 0.001) ** 2 - f.z * f.z) + f.high;
-    const height = Math.min(reach(left), reach(right));
+    const height = Math.min(reach(left), reach(right), upper + lower + 0.014) - crouch;
     function leg(f) {
         const y = height - f.high;
         const knee = Math.acos(Math.min(1, Math.max(-1, (y * y + f.z * f.z - upper * upper - lower * lower) /

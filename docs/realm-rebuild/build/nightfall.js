@@ -1,7 +1,10 @@
+import { localTick } from "./lighting.js";
+import { WatchKitchen } from "./kitchen.js";
+import { nextMeal, mealNames, postingCost, bill } from "./provisions.js";
 import { RoadWatch } from "./road-watch.js";
 import { RaidReview } from "./after-action.js";
 import { complete, edge, mill, restore, strength, } from "./sim.js";
-import { foundingVale, leaveWatch, night, waves, sheltered, range, } from "./siege.js";
+import { foundingVale, leaveWatch, night, noon, waves, waveAt, sheltered, range, } from "./siege.js";
 import { forecastApproach } from "./assault.js";
 import { PostPins, muster } from "./watch-posts.js";
 import { groundProjector } from "./engine.js";
@@ -19,16 +22,6 @@ const clock = (t) => {
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 };
 const village = { x: -4, z: -1.8 };
-const waveAt = (s) => {
-    const d = s.siege;
-    return d.wave &&
-        (d.foes.length ||
-            s.tick <
-                waves[d.wave - 1].at +
-                    (waves[d.wave - 1].count - 1) * waves[d.wave - 1].interval)
-        ? d.wave - 1
-        : d.wave;
-};
 export class Nightfall {
     load;
     order;
@@ -38,8 +31,10 @@ export class Nightfall {
     follow;
     pace;
     trackingRaid;
+    preview;
     world;
     road = new RoadWatch();
+    kitchen = new WatchKitchen((c) => this.order(c));
     review = new RaidReview();
     get replaying() {
         return this.review.active;
@@ -78,7 +73,7 @@ export class Nightfall {
     focusUntil = 0;
     lastPin = "";
     lastChange = "";
-    constructor(load, order, aim, notice, select, follow, pace, trackingRaid) {
+    constructor(load, order, aim, notice, select, follow, pace, trackingRaid, preview) {
         this.load = load;
         this.order = order;
         this.aim = aim;
@@ -87,6 +82,7 @@ export class Nightfall {
         this.follow = follow;
         this.pace = pace;
         this.trackingRaid = trackingRaid;
+        this.preview = preview;
         this.pins = new PostPins((id) => this.select(id, false));
         el("holdTime").onclick = () => this.freeze(!this.frozen);
         el("scenario").onclick = () => this.brief();
@@ -123,6 +119,8 @@ export class Nightfall {
             const driver = this.world?.siege?.convoy?.driver;
             if (driver)
                 this.follow(driver);
+            else if (this.world?.siege?.relief === 18)
+                this.order({ type: "mendMill" });
             else
                 this.order({ type: "relief" });
         };
@@ -184,7 +182,7 @@ export class Nightfall {
             const s = restore(this.fallback);
             room.close();
             this.load(s);
-            this.notice("Back before the assault · Change your defence");
+            this.freeze(true);
         };
         room.oncancel = (e) => {
             if (this.world?.siege?.result)
@@ -238,7 +236,7 @@ export class Nightfall {
                 ? "The pass shelters families beyond the river. Hold the mill through three raids, house seven people and deliver three carts of 6 grain across the bridge before 17:45."
                 : d
                     ? "Hold the mill through three raids. House seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain."
-                    : "At noon, three settlers take over the old toll gate. By dusk the pass will close. Keep the mill standing through three raids and lay in food for the families on the road.");
+                    : "Three settlers hold the old toll gate. Survive three raids, house seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain.");
         const cells = done
             ? [
                 [d.repelled + " held", "Raiders stopped"],
@@ -264,17 +262,39 @@ export class Nightfall {
                 winter +
                 " of 18 grain. " +
                 (d.convoy?.lost ? d.convoy.lost + " carts raided. " : "") +
+                (d.kitchen?.spent || d.kitchen?.shortages
+                    ? d.kitchen.spent +
+                        " grain fed the watch" +
+                        (d.kitchen.shortages
+                            ? " · " + d.kitchen.shortages + " short meals"
+                            : "") +
+                        ". "
+                    : "") +
                 (this.fallback
-                    ? "Rewind to try a different defence with this town."
+                    ? "Retry keeps your village and pauses for new orders."
                     : "")
             : winterRoad
                 ? d
-                    ? "A red cart warns of danger. Turn back early to recover the grain at the mill. Queue 6 reserves grain for departure on return. Each delivery heals one mill hit."
+                    ? winter === 18
+                        ? "All three loads delivered. Once the driver returns, 6 spare grain restores one mill hit between raids."
+                        : "A red cart warns of danger. Turn back early to recover the grain at the mill. Queue 6 reserves grain for departure on return. Each delivery heals one mill hit."
                     : "Send 6 assigns a worker. Tap their name to follow, turn back or queue another load on the return trip. Raiders can steal grain on the road. They reach the bridge in 70 seconds."
                 : d
-                    ? (wave ? wave.name + " · " + wave.count + " raiders. " : "") +
-                        "Choose a post above to pause and issue orders. Closing a gate extends watch range. Repair a breach to restore fire. Volleys hit all raiders within 14 m. Storing 6 grain heals one mill hit."
-                    : "Build crofts for grain and cottages for beds. The first raid comes over the bridge in 70 seconds. Select a wall or the mill to post a worker for 2 grain. Choose your starting cargo.");
+                    ? (wave
+                        ? wave.name +
+                            " · " +
+                            wave.count +
+                            " raiders · " +
+                            wave.hp +
+                            " hits each. "
+                        : "") +
+                        (w === 0
+                            ? "Pick a highlighted post to plan. Close the west gate and cover the approach with overlapping guards. "
+                            : "Overlap guards on the marked routes. Each arrow deals 1 hit. A market funds volleys for 3 crowns, hitting every raider within 14 m for 3. ") +
+                        (winter === 18
+                            ? "Use 6 spare grain to mend one mill hit between raids."
+                            : "Store 6 grain to restore one mill hit.")
+                    : "Try two crofts and two cottages. The bridge raid comes in 70 seconds. Close the west gate, then post guards on the marked route and at the mill. Pause to plan.");
         el("cartCouncil").hidden = !s || !d?.convoy || done;
         if (s && d?.convoy && !done) {
             const r = this.road.read(s);
@@ -287,16 +307,27 @@ export class Nightfall {
         }
         el("muster").hidden = !d || done;
         if (d && s && !done)
-            muster(s, (id) => {
+            muster(s, wave?.entries ?? [], (id) => {
                 room.close();
                 this.freeze(true);
                 this.select(id, true);
+            }, (h, n) => {
+                room.close();
+                this.freeze(true);
+                this.preview(h, n);
             });
         el("levies").hidden = !!d;
         el("resumeWatch").toggleAttribute("data-exit", !d);
         el("retry").hidden = !done;
         el("reviewRaid").hidden = !done || !this.review.available;
         el("rewind").hidden = !done || !this.fallback;
+        if (done && this.fallback) {
+            const minutes = Math.floor(localTick(JSON.parse(this.fallback).tick) / 20);
+            say("rewind", "Retry from " +
+                Math.floor(minutes / 60) +
+                ":" +
+                String(minutes % 60).padStart(2, "0"));
+        }
         el("standDown").hidden = !d;
         say("standDown", done ? "Keep building" : "End raids & free build");
         el("resumeWatch").hidden = done;
@@ -384,9 +415,10 @@ export class Nightfall {
             d.breaches,
             d.relief,
             d.guards.map((g) => g.worker + "/" + g.site),
+            d.millHP,
         ].join(".");
         if (this.lastChange && this.lastChange !== change) {
-            const [wave, leaks, breaks, reserve] = this.lastChange
+            const [wave, leaks, breaks, reserve, , hp] = this.lastChange
                 .split(".")
                 .map(Number);
             const last = d.guards.at(-1);
@@ -401,9 +433,34 @@ export class Nightfall {
                             ? d.convoy
                                 ? "Delivered 6 grain · " + d.relief / 6 + " of 3 carts"
                                 : "Winter stores · " + d.relief + " of 18 grain"
-                            : last && !recall
-                                ? s.workers[last.worker - 1].name + " assigned to the watch"
-                                : "Worker recalled");
+                            : d.millHP > hp
+                                ? "Mill mended · " + d.millHP + " of 4 · 6 grain used"
+                                : last && !recall
+                                    ? s.workers[last.worker - 1].name + " assigned to the watch"
+                                    : "Worker recalled");
+        }
+        if (d.kitchen && this.lastChange === change) {
+            const k = d.kitchen;
+            const meal = nextMeal(s.tick - 1) === s.tick;
+            const due = nextMeal(s.tick);
+            if (meal && d.guards.length)
+                this.notice(k.served === 0
+                    ? "No grain for the watch · Fire slowed"
+                    : mealNames[k.served] +
+                        " rations · " +
+                        d.guards.length * k.served +
+                        " grain served");
+            else if (order?.type === "rations")
+                this.notice(mealNames[k.plan] + " rations from next meal");
+            else if (order?.type === "buyGrain")
+                this.notice("Bought 6 grain for 9 crowns");
+            else if (due && due - s.tick === 300 && d.guards.length) {
+                const short = bill(d) - s.grain;
+                if (short > 0)
+                    this.notice("Watch short " + short + " grain · Open the kitchen");
+                else if (due === nextMeal(noon))
+                    this.notice("First guard meal in 15s · Set rations in the kitchen");
+            }
         }
         const run = d.convoy;
         if (run && this.lastChange === change) {
@@ -431,6 +488,7 @@ export class Nightfall {
         this.lastChange = change;
     }
     draw(s, canStart, selected, quiet, pins, following, hints) {
+        this.kitchen.draw(s, this.replaying);
         this.showPins = pins;
         const d = s.siege;
         el("scenario").hidden = !!d || !canStart;
@@ -470,10 +528,10 @@ export class Nightfall {
                     : worker.blocked
                         ? "Cut off"
                         : "On the way"
-            : "1 worker · 2 grain");
+            : "1 worker · " + postingCost(d) + " grain");
         el("station").title = guard
             ? worker.name + " · " + worker.phase + " · " + range(post) + " m"
-            : "One worker · 2 grain · " + range(post) + " m";
+            : "One worker · " + postingCost(d) + " grain · " + range(post) + " m";
         el("station").disabled = !guard && (!complete(post) || !post.hp);
         const driver = d.convoy?.driver
             ? s.workers[d.convoy.driver - 1]
@@ -493,40 +551,50 @@ export class Nightfall {
         }
         el("supply").toggleAttribute("data-danger", !!risk);
         el("supply").toggleAttribute("data-road", !!driver);
-        el("supply").title = report
-            ? [
-                driver ? "Follow " + driver.name : report.status,
-                report.detail,
-                report.cost,
-                risk,
-            ]
-                .filter(Boolean)
-                .join(" · ")
-            : "Store six grain and heal one mill hit";
-        el("supply").toggleAttribute("data-ready", s.grain >= 6 && d.relief < 18);
-        el("supply").disabled = d.relief === 18 && !driver;
-        say("loadLabel", driver
-            ? driver.name
-            : d.relief === 18
-                ? "Stored"
-                : d.convoy
-                    ? "Send 6"
-                    : "Store 6");
-        say("loadCost", report
-            ? d.relief === 18 && !driver
-                ? "3 carts"
-                : risk && !driver
-                    ? risk === "Raiders nearby"
-                        ? "Raiders"
-                        : risk === "Road blocked"
-                            ? "Blocked"
-                            : risk.replace(" in ", " ")
-                    : (risk ? "! " : "") + report.cost
-            : d.relief === 18
-                ? "Winter"
-                : d.millHP < 4
-                    ? "+1 mill"
-                    : "Grain");
+        const mend = d.relief === 18 && !driver && d.millHP < 4;
+        const inRaid = w !== d.wave;
+        el("supply").title = mend
+            ? "Use 6 spare grain to mend one mill hit between raids"
+            : report
+                ? [
+                    driver ? "Follow " + driver.name : report.status,
+                    report.detail,
+                    report.cost,
+                    risk,
+                ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "Store six grain and heal one mill hit";
+        el("supply").toggleAttribute("data-ready", s.grain >= 6 && (d.relief < 18 || (mend && !inRaid)));
+        el("supply").disabled = mend ? inRaid : d.relief === 18 && !driver;
+        say("loadLabel", mend
+            ? "Mend mill"
+            : driver
+                ? driver.name
+                : d.relief === 18
+                    ? "Stored"
+                    : d.convoy
+                        ? "Send 6"
+                        : "Store 6");
+        say("loadCost", mend
+            ? inRaid
+                ? "After raid"
+                : "6 grain"
+            : report
+                ? d.relief === 18 && !driver
+                    ? "3 carts"
+                    : risk && !driver
+                        ? risk === "Raiders nearby"
+                            ? "Raiders"
+                            : risk === "Road blocked"
+                                ? "Blocked"
+                                : risk.replace(" in ", " ")
+                        : (risk ? "! " : "") + report.cost
+                : d.relief === 18
+                    ? "Winter"
+                    : d.millHP < 4
+                        ? "+1 mill HP"
+                        : "Grain");
         const targets = d.foes.filter((f) => (f.x - mill.x * 5) ** 2 + (f.z - mill.z * 5) ** 2 <= 70 ** 2).length;
         el("salvo").hidden = !s.coins && !s.sites.some((h) => h.kind === "market");
         say("shotLabel", d.volley > s.tick ? clock(d.volley - s.tick) : "Volley");
@@ -568,10 +636,14 @@ export class Nightfall {
                 ? "Select the breach to send a repair crew"
                 : alert
                     ? s.coins < 3
-                        ? "Post workers for 2 grain · Markets pay for volleys"
+                        ? "Post workers for " +
+                            postingCost(d) +
+                            " grain · Markets pay for volleys"
                         : "Post a watch or fire when raiders are in range"
                     : !d.guards.length
-                        ? "Select a wall or guard the mill · Costs 2 grain"
+                        ? "Select a wall or guard the mill · Costs " +
+                            postingCost(d) +
+                            " grain"
                         : sheltered(s) < 7
                             ? "Cottages add 2 beds · Arrivals eat 4 grain"
                             : d.convoy
@@ -580,7 +652,42 @@ export class Nightfall {
                                     : d.relief === 18
                                         ? "All 3 deliveries made · Defend the mill"
                                         : "Avoid the bridge during raids · 3 deliveries needed"
-                                : "Store 6 grain to restore one mill hit");
+                                : d.relief === 18
+                                    ? "Overlap guards on the marked approaches"
+                                    : "Store 6 grain to restore one mill hit");
+        }
+        if (quiet && !wounded && !alert && wave) {
+            const gate = s.sites.find((h) => h.kind === "gate" && h.id === 3);
+            const farms = s.sites.filter((h) => h.kind === "farm").length;
+            const near = wave.at - s.tick < 760;
+            if (mend && !inRaid) {
+                say("status", "Mill damaged · " + d.millHP + " of 4 left");
+                say("hint", s.grain >= 6
+                    ? "Mend mill uses 6 grain · Keep enough for the watch"
+                    : "Harvest 6 spare grain to mend one hit");
+            }
+            else if (!w && gate?.open && (farms || near)) {
+                say("status", "West gate open · Bridge raid in " + clock(wave.at - s.tick));
+                say("hint", "Tap Gate open or Council to close it and post guards");
+            }
+            else if (!w && d.guards.length < 2 && (farms || near)) {
+                say("status", "Post two guards before the bridge raid");
+                say("hint", "Council marks the route · Guard the mill too");
+            }
+            else if (w === 1 &&
+                !s.sites.some((h) => edge(h) && h.z >= 3 && Math.abs(h.x + 6) <= 1)) {
+                say("status", "South fields exposed · " + clock(wave.at - s.tick));
+                say("hint", "Council plans walls · Markets fund volleys");
+            }
+            else if (w && !s.sites.some((h) => h.kind === "market")) {
+                say("hint", "Build a market · 3 crowns fires a volley at every nearby raider");
+            }
+            else if (w && s.coins >= 3) {
+                say("hint", "Volley hits every raider within 14 m · Wait for a group");
+            }
+            else if (farms === 1 && d.guards.length) {
+                say("hint", "A second croft helps feed the watch and fill stores");
+            }
         }
         const lines = wave?.entries ?? [];
         const key = s.revision + "/" + w + "/" + lines.length;

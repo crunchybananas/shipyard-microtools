@@ -1,3 +1,4 @@
+import { VillagerMotion, drawBow, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
 import { fieldBank, fieldCorner } from "./fields.js";
@@ -13,11 +14,11 @@ import { crane, cranePose } from "./quarry.js";
 import { houses, occupied, washLine } from "./houses.js";
 import { gateAxle, bellTilt, fallenArch, fallenLeaves, panels, opening, } from "./gate.js";
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
-import { waves } from "./siege.js";
+import { waves, range } from "./siege.js";
 import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
 import { pennant, lookouts, posts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
-import { steer, reaping, features, dyes, walkPose, strideLength, } from "./crowd.js";
+import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
@@ -253,6 +254,7 @@ const booths = ["market", "market1", "market2", "market3"];
 const cottages = houses.map((h) => h.mesh);
 const kit = new Map();
 const clothes = [];
+const firstHead = [];
 const heads = [];
 const models = [
     "ironCloak",
@@ -376,6 +378,7 @@ await Promise.all(Array.from({
 // Join the shared clothing to each named head before upload. One body draw
 // per worker keeps a moving villager and their roster portrait identical.
 for (const [j, head] of heads.entries()) {
+    firstHead[j] = clothes[j % 3].length / 9;
     const body = clothes[j % 3].concat(head);
     const palette = [dyes[j], ...features[j]].map((color) => [
         color >> 16,
@@ -1396,7 +1399,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             mesh: kit.get("carrier"),
             pivot: 0.648,
             swing: 0.18 + 0.021 * Math.sin(cycle * 2),
-            coat: [-Math.sin(pose.left.hip), -Math.sin(pose.right.hip)],
+            coat: [-Math.sin(pose.left.hip), -Math.sin(pose.right.hip), 1, 0, 0, 0],
         });
         for (const side of [-1, 1]) {
             const leg = side === 1 ? pose.right : pose.left;
@@ -2028,8 +2031,30 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Building" ||
             w.phase === "Gathering timber";
         const watch = w.phase === "On watch";
-        const enemy = watch && s.siege?.foes[0];
-        const goal = (enemy ? { x: enemy.x / 5, z: enemy.z / 5 } : undefined) ??
+        const guard = watch
+            ? s.siege?.guards.find((g) => g.worker === w.id)
+            : undefined;
+        const post = guard && s.sites.find((h) => h.id === guard.site);
+        const distanceTo = (p) => Math.hypot(w.x - p.x, w.z - p.z) / 5;
+        const enemy = watch
+            ? s.siege?.foes.reduce((a, f) => (distanceTo(a) <= distanceTo(f) ? a : f), s.siege.foes[0])
+            : undefined;
+        const age = s.tick + subtick;
+        const shot = guard &&
+            s.siege.shots.find((a) => age - a.tick < 6 && a.from.x === w.x / 5 && a.from.z === w.z / 5);
+        const release = shot ? Math.max(0, 1 - (age - shot.tick) / 6) : 0;
+        const raise = post && post.hp && enemy
+            ? Math.min(1, Math.max(0, (range(post) + 2.8 - distanceTo(enemy)) * 0.55))
+            : 0;
+        const pull = guard
+            ? raise * Math.min(1, Math.max(0, 1 - (guard.ready - age) / 12))
+            : 0;
+        const bow = watch ? drawBow(Math.max(raise, release), pull) : undefined;
+        const goal = (release && shot
+            ? shot.to
+            : enemy
+                ? { x: enemy.x / 5, z: enemy.z / 5 }
+                : undefined) ??
             w.path[0] ??
             (w.phase === "At the tollhouse" || w.phase === "Waiting for scales"
                 ? { x: toll.x, z: officeZ }
@@ -2081,44 +2106,56 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             (goal
                 ? Math.atan2((w.path.length ? w.x / 5 : x) - goal.x, goal.z - (w.path.length ? w.z / 5 : z))
                 : last);
-        const turned = last +
-            0.32 * Math.atan2(Math.sin(target - last), Math.cos(target - last));
-        const angle = people[index].bearing ?? (towing ? steer(s, x, z, turned, last) : turned);
+        const gait = walks.get(w.id) ?? new VillagerMotion(x, z, w.id);
+        walks.set(w.id, gait);
+        const pose = gait.pose(s, w, x, z, t, subtick, target, last, people[index].bearing, work, !!reap, speaking, !!(carry || w.cargo || w.stone), towing);
+        const angle = pose.angle, lean = gait.lean, upper = angle + gait.twist;
         faces.set(w.id, angle);
         const c = Math.cos(angle), d = Math.sin(angle);
-        // Drive footfall from the distance the figure actually covers, including
-        // faster paved travel. Avoid jogging in place when a door closes.
-        const gait = walks.get(w.id) ?? { x, z, cycle: w.id, pace: 0 };
-        const distance = Math.hypot(x - gait.x, z - gait.z);
-        gait.pace +=
-            ((w.path.length || distance > 0.025 ? 1 : 0) - gait.pace) * 0.34;
-        gait.cycle =
-            (gait.cycle + (distance * Math.PI) / (2 * strideLength)) % (Math.PI * 2);
-        gait.x = x;
-        gait.z = z;
-        walks.set(w.id, gait);
-        const pose = walkPose(gait.cycle, gait.pace);
         const lift = deck(z) + pose.lift;
         const at = (u, y, v) => [
             x + c * u - d * v,
             y + lift,
             z + d * u + c * v,
         ];
-        function part(name, side, pivot, swing, hinge = 0, bend = 0) {
+        // The same shoulder transform is used for arms, bow and tools.
+        const ca = Math.cos(upper), da = Math.sin(upper), cr = Math.cos(gait.roll), sr = Math.sin(gait.roll);
+        const cp = Math.cos(lean), sp = Math.sin(lean);
+        function upperAt(u, y, v) {
+            const side = u * cr - (y - 0.648) * sr;
+            const height = u * sr + (y - 0.648) * cr;
+            const depth = v * cp + height * sp;
+            return [
+                x + ca * side - da * depth,
+                lift + 0.648 + height * cp - v * sp,
+                z + da * side + ca * depth,
+            ];
+        }
+        function part(name, side, pivot, swing, hinge = 0, bend = 0, yaw = 0) {
+            const leg = name === "leg", body = name.startsWith("person"), arm = name === "arm" || name === "mirror";
+            const shoulder = arm ? upperAt(side, pivot, 0) : undefined;
+            const goods = !arm && !leg && !body;
             instances.push({
                 mesh: kit.get(name),
-                x: x + c * side,
-                z: z + d * side,
-                angle,
-                swing,
-                pivot,
+                x: shoulder?.[0] ?? x + c * side,
+                z: shoulder?.[2] ?? z + d * side,
+                angle: leg ? angle : upper + yaw,
+                swing: arm ? swing + lean : goods ? lean : swing,
+                pivot: goods ? 0.648 : pivot,
                 hinge,
                 bend,
                 focus: w.id === follow,
-                coat: name.startsWith("person")
-                    ? [-Math.sin(pose.left.hip), -Math.sin(pose.right.hip)]
+                coat: body
+                    ? [
+                        -Math.sin(pose.left.hip),
+                        -Math.sin(pose.right.hip),
+                        firstHead[w.id - 1],
+                        gait.gaze,
+                        gait.nod,
+                        gait.roll,
+                    ]
                     : undefined,
-                lift,
+                lift: shoulder ? shoulder[1] - pivot : lift,
                 limit: 500,
             });
         }
@@ -2160,12 +2197,6 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 instances.push(load);
             }
         }
-        const lean = towing
-            ? (w.cargo ? 0.182 : 0.096) * gait.pace + 0.018 * Math.sin(gait.cycle * 2)
-            : home || plaza
-                ? 0.014 * Math.sin(t * 2.01 + w.id) +
-                    speaking * 0.028 * Math.cos(t * 5.2)
-                : 0;
         part("person" + (w.id - 1), 0, 0.648, lean);
         const stroke = Math.sin((s.tick + subtick) * 0.47);
         const handoff = w.phase === "At the tollhouse" ? Math.min(1, (w.time + subtick) / 11) : 0;
@@ -2180,35 +2211,48 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         const sa = sawing ? -0.46 + 0.49 * draw : -0.81 + 0.44 * stroke, ea = sawing ? -1.19 - 0.68 * draw : -0.62 + 0.17 * stroke;
         for (const i of [-1, 1]) {
             const leg = i === 1 ? pose.right : pose.left;
-            part("leg", i * 0.109, 0.59, leg.hip, 0.324, leg.knee);
+            part("leg", i * 0.109 + leg.shift, 0.59, leg.hip, 0.324, leg.knee);
+            if (bow) {
+                const arm = reachHand(i, i < 0 ? bow.grip : bow.hand);
+                part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, arm.swing, 0.786, arm.elbow, arm.yaw);
+                continue;
+            }
             const active = (work || reap) && i === 1;
-            const gesture = speaking * (i === 1 ? 1 : 0.23) * (0.89 + 0.11 * Math.cos(beat * 9));
-            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, watch && i < 0
-                ? -0.78
-                : towing
-                    ? 0.41
-                    : push
-                        ? -0.79 - 0.64 * reach
-                        : active
-                            ? sa
-                            : leg.z * 1.32 + 0.08 - gesture * 0.79 + lean, 0.786, watch && i < 0
-                ? -0.69
-                : towing
-                    ? -0.26
-                    : push
-                        ? -0.76 - 0.19 * reach
-                        : active
-                            ? ea
-                            : -0.32 - 0.11 * gait.pace - gesture * 0.85);
+            const gesture = (i === (w.id % 2 ? 1 : -1) ? 0.64 * gait.gesture : 0) +
+                speaking * (i === 1 ? 1 : 0.23) * (0.89 + 0.11 * Math.cos(beat * 9));
+            part(i > 0 ? "mirror" : "arm", i * 0.251, 0.998, towing
+                ? 0.41
+                : push
+                    ? -0.79 - 0.64 * reach
+                    : active
+                        ? sa
+                        : leg.z * (1.32 + 0.5 * gait.pace) +
+                            0.08 -
+                            gesture * 0.79 +
+                            0.045 * Math.sin(w.id + gait.nod * 26), 0.786, towing
+                ? -0.26
+                : push
+                    ? -0.76 - 0.19 * reach
+                    : active
+                        ? ea
+                        : -0.32 - 0.34 * gait.pace - gesture * 0.85);
         }
-        if (watch) {
+        if (bow) {
+            const at = upperAt;
+            const [u, y, v] = bow.grip;
+            const string = at(...bow.string);
+            if (pull > 0.08) {
+                const tip = at(u - 0.034, y + 0.054, v + 0.32);
+                beam(string, tip, 0.017, linen);
+                beam(at(u - 0.033, y + 0.05, v + 0.25), tip, 0.042, dark);
+            }
             // Yew bow, taut linen string and a quiver of white-fletched arrows.
             for (const k of [-1, 1]) {
-                const nock = at(-0.262, 0.77 + k * 0.627, 0.174);
-                const shoulder = at(-0.262, 0.77 + k * 0.363, 0.416);
+                const nock = at(u + 0.045 * raise, y + k * (0.617 - 0.045 * pull), v - 0.117 - 0.036 * pull);
+                const shoulder = at(u, y + k * 0.341, v - 0.018 - 0.021 * pull);
                 beam(nock, shoulder, 0.042, oak);
-                beam(shoulder, at(-0.262, 0.77, 0.44), 0.064, wood);
-                beam(nock, at(-0.262, 0.77, 0.121), 0.011, linen);
+                beam(shoulder, at(u, y, v), 0.064, wood);
+                beam(nock, string, 0.011, linen);
                 const tail = at(0.137 + k * 0.043, 1.31, -0.263);
                 beam(at(0.127, 0.921, -0.21), tail, 0.026, wood);
                 beam(tail, at(0.136 + k * 0.039, 1.207, -0.246), 0.051, linen);
@@ -2243,7 +2287,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             }
             else if (sale?.basket) {
                 const b = sale.basket;
-                const [u, y, v] = at(0, 0.71, 0.41);
+                const [u, y, v] = upperAt(0, 0.71, 0.41);
                 instances.push({
                     mesh: kit.get(basket),
                     x: u + (b.x - u) * b.blend,
@@ -2255,7 +2299,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 });
             }
             else if (handoff) {
-                const [u, y, v] = at(0, 0.71, 0.41);
+                const [u, y, v] = upperAt(0, 0.71, 0.41);
                 instances.push({
                     mesh: kit.get(basket),
                     x: u + (toll.x - 0.181 - u) * handoff,
@@ -2284,7 +2328,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 0.178 * Math.cos(a) -
                 0.036 * Math.sin(a);
             const v = -0.212 * Math.sin(sa) - 0.178 * Math.sin(a) + 0.036 * Math.cos(a);
-            const [mx, my, mz] = at(0.282, y, v);
+            const [mx, my, mz] = upperAt(0.282, y, v);
             if (cutter) {
                 // The operator works a haul line until the block reaches the landing.
                 const bight = yardPoint(cutter, 1.12, 1.312);
@@ -2297,8 +2341,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     mesh: kit.get(sawing ? "framesaw" : "mallet"),
                     x: mx,
                     z: mz,
-                    angle: sawing ? angle + 0.47 : angle,
-                    swing: sawing ? 0.035 * draw : a,
+                    angle: sawing ? upper + 0.47 : upper,
+                    swing: lean + (sawing ? 0.035 * draw : a),
                     lift: my,
                     limit: 500,
                     focus: w.id === follow,
@@ -2401,7 +2445,23 @@ function drawSiege(s, siege, t, subtick) {
                 (2 * Math.PI);
         raiderPoses.set(f.id, pose);
         const { x, z, turn: angle } = pose;
-        const gait = walkPose(pose.cycle, wall || siege.result ? 0 : 1);
+        // Lean into the blow and buckle briefly as an arrow lands. Use the
+        // existing impact travel time and keep the feet planted at a wall.
+        const wind = wall ? (f.windup + subtick) / 40 : 0;
+        let hit = 0;
+        for (const shot of siege.shots) {
+            const since = tick - shot.tick - 5;
+            if (shot.kill ||
+                since < 0 ||
+                since >= 7 ||
+                Math.hypot(shot.to.x - gx, shot.to.z - gz) > 1.2)
+                continue;
+            hit = Math.max(hit, Math.sin((since * Math.PI) / 7));
+        }
+        const weightShift = wall
+            ? 0.046 * (0.5 + 0.5 * Math.cos(wind * Math.PI * 2))
+            : 0.009;
+        const gait = walkPose(pose.cycle, wall || siege.result ? 0 : 1, 4 * strideLength, weightShift + 0.047 * hit);
         const c = Math.cos(angle), d = Math.sin(angle);
         const base = {
             x,
@@ -2424,7 +2484,6 @@ function drawSiege(s, siege, t, subtick) {
                 bend: foot.knee,
             });
         }
-        const wind = wall ? (f.windup + subtick) / 40 : 0;
         // Recover, draw back slowly, then drive the axe home on the strike tick.
         const chop = wall
             ? wind < 0.23
@@ -2437,12 +2496,15 @@ function drawSiege(s, siege, t, subtick) {
             ...base,
             mesh: kit.get("ironCloak"),
             pivot: 0.68,
-            swing: 0.088 + chop * 0.125,
+            swing: 0.088 +
+                chop * 0.154 -
+                hit * 0.21 +
+                0.018 * Math.sin(0.14 * tick + f.id),
         }, {
             ...base,
             mesh: kit.get("ironShield"),
             pivot: 1.06,
-            swing: wall ? -0.08 : gait.left.z * 0.49,
+            swing: (wall ? -0.08 - chop * 0.17 : gait.left.z * 0.49) - hit * 0.29,
         }, { ...base, mesh: kit.get("ironAxe"), pivot: 1.06, swing: chop });
         if (!wall && !siege.result && z >= -10 && f.path.length) {
             // Pace the puffs from stride phase. Recede behind the trailing heel

@@ -1525,7 +1525,28 @@
       title="View villagers, projects and earlier saves"
       aria-haspopup="dialog"
     ></button>
+    <button id="kitchen" hidden aria-haspopup="dialog" title="Set guard rations and buy grain">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <path d="M3 15h26q-1 11-13 11T3 15Z" fill="#755336"/><path d="M5 19h22m-17 9h12M9 12C13 9 5 7 10 4m6 8c5-4-4-5 1-10m6 10c4-3-4-5 0-8"/>
+      </svg>
+      <span id="kitchenName"></span><span id="kitchenTime"></span>
+    </button>
   </header>
+  <dialog id="mess" aria-labelledby="messTitle">
+    <small>Oakmoot Vale · Paused</small>
+    <h2 id="messTitle">Watch kitchen</h2>
+    <p id="watchServed"></p>
+    <div id="mealLedger"><span id="mealStore"></span><span id="mealDue"></span></div>
+    <div id="servings" role="group" aria-label="Rations for the next meals">
+      <button id="ration1"><b>Light</b><span></span><em>Slower fire</em></button>
+      <button id="ration2"><b>Full</b><span></span><em>Normal fire</em></button>
+      <button id="ration4"><b>Hearty</b><span></span><em>Faster fire</em></button>
+    </div>
+    <p id="mealForecast"></p>
+    <p id="provisionTip"></p>
+    <div id="buyFood"><button id="buyGrain">Buy 6 grain</button><span id="buyHelp"></span></div>
+    <button id="messClose">Back</button>
+  </dialog>
   <nav aria-label="View and game controls">
     <button id="map">Plan</button><button id="speed">1×</button
     ><button id="vista">Bridge</button><button id="holdTime" hidden title="Pause to issue orders · Space">Pause</button
@@ -1575,8 +1596,8 @@
       <button id="masons"><b>Stone barges</b><span>8 grain · Fortify 3 walls</span></button>
     </div>
     <div id="responses">
-      <button id="standDown">Free build</button><button id="retry">Play again</button>
-      <button id="reviewRaid">Replay raid</button>
+      <button id="standDown">Free build</button><button id="retry">New village</button>
+      <button id="reviewRaid">Watch replay</button>
       <button id="rewind">Rewind</button><button id="resumeWatch">Resume</button>
     </div>
   </dialog>
