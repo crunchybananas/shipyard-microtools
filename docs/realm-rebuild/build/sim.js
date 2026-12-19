@@ -898,7 +898,10 @@ export function linkError(s, id) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
-    if (c.type === "watch" || c.type === "relief" || c.type === "volley")
+    if (c.type === "watch" ||
+        c.type === "relief" ||
+        c.type === "volley" ||
+        c.type === "convoy")
         return actSiege(s, c);
     if (c.type === "reconnect") {
         if (!c.target || typeof c.target !== "object")

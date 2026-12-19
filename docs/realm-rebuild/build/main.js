@@ -3177,7 +3177,7 @@ function ui(now) {
         !jobs.length &&
         !showing &&
         !raising &&
-        cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected);
+        cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
     const project = groundProjector();
     routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
     if (trip && cam.pitch > 1) {

@@ -1,6 +1,6 @@
 import { roostAt } from "./birds.js";
 import { strike } from "./clocktower.js";
-import { complete } from "./sim.js";
+import { complete, toll } from "./sim.js";
 import { daylight } from "./lighting.js";
 import { shaft } from "./picking.js";
 export function spatial(cam, p, reach = 12) {
@@ -31,6 +31,8 @@ export class TownSounds {
     strikes = 0;
     leaks = 0;
     over = false;
+    delivered = 0;
+    cartsLost = 0;
     marks = new Map();
     read(s) {
         const fresh = s !== this.world || this.tick > s.tick;
@@ -52,6 +54,18 @@ export class TownSounds {
                 events.push({ cue: "horn", x: first.x / 5, z: first.z / 5 });
             if (raid.leaks > this.leaks)
                 events.push({ cue: "alarm", x, z });
+            if (raid.convoy && !raid.result) {
+                if (raid.relief > this.delivered)
+                    events.push({ cue: "arrival", ...toll });
+                if (raid.convoy.lost > this.cartsLost) {
+                    const w = s.workers[raid.convoy.driver - 1];
+                    events.push({
+                        cue: "plunder",
+                        x: w ? w.x / 5 : toll.x,
+                        z: w ? w.z / 5 : toll.z,
+                    });
+                }
+            }
             if (raid.result && !this.over)
                 events.push({
                     cue: raid.result === "won" ? "victory" : "defeat",
@@ -70,6 +84,8 @@ export class TownSounds {
         this.strikes = raid?.strikes ?? 0;
         this.leaks = raid?.leaks ?? 0;
         this.over = !!raid?.result;
+        this.delivered = raid?.relief ?? 0;
+        this.cartsLost = raid?.convoy?.lost ?? 0;
         let index = 0;
         for (const h of s.sites) {
             const roost = h.kind === "farm" && roostAt(index++);
@@ -159,6 +175,8 @@ const durations = {
     axe: 0.54,
     string: 0.36,
     shield: 0.72,
+    arrival: 1.6,
+    plunder: 1.14,
     alarm: 1.28,
     victory: 3.52,
     defeat: 3.76,
@@ -400,6 +418,30 @@ export function synth(voice, seed = 9837) {
                         (0.23 * Math.sin(a * 233) + 0.49 * mid) *
                             Math.exp(-31 * Math.abs(0.259 - t));
                 break;
+            case "arrival":
+            case "plunder": {
+                // The same pair of carriage bells answers from the tollhouse.
+                // A successful crossing rings up a fifth. A theft falls a tritone.
+                const ok = voice === "arrival";
+                for (let i = 0; i < 2; i++) {
+                    const u = t - i * (ok ? 0.21 : 0.14);
+                    if (u < 0)
+                        continue;
+                    const p = tau * u * (ok ? (i ? 660 : 440) : i ? 233.08 : 329.63);
+                    v +=
+                        clamp(u / 0.004) *
+                            Math.exp(-u * (ok ? 3.4 : 5.7)) *
+                            (0.34 * Math.sin(p) +
+                                0.11 * Math.sin(2.01 * p) +
+                                0.047 * Math.sin(3.93 * p) +
+                                (0.22 * soft + 0.09 * Math.sin(5.53 * p)) * Math.exp(-38 * u));
+                }
+                if (!ok)
+                    v +=
+                        (0.45 * mid + 0.25 * Math.sin(a * 104)) *
+                            Math.exp(-32 * Math.abs(t - 0.32));
+                break;
+            }
             case "alarm":
                 // Short uneven peal, unlike the clock's single bell.
                 for (const d of [0, 0.197, 0.45]) {
@@ -479,6 +521,8 @@ const limit = {
     axe: 0.119,
     string: 0.12,
     shield: 0.159,
+    arrival: 0.6,
+    plunder: 0.6,
     alarm: 0.58,
     victory: 2,
     defeat: 2,
@@ -498,6 +542,8 @@ const levels = {
     axe: 0.444,
     string: 0.261,
     shield: 0.273,
+    arrival: 0.27,
+    plunder: 0.32,
     alarm: 0.34,
     victory: 0.285,
     defeat: 0.318,
@@ -638,7 +684,10 @@ export class Soundscape {
             if ((this.next.get(cue) ?? 0) > now)
                 continue;
             const ending = cue === "victory" || cue === "defeat";
-            const alert = cue === "horn" || cue === "alarm";
+            const alert = cue === "horn" ||
+                cue === "alarm" ||
+                cue === "arrival" ||
+                cue === "plunder";
             const { gain, pan } = spatial(cam, event, alert
                 ? 43
                 : cue === "wings"

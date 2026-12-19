@@ -1,3 +1,4 @@
+import { RoadWatch } from "./road-watch.js";
 import { RaidReview } from "./after-action.js";
 import { complete, edge, mill, restore, strength, } from "./sim.js";
 import { foundingVale, leaveWatch, night, waves, sheltered, range, } from "./siege.js";
@@ -38,6 +39,7 @@ export class Nightfall {
     pace;
     trackingRaid;
     world;
+    road = new RoadWatch();
     review = new RaidReview();
     get replaying() {
         return this.review.active;
@@ -54,6 +56,8 @@ export class Nightfall {
     frozen = false;
     winter = false;
     sacksLost = 0;
+    returningGrain = false;
+    queuedLoad = false;
     paths = [];
     showPins = false;
     get planning() {
@@ -122,6 +126,18 @@ export class Nightfall {
             else
                 this.order({ type: "relief" });
         };
+        for (const id of ["roadOrder", "councilOrder"])
+            el(id).onclick = () => {
+                const s = this.world;
+                if (!s?.siege?.convoy || this.replaying || s.siege.result)
+                    return;
+                const action = this.road.read(s).action;
+                if (!action)
+                    return;
+                if (room.open)
+                    room.close();
+                this.order({ type: "convoy", action });
+            };
         el("resumeWatch").onclick = () => this.world?.siege?.result ? this.brief(this.world) : room.close();
         el("standDown").onclick = () => {
             const s = structuredClone(this.world);
@@ -252,14 +268,23 @@ export class Nightfall {
                     ? "Rewind to try a different defence with this town."
                     : "")
             : winterRoad
-                ? "Use Send 6 to reserve one worker and a cart. Tap the driver’s name to follow. Raiders can steal an outgoing load. Each arrival restores one mill hit. " +
-                    (d
-                        ? "Choose a post to issue orders."
-                        : "The first raid reaches the bridge in 70 seconds. Choose a cargo.")
+                ? d
+                    ? "A red cart warns of danger. Turn back early to recover the grain at the mill. Queue 6 reserves grain for departure on return. Each delivery heals one mill hit."
+                    : "Send 6 assigns a worker. Tap their name to follow, turn back or queue another load on the return trip. Raiders can steal grain on the road. They reach the bridge in 70 seconds."
                 : d
                     ? (wave ? wave.name + " · " + wave.count + " raiders. " : "") +
                         "Choose a post above to pause and issue orders. Closing a gate extends watch range. Repair a breach to restore fire. Volleys hit all raiders within 14 m. Storing 6 grain heals one mill hit."
                     : "Build crofts for grain and cottages for beds. The first raid comes over the bridge in 70 seconds. Select a wall or the mill to post a worker for 2 grain. Choose your starting cargo.");
+        el("cartCouncil").hidden = !s || !d?.convoy || done;
+        if (s && d?.convoy && !done) {
+            const r = this.road.read(s);
+            say("cartTrip", r.status + (d.relief === 18 && !d.convoy.driver ? "" : " · " + r.cost));
+            say("cartAdvice", [r.warning, r.detail].filter(Boolean).join(" · "));
+            el("cartCouncil").toggleAttribute("data-danger", !!r.warning);
+            el("councilOrder").hidden = !r.action;
+            if (r.label)
+                say("councilOrder", r.label);
+        }
         el("muster").hidden = !d || done;
         if (d && s && !done)
             muster(s, (id) => {
@@ -305,6 +330,8 @@ export class Nightfall {
         this.controls(false);
         this.winter = !!s.siege?.convoy;
         this.sacksLost = s.siege?.convoy?.lost ?? 0;
+        this.returningGrain = s.siege?.convoy?.homeward === "recalled";
+        this.queuedLoad = !!s.siege?.convoy?.reserved;
         this.pins.clear();
         this.freeze(false);
         this.paths = [];
@@ -371,10 +398,31 @@ export class Nightfall {
                     : d.wave > wave
                         ? "Raid " + d.wave + " · " + waves[d.wave - 1].name
                         : d.relief > reserve
-                            ? "Winter stores · " + d.relief + " of 18 grain"
+                            ? d.convoy
+                                ? "Delivered 6 grain · " + d.relief / 6 + " of 3 carts"
+                                : "Winter stores · " + d.relief + " of 18 grain"
                             : last && !recall
                                 ? s.workers[last.worker - 1].name + " assigned to the watch"
                                 : "Worker recalled");
+        }
+        const run = d.convoy;
+        if (run && this.lastChange === change) {
+            if (this.returningGrain && !run.driver)
+                this.notice("Recovered 6 at the mill · " + d.relief / 6 + " of 3 delivered");
+            if (this.queuedLoad &&
+                !run.reserved &&
+                run.driver &&
+                s.workers[run.driver - 1].phase === "Fetching relief")
+                this.notice("Next cart leaving · 6 grain");
+        }
+        this.returningGrain = run?.homeward === "recalled";
+        this.queuedLoad = !!run?.reserved;
+        if (order?.type === "convoy" && d.convoy) {
+            this.notice(order.action === "recall" && d.convoy.homeward === "recalled"
+                ? "Turning back · Recover 6 at the mill"
+                : order.action === "reserve"
+                    ? "6 reserved · Leaving on return"
+                    : "6 grain returned to stores");
         }
         if (d.convoy && d.convoy.lost !== this.sacksLost) {
             this.notice("Cart raided · Six grain lost");
@@ -382,7 +430,7 @@ export class Nightfall {
         }
         this.lastChange = change;
     }
-    draw(s, canStart, selected, quiet, pins) {
+    draw(s, canStart, selected, quiet, pins, following, hints) {
         this.showPins = pins;
         const d = s.siege;
         el("scenario").hidden = !!d || !canStart;
@@ -395,6 +443,9 @@ export class Nightfall {
             el("toggle").before(station);
         if (!inPalette && station.parentElement !== el("siegeBar"))
             el("supply").before(station);
+        const focus = !!following && following === d?.convoy?.driver;
+        if (!focus)
+            el("roadOrder").hidden = true;
         if (!d)
             return;
         if (!this.endShown && d.result) {
@@ -427,12 +478,31 @@ export class Nightfall {
         const driver = d.convoy?.driver
             ? s.workers[d.convoy.driver - 1]
             : undefined;
+        const report = d.convoy ? this.road.read(s) : undefined;
+        const risk = report?.warning;
+        if (focus && report && driver) {
+            const button = el("roadOrder");
+            button.hidden = !report.action || !!d.result || this.replaying;
+            if (report.label)
+                say("roadOrder", report.label);
+            button.title = report.detail;
+            if (hints) {
+                say("status", driver.name + " · " + report.status);
+            }
+            say("hint", [risk, report.detail].filter(Boolean).join(" · "));
+        }
+        el("supply").toggleAttribute("data-danger", !!risk);
         el("supply").toggleAttribute("data-road", !!driver);
-        el("supply").title = driver
-            ? "Follow " + driver.name + " · " + driver.phase
-            : d.convoy
-                ? "Send six grain to the tollhouse"
-                : "Store six grain and heal one mill hit";
+        el("supply").title = report
+            ? [
+                driver ? "Follow " + driver.name : report.status,
+                report.detail,
+                report.cost,
+                risk,
+            ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Store six grain and heal one mill hit";
         el("supply").toggleAttribute("data-ready", s.grain >= 6 && d.relief < 18);
         el("supply").disabled = d.relief === 18 && !driver;
         say("loadLabel", driver
@@ -442,21 +512,21 @@ export class Nightfall {
                 : d.convoy
                     ? "Send 6"
                     : "Store 6");
-        say("loadCost", driver
-            ? driver.blocked
-                ? "Blocked"
-                : driver.phase === "Winter convoy"
-                    ? "Follow cart"
-                    : driver.phase === "Returning from the pass"
-                        ? "Returning"
-                        : "Fetching"
-            : d.convoy
-                ? "Tollhouse"
-                : d.relief === 18
-                    ? "Winter"
-                    : d.millHP < 4
-                        ? "+1 mill"
-                        : "Grain");
+        say("loadCost", report
+            ? d.relief === 18 && !driver
+                ? "3 carts"
+                : risk && !driver
+                    ? risk === "Raiders nearby"
+                        ? "Raiders"
+                        : risk === "Road blocked"
+                            ? "Blocked"
+                            : risk.replace(" in ", " ")
+                    : (risk ? "! " : "") + report.cost
+            : d.relief === 18
+                ? "Winter"
+                : d.millHP < 4
+                    ? "+1 mill"
+                    : "Grain");
         const targets = d.foes.filter((f) => (f.x - mill.x * 5) ** 2 + (f.z - mill.z * 5) ** 2 <= 70 ** 2).length;
         el("salvo").hidden = !s.coins && !s.sites.some((h) => h.kind === "market");
         say("shotLabel", d.volley > s.tick ? clock(d.volley - s.tick) : "Volley");
@@ -465,7 +535,9 @@ export class Nightfall {
             : "3 crowns");
         el("salvo").disabled = d.volley > s.tick || s.coins < 3 || !targets;
         say("health", "Mill " + d.millHP + "/4  ·  Council");
-        say("targets", sheltered(s) + "/7 housed · " + d.relief + "/18 grain");
+        say("targets", sheltered(s) +
+            "/7 housed · " +
+            (d.convoy ? d.relief / 6 + "/3 carts" : d.relief + "/18 grain"));
         say("frontTitle", this.trackingRaid() ? "Overview" : wave ? wave.name : "Dusk");
         say("frontClock", alert
             ? d.foes.length + " attacking"
@@ -503,7 +575,11 @@ export class Nightfall {
                         : sheltered(s) < 7
                             ? "Cottages add 2 beds · Arrivals eat 4 grain"
                             : d.convoy
-                                ? "Avoid the bridge during raids · 3 deliveries needed"
+                                ? driver && report?.action === "reserve"
+                                    ? "Tap " + driver.name + " to queue the next 6 grain"
+                                    : d.relief === 18
+                                        ? "All 3 deliveries made · Defend the mill"
+                                        : "Avoid the bridge during raids · 3 deliveries needed"
                                 : "Store 6 grain to restore one mill hit");
         }
         const lines = wave?.entries ?? [];
@@ -605,9 +681,13 @@ export class Nightfall {
         const driver = d.convoy?.driver
             ? s.workers[d.convoy.driver - 1]
             : undefined;
-        if (driver && driver.phase === "Winter convoy") {
+        if (driver &&
+            (driver.phase === "Winter convoy" ||
+                driver.phase === "Returning from the pass")) {
             html +=
-                '<path stroke="#ffe794" stroke-width="2.5" class="march" d="' +
+                '<path stroke="' +
+                    (driver.cargo ? "#ffe794" : "#9ce4d2") +
+                    '" stroke-width="2.5" class="march" d="' +
                     path([{ x: driver.x / 5, z: driver.z / 5 }, ...driver.path]) +
                     '"/>';
             const c = project(driver.x / 5, driver.z / 5, deck(driver.z / 5) + 2.85);
@@ -617,7 +697,15 @@ export class Nightfall {
                         Math.round(c.x) +
                         " " +
                         Math.round(c.y) +
-                        ')"><circle r="11" fill="#233734" stroke="#ffd875" stroke-width="2"/><path d="M0 7V-6m-5 3L0 1l5-4m-10 4L0 5l5-4" stroke="#ffe8a1" stroke-width="2"/></g>';
+                        ')"><circle r="11" fill="#233734" stroke="' +
+                        (driver.cargo ? "#ffd875" : "#9ce4d2") +
+                        '" stroke-width="2"/><path fill="none" d="' +
+                        (driver.cargo
+                            ? "M0 7V-6m-5 3L0 1l5-4m-10 4L0 5l5-4"
+                            : "M-6 1L0-5L6 1M-4 0V5H4V0") +
+                        '" stroke="' +
+                        (driver.cargo ? "#ffe8a1" : "#9ce4d2") +
+                        '" stroke-width="2"/></g>';
         }
         for (const f of d.foes)
             bar({ x: f.x / 5, z: f.z / 5 }, deck(f.z / 5) + 2.85, f.hp / waves[d.wave - 1].hp, "#ff7156");

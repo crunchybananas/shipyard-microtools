@@ -1,4 +1,4 @@
-import { releaseDriver, sendCart, checkConvoy } from "./convoy.js";
+import { cartOrder, releaseDriver, sendCart, checkConvoy, } from "./convoy.js";
 import { initial, site, mill, edge, complete, available, reachable, phase, onMap, approach, same, } from "./sim.js";
 import { spawn, march, validateFoe } from "./assault.js";
 export const noon = 3300, night = noon + 345 * 20;
@@ -38,6 +38,9 @@ const raids = waves.flatMap((w, i) => Array.from({ length: w.count }, (_, n) => 
     entry: w.entries[n % w.entries.length],
     hp: w.hp,
 })));
+export function nextBridgeRaid(s) {
+    return raids.find((r) => r.at > s.tick && r.entry.z < -10)?.at;
+}
 export function foundingVale(levy = "grain", seed = 935, convoy = false) {
     const s = initial(seed);
     // The abandoned toll stockade is open on the village side. The north
@@ -113,6 +116,8 @@ export function actSiege(s, c) {
     const d = s.siege;
     if (!d || d.result)
         return "No active watch";
+    if (c.type === "convoy")
+        return cartOrder(s, d, c);
     if (c.type === "relief") {
         if (d.relief === 18)
             return "Winter stores are full";

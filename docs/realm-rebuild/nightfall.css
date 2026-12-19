@@ -563,3 +563,61 @@ body:has(#playback:not([hidden])) #defencePins {
     top: 93px;
   }
 }
+
+#cartCouncil:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+  padding: 10px 12px;
+  color: #ffe5a8;
+  background: #122625;
+  border-left: 3px solid #73d3b6;
+  border-radius: 4px;
+}
+#cartAdvice {
+  display: block;
+  color: var(--vellum);
+  font: 13px/1.35 system-ui;
+  margin-top: 4px;
+}
+#councilOrder,
+#roadOrder {
+  color: #ffedbe;
+  background: #2a473c;
+  border: 1px solid #e4c389;
+  pointer-events: auto;
+  flex-shrink: 0;
+  padding: 4px 10px;
+}
+#siegeBar #supply[data-danger]:not(:disabled),
+#cartCouncil[data-danger] {
+  background: #632c20;
+  color: #ffdbad;
+  border-color: #ffa267;
+}
+aside:has(#roadOrder:not([hidden])) {
+  grid-template-columns: 1fr auto auto;
+  column-gap: 6px;
+}
+#roadOrder {
+  grid-column: 3;
+  grid-row: 1/3;
+}
+@media (max-width: 540px) {
+  aside:has(#roadOrder:not([hidden])) {
+    padding: 5px;
+    column-gap: 4px;
+  }
+  aside:has(#roadOrder:not([hidden])) :is(#trail, #roadOrder) {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  aside:has(#roadOrder:not([hidden])) #status {
+    font-size: 15px;
+  }
+  aside:has(#roadOrder:not([hidden])) #hint {
+    font-size: 11px;
+  }
+}
