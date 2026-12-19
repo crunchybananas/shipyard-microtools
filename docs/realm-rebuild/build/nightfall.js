@@ -244,7 +244,10 @@ export class Nightfall {
                 [d.millHP + " / 4", "Mill health"],
             ]
             : [
-                [folk + " / 7", "Housed"],
+                [
+                    folk > 7 ? String(folk) : folk + " / 7",
+                    folk > 7 ? "Housed · goal 7" : "Housed",
+                ],
                 [winter + " / 18", winterRoad ? "Over the bridge" : "Grain stored"],
                 [d ? clock(night - s.tick) : "5:45", "Until dusk"],
             ];
@@ -258,15 +261,23 @@ export class Nightfall {
         say("advice", done
             ? "Sheltered " +
                 folk +
-                (winterRoad ? " of 7 · Delivered " : " of 7  ·  Stored ") +
+                (folk > 7 ? " residents · " : " of 7 · ") +
+                (winterRoad ? "Delivered " : "Stored ") +
                 winter +
                 " of 18 grain. " +
-                (d.convoy?.lost ? d.convoy.lost + " carts raided. " : "") +
+                (d.convoy?.lost
+                    ? d.convoy.lost +
+                        (d.convoy.lost === 1 ? " cart raided. " : " carts raided. ")
+                    : "") +
                 (d.kitchen?.spent || d.kitchen?.shortages
                     ? d.kitchen.spent +
                         " grain fed the watch" +
                         (d.kitchen.shortages
-                            ? " · " + d.kitchen.shortages + " short meals"
+                            ? " · " +
+                                d.kitchen.shortages +
+                                (d.kitchen.shortages === 1
+                                    ? " short meal"
+                                    : " short meals")
                             : "") +
                         ". "
                     : "") +
@@ -290,7 +301,7 @@ export class Nightfall {
                         : "") +
                         (w === 0
                             ? "Pick a highlighted post to plan. Close the west gate and cover the approach with overlapping guards. "
-                            : "Overlap guards on the marked routes. Each arrow deals 1 hit. A market funds volleys for 3 crowns, hitting every raider within 14 m for 3. ") +
+                            : "Overlap guards on the marked routes. Each arrow deals 1 hit. A market funds volleys for 3 crowns, hitting every raider within 14 m for 3 hits. ") +
                         (winter === 18
                             ? "Use 6 spare grain to mend one mill hit between raids."
                             : "Store 6 grain to restore one mill hit.")
@@ -603,8 +614,8 @@ export class Nightfall {
             : "3 crowns");
         el("salvo").disabled = d.volley > s.tick || s.coins < 3 || !targets;
         say("health", "Mill " + d.millHP + "/4  ·  Council");
-        say("targets", sheltered(s) +
-            "/7 housed · " +
+        const housed = sheltered(s);
+        say("targets", (housed >= 7 ? housed + " housed ✓ · " : housed + "/7 housed · ") +
             (d.convoy ? d.relief / 6 + "/3 carts" : d.relief + "/18 grain"));
         say("frontTitle", this.trackingRaid() ? "Overview" : wave ? wave.name : "Dusk");
         say("frontClock", alert
@@ -622,7 +633,7 @@ export class Nightfall {
                         ? "Plant a croft for grain"
                         : d.guards.length < 2
                             ? "Post a watch on the copper route"
-                            : sheltered(s) < 7
+                            : housed < 7
                                 ? "Make room for seven settlers"
                                 : d.relief < 18
                                     ? d.convoy
@@ -644,7 +655,7 @@ export class Nightfall {
                         ? "Select a wall or guard the mill · Costs " +
                             postingCost(d) +
                             " grain"
-                        : sheltered(s) < 7
+                        : housed < 7
                             ? "Cottages add 2 beds · Arrivals eat 4 grain"
                             : d.convoy
                                 ? driver && report?.action === "reserve"
@@ -680,7 +691,7 @@ export class Nightfall {
                 say("hint", "Council plans walls · Markets fund volleys");
             }
             else if (w && !s.sites.some((h) => h.kind === "market")) {
-                say("hint", "Build a market · 3 crowns fires a volley at every nearby raider");
+                say("hint", "Build a market · Spend 3 crowns to hit all nearby raiders");
             }
             else if (w && s.coins >= 3) {
                 say("hint", "Volley hits every raider within 14 m · Wait for a group");
