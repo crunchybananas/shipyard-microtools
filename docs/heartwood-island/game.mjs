@@ -466,13 +466,14 @@ function resize() {
 addEventListener('resize', resize);
 
 function updatePlayer(dt) {
-  let dx = 0, dz = 0;
+  let dx = 0, dz = 0, routed = false;
   if (inputAllowed()) {
     const side = held('d', 'arrowright') - held('a', 'arrowleft'), ahead = held('s', 'arrowdown') - held('w', 'arrowup');
     if (side || ahead) {
       dx = side * Math.cos(angle) + ahead * Math.sin(angle);
       dz = ahead * Math.cos(angle) - side * Math.sin(angle);
     } else if (path.length) {
+      routed = true;
       dx = path[0].x - player.position.x;
       dz = path[0].z - player.position.z;
       if (Math.hypot(dx, dz) < 0.12) { path.shift(); marker.visible = path.length > 0; }
@@ -488,10 +489,10 @@ function updatePlayer(dt) {
   const { travel = 1, height = 0, state = 'loading' } = animator?.update(dt, { moving, motion, turn }) || {};
   if (moving) {
     const step = Math.min(3.3 * dt * travel, length) / length, x = player.position.x + dx * step, z = player.position.z + dz * step;
-    if (walkable(x, z)) player.position.set(x, 0, z);
+    // A planned route may brush the pond between two points; stopping there would strand the frog.
+    if (routed || walkable(x, z)) player.position.set(x, 0, z);
     else if (walkable(x, player.position.z)) player.position.x = x;
     else if (walkable(player.position.x, z)) player.position.z = z;
-    else { path = []; marker.visible = false; }
   }
   ring.scale.setScalar(1 - height * 0.35);
   ring.material.opacity = 0.65 - height * 0.6;
