@@ -26,8 +26,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(socketserver.ThreadingTCPServer):
+    # A page opens dozens of connections at once, some of them spare. A single thread waits
+    # on an idle one forever, and the default queue of 5 drops the rest: a module never
+    # arrives and the app never boots.
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 128
+
+
 if __name__ == '__main__':
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(('127.0.0.1', PORT), Handler) as srv:
+    with Server(('127.0.0.1', PORT), Handler) as srv:
         print(f'serving {DOCROOT} on http://127.0.0.1:{PORT}', flush=True)
         srv.serve_forever()

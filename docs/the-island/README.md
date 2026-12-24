@@ -11,13 +11,14 @@ are authored in Blender and loaded as two GLBs.
 
 ## Run it
 
-Serve this directory over HTTP; `file://` cannot load the ES modules.
+Serve the parent `docs/` directory over HTTP; `file://` cannot load the ES modules, and
+Three.js is a local copy in `docs/shared/three/`. Nothing is fetched from a CDN.
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8000/`. Headphones are recommended. Add `?debug` for
+Then open `http://localhost:8000/the-island/`. Headphones are recommended. Add `?debug` for
 GPU timing. State-changing developer tools are built only on the isolated
 `?debug&localstack` route; there, backtick shows or hides the panel.
 

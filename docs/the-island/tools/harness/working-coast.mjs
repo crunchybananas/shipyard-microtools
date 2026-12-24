@@ -28,7 +28,7 @@ export default async function(h) {
   async function shot(name,pose,hour) {
     await h.evaluate(`ABYME.W.time=${hour};ABYME.UI.clearWhispers();ABYME.tp(${pose.join(',')});1`);await renderedFrames(h);
     await h.screenshot(join(out,name+'.png'));
-    const state=await h.evaluate(`(()=>{ABYME.renderer.info.reset();ABYME.composer.render();return {position:ABYME.player.pos.toArray(),tide:ABYME.W.tide,render:{...ABYME.renderer.info.render}};})()`);
+    const state=await h.evaluate(`(()=>{ABYME.renderer.info.reset();ABYME.bloomPass.render();return {position:ABYME.player.pos.toArray(),tide:ABYME.W.tide,render:{...ABYME.renderer.info.render}};})()`);
     shots.push({name,hour,...state});
   }
   await shot('01-landfall',[4,-104,2.19,-.06],7.4);

@@ -32,7 +32,7 @@ export default async function (h) {
       fragment: frag,
       depth: depth ? { width: depth.image?.width, height: depth.image?.height, halfFloat: depth.type === ABYME.THREE.HalfFloatType } : null,
       waterFrag,
-      bloomBase: ABYME.bloomPass?.userData?.baseStrength,
+      bloomBase: ABYME.bloomPass?.base,
     };
   })()`);
 
@@ -77,13 +77,13 @@ export default async function (h) {
     // not prove which render path ran. Observe the real calls without replacing
     // their work, then restore both methods before the next pose.
     return h.evaluate(`(async()=>{
-      const {renderer,composer,scene}=ABYME;const draw=renderer.render,compose=composer.render;
+      const {renderer,bloomPass:composer,scene}=ABYME;const draw=renderer.render,compose=composer.render;
       let worldDraws=0,composed=0;
       renderer.render=function(...args){if(args[0]===scene)worldDraws++;return draw.apply(this,args);};
       composer.render=function(...args){composed++;return compose.apply(this,args);};
       try{
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        return {strength:ABYME.bloomPass.strength,base:ABYME.bloomPass.userData.baseStrength,
+        return {strength:ABYME.bloomPass.strength,base:ABYME.bloomPass.base,
           draws:renderer.info.render.calls,worldDraws,composed,antialias:renderer.getContext().getContextAttributes().antialias};
       }finally{renderer.render=draw;composer.render=compose;}
     })()`);

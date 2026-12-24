@@ -18,7 +18,7 @@ export default async function(h){
    await h.evaluate(`ABYME.W.time=${hour};ABYME.UI.clearWhispers();ABYME.tp(${pose.join(',')});1`);await h.wait(2);
    const gpu=[];
    for(let i=0;i<7;i++){gpu.push(await h.evaluate('ABYME.gpuMs()'));await h.wait(.15);}
-   const state=await h.evaluate(`(()=>{ABYME.renderer.info.reset();ABYME.composer.render();const {calls,triangles}=ABYME.renderer.info.render;return {calls,triangles,gpuMode:ABYME.gpuMode(),position:ABYME.player.pos.toArray()};})()`);
+   const state=await h.evaluate(`(()=>{ABYME.renderer.info.reset();ABYME.bloomPass.render();const {calls,triangles}=ABYME.renderer.info.render;return {calls,triangles,gpuMode:ABYME.gpuMode(),position:ABYME.player.pos.toArray()};})()`);
    const shot=await h.send('Page.captureScreenshot',{format:'jpeg',quality:91});const image=name+'-'+hour+'.jpg';
    writeFileSync(join(out,image),Buffer.from(shot.result.data,'base64'));
    samples.push({name,hour,pose,image,...state,gpuMedianMs:gpu.sort((a,b)=>a-b)[3],gpuSamplesMs:gpu});

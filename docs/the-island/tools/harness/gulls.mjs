@@ -31,7 +31,7 @@ export default async function (h) {
   // by suspending draw submission for these samples. The rendered visual gates
   // and power budget run separately with the complete renderer intact.
   if(process.env.CI==='true')await h.evaluate(`(()=>{
-    const {renderer,composer,scene}=ABYME;
+    const {renderer,bloomPass:composer,scene}=ABYME;
     window.__gullRestoreDraws=()=>{renderer.render=draw;composer.render=compose;};
     const draw=renderer.render,compose=composer.render;
     renderer.render=composer.render=()=>scene.updateMatrixWorld(true);return true;
