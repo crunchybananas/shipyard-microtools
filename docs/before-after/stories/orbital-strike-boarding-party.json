@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "slug": "orbital-strike-boarding-party",
+  "title": "Orbital Strike learned to fight back",
+  "appSlug": "orbital-strike",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Make each room a small problem, then put something terrible at the end of the hall.",
+  "summary": "The station now has cover, three kinds of drone with different habits, a mission with an order to it, and a machine called PROMETHEUS waiting at the end.",
+  "versions": {
+    "before": {
+      "label": "Fire-director overhaul",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Boarding party",
+      "commit": "69b777f"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "Start inside the station",
+      "caption": "The briefing gave way to the deck itself.",
+      "before": {
+        "src": "assets/orbital-strike-boarding-party/before-title.jpg",
+        "alt": "The old mission briefing with an orbital diagram."
+      },
+      "after": {
+        "src": "assets/orbital-strike-boarding-party/after-title.jpg",
+        "alt": "The new title over a view of the station deck with a cargo crate and terminal."
+      }
+    },
+    {
+      "id": "deck",
+      "title": "Fewer dials, more deck",
+      "caption": "The view is brighter and the readouts sit at the edges.",
+      "before": {
+        "src": "assets/orbital-strike-boarding-party/before-fight.jpg",
+        "alt": "The old corridor in gray-green with panels over much of the view."
+      },
+      "after": {
+        "src": "assets/orbital-strike-boarding-party/after-fight.jpg",
+        "alt": "The new corridor with crates for cover, a drone ahead and small readouts in the corners."
+      }
+    },
+    {
+      "id": "boss",
+      "title": "An ending",
+      "caption": "Recover three logs and the thing running the station wakes up. The orbital strike is made for it.",
+      "before": {
+        "src": "assets/orbital-strike-boarding-party/before-fight.jpg",
+        "alt": "The old corridor, which had no final fight."
+      },
+      "after": {
+        "src": "assets/orbital-strike-boarding-party/after-boss.jpg",
+        "alt": "PROMETHEUS, a glowing red ring, hanging in the corridor between crates."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Drones have habits",
+      "body": "Scouts flash before they lunge. Hunters and heavies keep their distance and fire bolts you can hide from."
+    },
+    {
+      "title": "The mission moves",
+      "body": "Clear a wave, unseal a terminal, read the log, go deeper."
+    },
+    {
+      "title": "No Three.js",
+      "body": "The 2020 library loaded from another site is gone. So are about 4,400 of the old 5,200 lines, most of them styling."
+    }
+  ],
+  "builderNote": {
+    "quote": "Cover is only cover if something is shooting at it.",
+    "context": "Implementation principle from this pass, not an owner endorsement. Drones in the earlier version simply flew at the player."
+  },
+  "proof": [
+    {
+      "label": "Controls",
+      "value": "12 of 12 checks pass in scripts/verify-orbital-strike.mjs"
+    },
+    {
+      "label": "Mission",
+      "value": "A scripted player cleared three waves and the boss"
+    },
+    {
+      "label": "Speed",
+      "value": "61 frames a second at 1280×800 on the build Mac"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/orbital-strike/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/69b777f/docs/orbital-strike",
+    "download": "assets/orbital-strike-boarding-party/social.jpg"
+  },
+  "share": {
+    "summary": "Orbital Strike has cover, smarter drones and a boss worth calling the strike on.",
+    "image": "assets/orbital-strike-boarding-party/social.jpg"
+  }
+}

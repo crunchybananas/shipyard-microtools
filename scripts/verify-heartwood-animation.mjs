@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import * as T from '../docs/heartwood-island/vendor/three.module.js';
-import {GLTFLoader} from '../docs/heartwood-island/vendor/addons/loaders/GLTFLoader.js';
+import * as T from '../docs/shared/three/three.module.js';
+import {GLTFLoader} from '../docs/shared/three/addons/loaders/GLTFLoader.js';
 import {buildFrogRig,createFrogAnimator,sampleHop} from '../docs/heartwood-island/frog-animation.mjs';
 const bytes=await readFile('docs/heartwood-island/assets/frog-alchemist.glb');
 const model=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');

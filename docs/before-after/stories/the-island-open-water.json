@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "slug": "the-island-open-water",
+  "title": "The Island lets you see where you are going",
+  "appSlug": "the-island",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Open on the place itself. The first thing a player sees should be a reason to press Begin.",
+  "summary": "The title was text on black. It now looks across the water at the island you are about to land on, and everything it needs comes from this site.",
+  "versions": {
+    "before": {
+      "label": "Text on black",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Open water",
+      "commit": "ca585b2"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "The sea before the story",
+      "caption": "The title uses the first frame of the arrival flight, so pressing Begin carries straight on.",
+      "before": {
+        "src": "assets/the-island-open-water/before-title.jpg",
+        "alt": "The old title: The Island in white letters on black."
+      },
+      "after": {
+        "src": "assets/the-island-open-water/after-title.jpg",
+        "alt": "The new title above a misty sea with the island and its trees on the horizon."
+      }
+    },
+    {
+      "id": "phone",
+      "title": "The same view on a phone",
+      "caption": "The title keeps the horizon clear on a narrow screen.",
+      "before": {
+        "src": "assets/the-island-open-water/before-phone.jpg",
+        "alt": "The old phone title, text on black."
+      },
+      "after": {
+        "src": "assets/the-island-open-water/after-phone.jpg",
+        "alt": "The new phone title with the sea filling the lower half."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Its own glow",
+      "body": "A small bloom effect written for this game replaced four add-on modules from the graphics library. Edges are smoother as well."
+    },
+    {
+      "title": "Nothing from elsewhere",
+      "body": "Three.js still draws the island, but from a copy on this site. Opening and starting the game makes no outside requests."
+    },
+    {
+      "title": "Tests that tell the truth",
+      "body": "The test server dropped connections under load and one check raced the screen. Both are fixed."
+    }
+  ],
+  "builderNote": {
+    "quote": "If the best thing you have made is behind a button, put it in front of the button.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The arrival was already the strongest opening in the collection; nobody saw it until they had committed."
+  },
+  "proof": [
+    {
+      "label": "Unit tests",
+      "value": "115 of 115 pass"
+    },
+    {
+      "label": "Release checks",
+      "value": "21 of 22 parts pass"
+    },
+    {
+      "label": "Night scene",
+      "value": "7.8 ms of graphics time against 10.3 ms before, one sample each"
+    },
+    {
+      "label": "Still open",
+      "value": "One view draws 1.08 million triangles against a limit of 1 million. The old version does too."
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/the-island/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/ca585b2/docs/the-island",
+    "download": "assets/the-island-open-water/social.jpg"
+  },
+  "share": {
+    "summary": "The Island now opens on the water, with the place you are going on the horizon.",
+    "image": "assets/the-island-open-water/social.jpg"
+  }
+}

@@ -4,10 +4,7 @@ import { TOWER, TOWER_TOP, stairPose } from './tower-course.js';
 // main.js — boot, light, loop. ABYME: an island within an island.
 
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createBloom } from './bloom.js';
 import {
   W, save, load, hasSave, wipe, gradeAt, sunDir, moonDir, sunElevation, isNight,
   isDawn, isGolden, mistTargetAt, waterY, wavePhase, SCALE_MODEL, MAX_DEPTH,
@@ -93,7 +90,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// stats we can trust: with autoReset, every composer pass resets renderer.info, so the debug
+// stats we can trust: with autoReset, every bloom pass resets renderer.info, so the debug
 // panel always read the LAST pass — 1 draw, 1 triangle. Reset manually once per tick instead
 // (in the animation loop), so draws/tris cover the whole frame: scene + shadow + bloom passes.
 renderer.info.autoReset = false;
@@ -128,84 +125,29 @@ scene.fog = new THREE.FogExp2(0xcfe3e8, 0.003);
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 12000);
 
-// ---- post: a gentle bloom so the lit things actually GLOW ----
-// EffectComposer is a BUILT-IN three addon (examples/jsm — same three@0.180.0 package,
-// no new dependency). RenderPass → UnrealBloomPass → OutputPass; OutputPass applies the
-// renderer's tone mapping + sRGB at the end of the chain (correct order for post). The
-// bloom THRESHOLD is high so only the truly bright things bleed — the lamp, the beam, the
-// bioluminescence, the jetty beacon, emissive glints — never the broad daylight beach.
-// The blur runs at HALF resolution — bloom is soft by nature, so half-res looks identical
-// and costs ~a quarter of the fill rate (full-res measured +4.1ms; half-res ~+1ms — the
-// power policy: a graphics win must HOLD or cut load). setPixelRatio + setSize are called
-// BEFORE the passes are added, so the bloom keeps its half-res; resize re-asserts it.
-const BLOOM_RES = () => new THREE.Vector2(Math.max(1, innerWidth >> 1), Math.max(1, innerHeight >> 1));
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(BASE_DPR);
-composer.setSize(innerWidth, innerHeight);
+// ---- post: a gentle bloom so the lit things actually GLOW (bloom.js) ----
+// Only truly bright things bleed: the lamp, the beam, the bioluminescence, emissive glints.
+//
+// DO NOT RAISE THE THRESHOLD to fix something looking blown out. The ceiling is 1.25: the
+// quarters lamp bulb sits at 1.311 and the tiny figure's glow at 1.251, and both must keep
+// blooming. Pixels that clip are already white BEFORE this pass, so a surface that reads as
+// blown is an ALBEDO problem; fix the material. tools/harness/bloom.mjs pins the ceiling.
+// The clamp of 4 sits above every authored emissive (0.055-3.863) and far below a mirrored sun.
+const bloomPass = createBloom(renderer, scene, camera, { strength: 0.68, radius: 0.68, threshold: 1.05, clamp: 4 });
+bloomPass.setSize(innerWidth, innerHeight, BASE_DPR);
 // the chart-table model's terrain is cropped with clipping planes (props.js) so the
 // island fills the table instead of a square of open sea. Local clipping is per-material
 // and off by default.
 renderer.localClippingEnabled = true;
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(BLOOM_RES(), 0.68, 0.68, 1.05); // strength, radius, threshold (only bright things bloom) — WOW pass: softer, dreamier glow on the lamp/sun-sparkle/highlights.
-bloomPass.userData = { baseStrength: 0.68 };
-// threshold runs on the LINEAR pre-tonemap buffer: at 0.85 the noon sun on pale brass
-// (the valve wheel — the hub's main interactable) blew past it and the whole prop
-// torched white. 1.05 returns sunlit brass to brass. (#54 verification catch.)
-//
-// DO NOT RAISE THIS to fix something looking blown out. I tried, for the sunlit chart
-// paper, and measured my way back: the ceiling is 1.25 (the quarters lamp bulb sits at
-// 1.311 and the tiny figure's glow at 1.251, and both must keep blooming), and at
-// every value up to 1.25 the paper clipped exactly as hard — 12.1% of the crop above
-// 245 at 1.05, 1.20 AND 1.25. Those pixels are already white BEFORE the bloom pass;
-// bloom was only adding the halo around them. A surface that reads as blown is an
-// ALBEDO problem, not a threshold problem — fix the material. tools/harness/bloom.mjs
-// pins the 1.25 ceiling so this cannot be quietly raised past the glows later.
-// BLOOM CLAMP — the piece UnrealBloomPass does not have, and the reason the study
-// washes out under the window sun (#147).
-//
-// The high-pass keeps every pixel above the threshold AT FULL VALUE and hands it to a
-// five-mip blur at radius 0.68. A specular highlight on the chart table's brass rim is
-// a mirror image of a 3.5-intensity sun, so it arrives at the blur an order of magnitude
-// brighter than any emissive in the game, and a wide blur spreads that energy across the
-// whole near half of the table. Measured from the owner's own reported frame: with bloom
-// at strength 0 the same frame is completely clean — brass rail, buff vellum, the
-// logbook's label legible — and with it on, all of it is white.
-//
-// The threshold is NOT the lever here, and raising it is the trap the comment above
-// warns about: the rim's specular is far above any threshold this game could use, so it
-// would still bloom, and the dimmest emissive that must glow sits at 1.251. Nor is it an
-// albedo problem — the surfaces are already correct, as the strength-0 frame proves.
-// What is missing is the clamp every engine puts on its bright-pass: a bound on how much
-// energy ONE pixel may contribute to the blur. Above it the highlight still blooms, it
-// just stops being able to light the room.
-//
-// 4.0 sits above every intended emissive in the game (bloom.mjs measures them at
-// 0.055-3.863) so no authored glow is touched, and far below a sun-mirror specular.
-const BLOOM_CLAMP = 4.0;
-{
-  const hp = bloomPass.materialHighPassFilter;
-  hp.uniforms.uBloomClamp = { value: BLOOM_CLAMP };
-  const before = hp.fragmentShader;
-  hp.fragmentShader = before
-    .replace('uniform float smoothWidth;', 'uniform float smoothWidth;\n\t\tuniform float uBloomClamp;')
-    .replace('gl_FragColor = mix( outputColor, texel, alpha );',
-      'gl_FragColor = mix( outputColor, texel, alpha );\n\t\t\tgl_FragColor.rgb = min( gl_FragColor.rgb, vec3( uBloomClamp ) );');
-  // if three ever rewords that shader the replace silently does nothing and the glare
-  // comes back with no error, so say so out loud
-  if (hp.fragmentShader === before) console.warn('bloom clamp NOT applied — LuminosityHighPassShader changed shape');
-  hp.needsUpdate = true;
-}
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-// Post-processing safety net: some browser/GPU combos render the bloom composer's half-float
+const drawFrame = () => (bloomPass.enabled && bloomPass.strength > 0.001 ? bloomPass.render() : renderer.render(scene, camera));
+// Post-processing safety net: some browser/GPU combos render the bloom chain's half-float
 // buffers as solid black while a direct render is perfect — a foreground-only black screen with
 // NO js error. `?safe` forces a direct (no-bloom) render; the loop also SELF-TESTS this once
-// (below) and auto-falls-back if the composer comes back black, so the game is never stuck black.
+// (below) and auto-falls-back if it comes back black, so the game is never stuck black.
 if (new URLSearchParams(location.search).has('safe')) { bloomPass.enabled = false; bloomPass.dead = true; }   // dead: settings (#59) must never re-enable it
 
-// #32: the black-composer check is a ONE-SHOT deterministic probe at boot now — a bright
-// synthetic quad through a throwaway composer with the same bloom recipe, read once. The
+// #32: the black-frame check is a ONE-SHOT deterministic probe at boot now — a bright
+// synthetic quad through the real bloom chain, read once. The
 // old in-loop self-test double-rendered the scene with a readPixels stall for up to 200
 // frames on dark starts (a night-save Continue opened with ~3.3s of jank). The title
 // overlay covers the canvas at boot, so the probe frame is never seen.
@@ -216,17 +158,12 @@ function probeBloomOnce() {
     const pq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     ps.add(pq);
     const pc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const tc = new EffectComposer(renderer);
-    tc.addPass(new RenderPass(ps, pc));
-    tc.addPass(new UnrealBloomPass(new THREE.Vector2(32, 32), 0.68, 0.68, 1.05));
-    tc.addPass(new OutputPass());
-    tc.render();
+    bloomPass.render(ps, pc);
     const gl2 = renderer.getContext();
     const px = new Uint8Array(4);
     gl2.readPixels(renderer.domElement.width >> 1, renderer.domElement.height >> 1, 1, 1, gl2.RGBA, gl2.UNSIGNED_BYTE, px);
-    tc.dispose();
     pq.geometry.dispose(); pq.material.dispose();
-    if (px[0] + px[1] + px[2] < 60) {               // a white quad came back dark: no half-float composer here
+    if (px[0] + px[1] + px[2] < 60) {               // a white quad came back dark: no half-float targets here
       bloomPass.enabled = false;
       bloomPass.dead = true;
       console.warn('[ABYME] post-processing probe returned a dark frame — bloom disabled, rendering direct.');
@@ -243,9 +180,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);   // re-sizes RenderPass + OutputPass (full res)...
-  const r = BLOOM_RES();
-  bloomPass.setSize(r.x, r.y);                  // ...then re-assert the bloom's half-res
+  bloomPass.setSize(innerWidth, innerHeight);
 });
 
 // ---------------- world ----------------
@@ -788,18 +723,15 @@ UI.init({ notebook });
     player.sens = cfg.sens;
     player.invertY = !!cfg.invertY;
     A.setVolume(cfg.vol);
-    bloomPass.enabled = !cfg.drift && !bloomPass.dead;               // driftwood: render direct (never resurrect a dead composer)
+    bloomPass.enabled = !cfg.drift && !bloomPass.dead;               // driftwood: render direct (never resurrect a dead chain)
     // #143 accessibility: whispers hold longer, letters grow, bright moments soften
     UI.setReadPace(cfg.pace || 1);
     document.documentElement.style.setProperty('--text-scale', String(cfg.textScale || 1));
     document.documentElement.classList.toggle('calm-flash', !!cfg.calmFlash);
-    bloomPass.userData.baseStrength = cfg.calmFlash ? 0.42 : 0.68;
-    bloomPass.strength = bloomPass.userData.baseStrength;
-    renderer.setPixelRatio(cfg.drift ? Math.min(BASE_DPR, 1.0) : BASE_DPR);
-    composer.setPixelRatio(cfg.drift ? Math.min(BASE_DPR, 1.0) : BASE_DPR);
-    composer.setSize(innerWidth, innerHeight);
-    const r = BLOOM_RES();
-    bloomPass.setSize(r.x, r.y);                                     // keep the half-res blur on toggle
+    bloomPass.strength = bloomPass.base = cfg.calmFlash ? 0.42 : 0.68;
+    const ratio = cfg.drift ? Math.min(BASE_DPR, 1) : BASE_DPR;
+    renderer.setPixelRatio(ratio);
+    bloomPass.setSize(innerWidth, innerHeight, ratio);
   };
   const tab = document.getElementById('settings-tab');
   const panel = document.getElementById('settings');
@@ -828,6 +760,7 @@ UI.init({ notebook });
 
 // ---------------- modes ----------------
 let MODE = 'title';
+let titleSway = 1;   // the title floats at the head of the arrival flight; Begin settles it onto the path
 let intro = null;
 let dive = null;
 let finale = null;
@@ -2082,7 +2015,7 @@ function makeReportThumbnail() {
   // State-changing playtest hooks exist only on ?debug&localstack. The public build
   // retains the small field-report surface below but cannot mutate the stack.
   if (DEBUG) gpuTimer = makeGpuTimer(renderer); // Power Ledger: real GPU-frame-ms in the debug readout
-  window.ABYME = { player, W, camera, scene, core, refs, modelRefs, renderer, game, notebook, THREE, UI, composer, bloomPass,
+  window.ABYME = { player, W, camera, scene, core, refs, modelRefs, renderer, game, notebook, THREE, UI, bloomPass,
     bench: (t = 12) => { W.time = t; player.spawn(SPAWN_POS, SPAWN_YAW, SPAWN_PITCH); }, // fixed Power-Ledger pose
     gpuMs: () => (gpuTimer ? +gpuTimer.ms.toFixed(2) : null),
     gpuMode: () => (gpuTimer ? gpuTimer.mode : null),
@@ -2240,7 +2173,7 @@ function makeReportThumbnail() {
       let shot = null;
       if (withShot) {
         try {
-          if (bloomPass.enabled && bloomPass.strength > 0.001) composer.render(); else renderer.render(scene, camera);   // no preserveDrawingBuffer: render in the same frame
+          drawFrame();   // no preserveDrawingBuffer: render in the same frame
           shot = renderer.domElement.toDataURL('image/jpeg', 0.7);
         } catch (e) { shot = null; }
       }
@@ -2649,6 +2582,14 @@ function tickModelGate(dt) {
   modelRoot.visible = MODE !== 'play' || (dx * dx + dz * dz < MODEL_GATE_R2);
 }
 
+/** A slow drift on the swell, faded by `amount`. */
+function floatCamera(amount) {
+  if (!amount || W.reduceMotion) return;
+  camera.position.x += Math.sin(elapsed * 0.11) * 5 * amount;
+  camera.position.y += Math.sin(elapsed * 0.5) * 0.35 * amount;
+  camera.rotation.z += Math.sin(elapsed * 0.4) * 0.006 * amount;
+}
+
 renderer.setAnimationLoop((tMs) => {
   const nowMs = tMs ?? performance.now();
   if (nowMs < nextTickMs - TICK_SLOP_MS) return; // 60fps cap, remainder-carrying (see above)
@@ -2688,6 +2629,7 @@ renderer.setAnimationLoop((tMs) => {
     su.uGlobal.value = smoothstep(0.18, 0.38, e) * (1 - smoothstep(0.72, 0.9, e));
     su.uTime.value = elapsed;
     su.uPlayer.value.copy(camera.position);
+    floatCamera(titleSway = Math.max(0, titleSway - dt / 3));
     if (f >= 1) endIntro();
   }
 
@@ -2695,6 +2637,11 @@ renderer.setAnimationLoop((tMs) => {
   if (MODE === 'ascend' && ascent) tickAscent(dt);
 
   if (!W.reading && !W.notesOpen && !W.writing) player.update(dt); // reading surfaces hold the player's hand still
+  if (MODE === 'title') {
+    INTRO_PATH.getPoint(0, camera.position);
+    camera.lookAt(INTRO_LOOK.getPoint(0, _introLookV));
+    floatCamera(titleSway);
+  }
   updateSandTracks(dt, player.pos, MODE === 'play' && !player.locked && !W.reading && !W.notesOpen && !W.writing, heightAt, waterY());
   game.tick(dt, elapsed);
   harbor.tick(W, dt, elapsed);
@@ -2737,17 +2684,11 @@ renderer.setAnimationLoop((tMs) => {
     if (saveTimer > 12) { saveTimer = 0; save(player); }
   }
 
-  // The composer renders into a non-MSAA target, so running it under the high sun both
-  // washed pale sand/sky through a bloom pass with nothing useful to glow AND threw away
-  // the renderer's native antialiasing — the distant coast stair-stepped as a result.
-  // Fade bloom completely out while the sun climbs from y .38→.52, then render direct:
-  // golden hour, dawn and night keep their authored glow; clear daylight gets crisp MSAA.
-  const daylightBloom = 1 - smoothstep(0.38, 0.52, _sunV.y);
-  bloomPass.strength = (bloomPass.userData.baseStrength ?? 0.68) * daylightBloom;
-  const useBloom = bloomPass.enabled && bloomPass.strength > 0.001;
+  // The high sun leaves nothing for a glow to do except wash pale sand and sky, so bloom
+  // fades out as the sun climbs from y .38 to .52 and clear daylight renders direct.
+  bloomPass.strength = bloomPass.base * (1 - smoothstep(0.38, 0.52, _sunV.y));
   if (gpuTimer) gpuTimer.beginFrame();
-  if (useBloom) composer.render();
-  else renderer.render(scene, camera);
+  drawFrame();
   if (gpuTimer) gpuTimer.endFrame();
 });
 
@@ -2808,4 +2749,4 @@ function offerImport(asked, ringSize, replayError = '', report = null) {
 // Deliberately the LAST thing this module does. window.ABYME is assigned in the debug
 // block above, so rehydrating any earlier means reaching for a game surface that does
 // not exist yet — which is exactly how the first version of this broke the page.
-rehydrateFromReport();
+if (!rehydrateFromReport()) UI.fadeIn();   // the title opens onto the sea

@@ -16,7 +16,7 @@ The original monochrome Frog Alchemist engraving informed a real Blender-built s
 
 Static world geometries are batched by material; the original actor is batched by articulated region and material (29 draw calls). Trees/grass/rocks use instancing. No expensive postprocessing or real-time water reflections. DPR is capped; Auto uses contact shadows instead of expensive real-time shadows on narrow screens. Low-quality mode disables real-time shadows on every screen. Animation and rendering pause when the tab is hidden. Ambient motion can be disabled. The model is 29,378 triangles, 643 KiB; the complete scene is roughly 86k visible triangles. Procedural animation preserves the original sculpture at rest: anticipatory crouch, push-off, airborne leg tuck, soft landing, attentive idle, retracting blinks, hat/cape follow-through, and a delighted flask lift. Movement occurs during the airborne phase, but releasing input stops travel immediately and lets the visual landing finish. Reduced motion restores a neutral pose and direct movement. No skeletal clips or added model textures. The animation-preview.html study isolates the same rig for visual QA.
 
-Three.js 0.180.0 is vendored from the official npm package with package integrity verified. License: `vendor/THREE-LICENSE.txt`. The loader/utilities' bare `three` import was changed to a local relative import so browser and Node checks resolve the same files.
+Three.js 0.180.0 lives in `../shared/three/`, one copy shared with The Island, vendored from the official npm package with package integrity verified. License: `../shared/three/THREE-LICENSE.txt`. The loader/utilities' bare `three` import was changed to a local relative import so browser and Node checks resolve the same files.
 
 ## Verification
 

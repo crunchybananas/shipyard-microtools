@@ -1,88 +1,56 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Beacon — A Lighthouse Signal Game</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:#0a0e1a;color:#e0e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
-canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;cursor:default}
-#ui{position:fixed;bottom:1.5rem;display:flex;gap:0.6rem;z-index:10}
-.sig-btn{width:56px;height:56px;border-radius:50%;border:3px solid rgba(255,255,255,0.3);font-size:0.7rem;font-weight:700;cursor:pointer;transition:transform 0.1s,box-shadow 0.15s;text-transform:uppercase;letter-spacing:0.06em;display:flex;align-items:center;justify-content:center}
-.sig-btn:active{transform:scale(0.9)}
-#btn-g{background:rgba(34,197,94,0.85);color:#fff;border-color:rgba(34,197,94,0.6)}
-#btn-r{background:rgba(239,68,68,0.85);color:#fff;border-color:rgba(239,68,68,0.6)}
-#btn-w{background:rgba(250,250,250,0.9);color:#333;border-color:rgba(200,200,200,0.6)}
-.sig-btn.flash{box-shadow:0 0 40px currentColor;transform:scale(1.15)}
-#hud{position:fixed;top:1rem;left:50%;transform:translateX(-50%);display:flex;gap:2rem;font-size:0.85rem;font-family:'SF Mono',Monaco,monospace;z-index:10;background:rgba(0,0,0,0.5);padding:0.5rem 1.2rem;border-radius:999px;backdrop-filter:blur(6px)}
-#hud span{opacity:0.8}
-#hud .val{opacity:1;font-weight:700}
-#guide{position:fixed;top:4rem;left:50%;transform:translateX(-50%);font-size:0.72rem;color:rgba(255,255,255,0.55);text-align:center;line-height:1.6;z-index:10;pointer-events:none;transition:opacity 0.5s}
-#start-screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,14,26,0.95);z-index:100;text-align:center;gap:1.5rem}
-#start-screen h1{font-size:3rem;letter-spacing:0.08em;color:#ffeebb}
-#start-screen p{max-width:420px;line-height:1.7;color:rgba(255,255,255,0.7);font-size:0.95rem}
-#start-screen button{padding:0.9rem 2.5rem;font-size:1.1rem;font-weight:700;border:2px solid rgba(255,238,187,0.6);background:transparent;color:#ffeebb;border-radius:8px;cursor:pointer;transition:background 0.2s}
-#start-screen button:hover{background:rgba(255,238,187,0.12)}
-.legend{display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;justify-content:center;font-size:0.78rem;color:rgba(255,255,255,0.6)}
-.legend span{display:inline-flex;align-items:center;gap:0.3rem}
-.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.dot.g{background:#22c55e}.dot.r{background:#ef4444}.dot.w{background:#fafafa}
-#game-over{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,14,26,0.92);z-index:100;text-align:center;gap:1.5rem}
-#game-over h2{font-size:2rem;color:#ffeebb}
-#game-over .stat{font-size:1.2rem;color:rgba(255,255,255,0.7)}
-#game-over button{padding:0.8rem 2rem;font-size:1rem;border:2px solid rgba(255,238,187,0.6);background:transparent;color:#ffeebb;border-radius:8px;cursor:pointer}
-</style>
-<link rel="stylesheet" href="../shared/microtools.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"
-      }
-    }
-  </script>
-</head>
-<body data-demo="beacon">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Beacon: a lighthouse signal game</title>
+    <meta name="description" content="Keep the last lighthouse. Aim the lamp, recognize each ship and flash its signal before it reaches the rocks." />
+    <link rel="stylesheet" href="../shared/microtools.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="modulepreload" href="../shared/gl.mjs" />
+  </head>
+  <body data-demo="beacon">
+    <canvas id="c" aria-label="The view from the lighthouse"></canvas>
 
-<div id="start-screen">
-  <h1>BEACON</h1>
-  <p>You are the keeper of the last lighthouse. Ships approach through the fog — you can only see them when your beam sweeps past. Identify each vessel and flash the correct signal before it reaches the rocks.</p>
-  <div class="legend">
-    <span><span class="dot g"></span><span class="dot g"></span> Cargo</span>
-    <span><span class="dot g"></span> Passenger</span>
-    <span><span class="dot r"></span><span class="dot g"></span><span class="dot r"></span> Military</span>
-    <span><span class="dot w"></span> Fishing</span>
-    <span><span class="dot r"></span><span class="dot r"></span><span class="dot r"></span> Pirate</span>
-  </div>
-  <button onclick="startGame()">Begin Watch</button>
-  <p style="font-size:0.7rem;opacity:0.4">Keys: G R W to signal · ←→ adjust beam speed</p>
-</div>
+    <section id="title" class="screen">
+      <h1>Beacon</h1>
+      <p>You keep the last lighthouse. Turn the lamp until it finds a ship, recognize her by her shape, and flash her signal before she reaches the rocks.</p>
+      <div id="intro"></div>
+      <button id="begin" class="main">Begin the watch</button>
+      <p class="keys">Turn with <kbd>←</kbd> <kbd>→</kbd> or by dragging. Signal with <kbd>G</kbd> <kbd>R</kbd> <kbd>W</kbd>. <kbd>Space</kbd> sounds the foghorn.</p>
+    </section>
 
-<div id="game-over">
-  <h2>Watch Ended</h2>
-  <div class="stat" id="go-score"></div>
-  <div class="stat" id="go-saved"></div>
-  <div class="stat" id="go-wrecks"></div>
-  <button onclick="startGame()">Keep Watch Again</button>
-</div>
+    <section id="over" class="screen" hidden>
+      <h2>The light goes out</h2>
+      <p id="overText"></p>
+      <button id="again" class="main">Keep watch again</button>
+    </section>
 
-<div id="hud">
-  <span>Score <span class="val" id="hud-score">0</span></span>
-  <span>Saved <span class="val" id="hud-saved">0</span></span>
-  <span>Wrecks <span class="val" id="hud-wrecks">0</span>/5</span>
-  <span>Wave <span class="val" id="hud-wave">1</span></span>
-</div>
+    <section id="paused" class="screen" hidden>
+      <h2>Paused</h2>
+      <button id="resume" class="main">Back to the lamp</button>
+      <button id="mute">Sound on</button>
+    </section>
 
-<div id="guide">Identify ships as the beam reveals them · flash the correct signal</div>
+    <div class="hud top">
+      <span>Night <b id="night">1</b></span>
+      <span>Home <b id="home">0/0</b></span>
+      <span>Score <b id="score">0</b> <em id="streak"></em></span>
+      <span id="lives" class="lives" role="img"></span>
+    </div>
+    <div id="card" class="hud" role="status" hidden></div>
+    <p id="note" class="hud" role="status" hidden></p>
+    <div id="pips" class="hud lamps" aria-hidden="true" hidden></div>
+    <aside id="book" class="hud" aria-label="Codebook"></aside>
+    <canvas id="chart" class="hud" width="192" height="192" role="img" aria-label="Chart of known ships"></canvas>
+    <div class="hud signals">
+      <button data-light="green">Green <kbd>G</kbd></button>
+      <button data-light="red">Red <kbd>R</kbd></button>
+      <button data-light="white">White <kbd>W</kbd></button>
+      <button id="horn">Foghorn</button>
+    </div>
 
-<canvas id="c"></canvas>
-
-<div id="ui">
-  <button class="sig-btn" id="btn-g" onclick="flashSignal('green')">Green</button>
-  <button class="sig-btn" id="btn-r" onclick="flashSignal('red')">Red</button>
-  <button class="sig-btn" id="btn-w" onclick="flashSignal('white')">White</button>
-</div>
-
-<script type="module" src="app.js"></script>
-</body>
+    <script type="module" src="app.js"></script>
+    <script src="../shared/microtools.js"></script>
+  </body>
 </html>

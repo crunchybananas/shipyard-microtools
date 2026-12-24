@@ -1,609 +1,414 @@
-// Beacon — a lighthouse watch, rendered in WebGL.
+// Beacon: you keep the last lighthouse. Aim the lamp, name the ship, flash its signal.
 //
-// The 2D build drew the sea as sine lines and faked perspective by squashing a
-// circular field (FIELD_KY). That hand-rolled projection is gone: a real camera
-// does it correctly, and the sea is now the island's open-ocean shader, which
-// carries its own facets, sky-mirror Fresnel, fog lane and moon glitter road.
-//
-// The GAME did not need porting. Ships were always polar — (angle, distance)
-// around the lantern — so they map straight to world space as
-// (cos a * d, 0, sin a * d). The beam test, the wreck radius and the wave logic
-// below are unchanged from the canvas build.
+// Bearings are clockwise from north, which is straight ahead at the start.
+import { at, ball, box, createView, mixColor, rgb, sheet, torus, tube } from '../shared/gl.mjs';
+import { createSound, store } from '../shared/sound.js';
+import { FLEET, LIGHTS, MAST, buildFleet } from './fleet.mjs';
+import { SEA, SEA_VERTEX, SKY, swell } from './sea.mjs';
 
-import * as THREE from 'three';
-import { makeFarSeaMaterial, makeBeamMaterial } from './sea.js';
+const TAU = Math.PI * 2, HORIZON = 430, ROCKS = 52, BEAM = 0.13, LAMP = 33, LIVES = 5;
+const $ = id => document.getElementById(id);
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const turn = (a, b) => ((((b - a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ── Ship definitions ──────────────────────────────────────
-// The outlines are the canvas build's own silhouettes, reused as extruded hulls so
-// the fleet keeps its drawn identity instead of being replaced with primitives.
-const HULLS = {
-  cargo:     [[-30,10],[-28,-8],[-10,-8],[-8,-18],[5,-18],[7,-8],[15,-8],[15,-14],[22,-14],[22,-8],[30,-5],[28,10]],
-  passenger: [[-35,8],[-30,-5],[-25,-10],[20,-10],[25,-5],[35,2],[30,8]],
-  military:  [[-28,6],[-24,-4],[-5,-4],[-3,-14],[3,-14],[5,-4],[28,2],[25,6]],
-  fishing:   [[-18,8],[-14,-2],[2,-2],[4,-16],[6,-16],[6,-2],[18,4],[15,8]],
-  pirate:    [[-25,10],[-20,-2],[-3,-2],[-2,-22],[2,-22],[2,-2],[25,6],[20,10]],
-};
+// ------------------------------------------------------------------ world
 
-const SHIP_TYPES = {
-  cargo:     { name:'Cargo',     signal:['green','green'],         hue:0x8b6914 },
-  passenger: { name:'Passenger', signal:['green'],                 hue:0x3b82f6 },
-  military:  { name:'Military',  signal:['white','white'],         hue:0x64748b },
-  fishing:   { name:'Fishing',   signal:['white'],                 hue:0x0d9488 },
-  pirate:    { name:'Pirate',    signal:['red','red','red'],       hue:0x7f1d1d },
-};
-const TYPE_KEYS = Object.keys(SHIP_TYPES);
+const view = createView($('c'));
+const sound = createSound();
+const fleet = buildFleet(view);
+const sky = view.shader(SKY), water = view.shader(SEA, SEA_VERTEX), sea = view.mesh([[sheet(3000, 110)]]);
+const white = rgb(0xd9dde0), iron = rgb(0x20262e), red = rgb(0x9e2f27);
 
-// ── World scale ───────────────────────────────────────────
-// Metres, lantern at the origin. Ships appear at SPAWN and are lost on the rocks
-// at SAFE — the same 0.27 ratio the canvas build used.
-const SPAWN = 150, SAFE = 40;
-const R = SPAWN, SPAWN_R = 1, SAFE_R = SAFE / SPAWN;
+const tower = view.mesh([
+  [tube(5.6, 5, 5, 24), at(0, 24, 0), white], [tube(7.4, 5.6, 17, 24), at(0, 13, 0), white],
+  ...[[8.5, 7.5], [17, 6.4]].map(([y, r]) => [tube(r + 0.12, r - 0.4, 3.6, 24), at(0, y, 0), red]),
+  [tube(7.6, 7.6, 0.8, 24), at(0, 27, 0), iron], [tube(4.4, 4.4, 1.4, 16), at(0, 28, 0), iron],
+  [torus(7.3, 0.07, 40, 5), at(0, 29.6, 0), iron], [torus(7.3, 0.05, 40, 5), at(0, 28.6, 0), iron],
+  ...Array.from({ length: 20 }, (_, i) => [box(0.1, 2.4, 0.1), at(Math.cos(i / 20 * TAU) * 7.3, 28.5, Math.sin(i / 20 * TAU) * 7.3), iron]),
+  ...[6, 14].map((y, i) => [box(1.5, 2.4, 0.4), at(0, y + 1, 7.1 - i * 0.75), rgb(0xffcf80), { glow: 4 }]),
+]);
+// The lantern roof is left out while you stand under it.
+const roof = view.mesh([[tube(5.6, 0.6, 4.2, 16), at(0, 37.2, 0), iron], [ball(0.8), at(0, 39.8, 0), iron], ...Array.from({ length: 8 }, (_, i) => [box(0.16, 7, 0.16), at(Math.cos(i / 8 * TAU) * 4.3, 32, Math.sin(i / 8 * TAU) * 4.3), iron])]);
 
-// ── Game state (unchanged from the canvas build) ──────────
-let beam = { angle: 0, speed: 0.012, width: 0.28 };
-let ships = [];
-let signalQueue = [];
-let signalFlashTimer = 0;
-let signalFlashColor = null;
-let score = 0, saved = 0, wrecks = 0, maxWrecks = 5, wave = 1;
-let spawnTimer = 0, spawnInterval = 180;
-let running = false, gameOver = false;
-let time = 0;
+function rock(size, seed) {
+  const jag = i => 0.75 + 0.45 * Math.abs(Math.sin(i * 12.9898 + seed * 78.233));
+  const base = tube(size, size * 0.45, size * 0.9, 7);
+  for (let i = 0; i < base.length; i += 6) { const k = Math.round(Math.atan2(base[i + 2], base[i]) * 3) + Math.sign(base[i + 1]) * 5; base[i] *= jag(k); base[i + 2] *= jag(k); base[i + 1] *= jag(k + 2); }
+  return base;
+}
+const rocks = view.mesh([
+  [rock(21, 1), at(0, 1, 0), rgb(0x2a2e33)], [rock(15, 2), at(9, 0, 7), rgb(0x24282d)], [rock(13, 3), at(-11, -1, -6), rgb(0x2e3237)],
+  ...Array.from({ length: 22 }, (_, i) => { const a = i / 22 * TAU + Math.sin(i * 7) * 0.12, d = 38 + 9 * Math.sin(i * 3.7); return [rock(3.5 + 2 * Math.abs(Math.sin(i * 5)), i), at(Math.cos(a) * d, 0.4, Math.sin(a) * d, i), rgb(0x1f2327)]; }),
+]);
 
-// ── Resize ────────────────────────────────────────────────
-// Ships whose mesh must leave the scene on the next sync.
-const removed = [];
+// ------------------------------------------------------------------- game
 
-function spawnShip() {
-  const typeIdx = Math.floor(Math.random() * Math.min(TYPE_KEYS.length, 2 + Math.floor(wave / 2)));
-  const typeKey = TYPE_KEYS[typeIdx];
-  const type = SHIP_TYPES[typeKey];
-  const angle = Math.random() * Math.PI * 2;
-  ships.push({
-    typeKey, type,
-    angle,
-    distance: R * SPAWN_R,
-    speed: (0.15 + Math.random() * 0.15 + wave * 0.02) * (R / 405),   // keep crossing time constant as the field grows
-    lit: 0, // how visible (0-1, decays)
-    signaled: false,
-    wrecked: false,
-    safeDistance: R * SAFE_R,
-    seen: false,        // has the beam ever identified this ship?
-    opacity: 1,
-  });
+let mode = 'title', time = 0, modeTime = 0, night = 1, score = 0, streak = 0, wrecks = 0, home = 0, sent = 0, quota = 0, nextShip = 0;
+let bearing = 0, spin = 0, steer = 0, drag = null, horn = 1, hush = 0, dawn = 0, flash = 0, thunder = 0, flare = null, flareTime = 0, shake = 0, target = null;
+let ships = [], sparks = [], surf = () => {}, wind = () => {};
+const weather = { fog: 0.0016, cloud: 0.2, rough: 0.9, rain: 0 };
+const forecast = n => [{ fog: 0.0015, cloud: 0.15, rough: 0.8, rain: 0 }, { fog: 0.0022, cloud: 0.5, rough: 1, rain: 0 }, { fog: 0.0019, cloud: 0.95, rough: 2, rain: 1 }, { fog: 0.0031, cloud: 0.6, rough: 0.6, rain: 0 }, { fog: 0.0025, cloud: 1, rough: 2.3, rain: 1 }][(n - 1) % 5];
+const known = () => Object.entries(FLEET).filter(([, ship]) => ship.from <= night);
+const place = (b, d) => [Math.sin(b) * d, -Math.cos(b) * d];
+
+function begin() {
+  sound.unlock();
+  surf = sound.bed(420, 0.4);
+  wind = sound.bed(900, 1.4);
+  score = streak = wrecks = 0;
+  bearing = spin = 0;
+  ships = [];
+  $('title').hidden = $('over').hidden = true;
+  startNight(1);
 }
 
-
-// ── Scene ─────────────────────────────────────────────────
-const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setClearColor(0x03060f, 1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.62;
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, 1, 0.5, 6000);
-// Behind and above the lantern, looking out to sea. High enough that vessels on
-// every bearing stay in frame — the beam still sweeps a full circle.
-camera.position.set(0, 58, 176);
-camera.lookAt(0, 40, -70);
-
-// Sprites need a map. Without one THREE draws an opaque square, which is exactly
-// what the first WebGL pass put over the sea and on every running light.
-const GLOW_TEX = (() => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d').createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0.00, 'rgba(255,255,255,1)');
-  g.addColorStop(0.25, 'rgba(255,255,255,0.55)');
-  g.addColorStop(1.00, 'rgba(255,255,255,0)');
-  const ctx2 = c.getContext('2d');
-  ctx2.fillStyle = g; ctx2.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
-
-const MOON_DIR = new THREE.Vector3(0.42, 0.26, -0.87).normalize();
-
-// Shared uniform bundle: sea and sky read the same night, so they cannot disagree
-// about where the moon is or how thick the air is.
-const wu = {
-  uTime:     { value: 0 },
-  uSunDir:   { value: MOON_DIR.clone() },
-  uSunCol:   { value: new THREE.Color(0x8ea6d8) },   // moonlight is the only source here
-  uDeep:     { value: new THREE.Color(0x061726) },
-  uShallow:  { value: new THREE.Color(0x113347) },
-  uSkyCol:   { value: new THREE.Color(0x1b3554) },   // what grazing reflections see
-  uSkyTop:   { value: new THREE.Color(0x0a1730) },
-  uFogColor: { value: new THREE.Color(0x0c1a2c) },
-  uFogDen:   { value: 0.0011 },
-  uNight:    { value: 1 },
-};
-
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200, 1, 1), makeFarSeaMaterial(wu));
-sea.rotation.x = -Math.PI / 2;
-scene.add(sea);
-
-// Sky. The island's sky shader is built around a day cycle with a sun disc and a
-// warm horizon lobe; driven to night it still painted a tan sun-glow band across
-// the top. Beacon only ever needs one sky, so it gets a night gradient it owns
-// outright rather than a day shader argued down to darkness.
-{
-  const skyGeo = new THREE.SphereGeometry(2600, 32, 24);
-  const nightSky = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {
-      uTop:     { value: new THREE.Color(0x05080f) },
-      uHorizon: { value: new THREE.Color(0x1b3554) },
-      uMoonDir: { value: MOON_DIR.clone() },
-      uMoonCol: { value: new THREE.Color(0x8fa8d6) },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uTop, uHorizon, uMoonDir, uMoonCol;
-      varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uTop, pow(h, 0.55));
-        // A cool lobe around the moon — the only warmth a night sky is allowed.
-        float lobe = pow(max(dot(d, normalize(uMoonDir)), 0.0), 22.0);
-        col += uMoonCol * lobe * 0.55;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  scene.add(new THREE.Mesh(skyGeo, nightSky));
+function startNight(n) {
+  night = n;
+  quota = 4 + n * 2;
+  sent = home = 0;
+  nextShip = 2.5;
+  horn = 1;
+  setMode('watch');
+  document.body.dataset.playing = '';
+  const fresh = Object.entries(FLEET).filter(([, ship]) => ship.from === n);
+  const card = $('card');
+  card.replaceChildren(el('h2', '', `Night ${n}`), el('p', '', fresh.length ? 'New in the codebook' : ['', '', '', '', 'Storm and fog', 'Clear skies', 'Haze', 'Heavy weather', 'Thick fog'][n] ?? 'The ships keep coming'));
+  for (const [type] of fresh) card.append(entry(type));
+  card.hidden = false;
+  setTimeout(() => { card.hidden = true; }, 5200);
+  $('book').replaceChildren(...known().map(([type]) => entry(type)));
+  hud();
 }
 
-// Stars — a real point field, thinned towards the horizon haze.
-{
-  const N = 1400, pos = new Float32Array(N * 3);
-  for (let i = 0; i < N; i++) {
-    const u = Math.random() * Math.PI * 2;
-    const v = Math.acos(1 - Math.random() * 0.82);        // upper dome only
-    const r = 2400;
-    pos[i*3]   = Math.sin(v) * Math.cos(u) * r;
-    pos[i*3+1] = Math.cos(v) * r + 60;
-    pos[i*3+2] = Math.sin(v) * Math.sin(u) * r;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(g, new THREE.PointsMaterial({
-    color: 0xfff4e2, size: 5.5, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false,
-  })));
+function setMode(next) { mode = next; modeTime = 0; }
+
+function spawn(type = known()[Math.floor(Math.random() * known().length)][0], b = rand(0, TAU)) {
+  const spec = FLEET[type];
+  // Keep new arrivals apart, so two ships never share the beam at first.
+  for (let i = 0; i < 12 && ships.some(s => Math.abs(turn(s.bearing, b)) < 0.35); i++) b = rand(0, TAU);
+  const ship = { type, spec, bearing: b, distance: HORIZON, lean: rand(0.6, 1) * (Math.random() < 0.5 ? -1 : 1), speed: spec.speed * (1 + night * 0.04), done: 0, lit: 0, heard: 6, state: 'inbound', age: 0, reply: 0, born: time, seen: null };
+  ships.push(ship);
+  const pan = Math.sin(turn(bearing, b));
+  sound.tone(type === 'fishing' ? 196 : 104, type === 'fishing' ? 190 : 99, 1.3, 0.09, 'sawtooth', 0, pan);
+  return ship;
 }
 
-// Moon
-{
-  const m = new THREE.Mesh(
-    new THREE.SphereGeometry(52, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xe6ecff, fog: false }),
-  );
-  m.position.copy(MOON_DIR).multiplyScalar(2100);
-  scene.add(m);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: GLOW_TEX, color: 0xaec4f5, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  halo.position.copy(m.position); halo.scale.setScalar(520);
-  scene.add(halo);
-}
-
-scene.add(new THREE.HemisphereLight(0x3a557f, 0x070f1c, 1.1));
-// Directional moonlight, so hulls and the tower have a lit side and a shadow side
-// instead of reading as flat cut-outs the way they did in the canvas build.
-const moonlight = new THREE.DirectionalLight(0xbcd0ff, 0.85);
-moonlight.position.copy(MOON_DIR).multiplyScalar(400);
-scene.add(moonlight);
-const lamplight = new THREE.PointLight(0xffe9b0, 26000, 520, 2);
-lamplight.position.set(0, 30, 0);
-scene.add(lamplight);
-
-// The beam is a LIGHT, not just a shaft of geometry. A spot bound to the same
-// bearing means a hull inside the wedge is genuinely illuminated by it — the
-// game's one mechanic ("the beam reveals them") made physical rather than a
-// number multiplying an alpha.
-const beamLight = new THREE.SpotLight(0xfff0c0, 900000, SPAWN * 1.45, 0.30, 0.55, 2);
-beamLight.position.set(0, 39.8, 0);
-const beamTarget = new THREE.Object3D();
-scene.add(beamTarget);
-beamLight.target = beamTarget;
-scene.add(beamLight);
-
-// ── Lighthouse ────────────────────────────────────────────
-const lighthouse = new THREE.Group();
-{
-  const white = new THREE.MeshStandardMaterial({ color: 0xd7dde8, roughness: 0.85, metalness: 0.02 });
-  const dark  = new THREE.MeshStandardMaterial({ color: 0x2b3240, roughness: 0.9 });
-  const band  = new THREE.MeshStandardMaterial({ color: 0x9e3b34, roughness: 0.85 });
-
-  const rock = new THREE.Mesh(new THREE.CylinderGeometry(17, 25, 8, 12, 1), new THREE.MeshStandardMaterial({ color: 0x232a36, roughness: 1, flatShading: true }));
-  rock.position.y = 2; lighthouse.add(rock);
-
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 8.4, 30, 20, 1), white);
-  tower.position.y = 20; lighthouse.add(tower);
-  for (const [y, r] of [[12, 7.6], [24, 5.9]]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.01, r * 1.03, 3.4, 20, 1), band);
-    b.position.y = y; lighthouse.add(b);
-  }
-  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 1.4, 20, 1), dark);
-  gallery.position.y = 35.4; lighthouse.add(gallery);
-  const rail = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.28, 6, 24), dark);
-  rail.rotation.x = Math.PI / 2; rail.position.y = 38.2; lighthouse.add(rail);
-
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 7.2, 16, 1),
-    new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.55 }));
-  glass.position.y = 39.8; lighthouse.add(glass);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.2, 5.2, 16), dark);
-  roof.position.y = 46; lighthouse.add(roof);
-
-  const bloom = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: GLOW_TEX, color: 0xffe6ac, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  bloom.position.y = 39.8; bloom.scale.setScalar(74);
-  lighthouse.add(bloom);
-}
-scene.add(lighthouse);
-
-// ── Beam ──────────────────────────────────────────────────
-// A cone laid on its side with its apex at the lantern. The island's shaft shader
-// reads uv.y along the cone, so uFlip puts the source at the narrow end.
-const beamMat = makeBeamMaterial(0xfff0c0);
-beamMat.uniforms.uIntensity.value = 1;
-if (beamMat.uniforms.uFlip) beamMat.uniforms.uFlip.value = 1;
-if (beamMat.uniforms.uMist) beamMat.uniforms.uMist.value = 0.55;
-const BEAM_LEN = SPAWN * 1.25;
-const beamMesh = new THREE.Mesh(new THREE.ConeGeometry(BEAM_LEN * 0.21, BEAM_LEN, 30, 1, true), beamMat);
-beamMesh.geometry.translate(0, -BEAM_LEN / 2, 0);   // apex at the origin
-beamMesh.rotation.x = Math.PI / 2;                   // lay it flat, pointing -Z
-const beamPivot = new THREE.Group();
-beamPivot.position.set(0, 39.8, 0);
-beamPivot.add(beamMesh);
-// Aim the shaft so its axis meets the sea out at the spawn ring. Tipped only
-// slightly, the beam left the lantern at 40m and was still ~30m above the water
-// where the ships are — a wedge of light floating over the scene, touching nothing.
-beamMesh.rotation.x = Math.PI / 2 - Math.atan(39.8 / (SPAWN * 0.92));
-scene.add(beamPivot);
-
-// ── Ship meshes ───────────────────────────────────────────
-const HULL_GEO = {};
-for (const [key, pts] of Object.entries(HULLS)) {
-  const shape = new THREE.Shape();
-  pts.forEach(([x, y], i) => (i ? shape.lineTo(x * 0.46, -y * 0.46) : shape.moveTo(x * 0.46, -y * 0.46)));
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 6.4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1 });
-  geo.center();
-  geo.rotateY(Math.PI / 2);          // beam-on to the lantern
-  HULL_GEO[key] = geo;
-}
-
-function makeShipMesh(typeKey) {
-  const g = new THREE.Group();
-  const hull = new THREE.Mesh(HULL_GEO[typeKey], new THREE.MeshStandardMaterial({
-    color: 0x9fa8ba, roughness: 0.72, metalness: 0.05,
-  }));
-  hull.position.y = 3.4;
-  g.add(hull);
-  // Running lights: red to port, green to starboard, white at the masthead. The
-  // canvas build shipped none, in a game whose only verb is signalling with light.
-  const lamp = (x, y, z, col) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: GLOW_TEX, color: col, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    s.position.set(x, y, z); s.scale.setScalar(3.2); g.add(s);
-    return s;
-  };
-  g.userData.lamps = [
-    lamp(0, 4.2, 9.0, 0xff4444),
-    lamp(0, 4.2, -9.0, 0x44ff88),
-    lamp(0, 11.5, 0, 0xfff6dd),
-  ];
-  g.userData.hull = hull;
-  return g;
-}
-
-const audio = (() => {
-  let ctx = null, master = null;
-  const ensure = () => {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.4; master.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') ctx.resume();
-    return true;
-  };
-  const tone = (type, f0, f1, start, dur, amp) => {
-    const t = ctx.currentTime + start;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(amp, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
-    o.start(t); o.stop(t + dur + 0.05);
-  };
-  return {
-    unlock() { ensure(); }, // call from a user gesture so cues can play later
-    rescue() { // bright rising chime
-      if (!ensure()) return;
-      tone('sine', 523, 659, 0, 0.18, 0.25);
-      tone('sine', 784, 1047, 0.09, 0.3, 0.2);
-    },
-    danger() { // low groaning descent
-      if (!ctx) return;
-      tone('sawtooth', 130, 55, 0, 0.7, 0.18);
-      tone('sine', 65, 40, 0, 0.9, 0.25);
-    },
-  };
-})();
-
-// ── Signal ────────────────────────────────────────────────
-function flashSignal(color) {
-  signalQueue.push(color);
-  signalFlashColor = color;
-  signalFlashTimer = 12;
-  const btn = document.getElementById('btn-' + color[0]);
-  btn.classList.add('flash');
-  setTimeout(() => btn.classList.remove('flash'), 200);
-  checkSignals();
-}
-
-function checkSignals() {
-  // Try to match the signal queue against the nearest unserved ship
-  const nearestUnsignaled = ships
-    .filter(s => !s.signaled && !s.wrecked && s.lit > 0.1)
-    .sort((a, b) => a.distance - b.distance)[0];
-  if (!nearestUnsignaled) return;
-
-  const required = nearestUnsignaled.type.signal;
-  if (signalQueue.length < required.length) return;
-
-  const tail = signalQueue.slice(-required.length);
-  const match = required.every((c, i) => tail[i] === c);
-  if (match) {
-    nearestUnsignaled.signaled = true;
-    score += 100 * wave;
-    saved++;
-    signalQueue = [];
-    audio.rescue();
-    updateHUD();
-    // First successful rescue: the instruction has been understood, so retire it.
-    const guide = document.getElementById('guide');
-    if (guide && guide.style.opacity !== '0') guide.style.opacity = '0';
-  } else if (signalQueue.length >= required.length + 2) {
-    // Too many wrong signals — clear and penalize
-    signalQueue = [];
-  }
-}
-
-// ── Update ────────────────────────────────────────────────
-function update() {
-  time++;
-
-  // Beam rotation
-  beam.angle += beam.speed;
-  if (beam.angle > Math.PI * 2) beam.angle -= Math.PI * 2;
-
-  // Ship movement + beam intersection
+/** The ship nearest the middle of the beam, if any. */
+function aimed() {
+  let best = null, nearest = Infinity;
   for (const ship of ships) {
-    if (ship.signaled) {
-      ship.opacity = Math.max(0, ship.opacity - 0.02);
-      continue;
-    }
-    ship.distance -= ship.speed;
+    if (ship.state !== 'inbound') continue;
+    const off = Math.abs(turn(bearing, ship.bearing)), room = BEAM + ship.spec.size / ship.distance * 0.6;
+    if (off < room && off < nearest) { nearest = off; best = ship; }
+  }
+  return best;
+}
 
-    // Check if in beam
-    let angleDiff = ((ship.angle - beam.angle) % (Math.PI*2) + Math.PI*3) % (Math.PI*2) - Math.PI;
-    if (Math.abs(angleDiff) < beam.width / 2) {
-      ship.lit = Math.min(1, ship.lit + 0.15);
-      // Once the beam has held a ship long enough to read its silhouette, the
-      // keeper KNOWS it is out there. Before, that knowledge vanished with the
-      // beam and the ship became invisible again for the rest of the sweep.
-      if (ship.lit > 0.55) ship.seen = true;
-    } else {
-      ship.lit = Math.max(0, ship.lit - 0.008);
-    }
+function signal(light) {
+  if (mode !== 'watch') return;
+  flare = light;
+  flareTime = 0.24;
+  sound.tone({ green: 523, red: 330, white: 784 }[light], { green: 523, red: 330, white: 784 }[light], 0.2, 0.14, 'triangle');
+  const button = document.querySelector(`[data-light="${light}"]`);
+  button.dataset.on = '';
+  setTimeout(() => delete button.dataset.on, 160);
+  const ship = target = aimed();
+  if (!ship) { note('No ship in the beam'); return; }
+  if (light !== ship.spec.code[ship.done]) {
+    ship.done = 0;
+    streak = 0;
+    note('Wrong light. Check the codebook');
+    sound.tone(160, 110, 0.35, 0.12, 'square');
+    hud();
+    return;
+  }
+  if (++ship.done < ship.spec.code.length) return;
+  ship.state = 'safe';
+  ship.age = 0;
+  ship.reply = 1.2;
+  home++;
+  streak++;
+  const gain = Math.round((60 + ship.distance * 0.35) / 10) * 10 * Math.min(streak, 5);
+  score += gain;
+  note(`${ship.spec.name} turned away safely  +${gain}`, true);
+  [523, 659, 784].forEach((f, i) => sound.tone(f, f, 0.35, 0.1, 'sine', i * 0.09));
+  hud();
+}
 
-    // Wreck check
-    if (ship.distance <= ship.safeDistance && !ship.wrecked) {
-      ship.wrecked = true;
-      wrecks++;
-      audio.danger();
-      updateHUD();
-      if (wrecks >= maxWrecks) endGame();
+function blowHorn() {
+  if (mode !== 'watch' || horn < 1) return;
+  horn = 0;
+  hush = 4;
+  shake = 0.5;
+  sound.tone(87, 82, 2.2, 0.3, 'sawtooth');
+  sound.tone(58, 55, 2.4, 0.3, 'square');
+  note('The foghorn holds every ship for a moment', true);
+}
+
+function wreck(ship) {
+  ship.state = 'wrecked';
+  ship.age = 0;
+  wrecks++;
+  streak = 0;
+  shake = 1;
+  const pan = Math.sin(turn(bearing, ship.bearing));
+  sound.noise(300, 1.4, 0.4, 0.5, 0, pan);
+  sound.tone(110, 40, 1.2, 0.25, 'sawtooth', 0, pan);
+  const [x, z] = place(ship.bearing, ship.distance);
+  for (let i = 0; i < 46; i++) sparks.push({ x, y: 4, z, vx: rand(-9, 9), vy: rand(6, 24), vz: rand(-9, 9), life: rand(0.6, 2), size: rand(0.5, 1.6) });
+  note(`${ship.spec.name} lost on the rocks`);
+  hud();
+  if (wrecks < LIVES) return;
+  setMode('over');
+  delete document.body.dataset.playing;
+  const best = Math.max(score, Number(store.get('beacon:best')) || 0);
+  store.set('beacon:best', best);
+  $('overText').textContent = `You kept the light for ${night === 1 ? 'one night' : `${night} nights`} and scored ${score.toLocaleString()}. Best watch: ${best.toLocaleString()}.`;
+  $('over').hidden = false;
+  $('again').focus();
+}
+
+function update(dt) {
+  time += dt;
+  modeTime += dt;
+  const watching = mode === 'watch';
+  // The lens is heavy: it takes a moment to start and to stop.
+  const push = watching ? steer * 1.5 : 0;
+  spin += (push - spin) * Math.min(1, dt * 5);
+  if (mode === 'title' || mode === 'over') bearing += dt * 0.35;
+  else if (!drag) bearing += spin * dt;
+  else { const step = drag.want * Math.min(1, dt * 14); bearing += step; drag.want -= step; }
+  bearing = ((bearing % TAU) + TAU) % TAU;
+
+  for (const key of Object.keys(weather)) weather[key] += (forecast(night)[key] - weather[key]) * Math.min(1, dt * 0.5);
+  dawn += ((mode === 'dawn' ? 1 : 0) - dawn) * Math.min(1, dt * (mode === 'dawn' ? 0.9 : 1.6));
+  flash = Math.max(0, flash - dt * 2.6);
+  if (weather.rain > 0.6 && (thunder -= dt) < 0) { thunder = rand(5, 13); flash = 1; sound.noise(120, 2.6, 0.35, 0.3, rand(0.3, 1.2)); }
+  hush = Math.max(0, hush - dt);
+  horn = Math.min(1, horn + dt / 24);
+  flareTime -= dt;
+  shake = Math.max(0, shake - dt * 1.2);
+  surf(document.hidden ? 0 : 0.05 + weather.rough * 0.025, 0.8);
+  wind(document.hidden ? 0 : weather.rain * 0.05, 1 + Math.sin(time * 0.4) * 0.2);
+
+  target = watching ? aimed() : null;
+  for (const ship of ships) {
+    ship.age += dt;
+    ship.reply = Math.max(0, ship.reply - dt);
+    ship.heard = Math.max(0, ship.heard - dt);
+    ship.lit += ((Math.abs(turn(bearing, ship.bearing)) < BEAM + ship.spec.size / ship.distance * 0.5 ? 1 : 0) - ship.lit) * Math.min(1, dt * 6);
+    if (ship.state === 'inbound') {
+      if (ship.lit > 0.5 || flash > 0.6) ship.seen = { bearing: ship.bearing, distance: ship.distance, at: time };
+      if (!watching) continue;
+      const lean = ship.lean * clamp(ship.distance / 330, 0.15, 1), pace = ship.speed * (hush ? 0.08 : 1) * dt;
+      ship.distance -= Math.cos(lean) * pace;
+      ship.bearing += Math.sin(lean) * pace / ship.distance;
+      if (ship.distance < ROCKS + ship.spec.size * 0.3) wreck(ship);
+    } else if (ship.state === 'safe') ship.distance += ship.speed * dt * 2.2 * clamp(ship.age - 0.6);
+  }
+  ships = ships.filter(ship => !(ship.state === 'safe' && ship.age > 11) && !(ship.state === 'wrecked' && ship.age > 9));
+  sparks = sparks.filter(s => (s.life -= dt) > 0);
+  for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 14 * dt; }
+
+  if (watching) {
+    const inbound = ships.filter(ship => ship.state === 'inbound').length;
+    nextShip = Math.min(nextShip, inbound ? Infinity : 3) - dt;
+    if (sent < quota && nextShip < 0) { spawn(); sent++; nextShip = Math.max(5, 13 - night * 1.3) * rand(0.8, 1.2); }
+    if (sent === quota && !inbound && wrecks < LIVES) {
+      setMode('dawn');
+      if (wrecks && home === quota) { wrecks--; note('Every ship came home. One wreck repaired', true); } else note(`Dawn. ${home} of ${quota} ships came home`, true);
+      score += home * 50;
+      hud();
+    }
+  } else if (mode === 'dawn' && modeTime > 6.5) startNight(night + 1);
+}
+
+// ----------------------------------------------------------------- drawing
+
+const NIGHT_FOG = rgb(0x14233a), DAWN_FOG = rgb(0xe0a47c), MOON = [0.42, 0.3, -0.86].map(v => v / Math.hypot(0.42, 0.3, 0.86));
+
+function draw() {
+  // The title circles the tower; starting a watch flies the camera up into the lantern.
+  const outside = mode === 'title' || mode === 'over';
+  const climb = outside ? 0 : night === 1 && mode === 'watch' ? smooth(modeTime / 2.4) : 1;
+  const orbit = time * 0.05 + 0.6, wide = view.gl.canvas.clientWidth > 800;
+  const far = [Math.sin(orbit) * 92, 25, Math.cos(orbit) * 92];
+  view.eye = far.map((v, i) => v + ([0, 31.4, 0][i] - v) * climb);
+  view.yaw = outside || climb < 1 ? orbit + turn(orbit, -bearing) * climb - (1 - climb) * (wide ? -0.3 : 0) : -bearing;
+  view.pitch = -0.075 * climb + 0.02 * (1 - climb);
+  view.roll = calm ? 0 : (Math.random() - 0.5) * shake * 0.012 - spin * 0.012 * climb;
+  view.fov = (innerWidth < innerHeight ? 1.15 : 0.92) - (target ? 0.05 : 0);
+  view.near = 0.4;
+  view.far = 2600;
+
+  const color = flareTime > 0 ? LIGHTS[flare] : rgb(0xffe7b0, 1.5), pulse = flareTime > 0 ? 1.8 : 1;
+  const [bx, bz] = place(bearing, 1);
+  view.spot = { from: [0, LAMP, 0], to: [bx * 330, 0, bz * 330], edge: Math.cos(BEAM * 1.15), color: color.map(v => v * 1.15 * pulse * (1 - dawn * 0.8)), range: 240 };
+  view.sunDir = dawn > 0.5 ? [0.35, 0.25, -1] : MOON;
+  view.sun = mixColor(rgb(0x7f97c9, 0.5 - weather.cloud * 0.3), rgb(0xffb27a, 1.6), dawn).map(v => v + flash * 0.9);
+  view.sky = mixColor(rgb(0x33486b, 0.75), rgb(0xa9b6cc, 0.9), dawn).map(v => v + flash * 0.4);
+  view.ground = mixColor(rgb(0x0a121c), rgb(0x57483f), dawn);
+  view.fog = mixColor(NIGHT_FOG, DAWN_FOG, dawn).map(v => v * (1 - weather.cloud * 0.3 * (1 - dawn)) + flash * 0.12);
+  view.fogDensity = weather.fog * (1 - dawn * 0.45);
+  Object.assign(view, { exposure: 1.25 - dawn * 0.55, bloom: 0.75, threshold: 0.75, vignette: 0.75 });
+
+  const air = { uDawn: dawn, uFlash: flash, uCloud: weather.cloud, uMoon: MOON, uRough: weather.rough };
+  view.paint(water, air, sea);
+  view.paint(sky, air);
+  view.draw(rocks, at(0, 0, 0));
+  view.draw(tower, at(0, 0, 0));
+  if (climb < 0.9) view.draw(roof, at(0, 0, 0));
+  view.light(0, LAMP, 0, color.map(v => v * 10), 46);
+  if (climb < 1) view.glow(0, LAMP, 0, 17, color.map(v => v * (1 - climb)));
+  // The shaft is a chain of soft lights that widens with distance, denser in fog.
+  const haze = (0.012 + weather.fog * 10) * (1 - dawn);
+  for (let i = 1; i <= 30; i++) { const d = 8 + i * i * 0.42; view.glow(bx * d, LAMP - d * 0.1, bz * d, 1.6 + d * BEAM * 1.5, color.map(v => v * haze * (climb < 1 ? 1.6 : 0.45) * (1 - i / 34))); }
+
+  for (const ship of ships) drawShip(ship);
+  for (const s of sparks) view.glow(s.x, s.y, s.z, s.size, rgb(0xff8a3c, s.life * 2));
+  if (weather.rain > 0.05) for (let i = 0; i < 420 * weather.rain; i++) {
+    const a = i * 2.399, d = 6 + (i * 7.3) % 46, y = 56 - ((time * 46 + i * 13.7) % 50), x = view.eye[0] + Math.sin(a) * d, z = view.eye[2] + Math.cos(a) * d;
+    view.streak([x, y, z], [x + 0.5, y - 2.2, z], 0.03, rgb(0x9fb6d6, 0.3 + flash));
+  }
+  view.render(time);
+}
+
+function drawShip(ship) {
+  const { spec, state, age } = ship, [x, z] = place(ship.bearing, ship.distance);
+  const lean = ship.lean * clamp(ship.distance / 330, 0.15, 1), sink = state === 'wrecked' ? smooth(age / 8) : 0;
+  const y = swell(x, z, time, weather.rough) - 1 - sink * 26, away = state === 'safe' ? smooth(age / 3) * Math.PI * Math.sign(ship.lean || 1) : 0;
+  const yaw = Math.PI - ship.bearing - lean - away;
+  const pitch = (swell(x, z + 6, time, weather.rough) - swell(x, z - 6, time, weather.rough)) * 0.05 + sink * 0.5, roll = Math.sin(time * 0.9 + ship.bearing * 9) * 0.03 * weather.rough + sink * 0.7;
+  const fade = clamp((time - ship.born) / 2);
+  view.draw(fleet[ship.type], at(x, y, z, yaw, pitch, roll), [fade, fade, fade]);
+  const mast = MAST[ship.type], dim = fade * (1 - sink);
+  view.glow(x, y + mast, z, 1.7, rgb(ship.type === 'pirate' ? 0xff4a30 : 0xfff0cf, 1.5 * dim));
+  if (ship.reply > 0) view.glow(x, y + mast, z, 9, LIGHTS[spec.code[Math.floor((1.2 - ship.reply) / 0.4) % spec.code.length]].map(v => v * ((ship.reply * 5) % 2 > 1 ? 1.4 : 0.1)));
+  if (sink) view.light(x, y + 12, z, rgb(0xff7a30, 60 * (1 - sink)), 90);
+}
+
+// --------------------------------------------------------------------- hud
+
+const el = (tag, className = '', text = '') => { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
+
+function entry(type) {
+  const { name, code, outline } = FLEET[type], row = el('div', 'entry');
+  row.innerHTML = `<svg viewBox="-38 -26 76 38" aria-hidden="true"><polygon points="${outline.join(' ')}"/></svg>`;
+  const lamps = el('span', 'lamps');
+  lamps.setAttribute('aria-label', code.join(', '));
+  lamps.append(...code.map(light => el('i', light)));
+  row.append(el('span', '', name), lamps);
+  return row;
+}
+
+let noteTimer;
+function note(text, good = false) {
+  $('note').textContent = text;
+  $('note').dataset.good = good;
+  $('note').hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { $('note').hidden = true; }, 2600);
+}
+
+function hud() {
+  $('night').textContent = night;
+  $('home').textContent = `${home}/${quota}`;
+  $('score').textContent = score.toLocaleString();
+  $('streak').textContent = streak > 1 ? `×${Math.min(streak, 5)}` : '';
+  $('lives').replaceChildren(...Array.from({ length: LIVES }, (_, i) => el('i', i < LIVES - wrecks ? 'on' : '')));
+  $('lives').setAttribute('aria-label', `${LIVES - wrecks} of ${LIVES} wrecks left`);
+}
+
+const chart = $('chart').getContext('2d');
+function drawChart() {
+  const c = chart, R = 96, scale = 88 / HORIZON;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, 192, 192);
+  c.translate(R, R);
+  c.fillStyle = '#0c1a26e0';
+  c.beginPath(); c.arc(0, 0, 92, 0, TAU); c.fill();
+  c.strokeStyle = '#6f8ba033';
+  for (const r of [0.33, 0.66, 1]) { c.beginPath(); c.arc(0, 0, 88 * r, 0, TAU); c.stroke(); }
+  c.fillStyle = '#ffe7b055';
+  c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 88, bearing - Math.PI / 2 - BEAM, bearing - Math.PI / 2 + BEAM); c.fill();
+  c.fillStyle = '#8b5a45';
+  c.beginPath(); c.arc(0, 0, ROCKS * scale, 0, TAU); c.fill();
+  c.fillStyle = '#ffe7b0';
+  c.beginPath(); c.arc(0, 0, 3, 0, TAU); c.fill();
+  for (const ship of ships) {
+    if (ship.state !== 'inbound') continue;
+    if (ship.seen) {
+      const [x, z] = place(ship.seen.bearing, ship.seen.distance * scale), old = time - ship.seen.at;
+      c.fillStyle = ship.distance < 150 ? '#ff7a5c' : '#dff3ff';
+      c.globalAlpha = clamp(1.1 - old * 0.04, 0.35, 1);
+      c.beginPath(); c.arc(x, z, 4, 0, TAU); c.fill();
+      c.globalAlpha = 1;
+    } else if (ship.heard > 0 || ship.distance < 230) {
+      // A horn in the dark: you know the direction, not the distance.
+      const a = ship.bearing - Math.PI / 2;
+      c.strokeStyle = `rgba(255,196,92,${0.4 + 0.6 * Math.abs(Math.sin(time * 4))})`;
+      c.lineWidth = 4;
+      c.beginPath(); c.arc(0, 0, 86, a - 0.16, a + 0.16); c.stroke();
+      c.lineWidth = 1;
     }
   }
-
-  // Remove faded ships
-  const survivors = ships.filter(s => s.opacity > 0.01 && (!s.wrecked || s.opacity > 0));
-  for (const s of ships) if (!survivors.includes(s)) removed.push(s);
-  ships = survivors;
-  if (ships.some(s => s.wrecked)) {
-    ships = ships.map(s => s.wrecked ? {...s, opacity: Math.max(0, s.opacity - 0.015)} : s);
-  }
-
-  // Spawn
-  spawnTimer++;
-  if (spawnTimer >= spawnInterval) {
-    spawnTimer = 0;
-    spawnShip();
-    // Wave progression — one wave per 5 ships saved, advanced once per threshold crossing
-    const targetWave = Math.floor(saved / 5) + 1;
-    if (targetWave > wave) {
-      spawnInterval = Math.max(60, spawnInterval - 12 * (targetWave - wave));
-      wave = targetWave;
-      document.getElementById('hud-wave').textContent = wave;
-    }
-  }
-
-  // Signal flash decay
-  if (signalFlashTimer > 0) signalFlashTimer--;
-  else signalFlashColor = null;
 }
 
-function updateHUD() {
-  document.getElementById('hud-score').textContent = score;
-  document.getElementById('hud-saved').textContent = saved;
-  document.getElementById('hud-wrecks').textContent = wrecks + '/' + maxWrecks;
+function drawPips() {
+  const spot = target && target.lit > 0.3 && view.project([...place(target.bearing, target.distance), 0].slice(0, 1).concat(MAST[target.type] + 10, place(target.bearing, target.distance)[1]));
+  $('pips').hidden = !spot;
+  if (!spot) return;
+  $('pips').style.transform = `translate(${spot[0]}px, ${spot[1]}px) translate(-50%, -100%)`;
+  const text = target.spec.code.slice(0, target.done).join();
+  if ($('pips').dataset.now !== `${text}|`) { $('pips').dataset.now = `${text}|`; $('pips').replaceChildren(...target.spec.code.slice(0, target.done).map(light => el('i', light)), el('i')); }
 }
 
-// ── Game loop ─────────────────────────────────────────────
-let rafId = null;
-function loop() {
-  if (!running) return;
-  update();
-  render();
-  rafId = requestAnimationFrame(loop);
-}
+// ------------------------------------------------------------------- input
 
-function startGame() {
-  document.getElementById('start-screen').style.display = 'none';
-  document.getElementById('game-over').style.display = 'none';
-  ships = []; signalQueue = []; score = 0; saved = 0; wrecks = 0; wave = 1;
-  spawnTimer = 0; spawnInterval = 180; time = 0; beam.angle = 0;
-  running = true; gameOver = false;
-  audio.unlock();
-  updateHUD();
-  document.getElementById('hud-wave').textContent = '1';
-  // Initial ship
-  setTimeout(spawnShip, 500);
-  if (rafId) cancelAnimationFrame(rafId);
-  loop();
-  // The guide used to fade after six seconds whether or not you had understood
-  // it. Keep it until the first ship is signalled correctly — then it has done
-  // its job and can get out of the way.
-  document.getElementById('guide').style.opacity = '';
-}
-
-function endGame() {
-  running = false;
-  gameOver = true;
-  document.getElementById('game-over').style.display = 'flex';
-  document.getElementById('go-score').textContent = `Score: ${score}`;
-  document.getElementById('go-saved').textContent = `Ships saved: ${saved}`;
-  document.getElementById('go-wrecks').textContent = `Ships wrecked: ${wrecks}`;
-}
-
-// ── Input ─────────────────────────────────────────────────
-document.addEventListener('keydown', (e) => {
-  if (!running) return;
-  if (e.key === 'g' || e.key === 'G') flashSignal('green');
-  else if (e.key === 'r' || e.key === 'R') flashSignal('red');
-  else if (e.key === 'w' || e.key === 'W') flashSignal('white');
-  else if (e.key === 'ArrowLeft') beam.speed = Math.max(0.004, beam.speed - 0.002);
-  else if (e.key === 'ArrowRight') beam.speed = Math.min(0.03, beam.speed + 0.002);
+const keys = new Set(), SIGNALS = { KeyG: 'green', KeyR: 'red', KeyW: 'white', Digit1: 'green', Digit2: 'red', Digit3: 'white' };
+const steering = () => { steer = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0); };
+addEventListener('keydown', event => {
+  if (event.metaKey || event.ctrlKey || mode === 'title' || mode === 'over') return;
+  if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+  keys.add(event.code);
+  steering();
+  if (event.repeat) return;
+  if (SIGNALS[event.code]) signal(SIGNALS[event.code]);
+  if (event.code === 'Space') blowHorn();
+  if (event.code === 'KeyP' || event.code === 'Escape') pause();
 });
+addEventListener('keyup', event => { keys.delete(event.code); steering(); });
+addEventListener('blur', () => { keys.clear(); steering(); if (mode === 'watch') pause(true); });
 
+$('c').addEventListener('pointerdown', event => { $('c').setPointerCapture(event.pointerId); drag = { x: event.clientX, want: 0 }; });
+$('c').addEventListener('pointermove', event => { if (!drag || mode !== 'watch') return; drag.want -= (event.clientX - drag.x) * view.fov / innerHeight * 1.5; drag.x = event.clientX; });
+for (const type of ['pointerup', 'pointercancel']) $('c').addEventListener(type, () => { drag = null; });
+for (const button of document.querySelectorAll('[data-light]')) button.addEventListener('pointerdown', () => signal(button.dataset.light));
+for (const button of document.querySelectorAll('[data-light]')) button.addEventListener('click', event => { if (!event.detail) signal(button.dataset.light); });
+$('horn').onclick = event => { blowHorn(); event.currentTarget.blur(); };
+$('begin').onclick = $('again').onclick = begin;
+$('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on'; };
+$('mute').textContent = sound.muted ? 'Sound off' : 'Sound on';
 
+let paused = false;
+function pause(value = !paused) { paused = value; $('paused').hidden = !paused; if (paused) $('resume').focus(); }
+$('resume').onclick = () => pause(false);
 
-// ── Scene sync ────────────────────────────────────────────
-function syncScene() {
-  beamPivot.rotation.y = -beam.angle;
-  // Keep the spot on the same bearing as the shaft, aimed at the sea where the
-  // cone meets it, and tinted by whatever signal is being flashed.
-  const ba = beam.angle - Math.PI / 2;
-  beamTarget.position.set(Math.cos(ba) * SPAWN * 0.92, 0, Math.sin(ba) * SPAWN * 0.92);
-  beamMat.uniforms.uTime.value = time * 0.016;
-  const flash = signalFlashColor;
-  const beamHex = flash === 'green' ? 0x22c55e : flash === 'red' ? 0xef4444 : flash === 'white' ? 0xffffff : 0xfff0c0;
-  beamMat.uniforms.uColor.value.set(beamHex);
-  beamLight.color.set(beamHex);
-  beamLight.intensity = 900000 * (0.85 + 0.15 * Math.sin(time * 0.08));
-  wu.uTime.value = time * 0.016;
-  const pulse = 0.86 + 0.14 * Math.sin(time * 0.08);
-  lamplight.intensity = 2600 * pulse;
-
-  for (const ship of ships) {
-    if (!ship.mesh) {
-      ship.mesh = makeShipMesh(ship.typeKey);
-      scene.add(ship.mesh);
-    }
-    const a = ship.angle - Math.PI / 2;
-    ship.mesh.position.set(Math.cos(a) * ship.distance, 0, Math.sin(a) * ship.distance);
-    ship.mesh.rotation.y = -a + Math.PI / 2;          // bow towards the light
-    ship.mesh.position.y = Math.sin(time * 0.04 + ship.angle * 3) * 0.5;   // ride the swell
-    const seen = ship.seen && !ship.signaled && !ship.wrecked ? 0.38 : 0;
-    const vis = Math.max(ship.lit, seen) * ship.opacity;
-    const hull = ship.mesh.userData.hull;
-    hull.material.emissive = hull.material.emissive || new THREE.Color();
-    const base = ship.wrecked ? 0x7f1d1d : ship.signaled ? 0x1f7a4d : 0xb9c3d6;
-    hull.material.color.setHex(base);
-    if (!ship.wrecked && !ship.signaled) {
-      // Warm the hull towards the lamp as the beam holds it.
-      hull.material.color.lerp(new THREE.Color(0xfff0cd), ship.lit * 0.55);
-    }
-    hull.material.emissive.setHex(ship.signaled ? 0x0d3a24 : 0x111c2c);
-    hull.material.emissiveIntensity = 0.12 + ship.lit * 0.18;
-    hull.material.opacity = Math.max(0.55, vis);
-    hull.material.transparent = true;
-    for (const l of ship.mesh.userData.lamps) l.material.opacity = 0.35 + vis * 0.6;
-  }
-  for (const ship of removed) { if (ship.mesh) { scene.remove(ship.mesh); ship.mesh = null; } }
-  removed.length = 0;
+let before = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - before) / 1000 || 0);
+  before = now;
+  if (!paused) update(dt);
+  draw();
+  if (mode === 'watch' || mode === 'dawn') { drawChart(); drawPips(); $('horn').style.setProperty('--ready', horn); $('horn').disabled = horn < 1; }
 }
+$('intro').replaceChildren(...['fishing', 'passenger'].map(entry));
+requestAnimationFrame(frame);
 
-function render() {
-  syncScene();
-  renderer.render(scene, camera);
-}
-
-function resize() {
-  const w = Math.max(320, window.innerWidth), h = Math.max(320, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
-window.addEventListener('resize', resize);
-resize();
-
-// The HTML calls these directly, and a module has no global scope.
-window.startGame = startGame;
-window.flashSignal = flashSignal;
-
-// ?debug exposes the watch for posed captures and playtests, the same way the
-// island exposes ABYME. Screenshots were being taken at whatever moment the clock
-// happened to land on, which is a poor way to photograph a rotating light.
 if (new URLSearchParams(location.search).has('debug')) {
-  window.BEACON = {
-    get ships() { return ships; },
-    beam, camera, scene, renderer, wu,
-    spawnShip, render,
-    // Place a vessel exactly: bearing in turns (0..1), distance in metres.
-    place(typeKey, bearingTurns, distance, lit = 1) {
-      spawnShip();
-      const ship = ships[ships.length - 1];
-      ship.typeKey = typeKey;
-      ship.type = SHIP_TYPES[typeKey];
-      ship.angle = bearingTurns * Math.PI * 2;
-      ship.distance = distance;
-      ship.lit = lit;
-      ship.seen = lit > 0.5;
-      if (ship.mesh) { scene.remove(ship.mesh); ship.mesh = null; }
-      return ship;
-    },
-    clear() {
-      for (const s of ships) if (s.mesh) scene.remove(s.mesh);
-      ships.length = 0;
-    },
-    setBeam(turns) { beam.angle = turns * Math.PI * 2; },
-    freeze() { running = false; },
-  };
+  window.BEACON = { view, begin, signal, blowHorn, startNight, spawn, aimed, update, get ships() { return ships; }, aim(b) { bearing = b; }, get state() { return { mode, night, score, wrecks, home, quota, bearing, horn, paused }; } };
 }
-
-// Idle scene behind the title card, so the watch is already running when you arrive.
-(function idle() {
-  if (!running) { time++; render(); }
-  requestAnimationFrame(idle);
-})();

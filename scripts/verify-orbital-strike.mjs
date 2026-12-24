@@ -102,7 +102,7 @@ try {
   // pauses, and it crawls under CI's software renderer (no GPU).
   await page.evaluate(() => {
     window.__frames = 0;
-    const renderer = window.game.renderer;
+    const renderer = window.game.view;
     const original = renderer.render.bind(renderer);
     renderer.render = (...args) => { window.__frames++; return original(...args); };
   });
@@ -180,10 +180,11 @@ try {
 
   // E recovers a station log when stood at a terminal.
   const interact = await page.evaluate(() => {
+    window.game.drones.length = 0; // terminals stay sealed while drones hold the deck
     const t = window.game.terminals[0];
     window.game.player.x = t.position.x;
     window.game.player.z = t.position.z + 1.2;
-    window.game.syncPlayerPos();
+    window.game.update(0.001);
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
     const opened = window.game.gameState;
     if (opened === 'terminal') window.game.closeTerminal();

@@ -119,6 +119,8 @@ The original `tools/playthrough.mjs`, `tools/navigation.mjs` and older `review/q
 
 A displayed day now lasts six minutes at 1×. The original 90-second economy cycle is retained for production, meals, arrivals, market quotas and saved deadlines; movement, combat, construction and fieldwork keep their previous timings. The sky, calendar and day chime use the slower clock. Goods rates are shown per minute and pending deliveries or threats use countdowns at 1×. Pausing and 3× retain their existing behavior.
 
+The light follows that clock (`js/daylight.js`): the sun crosses the island, windows, door lamps and chimneys come alive after sunset, and the moon keeps the town bright enough to build in. Trees are drawn in patches so those off screen cost nothing.
+
 V4 saves remain compatible. A validated calendar epoch preserves the current day and time on the first load of an older village, preserves earlier date labels, and prevents later reloads from re-anchoring the clock.
 
 Build and Town are now available in the bottom dock on all devices. The building catalogue opens on request and closes during placement. Home camera control lives beside the camera buttons; the large title is removed from the HUD. Generated transparent painted resource icons replace the CSS resource shapes. Their source prompt is in `assets/resource-icons-prompt.txt`; model-derived building and landmark thumbnails remain actual views of the 3D assets.

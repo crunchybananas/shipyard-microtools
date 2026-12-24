@@ -4,79 +4,68 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kraken Attack</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="Circle a kraken, sever its arms and shoot the eye when it screams. Vanilla canvas, no dependencies." />
     <link rel="stylesheet" href="../shared/microtools.css" />
+    <link rel="stylesheet" href="../shared/arcade.css" />
+    <link rel="modulepreload" href="../shared/arcade.js" />
+    <link rel="modulepreload" href="../shared/boats.js" />
   </head>
-  <body data-demo="kraken-attack">
-    <div class="container">
+  <body data-demo="kraken-attack" data-arcade data-state="menu">
+    <main class="cabinet">
       <header>
-        <a href="../" class="back">← All Tools</a>
         <h1>Kraken Attack</h1>
-        <p class="subtitle">Circle the beast. Dodge tentacles. Aim for the eyes!</p>
+        <div>
+          <button id="mute" type="button" aria-pressed="true">Sound on</button>
+          <button id="pause" type="button">Pause</button>
+        </div>
       </header>
-
-      <main>
-        <div class="game-container">
-          <canvas id="gameCanvas" width="600" height="500" role="img" aria-label="A naval battle arena surrounding the Kraken">Your browser needs canvas support to play Kraken Attack.</canvas>
-          
-          <div id="startScreen" class="overlay">
-            <h2>The water is moving.</h2>
-            <p>Circle the beast and fire only when its eyes open.</p>
-            <div class="controls-info">
-              <p><strong>← →</strong> or <strong>A D</strong> — Circle around</p>
-              <p><strong>Space</strong> — Fire cannons</p>
-              <p><strong>Aim for the eyes</strong> when they glow!</p>
-            </div>
-            <button id="startBtn" class="play-btn">Begin the battle</button>
-          </div>
-
-          <div id="victoryScreen" class="overlay hidden">
-            <h2>🏆 Victory!</h2>
-            <p>You defeated the Kraken!</p>
-            <p>Final Score: <span id="victoryScore">0</span></p>
-            <button id="playAgainBtn" class="play-btn">Fight again</button>
-          </div>
-
-          <div id="gameOverScreen" class="overlay hidden">
-            <h2>💀 Defeated!</h2>
-            <p>The Kraken drags you to the depths...</p>
-            <p>Score: <span id="finalScore">0</span></p>
-            <button id="restartBtn" class="play-btn">Try again</button>
-          </div>
-
-          <div id="hud" class="hud hidden">
-            <div class="hud-item">
-              <span class="hud-label">Score</span>
-              <span id="score" class="hud-value">0</span>
-            </div>
-            <div class="hud-item">
-              <span class="hud-label">Kraken</span>
-              <div id="bossBar" class="boss-bar">
-                <div id="bossFill" class="boss-fill"></div>
-              </div>
-            </div>
-            <div class="hud-item">
-              <span class="hud-label">Ship</span>
-              <div id="healthBar" class="health-bar">
-                <div id="healthFill" class="health-fill"></div>
-              </div>
-            </div>
-          </div>
+      <div class="hud">
+          <span>Score <b data-hud="score">0</b></span>
+          <span>Depth <b data-hud="depth">1</b></span>
+          <span>Arms <b data-hud="arms">8</b></span>
+          <span>Kraken <i class="bar" role="meter" aria-label="Kraken health" aria-valuemin="0" aria-valuemax="100" data-hud="beast" style="--bar:#ff8ad8"></i></span>
+          <span>Hull <i class="bar" role="meter" aria-label="Hull" aria-valuemin="0" aria-valuemax="100" data-hud="hull"></i></span>
+      </div>
+      <div class="stage">
+        <p id="callout" role="status" aria-live="polite"></p>
+        <canvas id="stage" tabindex="0" role="img" aria-label="A ship circling a kraken in a whirlpool"></canvas>
+        <section id="menu" class="panel" aria-label="Start">
+          <h2>The water is moving.</h2>
+          <p>Its hide turns every shot. Cut off an arm and it screams, and for a few seconds the eye is open.</p>
+          <dl>
+            <dt>← →</dt><dd>Circle the beast</dd>
+            <dt>↑ ↓</dt><dd>Close in for harder hits, or pull away</dd>
+            <dt>Space</dt><dd>Hold to fire</dd>
+            <dt>Shift</dt><dd>Dash through a strike</dd>
+            <dt>P · M</dt><dd>Pause · sound</dd>
+          </dl>
+          <button type="button" data-start>Begin the battle</button>
+          <p id="best"></p>
+        </section>
+        <section id="paused" class="panel" aria-label="Paused" hidden>
+          <h2>Hold fast.</h2>
+          <p>Paused. Press P to carry on.</p>
+          <button id="resume" type="button">Resume</button>
+        </section>
+        <section id="over" class="panel" aria-label="Game over" hidden>
+          <h2 id="overTitle"></h2>
+          <p id="overText"></p>
+          <p id="overScore"></p>
+          <button type="button" data-start>Fight again</button>
+        </section>
+      </div>
+      <div class="pad" role="group" aria-label="Touch controls">
+        <div>
+          <button type="button" data-key="ArrowUp" aria-label="Up">↑</button>
+          <button type="button" data-key="ArrowLeft" aria-label="Left">←</button>
+          <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
+          <button type="button" data-key="ArrowRight" aria-label="Right">→</button>
         </div>
-        <div class="touch-controls touch-controls--kraken" aria-label="Touch game controls">
-          <div class="touch-controls__dpad">
-            <button type="button" data-key="ArrowLeft" aria-label="Circle left">←</button>
-            <button type="button" data-key="ArrowRight" aria-label="Circle right">→</button>
-          </div>
-          <button type="button" class="touch-fire" data-key="Space" aria-label="Fire cannons">Fire</button>
-        </div>
-      </main>
-
-      <footer>
-        <p>Part of <a href="https://github.com/crunchybananas/shipyard-microtools">Microtools</a></p>
-      </footer>
-    </div>
-    <script src="app.js"></script>
+        <button type="button" data-key="ShiftLeft">Dash</button>
+        <button type="button" class="fire" data-key="Space">Fire</button>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
     <script src="../shared/microtools.js"></script>
   </body>
 </html>

@@ -71,7 +71,7 @@ export default async function (h) {
   const measure = `(() => {
     const r = ABYME.renderer, cvs = r.domElement;
     // render and read IN THE SAME CALL — no preserveDrawingBuffer
-    if (ABYME.bloomPass.enabled) ABYME.composer.render(); else r.render(ABYME.scene, ABYME.camera);
+    if (ABYME.bloomPass.enabled) ABYME.bloomPass.render(); else r.render(ABYME.scene, ABYME.camera);
     const W = 320, H = Math.max(1, Math.round(W * cvs.height / cvs.width));
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d', { willReadFrequently: true });

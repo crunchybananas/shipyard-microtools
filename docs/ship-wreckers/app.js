@@ -1,757 +1,450 @@
-// Ship Wreckers - Asteroids-style boat game
-// Dodge rocks, blast pirates, collect cargo!
+// Ship Wreckers: run cargo up a hostile coast. Every crate slows the ship and
+// raises what the next harbor pays, so the hold is a wager.
+import { TAU, calm, clamp, createArcade, lerp, near, pick, rand, sweep } from '../shared/arcade.js';
+import { drawShip, drawWake, leaveWake } from '../shared/boats.js';
 
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+const HOLD = 8;
+const LEG = 32; // seconds of open water between harbors
+const BERTHS = [
+  { name: 'Guns', note: '+1 cannon', color: '#ff9a5c', apply() { ship.guns = Math.min(5, ship.guns + 1); } },
+  { name: 'Shipwright', note: 'hull +45', color: '#6fe3a1', apply() { ship.hull = Math.min(100, ship.hull + 45); } },
+  { name: 'Rigging', note: 'faster sails', color: '#8fd6ff', apply() { ship.sails = Math.min(5, ship.sails + 1); } },
+];
+// Dawn, noon, dusk and night; the voyage moves through them leg by leg.
+const LIGHT = [['#0f5567', '#0a3c50'], ['#157083', '#0d4c62'], ['#4b4668', '#263653'], ['#122a4b', '#0a1a33']];
 
-const startScreen = document.getElementById('startScreen');
-const gameOverScreen = document.getElementById('gameOverScreen');
-const hud = document.getElementById('hud');
-const startBtn = document.getElementById('startBtn');
-const restartBtn = document.getElementById('restartBtn');
+let ship, shots, shells, foes, crates, wake, port, boss, beaten;
+let leg, clock, score, spawnIn, scroll;
 
-const scoreEl = document.getElementById('score');
-const cargoEl = document.getElementById('cargo');
-const healthFill = document.getElementById('healthFill');
-const finalScoreEl = document.getElementById('finalScore');
-const finalCargoEl = document.getElementById('finalCargo');
+const game = createArcade({ slug: 'ship-wreckers', start, update, draw, idle });
+const { width: W, height: H, sound, fx, keys } = game;
 
-// Game state
-let gameRunning = false;
-let score = 0;
-let cargoCollected = 0;
-let player, bullets, rocks, pirates, crates, particles, cannonballs;
-let keys = {};
-let lastTime = 0;
-let spawnTimer = 0;
-let difficulty = 1;
+function start() {
+  ship = { x: W / 2, y: H * 0.78, vx: 0, vy: 0, r: 17, hull: 100, hold: 0, guns: 2, sails: 1, reload: 0, safe: 1.5 };
+  shots = [];
+  shells = [];
+  foes = [];
+  crates = [];
+  wake = [];
+  leg = 1;
+  score = 0;
+  scroll = 0;
+  setSail();
+}
 
-// Sound effects — synthesized live with WebAudio, no files (same pattern as docs/fathom)
-const audio = (() => {
-  let ctx = null, master = null;
+function setSail() {
+  clock = LEG;
+  spawnIn = 1;
+  port = boss = null;
+  beaten = false;
+}
 
-  const ready = () => {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
-      ctx = new AC();
-      master = ctx.createGain();
-      master.gain.value = 0.5;
-      master.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') ctx.resume();
-    return true;
-  };
+const danger = () => 1 + (leg - 1) * 0.22;
+const flow = () => 62 + Math.min(leg, 8) * 5; // how fast the sea slides past
 
-  // Filtered decaying noise burst — the "powder" part of every impact
-  const burst = (dur, freq, q, amp) => {
-    const t = ctx.currentTime;
-    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(amp, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(master);
-    src.start();
-  };
+function idle(dt) { scroll += 60 * dt; }
 
-  // Pitch-dropping sine thump — the "body" of booms and splashes
-  const boom = (f0, f1, dur, amp) => {
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(amp, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
-    o.start();
-    o.stop(t + dur + 0.05);
-  };
-
-  return {
-    unlock() { ready(); },
-    cannon() {
-      // Player cannon: sharp crack
-      if (!ready()) return;
-      burst(0.12, 1800, 0.8, 0.16);
-      boom(160, 70, 0.18, 0.14);
-    },
-    enemyCannon() {
-      // Pirate cannon: deeper, more distant
-      if (!ready()) return;
-      burst(0.2, 700, 0.9, 0.13);
-      boom(110, 45, 0.3, 0.16);
-    },
-    hit() {
-      // Shot or collision connects
-      if (!ready()) return;
-      burst(0.15, 2600, 1.2, 0.15);
-      boom(220, 90, 0.12, 0.1);
-    },
-    sink() {
-      // A ship goes down: falling groan + splash
-      if (!ready()) return;
-      boom(180, 35, 0.7, 0.22);
-      burst(0.5, 500, 0.6, 0.15);
-    },
-  };
-})();
-
-// Player ship
-class Ship {
-  constructor() {
-    this.x = canvas.width / 2;
-    this.y = canvas.height - 80;
-    this.width = 40;
-    this.height = 50;
-    this.speed = 250;
-    this.health = 100;
-    this.maxHealth = 100;
-    this.fireRate = 0.25;
-    this.lastFire = 0;
-    this.invincible = 0;
-    this.vx = 0;
-    this.vy = 0;
-  }
-
-  update(dt) {
-    // Movement (velocity tracked so pirates can lead their shots)
-    this.vx = 0;
-    this.vy = 0;
-    if (keys['ArrowLeft'] || keys['KeyA']) this.vx -= this.speed;
-    if (keys['ArrowRight'] || keys['KeyD']) this.vx += this.speed;
-    if (keys['ArrowUp'] || keys['KeyW']) this.vy -= this.speed;
-    if (keys['ArrowDown'] || keys['KeyS']) this.vy += this.speed;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-
-    // Bounds
-    this.x = Math.max(this.width / 2, Math.min(canvas.width - this.width / 2, this.x));
-    this.y = Math.max(this.height / 2, Math.min(canvas.height - this.height / 2, this.y));
-
-    // Fire
-    this.lastFire -= dt;
-    if (keys['Space'] && this.lastFire <= 0) {
-      bullets.push(new Bullet(this.x, this.y - this.height / 2));
-      this.lastFire = this.fireRate;
-      audio.cannon();
-    }
-
-    // Invincibility timer
-    if (this.invincible > 0) this.invincible -= dt;
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    // Flash when invincible
-    if (this.invincible > 0 && Math.floor(this.invincible * 10) % 2 === 0) {
-      ctx.globalAlpha = 0.5;
-    }
-
-    // Hull
-    ctx.fillStyle = '#8b5a2b';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2);
-    ctx.lineTo(this.width / 2, this.height / 3);
-    ctx.lineTo(this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 2, this.height / 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#5d3a1a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Sail
-    ctx.fillStyle = '#f5f5f5';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2 + 5);
-    ctx.lineTo(15, 5);
-    ctx.lineTo(-15, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ccc';
-    ctx.stroke();
-
-    // Mast
-    ctx.strokeStyle = '#5d3a1a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2 + 5);
-    ctx.lineTo(0, this.height / 3);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  takeDamage(amount) {
-    if (this.invincible > 0) return;
-    this.health -= amount;
-    this.invincible = 1;
-    healthFill.style.width = `${Math.max(0, this.health)}%`;
-    audio.hit();
-
-    // Screen shake effect via particles
-    for (let i = 0; i < 5; i++) {
-      particles.push(new Particle(this.x, this.y, '#ff6b6b'));
-    }
+function update(dt) {
+  scroll += flow() * dt;
+  moveShip(dt);
+  if (port) movePort(dt);
+  else sail(dt);
+  for (const foe of foes) KINDS[foe.kind].move(foe, dt);
+  moveFire(dt);
+  moveCrates(dt);
+  collide();
+  sweep(foes);
+  sweep(shots);
+  sweep(shells);
+  sweep(crates);
+  game.hud({ score: Math.floor(score).toLocaleString(), leg, hold: `${ship.hold}/${HOLD}`, pays: payout().toLocaleString(), hull: Math.max(0, ship.hull) });
+  if (ship.hull <= 0) {
+    sound.tone(180, 28, 1.3, 0.3);
+    sound.noise(400, 1, 0.25);
+    game.end('Wrecked.', `Leg ${leg}, with ${ship.hold} crate${ship.hold === 1 ? '' : 's'} still in the hold. A full hold pays most and steers worst.`, Math.floor(score));
   }
 }
 
-// Bullet
-class Bullet {
-  constructor(x, y) {
-    this.x = x;
-    this.y = y;
-    this.radius = 4;
-    this.speed = 500;
-    this.dead = false;
-  }
+const payout = () => ship.hold ** 2 * 40 * leg;
 
-  update(dt) {
-    this.y -= this.speed * dt;
-    if (this.y < -10) this.dead = true;
+function moveShip(dt) {
+  const { x, y } = game.axis();
+  const top = (265 + ship.sails * 30) * (1 - ship.hold * 0.055);
+  const grip = 1 - Math.exp(-dt * (4.2 + ship.sails * 0.7));
+  const n = Math.hypot(x, y) || 1;
+  ship.vx = lerp(ship.vx, (x / n) * top, grip);
+  ship.vy = lerp(ship.vy, (y / n) * top, grip);
+  ship.x = clamp(ship.x + ship.vx * dt, 24, W - 24);
+  ship.y = clamp(ship.y + ship.vy * dt, 60, H - 40);
+  ship.safe = Math.max(0, ship.safe - dt);
+  ship.reload = Math.max(0, ship.reload - dt);
+  for (const p of wake) p.y += flow() * 1.6 * dt;
+  leaveWake(wake, ship.x, ship.y + 28);
+  if (!keys.Space || ship.reload > 0) return;
+  ship.reload = 0.21;
+  for (let i = 0; i < ship.guns; i++) {
+    const side = i - (ship.guns - 1) / 2;
+    shots.push({ x: ship.x + side * 11, y: ship.y - 30, vx: side * 46 + ship.vx * 0.12, vy: -610, r: 5 });
   }
-
-  draw() {
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Trail
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.3)';
-    ctx.beginPath();
-    ctx.arc(this.x, this.y + 8, this.radius * 0.7, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  sound.noise(1700, 0.08, 0.09);
+  sound.tone(165, 70, 0.12, 0.09);
 }
 
-// Pirate cannonball — aimed at the player, with spread so it stays dodgeable
-class CannonBall {
-  constructor(x, y, angle, speed) {
-    this.x = x;
-    this.y = y;
-    this.vx = Math.cos(angle) * speed;
-    this.vy = Math.sin(angle) * speed;
-    this.radius = 5;
-    this.dead = false;
-  }
-
-  update(dt) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    if (this.x < -20 || this.x > canvas.width + 20 || this.y < -20 || this.y > canvas.height + 20) {
-      this.dead = true;
+/** Open water: spend the leg spawning trouble, then raise the harbor. */
+function sail(dt) {
+  if (!boss) clock -= dt;
+  if (clock <= 0 && !boss) {
+    if (leg % 3 === 0 && !boss && !beaten) {
+      boss = spawn('galleon', W / 2, -90);
+      game.say('A galleon bars the harbor.');
+      sound.tone(90, 60, 1, 0.25, 'sawtooth');
+      return;
     }
-  }
-
-  draw() {
-    // Smoke trail
-    ctx.fillStyle = 'rgba(160, 174, 192, 0.25)';
-    ctx.beginPath();
-    ctx.arc(this.x - this.vx * 0.03, this.y - this.vy * 0.03, this.radius * 0.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Ball
-    ctx.fillStyle = '#1a202c';
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#4a5568';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-}
-
-// Rock obstacle
-class Rock {
-  constructor() {
-    this.x = Math.random() * (canvas.width - 60) + 30;
-    this.y = -40;
-    this.radius = 20 + Math.random() * 25;
-    this.speed = 80 + Math.random() * 60 * difficulty;
-    this.rotation = Math.random() * Math.PI * 2;
-    this.rotSpeed = (Math.random() - 0.5) * 2;
-    this.vertices = this.generateVertices();
-    this.dead = false;
-  }
-
-  generateVertices() {
-    const verts = [];
-    const count = 7 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      const dist = this.radius * (0.7 + Math.random() * 0.3);
-      verts.push({ x: Math.cos(angle) * dist, y: Math.sin(angle) * dist });
-    }
-    return verts;
-  }
-
-  update(dt) {
-    this.y += this.speed * dt;
-    this.rotation += this.rotSpeed * dt;
-    if (this.y > canvas.height + 50) this.dead = true;
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.rotation);
-
-    ctx.fillStyle = '#4a5568';
-    ctx.strokeStyle = '#2d3748';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(this.vertices[0].x, this.vertices[0].y);
-    for (let v of this.vertices) {
-      ctx.lineTo(v.x, v.y);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.restore();
-  }
-}
-
-// Pirate ship
-class Pirate {
-  constructor() {
-    this.x = Math.random() * (canvas.width - 80) + 40;
-    this.y = -50;
-    this.width = 35;
-    this.height = 45;
-    this.speed = 60 + Math.random() * 40 * difficulty;
-    this.wobble = Math.random() * Math.PI * 2;
-    this.dead = false;
-    this.health = 2;
-    this.fireTimer = 1 + Math.random() * 1.5;
-  }
-
-  update(dt) {
-    this.y += this.speed * dt;
-    this.wobble += dt * 3;
-    this.x += Math.sin(this.wobble) * 0.5;
-    if (this.y > canvas.height + 50) this.dead = true;
-
-    // Return fire once on screen (rate ramps with difficulty, capped)
-    this.fireTimer -= dt;
-    if (this.fireTimer <= 0 && this.y > 20 && this.y < canvas.height - 60) {
-      this.fireAtPlayer();
-      this.fireTimer = Math.max(1.2, 3.2 - (difficulty - 1) * 0.5) + Math.random() * 0.8;
-    }
-  }
-
-  fireAtPlayer() {
-    const speed = Math.min(300, 180 + (difficulty - 1) * 40);
-
-    // Lead the target: solve |target + vel*t - self| = speed*t for the
-    // earliest positive intercept time, falling back to a direct shot
-    const dx = player.x - this.x;
-    const dy = player.y - this.y;
-    const a = player.vx * player.vx + player.vy * player.vy - speed * speed;
-    const b = 2 * (dx * player.vx + dy * player.vy);
-    const c = dx * dx + dy * dy;
-    let t = 0;
-    if (Math.abs(a) < 1e-6) {
-      if (b < -1e-6) t = -c / b;
-    } else {
-      const disc = b * b - 4 * a * c;
-      if (disc >= 0) {
-        const root = Math.sqrt(disc);
-        const t1 = (-b - root) / (2 * a);
-        const t2 = (-b + root) / (2 * a);
-        t = t1 > 0 ? t1 : (t2 > 0 ? t2 : 0);
-      }
-    }
-    t = Math.min(t, 1.5);
-
-    // Spread keeps aimed shots fair
-    const angle = Math.atan2(dy + player.vy * t, dx + player.vx * t) + (Math.random() - 0.5) * 0.24;
-    cannonballs.push(new CannonBall(this.x, this.y + this.height / 3, angle, speed));
-    audio.enemyCannon();
-    for (let i = 0; i < 3; i++) {
-      particles.push(new Particle(this.x, this.y + this.height / 3, '#a0aec0'));
-    }
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    // Hull (dark)
-    ctx.fillStyle = '#1a1a2e';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2);
-    ctx.lineTo(this.width / 2, this.height / 3);
-    ctx.lineTo(this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 2, this.height / 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#0f0f1a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Sail (black with skull)
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2 + 5);
-    ctx.lineTo(12, 5);
-    ctx.lineTo(-12, 5);
-    ctx.closePath();
-    ctx.fill();
-
-    // Skull symbol
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(0, -5, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  takeDamage() {
-    this.health--;
-    if (this.health <= 0) {
-      this.dead = true;
-      score += 50;
-      audio.sink();
-      for (let i = 0; i < 10; i++) {
-        particles.push(new Particle(this.x, this.y, '#ff4757'));
-      }
-    }
-  }
-}
-
-// Cargo crate
-class Crate {
-  constructor() {
-    this.x = Math.random() * (canvas.width - 60) + 30;
-    this.y = -30;
-    this.size = 25;
-    this.speed = 70 + Math.random() * 30;
-    this.rotation = 0;
-    this.rotSpeed = (Math.random() - 0.5) * 1.5;
-    this.dead = false;
-  }
-
-  update(dt) {
-    this.y += this.speed * dt;
-    this.rotation += this.rotSpeed * dt;
-    if (this.y > canvas.height + 30) this.dead = true;
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.rotation);
-
-    // Box
-    ctx.fillStyle = '#c4a35a';
-    ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
-    ctx.strokeStyle = '#8b7355';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-this.size / 2, -this.size / 2, this.size, this.size);
-
-    // Straps
-    ctx.strokeStyle = '#5d4e37';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-this.size / 2, 0);
-    ctx.lineTo(this.size / 2, 0);
-    ctx.moveTo(0, -this.size / 2);
-    ctx.lineTo(0, this.size / 2);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-}
-
-// Particle effect
-class Particle {
-  constructor(x, y, color) {
-    this.x = x;
-    this.y = y;
-    this.vx = (Math.random() - 0.5) * 200;
-    this.vy = (Math.random() - 0.5) * 200;
-    this.life = 0.5 + Math.random() * 0.5;
-    this.maxLife = this.life;
-    this.radius = 3 + Math.random() * 4;
-    this.color = color;
-    this.dead = false;
-  }
-
-  update(dt) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    this.life -= dt;
-    if (this.life <= 0) this.dead = true;
-  }
-
-  draw() {
-    const alpha = this.life / this.maxLife;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = this.color;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius * alpha, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-}
-
-// Water ripple effect
-function drawWater(time) {
-  ctx.fillStyle = '#0d2847';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Animated waves
-  ctx.strokeStyle = 'rgba(59, 130, 246, 0.1)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 8; i++) {
-    ctx.beginPath();
-    for (let x = 0; x < canvas.width; x += 10) {
-      const y = 60 * i + Math.sin((x + time * 50 + i * 50) * 0.02) * 10;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-}
-
-// Collision detection
-function circleRect(cx, cy, cr, rx, ry, rw, rh) {
-  const closestX = Math.max(rx, Math.min(cx, rx + rw));
-  const closestY = Math.max(ry, Math.min(cy, ry + rh));
-  const dx = cx - closestX;
-  const dy = cy - closestY;
-  return (dx * dx + dy * dy) < (cr * cr);
-}
-
-function circleCircle(x1, y1, r1, x2, y2, r2) {
-  const dx = x1 - x2;
-  const dy = y1 - y2;
-  return (dx * dx + dy * dy) < ((r1 + r2) * (r1 + r2));
-}
-
-// Game loop
-function gameLoop(timestamp) {
-  if (!gameRunning) return;
-
-  const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
-  lastTime = timestamp;
-
-  // Update
-  player.update(dt);
-
-  bullets.forEach(b => b.update(dt));
-  bullets = bullets.filter(b => !b.dead);
-
-  rocks.forEach(r => r.update(dt));
-  rocks = rocks.filter(r => !r.dead);
-
-  pirates.forEach(p => p.update(dt));
-  pirates = pirates.filter(p => !p.dead);
-
-  crates.forEach(c => c.update(dt));
-  crates = crates.filter(c => !c.dead);
-
-  cannonballs.forEach(cb => cb.update(dt));
-  cannonballs = cannonballs.filter(cb => !cb.dead);
-
-  particles.forEach(p => p.update(dt));
-  particles = particles.filter(p => !p.dead);
-
-  // Spawn enemies
-  spawnTimer -= dt;
-  if (spawnTimer <= 0) {
-    const roll = Math.random();
-    if (roll < 0.5) {
-      rocks.push(new Rock());
-    } else if (roll < 0.8) {
-      pirates.push(new Pirate());
-    } else {
-      crates.push(new Crate());
-    }
-    spawnTimer = 1.5 / difficulty;
-    difficulty += 0.01;
-  }
-
-  // Collisions
-  // Bullets vs rocks
-  bullets.forEach(b => {
-    rocks.forEach(r => {
-      if (circleCircle(b.x, b.y, b.radius, r.x, r.y, r.radius)) {
-        b.dead = true;
-        r.dead = true;
-        score += 10;
-        audio.hit();
-        for (let i = 0; i < 6; i++) {
-          particles.push(new Particle(r.x, r.y, '#718096'));
-        }
-      }
-    });
-  });
-
-  // Bullets vs pirates
-  bullets.forEach(b => {
-    pirates.forEach(p => {
-      if (circleRect(b.x, b.y, b.radius, p.x - p.width / 2, p.y - p.height / 2, p.width, p.height)) {
-        b.dead = true;
-        audio.hit();
-        p.takeDamage();
-      }
-    });
-  });
-
-  // Player vs rocks
-  rocks.forEach(r => {
-    if (circleRect(r.x, r.y, r.radius, player.x - player.width / 2, player.y - player.height / 2, player.width, player.height)) {
-      r.dead = true;
-      player.takeDamage(25);
-      for (let i = 0; i < 8; i++) {
-        particles.push(new Particle(r.x, r.y, '#718096'));
-      }
-    }
-  });
-
-  // Player vs pirates
-  pirates.forEach(p => {
-    if (circleRect(player.x, player.y, player.width / 2, p.x - p.width / 2, p.y - p.height / 2, p.width, p.height)) {
-      p.dead = true;
-      player.takeDamage(35);
-      for (let i = 0; i < 10; i++) {
-        particles.push(new Particle(p.x, p.y, '#ff4757'));
-      }
-    }
-  });
-
-  // Cannonballs vs player
-  cannonballs.forEach(cb => {
-    if (circleRect(cb.x, cb.y, cb.radius, player.x - player.width / 2, player.y - player.height / 2, player.width, player.height)) {
-      cb.dead = true;
-      player.takeDamage(15);
-    }
-  });
-
-  // Player vs crates
-  crates.forEach(c => {
-    if (circleRect(player.x, player.y, player.width / 2, c.x - c.size / 2, c.y - c.size / 2, c.size, c.size)) {
-      c.dead = true;
-      cargoCollected++;
-      score += 25;
-      cargoEl.textContent = cargoCollected;
-      for (let i = 0; i < 8; i++) {
-        particles.push(new Particle(c.x, c.y, '#fbbf24'));
-      }
-    }
-  });
-
-  // Score over time
-  score += dt * 5;
-  scoreEl.textContent = Math.floor(score);
-
-  // Check death
-  if (player.health <= 0) {
-    endGame();
+    port = { y: -150 };
+    game.say('Harbor ahead. Pick a berth to bank your cargo.');
     return;
   }
-
-  // Draw
-  drawWater(timestamp / 1000);
-  crates.forEach(c => c.draw());
-  rocks.forEach(r => r.draw());
-  pirates.forEach(p => p.draw());
-  player.draw();
-  bullets.forEach(b => b.draw());
-  cannonballs.forEach(cb => cb.draw());
-  particles.forEach(p => p.draw());
-
-  requestAnimationFrame(gameLoop);
+  spawnIn -= dt * (boss ? 0.35 : 1);
+  if (spawnIn > 0) return;
+  spawnIn = rand(0.75, 1.15) / danger();
+  const table = ['rock', 'rock', 'rock', 'crate', 'crate', 'sloop', 'raider'];
+  if (leg > 1) table.push('mine', 'mine', 'raider');
+  if (leg > 3) table.push('sloop', 'sloop');
+  let kind = pick(table);
+  if (kind === 'sloop' && foes.filter(foe => foe.kind === 'sloop').length > leg) kind = 'rock';
+  const x = rand(50, W - 50);
+  if (kind === 'crate') crates.push({ x, y: -30, r: 15, spin: rand(TAU), turn: rand(-1, 1) });
+  else if (kind === 'mine') for (let i = -1; i < 2; i++) spawn('mine', clamp(x + i * 74, 40, W - 40), -40 - Math.abs(i) * 30);
+  else spawn(kind, x, -50);
 }
 
-function startGame() {
-  audio.unlock();
-  player = new Ship();
-  bullets = [];
-  rocks = [];
-  pirates = [];
-  crates = [];
-  particles = [];
-  cannonballs = [];
-  score = 0;
-  cargoCollected = 0;
-  difficulty = 1;
-  spawnTimer = 0;
+const KINDS = {
+  rock: {
+    hp: 2, r: 34, worth: 20, hurt: 24, color: '#8696a0',
+    make: foe => {
+      foe.r = foe.small ? 19 : rand(28, 44);
+      foe.hp = foe.small ? 1 : Math.round(foe.r / 13);
+      foe.shape = Array.from({ length: 9 }, (_, i) => [(i / 9) * TAU, foe.r * rand(0.78, 1.1)]);
+    },
+    move: (foe, dt) => { foe.y += flow() * 1.35 * dt; foe.x += (foe.drift || 0) * dt; },
+    die: foe => { if (!foe.small) for (const drift of [-55, 55]) spawn('rock', foe.x + drift * 0.3, foe.y, { small: true, drift }); },
+  },
+  mine: { hp: 1, r: 15, worth: 15, hurt: 26, color: '#ff7a5c', move: (foe, dt) => { foe.y += flow() * 1.2 * dt; foe.x += Math.sin(game.time * 2 + foe.y * 0.02) * 16 * dt; }, die: explode },
+  // Raiders turn hard towards the ship, then run out of room to correct.
+  raider: {
+    hp: 2, r: 17, worth: 60, hurt: 18, color: '#ffcf7a',
+    move: (foe, dt) => {
+      const speed = 190 + danger() * 22;
+      const pull = foe.y < ship.y - 90 ? clamp((ship.x - foe.x) * 1.6, -150, 150) : foe.vx;
+      foe.vx = lerp(foe.vx, pull, 1 - Math.exp(-dt * 3));
+      foe.vy = speed;
+      foe.x += foe.vx * dt;
+      foe.y += speed * dt;
+    },
+  },
+  sloop: {
+    hp: 5, r: 23, worth: 120, hurt: 30, color: '#d9a3ff',
+    make: foe => { foe.reload = rand(0.8, 1.6); foe.line = rand(110, 260); },
+    move: (foe, dt) => {
+      foe.vy = foe.y < foe.line ? 105 : 26;
+      foe.vx = Math.sin(game.time * 0.9 + foe.seed) * 62;
+      foe.x = clamp(foe.x + foe.vx * dt, 30, W - 30);
+      foe.y += foe.vy * dt;
+      foe.reload -= dt;
+      if (foe.reload < 0 && foe.y > 30 && foe.y < ship.y - 60) { foe.reload = 2.3 / danger(); aim(foe, 210 + 18 * danger()); }
+    },
+  },
+  galleon: {
+    hp: 60, r: 62, worth: 1500, hurt: 40, color: '#ff7690',
+    make: foe => { foe.hp = foe.max = 45 + leg * 9; foe.reload = 1.5; foe.volley = 0; },
+    move: (foe, dt) => {
+      foe.y = lerp(foe.y, 135, 1 - Math.exp(-dt * 1.2));
+      foe.x = W / 2 + Math.sin(game.time * 0.55) * (W / 2 - 130);
+      foe.reload -= dt;
+      if (foe.reload > 0) return;
+      foe.reload = 1.7;
+      if (foe.volley++ % 3 === 2) spawn('raider', foe.x, foe.y + 40);
+      else {
+        const gap = Math.floor(rand(1, 7)); // a broadside always leaves one way through
+        for (let i = 0; i < 9; i++) if (i !== gap && i !== gap + 1) shell(foe.x + (i - 4) * 16, foe.y + 34, Math.PI / 2 + (4 - i) * 0.15, 195);
+        sound.noise(520, 0.4, 0.24);
+      }
+    },
+    die: () => { boss = null; beaten = true; fx.shake(14); game.say('The way is open.'); for (let i = 0; i < 4; i++) crates.push({ x: clamp(W / 2 + rand(-160, 160), 40, W - 40), y: 60, r: 15, spin: rand(TAU), turn: 1 }); },
+  },
+};
 
-  scoreEl.textContent = '0';
-  cargoEl.textContent = '0';
-  healthFill.style.width = '100%';
-
-  startScreen.classList.add('hidden');
-  gameOverScreen.classList.add('hidden');
-  hud.classList.remove('hidden');
-
-  gameRunning = true;
-  lastTime = performance.now();
-  requestAnimationFrame(gameLoop);
+function spawn(kind, x, y, extra) {
+  const foe = { kind, x, y, vx: 0, vy: 0, hp: KINDS[kind].hp, r: KINDS[kind].r, seed: rand(TAU), flash: 0, ...extra };
+  KINDS[kind].make?.(foe);
+  foes.push(foe);
+  return foe;
 }
 
-function endGame() {
-  gameRunning = false;
-  audio.sink();
-  finalScoreEl.textContent = Math.floor(score);
-  finalCargoEl.textContent = cargoCollected;
-  hud.classList.add('hidden');
-  gameOverScreen.classList.remove('hidden');
+const shell = (x, y, angle, speed) => shells.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: 6 });
+
+/** Fire at where the ship will be, a little loosely. */
+function aim(foe, speed) {
+  const eta = Math.min(Math.hypot(ship.x - foe.x, ship.y - foe.y) / speed, 1.2);
+  shell(foe.x, foe.y + 16, Math.atan2(ship.y + ship.vy * eta * 0.7 - foe.y, ship.x + ship.vx * eta * 0.7 - foe.x) + rand(-0.09, 0.09), speed);
+  fx.burst(foe.x, foe.y + 18, '#d8e2e6', 4, 60, 5);
+  sound.noise(650, 0.2, 0.1);
 }
 
-// Input
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-    e.preventDefault();
+function explode(foe) {
+  fx.ring(foe.x, foe.y, '#ffb36b', 92);
+  fx.shake(5);
+  sound.noise(380, 0.4, 0.24);
+  for (const other of foes) if (other !== foe && !other.dead && near(foe, other, 92 + other.r)) wound(other, 3);
+  if (near(foe, ship, 80)) damage(18);
+}
+
+function wound(foe, amount) {
+  foe.hp -= amount;
+  foe.flash = 0.08;
+  if (foe.hp > 0) { sound.tone(320, 180, 0.05, 0.05, 'square'); return; }
+  foe.dead = true;
+  const { worth, color, die } = KINDS[foe.kind];
+  const gain = worth * (1 + ship.hold);
+  score += gain;
+  fx.text(foe.x, foe.y, `+${gain}`, '#fff', foe.kind === 'galleon' ? 30 : 15);
+  fx.burst(foe.x, foe.y, color, foe.kind === 'galleon' ? 70 : 12, 180, foe.r / 5);
+  sound.tone(170, 45, 0.3, 0.12);
+  sound.noise(700, 0.22, 0.12);
+  die?.(foe);
+}
+
+function damage(amount) {
+  if (ship.safe > 0) return;
+  ship.hull -= amount;
+  ship.safe = 1.1;
+  fx.shake(9);
+  fx.burst(ship.x, ship.y, '#ff9d7a', 12, 190);
+  sound.noise(420, 0.35, 0.28);
+  if (!ship.hold) return;
+  ship.hold--;
+  crates.push({ x: ship.x, y: ship.y - 50, r: 15, spin: 0, turn: 3, loose: 0.7 });
+  fx.text(ship.x, ship.y - 40, 'Crate overboard!', '#ffcf7a');
+}
+
+function moveFire(dt) {
+  for (const list of [shots, shells]) for (const ball of list) {
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    if (ball.y < -20 || ball.y > H + 20 || ball.x < -20 || ball.x > W + 20) ball.dead = true;
   }
-});
+  for (const foe of foes) {
+    foe.flash -= dt;
+    if (foe.y > H + 70) foe.dead = true;
+  }
+}
 
-window.addEventListener('keyup', e => {
-  keys[e.code] = false;
-});
+function moveCrates(dt) {
+  for (const crate of crates) {
+    crate.loose = Math.max(0, (crate.loose || 0) - dt);
+    crate.y += flow() * (crate.loose ? -1.4 : 1.15) * dt;
+    crate.spin += crate.turn * dt;
+    if (crate.y > H + 30) crate.dead = true;
+    else if (!crate.loose && near(crate, ship, 40)) {
+      crate.dead = true;
+      if (ship.hold < HOLD) ship.hold++;
+      score += 25;
+      fx.text(crate.x, crate.y - 16, ship.hold === HOLD ? 'Hold full' : `${ship.hold} aboard`, '#ffe08a', 16);
+      sound.tone(440 + ship.hold * 55, 660 + ship.hold * 80, 0.14, 0.12, 'triangle');
+    }
+  }
+}
 
-document.querySelectorAll('.touch-controls [data-key]').forEach(button => {
-  const code = button.dataset.key;
-  const press = event => {
-    event.preventDefault();
-    keys[code] = true;
-    button.classList.add('is-pressed');
-  };
-  const release = event => {
-    event.preventDefault();
-    keys[code] = false;
-    button.classList.remove('is-pressed');
-  };
-  button.addEventListener('pointerdown', press);
-  button.addEventListener('pointerup', release);
-  button.addEventListener('pointercancel', release);
-  button.addEventListener('pointerleave', release);
-});
-window.addEventListener('blur', () => Object.keys(keys).forEach(code => { keys[code] = false; }));
+function collide() {
+  for (const foe of foes) {
+    if (foe.dead) continue;
+    for (const shot of shots) if (!shot.dead && near(shot, foe, foe.r + shot.r)) { shot.dead = true; fx.burst(shot.x, shot.y, '#ffe08a', 3, 80, 3, 0.3); wound(foe, 1); if (foe.dead) break; }
+    if (!foe.dead && near(foe, ship, foe.r + ship.r)) { damage(KINDS[foe.kind].hurt); if (foe.kind !== 'galleon') wound(foe, 9); }
+  }
+  for (const ball of shells) if (near(ball, ship, ball.r + ship.r)) { ball.dead = true; damage(14); }
+}
 
-startBtn.addEventListener('click', startGame);
-restartBtn.addEventListener('click', startGame);
+/** Three berths slide down the screen. Whichever one the ship enters is the choice. */
+function movePort(dt) {
+  port.y += flow() * 1.5 * dt;
+  if (!port.done && Math.abs(ship.y - port.y - 30) < 46) {
+    const slot = Math.floor(ship.x / (W / 3));
+    const middle = (slot + 0.5) * (W / 3);
+    if (Math.abs(ship.x - middle) < W / 6 - 34) {
+      const berth = BERTHS[slot], paid = payout();
+      port.done = true;
+      berth.apply();
+      score += paid;
+      ship.hull = Math.min(100, ship.hull + ship.hold * 3);
+      fx.text(ship.x, ship.y - 60, paid ? `Banked ${paid.toLocaleString()}` : 'Empty hold', '#fff', 26);
+      fx.text(ship.x, ship.y - 34, berth.note, berth.color, 18);
+      fx.ring(ship.x, ship.y, berth.color, 130, 0.8);
+      ship.hold = 0;
+      [523, 659, 784].forEach((f, i) => sound.tone(f, f, 0.28, 0.12, 'triangle', i * 0.09));
+    } else if (!port.bumped) { port.bumped = true; damage(12); }
+  }
+  if (port.y < H + 170) return;
+  if (!port.done) game.say('You passed the harbor with the cargo still aboard.');
+  leg++;
+  setSail();
+  if (leg % 3 === 0) game.say('Lookouts report a galleon at the end of this leg.');
+}
 
-// Initial draw
-drawWater(0);
+// ---------------------------------------------------------------- drawing
+
+// One tile of wave crests, scrolled at two speeds.
+const crests = (() => {
+  const layer = new OffscreenCanvas(W, 480), c = layer.getContext('2d');
+  c.lineCap = 'round';
+  c.strokeStyle = '#cdf3f5';
+  for (let i = 0; i < 130; i++) {
+    const x = rand(W), y = rand(16, 464), w = rand(12, 34);
+    c.globalAlpha = rand(0.05, 0.2);
+    c.lineWidth = rand(1.5, 3);
+    c.beginPath();
+    c.moveTo(x - w, y);
+    c.quadraticCurveTo(x - w / 2, y - 8, x, y);
+    c.quadraticCurveTo(x + w / 2, y - 8, x + w, y);
+    c.stroke();
+  }
+  return layer;
+})();
+
+function drawSea(ctx) {
+  const [top, bottom] = LIGHT[(leg - 1) % LIGHT.length];
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top);
+  g.addColorStop(1, bottom);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  for (const speed of calm ? [1] : [1, 1.6]) for (let y = ((scroll * speed) % 480) - 480; y < H; y += 480) ctx.drawImage(crests, speed > 1 ? -W * 0.3 : 0, y);
+}
+
+const PAINT = {
+  rock(ctx, foe) {
+    ctx.strokeStyle = '#d8f5f544';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(foe.x, foe.y + 3, foe.r * 1.18, foe.r * 1.08, 0, 0, TAU);
+    ctx.stroke();
+    // Facets facing the light at the upper left are paler.
+    for (let i = 0; i < foe.shape.length; i++) {
+      const [a, r] = foe.shape[i], [b, q] = foe.shape[(i + 1) % foe.shape.length];
+      const lit = 0.5 + 0.5 * Math.cos((a + b) / 2 + 2.3 - (i === foe.shape.length - 1 ? Math.PI : 0));
+      ctx.fillStyle = foe.flash > 0 ? '#fff' : `hsl(200 13% ${27 + lit * 30}%)`;
+      ctx.beginPath();
+      ctx.moveTo(foe.x - foe.r * 0.14, foe.y - foe.r * 0.16);
+      ctx.lineTo(foe.x + Math.cos(a) * r, foe.y + Math.sin(a) * r);
+      ctx.lineTo(foe.x + Math.cos(b) * q, foe.y + Math.sin(b) * q);
+      ctx.fill();
+    }
+  },
+  mine(ctx, foe) {
+    ctx.strokeStyle = '#1a2229';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + game.time * 0.4; ctx.moveTo(foe.x, foe.y); ctx.lineTo(foe.x + Math.cos(a) * 20, foe.y + Math.sin(a) * 20); }
+    ctx.stroke();
+    ctx.fillStyle = '#2c3840';
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y, 14, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = Math.sin(game.time * 7 + foe.seed) > 0 ? '#ff6a4d' : '#7d2c22';
+    ctx.beginPath();
+    ctx.arc(foe.x, foe.y, 5, 0, TAU);
+    ctx.fill();
+  },
+  raider: (ctx, foe) => drawShip(ctx, { x: foe.x, y: foe.y, angle: Math.atan2(foe.vy, foe.vx), len: 50, beam: 17, masts: 1, hull: foe.flash > 0 ? '#fff' : '#59411f', deck: '#8d6a35', sail: '#ffcf7a', trim: '#2a1b0c' }),
+  sloop: (ctx, foe) => drawShip(ctx, { x: foe.x, y: foe.y, angle: Math.PI / 2 - foe.vx / 260, len: 72, beam: 29, hull: foe.flash > 0 ? '#fff' : '#33203f', deck: '#5b4663', sail: '#17131f', trim: '#d9a3ff' }),
+  galleon(ctx, foe) {
+    drawShip(ctx, { x: foe.x, y: foe.y, angle: Math.PI / 2, len: 190, beam: 88, masts: 3, hull: foe.flash > 0 ? '#fff' : '#3b1626', deck: '#6b3b45', sail: '#1a1119', trim: '#ff7690' });
+    ctx.fillStyle = '#0008';
+    ctx.fillRect(foe.x - 60, foe.y - 112, 120, 7);
+    ctx.fillStyle = '#ff7690';
+    ctx.fillRect(foe.x - 60, foe.y - 112, (120 * foe.hp) / foe.max, 7);
+  },
+};
+
+function drawCrate(ctx, x, y, spin, size = 24) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(spin);
+  ctx.fillStyle = '#0004';
+  ctx.fillRect(-size / 2 + 3, -size / 2 + 4, size, size);
+  ctx.fillStyle = '#d5a558';
+  ctx.fillRect(-size / 2, -size / 2, size, size);
+  ctx.strokeStyle = '#7b5322';
+  ctx.lineWidth = size / 9;
+  ctx.strokeRect(-size / 2, -size / 2, size, size);
+  ctx.beginPath();
+  ctx.moveTo(-size / 2, -size / 2);
+  ctx.lineTo(size / 2, size / 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPort(ctx) {
+  const { y } = port;
+  ctx.textAlign = 'center';
+  BERTHS.forEach(({ name, note, color }, i) => {
+    const x = (i + 0.5) * (W / 3);
+    ctx.fillStyle = `${color}${port.done ? '18' : '30'}`;
+    ctx.fillRect(x - W / 6 + 26, y - 26, W / 3 - 52, 112);
+    ctx.fillStyle = color;
+    ctx.font = '700 24px "Avenir Next", system-ui, sans-serif';
+    ctx.fillText(name, x, y - 74);
+    ctx.fillStyle = '#fff';
+    ctx.font = '600 16px "Avenir Next", system-ui, sans-serif';
+    ctx.fillText(note, x, y - 50);
+  });
+  for (let i = 0; i < 4; i++) {
+    const x = (i * W) / 3;
+    ctx.fillStyle = '#5b3d20';
+    ctx.fillRect(x - 24, y - 40, 48, 136);
+    ctx.strokeStyle = '#3a2613';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let p = -28; p < 96; p += 13) { ctx.moveTo(x - 24, y + p); ctx.lineTo(x + 24, y + p); }
+    ctx.stroke();
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath();
+    ctx.arc(x, y + 84, 6, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function draw(ctx, time) {
+  drawSea(ctx);
+  if (port) drawPort(ctx);
+  for (const crate of crates) drawCrate(ctx, crate.x, crate.y, crate.spin);
+  for (const foe of foes) PAINT[foe.kind](ctx, foe);
+  drawWake(ctx, wake, 20);
+  if (ship.safe <= 0 || Math.floor(time * 14) % 2 || game.state === 'menu') {
+    drawShip(ctx, { x: ship.x, y: ship.y, angle: -Math.PI / 2 + clamp(ship.vx / 900, -0.4, 0.4), len: 78, beam: 32, fill: 0.6 + clamp(-ship.vy / 500, -0.3, 0.6) });
+    for (let i = 0; i < ship.hold; i++) drawCrate(ctx, ship.x + (i % 2 ? 6 : -6), ship.y - 6 + Math.floor(i / 2) * 10, 0, 10);
+  }
+  ctx.fillStyle = '#ffd36b';
+  ctx.beginPath();
+  for (const s of shots) { ctx.moveTo(s.x + 3.5, s.y); ctx.ellipse(s.x, s.y, 3.5, 8, 0, 0, TAU); }
+  ctx.fill();
+  for (const s of shells) {
+    ctx.fillStyle = '#ff6a4d';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 8, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#1c1114';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 5, 0, TAU);
+    ctx.fill();
+  }
+  fx.draw(ctx);
+  if (!port && game.state === 'playing') {
+    ctx.fillStyle = '#fff3';
+    ctx.fillRect(0, H - 5, W, 5);
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillRect(0, H - 5, W * (1 - clamp(clock / LEG)), 5);
+  }
+}
+
+// Read by the browser checks through ?debug.
+game.world = () => ({ ship, foes, crates, shells, port, leg, spawn, skip: () => { clock = 0; } });

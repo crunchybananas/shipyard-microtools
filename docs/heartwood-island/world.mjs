@@ -1,5 +1,5 @@
-import * as THREE from './vendor/three.module.js';
-import { mergeGeometries } from './vendor/addons/utils/BufferGeometryUtils.js';
+import * as THREE from '../shared/three/three.module.js';
+import { mergeGeometries } from '../shared/three/addons/utils/BufferGeometryUtils.js';
 
 // A miniature built from shared geometry and batched natural details. No external art.
 export function createWorld(scene) {
@@ -19,7 +19,10 @@ export function createWorld(scene) {
  mesh(new THREE.CylinderGeometry(12.35,12.6,.16,64),grass,0,-.065,0);
  const rim=[];for(let i=0;i<58;i++){const a=i/58*Math.PI*2,r=12.2+rand()*.4;rim.push({p:[Math.cos(a)*r,-.5-rand()*.35,Math.sin(a)*r],s:[.55+rand()*.45,.55+rand()*.6,.6+rand()*.3],r:[rand(),a,rand()],c:['#827b65','#9b9379','#737b6d'][i%3]});}batch(sphere,stone,rim,'weathered island edge');
  // Water uses restrained graphic highlights rather than expensive reflection passes.
- const waterMaterial=(deep,shallow)=>new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uDeep:{value:new THREE.Color(deep)},uShallow:{value:new THREE.Color(shallow)}},vertexShader:`varying vec3 vP; void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform float uTime;uniform vec3 uDeep,uShallow;varying vec3 vP;void main(){float a=sin(vP.x*1.7+vP.y*.9+sin(vP.y*.7)*1.4+uTime*.42);float b=sin(vP.x*.31-vP.y*.73-uTime*.18);float wave=smoothstep(.95,1.,a)*smoothstep(.1,.9,b)*.17;float sweep=sin(vP.x*.4+vP.y*.7+uTime*.12)*.09;gl_FragColor=vec4(mix(uDeep,uShallow,.35+sweep+wave),1.);}`});
+ const waterMaterial=(deep,shallow)=>new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uDeep:{value:new THREE.Color(deep)},uShallow:{value:new THREE.Color(shallow)},uLight:{value:new THREE.Color(1,1,1)},uHorizon:{value:new THREE.Color()},uSong:{value:0}},vertexShader:`varying vec3 vP;varying float vFar;void main(){vP=position;vec4 view=modelViewMatrix*vec4(position,1.);vFar=length(view.xyz);gl_Position=projectionMatrix*view;}`,fragmentShader:`uniform float uTime,uSong;uniform vec3 uDeep,uShallow,uLight,uHorizon;varying vec3 vP;varying float vFar;void main(){float a=sin(vP.x*1.7+vP.y*.9+sin(vP.y*.7)*1.4+uTime*.42);float b=sin(vP.x*.31-vP.y*.73-uTime*.18);float wave=smoothstep(.95,1.,a)*smoothstep(.1,.9,b)*.17;float sweep=sin(vP.x*.4+vP.y*.7+uTime*.12)*.09;float rings=smoothstep(.93,1.,sin(length(vP.xy)*7.-uTime*1.6))*uSong*.5;vec3 color=mix(uDeep,uShallow,clamp(.35+sweep+wave+rings,0.,1.))*uLight*(1.+rings);gl_FragColor=vec4(mix(color,uHorizon,smoothstep(34.,120.,vFar)),1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`});
  const oceanMat=waterMaterial('#487f89','#8bbcb4'),pondMat=waterMaterial('#285f61','#89c8a9');
  const ocean=mesh(new THREE.PlaneGeometry(240,240),oceanMat,0,-1.9,0);ocean.rotation.x=-Math.PI/2;ocean.castShadow=false;ocean.receiveShadow=false;
  const pond=mesh(new THREE.CircleGeometry(3.08,64),pondMat,-3,.035,-1);pond.rotation.x=-Math.PI/2;pond.castShadow=false;
@@ -112,10 +115,15 @@ export function createWorld(scene) {
  // Baked contact shadows retain grounding on the automatic mobile no-shadow preset.
  const contact=new THREE.InstancedMesh(new THREE.CircleGeometry(1,16),new THREE.MeshBasicMaterial({color:'#29442f',transparent:true,opacity:.16,depthWrite:false}),colliders.length);
  const contactTransform=new THREE.Object3D();colliders.forEach((c,i)=>{contactTransform.position.set(c.x,.027,c.z);contactTransform.rotation.set(-Math.PI/2,0,0);contactTransform.scale.set(c.radius*1.7,c.radius*1.2,1);contactTransform.updateMatrix();contact.setMatrixAt(i,contactTransform.matrix);});root.add(contact);
+ // The workshop keeps a lamp lit for whoever is out late.
+ const hearth=new THREE.PointLight('#ffb45e',0,9,1.8);hearth.position.set(5.2,1.7,-2.5);root.add(hearth);
  let victoryBlend=0;
- return {root,colliders,interactables:[],update(time,dt,completed=false){
-  oceanMat.uniforms.uTime.value=time;pondMat.uniforms.uTime.value=time;
-  victoryBlend=THREE.MathUtils.damp(victoryBlend,completed?1:0,1.2,dt);glow.emissiveIntensity=.55+victoryBlend*.65;meadowFlowers.material.emissiveIntensity=victoryBlend*.5;moteMat.size=.055+victoryBlend*.025;
+ return {root,colliders,interactables:[],update(time,dt,completed=false,sky=null,songs=completed?3:0){
+  for(const water of [oceanMat,pondMat]){water.uniforms.uTime.value=time;if(sky){water.uniforms.uLight.value.copy(sky.water);water.uniforms.uHorizon.value.copy(sky.horizon);}}
+  // The pond sings in rings of light, one voice for each melody that comes home.
+  pondMat.uniforms.uSong.value=THREE.MathUtils.damp(pondMat.uniforms.uSong.value,songs/3,1.5,dt);
+  const night=1-(sky?.dawn??1);
+  victoryBlend=THREE.MathUtils.damp(victoryBlend,completed?1:0,1.2,dt);glow.emissiveIntensity=.7+night*1.9;hearth.intensity=night*26+3;meadowFlowers.material.emissiveIntensity=victoryBlend*.5;moteMat.size=.055+night*.05;moteMat.opacity=.6+night*.4;
   pads.forEach((p,i)=>{p.position.y=.055+Math.sin(time*.65+i)*.008;});
   smoke.forEach((p,i)=>{const t=(time*.17+i*.2)%1;p.position.set(4.2+Math.sin(t*3+i)*.18,3.55+t*1.8,-5.6+t*.3);p.scale.setScalar(.18+t*.35);});
   falls.forEach((p,i)=>{p.scale.x=.8+Math.sin(time*2+i)*.15;});

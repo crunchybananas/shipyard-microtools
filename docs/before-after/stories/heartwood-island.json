@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "slug": "heartwood-island",
+  "title": "Heartwood Island waits for the morning",
+  "appSlug": "heartwood-island",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Let the world show progress, so finishing a melody feels like it did something.",
+  "summary": "The island now starts at midnight under a moon. Each recovered melody brings back some light, and the last one brings the sunrise.",
+  "versions": {
+    "before": {
+      "label": "Always noon",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Midnight to morning",
+      "commit": "de7979f"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "Meet the frog first",
+      "caption": "The old title blurred the island. The new one stands the Frog Alchemist by a lit workshop.",
+      "before": {
+        "src": "assets/heartwood-island/before-title.jpg",
+        "alt": "The old title: centered text over a blurred green island."
+      },
+      "after": {
+        "src": "assets/heartwood-island/after-title.jpg",
+        "alt": "The new title: the Frog Alchemist holding a lantern beside a glowing workshop at night."
+      }
+    },
+    {
+      "id": "island",
+      "title": "Lights to follow",
+      "caption": "The shrines are columns of light in the dark, so the goal is visible from anywhere.",
+      "before": {
+        "src": "assets/heartwood-island/before-night.jpg",
+        "alt": "The old island in flat daylight."
+      },
+      "after": {
+        "src": "assets/heartwood-island/after-night.jpg",
+        "alt": "The same island at night with green, violet and blue beams rising from three shrines."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Progress you can see and hear",
+      "body": "Sky, water and fireflies change with each melody, and the pond sings the songs you have found."
+    },
+    {
+      "title": "A stranded frog",
+      "body": "On the way from the moss stones to the dawn well, the frog could catch on the pond’s edge and stop. That bug was in the old version too, and it is fixed."
+    },
+    {
+      "title": "Readable source",
+      "body": "The game file was packed into long lines. It is now laid out so the next change is easy to make."
+    }
+  ],
+  "builderNote": {
+    "quote": "Do not tell the player they are helping. Turn the light up a little.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The first version ended with a message; the island itself never changed."
+  },
+  "proof": [
+    {
+      "label": "Whole game",
+      "value": "Desktop, phone, blocked storage and no-WebGL checks pass"
+    },
+    {
+      "label": "Walking",
+      "value": "4,000 simulated walks, none stranded"
+    },
+    {
+      "label": "Cost",
+      "value": "121 draw calls and 88,000 triangles"
+    },
+    {
+      "label": "Dependency",
+      "value": "Three.js stays, served from this site"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/heartwood-island/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/de7979f/docs/heartwood-island",
+    "download": "assets/heartwood-island/social.jpg"
+  },
+  "share": {
+    "summary": "It is midnight on Heartwood Island, and three lost melodies bring back the morning.",
+    "image": "assets/heartwood-island/social.jpg"
+  }
+}

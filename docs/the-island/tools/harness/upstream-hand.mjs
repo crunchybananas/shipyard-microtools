@@ -95,7 +95,7 @@ export default async function (h) {
 
   const budget = async () => h.evaluate(`(() => {
     ABYME.renderer.info.reset();
-    ABYME.composer.render();
+    ABYME.bloomPass.render();
     const r = ABYME.renderer.info.render;
     let pointLights = 0;
     ABYME.scene.traverse((o) => { if (o.isPointLight) pointLights++; });

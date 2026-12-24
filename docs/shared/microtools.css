@@ -811,112 +811,6 @@ body[data-demo="dev-terminal"] {
     radial-gradient(circle at 50% 15%, #1d3025, #070b09 68%);
   font-family: var(--suite-mono);
 }
-body[data-demo="dev-terminal"] > .container { width: min(100%, 1040px); max-width: 1040px; padding: clamp(22px, 4vw, 52px) 22px 76px; }
-body[data-demo="dev-terminal"] header { text-align: left; }
-body[data-demo="dev-terminal"] h1 { color: #d7f7c3; font-family: var(--suite-display); font-size: clamp(36px, 6vw, 76px); line-height: .95; letter-spacing: -.045em; }
-body[data-demo="dev-terminal"] .subtitle { color: #8aa78f; }
-body[data-demo="dev-terminal"] .terminal { border: 1px solid #5d775c; border-radius: 2px; background: #070a08; box-shadow: 0 24px 90px rgba(0,0,0,.56), 0 0 50px rgba(128,255,98,.05); }
-body[data-demo="dev-terminal"] .terminal-header { border-bottom: 1px solid #354936; background: #111a15; }
-body[data-demo="dev-terminal"] .terminal-title { color: #739177; }
-body[data-demo="dev-terminal"] .terminal-output { min-height: 52vh; color: #bfe3c0; background: radial-gradient(circle at center, rgba(98,195,82,.035), transparent 70%); }
-body[data-demo="dev-terminal"] .input-line { border-top-color: #354936; background: #0b100d; }
-body[data-demo="dev-terminal"] input { color: #d9ffba; caret-color: #f4b83f; }
-body[data-demo="dev-terminal"] footer { color: #5f7663; }
-
-/* Canvas-game cabinet family. */
-body[data-demo="harbor-master"],
-body[data-demo="kraken-attack"],
-body[data-demo="ship-wreckers"] {
-  --suite-home-ink: #f5f2df;
-  --suite-selection: #ffe04a;
-  min-height: 100vh;
-  color: #f3f2e8;
-  background-color: var(--game-bg);
-  background-image:
-    radial-gradient(circle at 50% -10%, var(--game-glow), transparent 55%),
-    repeating-linear-gradient(115deg, rgba(255,255,255,.018) 0 1px, transparent 1px 13px);
-  font-family: var(--suite-sans);
-}
-body[data-demo="harbor-master"] { --suite-theme: #0d4650; --suite-focus: #ffd34a; --game-bg: #062a34; --game-glow: rgba(47,183,190,.25); --game-accent: #ffcf45; --game-line: #69b9ba; }
-body[data-demo="kraken-attack"] { --suite-theme: #321243; --suite-focus: #f0a4ff; --game-bg: #180a25; --game-glow: rgba(194,67,214,.28); --game-accent: #ed5bcb; --game-line: #9768aa; }
-body[data-demo="ship-wreckers"] { --suite-theme: #153b4b; --suite-focus: #ffca4c; --game-bg: #082836; --game-glow: rgba(39,150,175,.22); --game-accent: #ff7652; --game-line: #658d9a; }
-body[data-demo="harbor-master"] > .container,
-body[data-demo="kraken-attack"] > .container,
-body[data-demo="ship-wreckers"] > .container { width: min(100%, 980px); max-width: 980px; margin: 0 auto; padding: clamp(22px, 3.5vw, 46px) 18px 76px; }
-body[data-demo="harbor-master"] header,
-body[data-demo="kraken-attack"] header,
-body[data-demo="ship-wreckers"] header { display: grid; grid-template-columns: 1fr auto; align-items: end; margin-bottom: 16px; text-align: left; }
-body[data-demo="harbor-master"] header h1,
-body[data-demo="kraken-attack"] header h1,
-body[data-demo="ship-wreckers"] header h1 { color: #f8f4dd; font-family: var(--suite-display); font-size: clamp(38px, 6vw, 70px); line-height: .9; letter-spacing: -.045em; }
-body[data-demo="harbor-master"] header .subtitle,
-body[data-demo="kraken-attack"] header .subtitle,
-body[data-demo="ship-wreckers"] header .subtitle { max-width: 34ch; color: #a9c4c7; text-align: right; }
-body[data-demo="harbor-master"] .game-container,
-body[data-demo="kraken-attack"] .game-container,
-body[data-demo="ship-wreckers"] .game-container { width: min(100%, 760px); margin: 0 auto; border: 1px solid var(--game-line); border-radius: 2px; box-shadow: 14px 16px 0 rgba(0,0,0,.22); }
-body[data-demo="harbor-master"] canvas,
-body[data-demo="kraken-attack"] canvas,
-body[data-demo="ship-wreckers"] canvas { width: 100%; height: auto; aspect-ratio: 6 / 5; }
-body[data-demo="harbor-master"] .overlay,
-body[data-demo="kraken-attack"] .overlay,
-body[data-demo="ship-wreckers"] .overlay { padding: clamp(22px, 5vw, 52px); border-radius: 0; background: color-mix(in srgb, var(--game-bg) 94%, transparent); }
-body[data-demo="harbor-master"] .overlay::before,
-body[data-demo="kraken-attack"] .overlay::before,
-body[data-demo="ship-wreckers"] .overlay::before { content: ""; width: 44px; height: 5px; margin-bottom: 18px; background: var(--game-accent); }
-body[data-demo="harbor-master"] .overlay h2,
-body[data-demo="kraken-attack"] .overlay h2,
-body[data-demo="ship-wreckers"] .overlay h2 { color: #fff; font-family: var(--suite-display); font-size: clamp(30px, 6vw, 62px); letter-spacing: -.045em; }
-body[data-demo="harbor-master"] .controls-info,
-body[data-demo="kraken-attack"] .controls-info,
-body[data-demo="ship-wreckers"] .controls-info { width: min(100%, 450px); border: 0; border-left: 2px solid var(--game-line); border-radius: 0; text-align: left; background: transparent; }
-body[data-demo="harbor-master"] .play-btn,
-body[data-demo="kraken-attack"] .play-btn,
-body[data-demo="ship-wreckers"] .play-btn { min-width: 190px; border: 1px solid var(--game-accent); border-radius: 1px; color: var(--game-bg); background: var(--game-accent); box-shadow: 5px 5px 0 rgba(0,0,0,.3); text-transform: none; }
-body[data-demo="harbor-master"] .hud,
-body[data-demo="kraken-attack"] .hud,
-body[data-demo="ship-wreckers"] .hud { top: 12px; left: 12px; right: 12px; border: 1px solid var(--game-line); border-radius: 1px; background: rgba(3,16,20,.78); backdrop-filter: blur(8px); }
-body[data-demo="harbor-master"] footer,
-body[data-demo="kraken-attack"] footer,
-body[data-demo="ship-wreckers"] footer { color: #72959b; }
-
-.touch-controls { display: none; width: min(100%, 760px); margin: 18px auto 0; align-items: center; justify-content: space-between; gap: 18px; user-select: none; touch-action: none; }
-.touch-controls__dpad { display: grid; grid-template: repeat(3, 48px) / repeat(3, 48px); gap: 4px; }
-.touch-controls button { width: 48px; height: 48px; border: 1px solid var(--game-line); border-radius: 50%; color: #fff; background: rgba(255,255,255,.07); font: 700 18px/1 var(--suite-sans); touch-action: none; }
-.touch-controls button[data-key="ArrowUp"] { grid-column: 2; grid-row: 1; }
-.touch-controls button[data-key="ArrowLeft"] { grid-column: 1; grid-row: 2; }
-.touch-controls button[data-key="ArrowDown"] { grid-column: 2; grid-row: 2; }
-.touch-controls button[data-key="ArrowRight"] { grid-column: 3; grid-row: 2; }
-.touch-controls .touch-fire { width: 82px; height: 82px; border-color: var(--game-accent); color: var(--game-bg); background: var(--game-accent); font-size: 13px; }
-.touch-controls button.is-pressed { transform: scale(.94); filter: brightness(1.2); }
-
-@media (pointer: coarse), (max-width: 700px) { .touch-controls { display: flex; } }
-@media (max-width: 700px) {
-  body[data-demo="harbor-master"] header,
-  body[data-demo="kraken-attack"] header,
-  body[data-demo="ship-wreckers"] header { display: block; }
-  body[data-demo="harbor-master"] header .subtitle,
-  body[data-demo="kraken-attack"] header .subtitle,
-  body[data-demo="ship-wreckers"] header .subtitle { margin-top: 8px; text-align: left; }
-  body[data-demo="harbor-master"] .overlay,
-  body[data-demo="kraken-attack"] .overlay,
-  body[data-demo="ship-wreckers"] .overlay { justify-content: center; padding: 20px; }
-  body[data-demo="harbor-master"] .controls-info,
-  body[data-demo="kraken-attack"] .controls-info,
-  body[data-demo="ship-wreckers"] .controls-info { margin: 12px 0; padding: 8px 12px; font-size: 12px; }
-}
-
-/* Beacon / keeper's brass-and-fog station. */
-body[data-demo="beacon"] { --suite-theme: #13242e; --suite-home-ink: #fff5cf; --suite-selection: #ffd75a; --suite-focus: #ffd75a; font-family: var(--suite-sans); }
-body[data-demo="beacon"] #start-screen { align-items: flex-start; padding: clamp(28px, 8vw, 120px); text-align: left; background: linear-gradient(90deg, rgba(5,15,24,.98), rgba(5,15,24,.76) 52%, rgba(5,15,24,.3)), radial-gradient(circle at 78% 38%, rgba(255,229,155,.18), transparent 26%), #07121c; }
-body[data-demo="beacon"] #start-screen::after { content: ""; position: absolute; right: 8vw; top: 15vh; width: min(28vw, 310px); aspect-ratio: 1; border: 1px solid rgba(255,230,170,.28); border-radius: 50%; box-shadow: 0 0 80px rgba(255,230,170,.12), inset 0 0 80px rgba(255,230,170,.08); pointer-events: none; }
-body[data-demo="beacon"] #start-screen h1 { margin: 0; color: #fff1bf; font-family: var(--suite-serif); font-size: clamp(58px, 12vw, 150px); font-weight: 500; line-height: .8; letter-spacing: -.055em; }
-body[data-demo="beacon"] #start-screen p { max-width: 54ch; color: #b9c7c9; font-size: clamp(14px, 1.5vw, 18px); }
-body[data-demo="beacon"] #start-screen .legend { max-width: 600px; justify-content: flex-start; padding: 12px 0; border-block: 1px solid rgba(255,255,255,.14); }
-body[data-demo="beacon"] #start-screen button { border: 1px solid #f4cc64; border-radius: 1px; color: #152027; background: #f4cc64; box-shadow: 6px 6px 0 rgba(0,0,0,.34); font-family: var(--suite-sans); }
-body[data-demo="beacon"] #hud { border: 1px solid rgba(255,238,190,.22); border-radius: 2px; }
-body[data-demo="beacon"] #ui { padding: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(4,13,22,.68); backdrop-filter: blur(8px); }
-body[data-demo="beacon"] .sig-btn { border-width: 1px; border-radius: 2px; }
 
 /* Existing immersive pieces: discreet integration and sharper landings. */
 body[data-demo="cosmos"] { --suite-theme: #0a1022; --suite-home-ink: #dfe8ff; --suite-selection: #96b7ff; --suite-focus: #8bb4ff; }
@@ -930,24 +824,10 @@ body[data-demo="fathom"] { --suite-theme: #06243b; --suite-home-ink: #e5f8ff; --
 body[data-demo="fathom"] .suite-home { mix-blend-mode: normal; }
 body[data-demo="fathom"] #title-card h1 { text-wrap: nowrap; }
 
-body[data-demo="lockstep"] { --suite-theme: #101722; --suite-home-ink: #ddfff2; --suite-selection: #7cf3c3; --suite-focus: #7cf3c3; }
-body[data-demo="lockstep"] .app { width: min(100%, 1180px); max-width: 1180px; padding: clamp(18px, 3vw, 36px) clamp(14px, 3vw, 30px) 76px; }
-body[data-demo="lockstep"] header { padding-bottom: 14px; border-bottom: 2px solid var(--accent); }
-body[data-demo="lockstep"] h1 { font-family: var(--suite-display); font-size: clamp(28px, 4.5vw, 58px); line-height: .9; letter-spacing: -.04em; }
-body[data-demo="lockstep"] h1 .tag { display: block; margin-top: 7px; font: 600 12px/1.2 var(--suite-mono); letter-spacing: .04em; }
-body[data-demo="lockstep"] :is(.panel, .stage, .dropzone) { border-radius: 2px; }
-body[data-demo="lockstep"] .stage { border: 2px solid #30394a; box-shadow: 12px 12px 0 rgba(0,0,0,.24); }
-body[data-demo="lockstep"] .dropzone { border-radius: 0; }
-@media (max-width: 520px) {
-  body[data-demo="lockstep"] .app { overflow-x: clip; }
-  body[data-demo="lockstep"] .touchpad { transform: scale(.82); transform-origin: left top; width: 122%; margin-bottom: -28px; }
-}
-
 body[data-demo="maelstrom"] { --suite-theme: #150e0b; --suite-home-ink: #ffe6b2; --suite-selection: #ffc66b; --suite-focus: #68e6dc; }
 body[data-demo="manifest"] { --suite-theme: #10251f; --suite-home-ink: #e9f4d2; --suite-selection: #d7ff53; --suite-focus: #f5c255; }
 body[data-demo="flowforge"] { --suite-theme: #062e47; --suite-home-ink: #e5fbff; --suite-selection: #f1b84a; --suite-focus: #f1b84a; }
 body[data-demo="synth-studio"] { --suite-theme: #3f4935; --suite-home-ink: #fff9de; --suite-selection: #ff6b4a; --suite-focus: #ff6b4a; }
-body[data-demo="orbital-strike"] { --suite-theme: #071b19; --suite-home-ink: #e1fff3; --suite-selection: #ffb44a; --suite-focus: #ffb44a; }
 
 body[data-demo="realm"] { --suite-theme: #142018; --suite-home-ink: #fff0bc; --suite-selection: #ffd166; --suite-focus: #ffd166; }
 body[data-demo="realm"] .title-content { max-width: 630px; padding: clamp(20px, 4vw, 42px); border: 1px solid rgba(255,209,102,.28); border-radius: 2px; background: linear-gradient(135deg, rgba(5,12,9,.87), rgba(5,12,9,.48)); box-shadow: 14px 16px 0 rgba(0,0,0,.25); text-align: left; }

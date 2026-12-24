@@ -42,17 +42,17 @@ pnpm --filter {app-name} build
 ## 🎮 Games
 
 ### Orbital Strike 🆕
-Marathon-inspired WebGL FPS. Fight drones on a corrupted space station.
+Marathon-inspired WebGL FPS. Clear drones from a corrupted space station, recover three logs, then face PROMETHEUS.
 
 | | Vanilla |
 |---|---|
 | **Demo** | [Play](https://crunchybananas.github.io/shipyard-microtools/orbital-strike/) |
 | **Source** | `docs/orbital-strike/` (legacy Ember: `apps/orbital-strike/`) |
 
-**Tech:** Three.js, WebGL, procedural levels, raycasting
+**Tech:** hand-written WebGL 2 renderer (`docs/shared/gl.mjs`), flow-field pathfinding, synthesized sound. No libraries.
 
 ### The Island 🏝️
-Myst-style puzzle adventure with hand-crafted SVG scenes.
+First-person island mystery in the spirit of Myst, nested inside a living model of itself.
 
 | | Vanilla |
 |---|---|
@@ -67,8 +67,28 @@ Classic falling blocks with a nautical twist.
 | **Source** | [`apps/cargo-tetris/`](https://github.com/crunchybananas/shipyard-microtools/tree/main/apps/cargo-tetris) — no live demo; `apps/` is not deployed |
 
 ### More Games
-- **Kraken Attack** - Tower defense against sea monsters
-- **Ship Wreckers** - Breakout-style ship destruction
+- **Heartwood Island** - Recover three lost melodies and bring the morning back to a tiny 3D island
+- **Realm** - Found an island town and keep it through seasons, trade and trouble
+- **Beacon** - Keep a lighthouse: find ships by lamp, know them by shape, signal in time
+- **Kraken Attack** - A boss fight in a whirlpool; cut an arm to open the eye
+- **Ship Wreckers** - A cargo run where every crate slows you down and pays more
+- **Harbor Master** - Draw courses to busy docks
+- **Lockstep** - A two-player console with its own NES core and an original game, WAKE
+- **The Developer's Journey** - A text adventure about one workday, with six endings
+
+No game loads a library from another site. The Island, Heartwood Island and Realm draw with a copy of Three.js kept in this repository; the rest use no libraries. The Island also contains an unfinished shared mode that would load Firebase; it is switched off. Realm's optional online co-op and Lockstep's online play contact Google services only when a player starts them. The arcade games share a small kit in `docs/shared/`.
+
+Check them with:
+
+```sh
+node scripts/verify-arcade.mjs            # Kraken Attack, Ship Wreckers, Harbor Master, Beacon
+node scripts/verify-orbital-strike.mjs
+node scripts/verify-lockstep.mjs
+node scripts/verify-dev-terminal.mjs
+node scripts/verify-heartwood-island-browser.mjs
+node --test docs/realm/wildhaven/test/*.test.mjs
+node --test docs/the-island/test/*.test.mjs
+```
 
 ---
 

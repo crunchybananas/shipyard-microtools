@@ -21,7 +21,7 @@ export function createSeaMaterial(cellSize) {
   texture.needsUpdate = true;
   return new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 }, chart: { value: texture },
+      uTime: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) }, chart: { value: texture },
       origin: { value: new THREE.Vector2(left * cellSize, top * cellSize) },
       span: { value: new THREE.Vector2(spanX * cellSize, spanZ * cellSize) },
     },
@@ -35,6 +35,7 @@ export function createSeaMaterial(cellSize) {
     fragmentShader: `
       uniform sampler2D chart;
       uniform vec2 origin, span;
+      uniform vec3 uLight;
       uniform float uTime;
       varying vec2 sea;
       float hash21(vec2 p) {
@@ -70,7 +71,7 @@ export function createSeaMaterial(cellSize) {
         float fade = 1.-smoothstep(.35,1.4,fwidth(wind.y));
         water += vec3(.029,.049,.044)*smoothstep(.85,.995,crest)
           *smoothstep(.54,.84,glint)*fade;
-        gl_FragColor = vec4(water,1.);
+        gl_FragColor = vec4(water*uLight,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

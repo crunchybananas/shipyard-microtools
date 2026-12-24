@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "slug": "ship-wreckers",
+  "title": "Ship Wreckers put something at stake",
+  "appSlug": "ship-wreckers",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Give every crate a price and a cost, then let the player decide when to stop.",
+  "summary": "Collecting cargo used to add points. Now each crate slows the ship and raises what the next harbor pays, so a good run is a bet.",
+  "versions": {
+    "before": {
+      "label": "Endless dodging",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Cargo wager",
+      "commit": "47e0a4a"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "The sea behind the menu",
+      "caption": "The opening now shows the ship under way and says what the wager is.",
+      "before": {
+        "src": "assets/ship-wreckers/before-title.jpg",
+        "alt": "The old Ship Wreckers menu in an empty bordered box."
+      },
+      "after": {
+        "src": "assets/ship-wreckers/after-title.jpg",
+        "alt": "The new menu with the cargo ship sailing in the background."
+      }
+    },
+    {
+      "id": "run",
+      "title": "A sea you can read",
+      "caption": "Rocks sit in the water, foes look like foes, and the header shows what the hold is worth.",
+      "before": {
+        "src": "assets/ship-wreckers/before-play.jpg",
+        "alt": "The old game: a flat blue field with gray blobs, one crate and a small sailboat."
+      },
+      "after": {
+        "src": "assets/ship-wreckers/after-play.jpg",
+        "alt": "The new game: a cargo ship firing twin guns among rocks, crates and a pirate, with the hold’s value in the header."
+      }
+    },
+    {
+      "id": "harbor",
+      "title": "A place to cash in",
+      "caption": "Each leg ends in three berths. The one you sail into decides the upgrade.",
+      "before": {
+        "src": "assets/ship-wreckers/before-play.jpg",
+        "alt": "The old game, which had no harbors or upgrades."
+      },
+      "after": {
+        "src": "assets/ship-wreckers/after-harbor.jpg",
+        "alt": "A harbor with three berths marked Guns, Shipwright and Rigging across the channel."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Greed steers worse",
+      "body": "A full hold pays best and handles worst. A hit knocks a crate overboard for you, or someone else, to pick up."
+    },
+    {
+      "title": "Runs have a shape",
+      "body": "Three legs of open water, a harbor after each, and a galleon guarding the third."
+    },
+    {
+      "title": "Half the code",
+      "body": "1,030 lines became 520, drawn on the same small kit as Kraken Attack."
+    }
+  ],
+  "builderNote": {
+    "quote": "A pickup is only interesting if there is a reason to leave it.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The old cargo counter had no effect on the ship."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "Desktop and phone play, controls, pause and restart pass in scripts/verify-arcade.mjs"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    },
+    {
+      "label": "Full run",
+      "value": "A scripted run passed three harbors and beat the galleon"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/ship-wreckers/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/47e0a4a/docs/ship-wreckers",
+    "download": "assets/ship-wreckers/social.jpg"
+  },
+  "share": {
+    "summary": "Every crate slows you down and raises the payout. How much can you carry past the rocks?",
+    "image": "assets/ship-wreckers/social.jpg"
+  }
+}

@@ -698,6 +698,12 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.version-line span,
+.proof-item dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .version-line span:last-child {
   text-align: right;
 }

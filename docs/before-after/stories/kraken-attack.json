@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "kraken-attack",
+  "title": "The kraken grew arms worth cutting",
+  "appSlug": "kraken-attack",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Make the monster the level: every part of it should be something to dodge, cut or shoot.",
+  "summary": "Kraken Attack was a turret game with an eye on a timer. It is now a boss fight in a whirlpool, where cutting off an arm is what forces the eye open.",
+  "versions": {
+    "before": {
+      "label": "Orbit and shoot",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Boss fight",
+      "commit": "ecff570"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "The beast is on the title screen",
+      "caption": "The menu used to cover an empty box. Now the kraken turns behind it while you read the controls.",
+      "before": {
+        "src": "assets/kraken-attack/before-title.jpg",
+        "alt": "The old Kraken Attack menu, centered text in an empty bordered box."
+      },
+      "after": {
+        "src": "assets/kraken-attack/after-title.jpg",
+        "alt": "The new menu beside a dimmed eight-armed kraken and a small ship."
+      }
+    },
+    {
+      "id": "fight",
+      "title": "From a target to an animal",
+      "caption": "Eight jointed arms coil, wind up and strike. Their tips glow while they can be cut.",
+      "before": {
+        "src": "assets/kraken-attack/before-play.jpg",
+        "alt": "The old fight: a small purple shape with two straight tentacles."
+      },
+      "after": {
+        "src": "assets/kraken-attack/after-play.jpg",
+        "alt": "The new fight: a large kraken with eight curling arms, one severed, its golden eye open and the message “The eye is open. Fire!”"
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "The eye opens because of you",
+      "body": "Shots bounce off the hide. Sever an arm and the kraken screams, leaving its eye open for a few seconds."
+    },
+    {
+      "title": "Distance is a choice",
+      "body": "Close in for harder hits or pull away for time to react. A dash carries the ship through a strike."
+    },
+    {
+      "title": "Less code, no libraries",
+      "body": "The game went from 864 lines to 547. The loop, sound, input and effects now live in one small kit that two other games share."
+    }
+  ],
+  "builderNote": {
+    "quote": "If the best target opens on a timer, the player is waiting. Let them earn it.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The old eye opened and closed on a fixed cycle, whatever the player did."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "Desktop and phone play, controls, pause and restart pass in scripts/verify-arcade.mjs"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    },
+    {
+      "label": "Still open",
+      "value": "Difficulty was tuned with scripted play, not by a group of players"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/kraken-attack/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/ecff570/docs/kraken-attack",
+    "download": "assets/kraken-attack/social.jpg"
+  },
+  "share": {
+    "summary": "Kraken Attack is now a proper boss fight: cut an arm, open the eye, take your shot.",
+    "image": "assets/kraken-attack/social.jpg"
+  }
+}

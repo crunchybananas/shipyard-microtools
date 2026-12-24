@@ -1,5 +1,5 @@
-import * as THREE from './vendor/three.module.js';
-import {mergeGeometries} from './vendor/addons/utils/BufferGeometryUtils.js';
+import * as THREE from '../shared/three/three.module.js';
+import {mergeGeometries} from '../shared/three/addons/utils/BufferGeometryUtils.js';
 
 // Preserve every original vertex/material, but batch by articulated region instead of
 // flattening the entire frog. The neutral pose is exactly the approved sculpture.

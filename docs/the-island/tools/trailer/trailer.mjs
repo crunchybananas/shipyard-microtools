@@ -41,7 +41,7 @@ export default async function (h) {
 
   // one captured frame = one deterministic 1/24s step
   const step = async (shotDir, n) => {
-    await h.evaluate(`(() => { ABYME.UI.cinematic(false); ABYME.player.locked = false; ABYME.game.tick(1 / ${FPS}, performance.now() / 1000); ABYME.composer.render(); return 1; })()`);
+    await h.evaluate(`(() => { ABYME.UI.cinematic(false); ABYME.player.locked = false; ABYME.game.tick(1 / ${FPS}, performance.now() / 1000); ABYME.bloomPass.render(); return 1; })()`);
     const r = await h.send('Page.captureScreenshot', { format: 'jpeg', quality: 90 });
     writeFileSync(`${shotDir}/f${String(n).padStart(4, '0')}.jpg`, Buffer.from(r.result.data, 'base64'));
   };

@@ -2,239 +2,69 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Survive the corrupted decks of Station Theta-7 in a compact browser FPS." />
-    <meta name="theme-color" content="#071313" />
-    <title>Orbital Strike — Theta-7 Mission Briefing</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Orbital Strike</title>
+    <meta name="description" content="A first-person shooter on a silent mining station. Clear the drones, recover three logs and call the big gun in orbit." />
     <link rel="stylesheet" href="../shared/microtools.css" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="modulepreload" href="../shared/gl.mjs" />
   </head>
-  <body data-demo="orbital-strike">
-    <div class="game-wrapper">
-      <a href="../" class="back back-link">← All Tools</a>
-      
-      <div id="game-canvas" role="application" aria-label="Orbital Strike first-person game view"></div>
-      
-      <!-- Start Screen -->
-      <div id="startScreen" class="overlay" role="dialog" aria-modal="true" aria-labelledby="mission-title">
-        <div class="briefing-shell">
-          <div class="briefing-band">
-            <span>Orbital fire director</span>
-            <span>Secure link / clearance 07</span>
-          </div>
-          <div class="briefing-orbit" aria-hidden="true">
-            <div class="orbit-track"></div>
-            <span class="orbit-node orbit-node-one"></span>
-            <span class="orbit-node orbit-node-two"></span>
-            <span class="orbit-station"><i></i><b>Theta-7</b></span>
-            <span class="orbit-callout orbit-callout-apogee">Apogee / 418 km</span>
-            <span class="orbit-callout orbit-callout-window">Burn window / 00:18</span>
-            <span class="orbit-callout orbit-callout-vector">Insertion / 214°</span>
-          </div>
-          <div class="briefing-copy">
-            <p class="briefing-kicker">Theta-7 orbital interdiction</p>
-            <div class="mission-code" aria-hidden="true">θ–07</div>
-            <h1 class="game-title" id="mission-title">Orbital Strike</h1>
-            <p class="game-subtitle">Station Theta-7 is silent. The mining decks remain under autonomous weapons control.</p>
-            <div class="mission-objective">
-              <span>Primary order</span>
-              <strong>Enter the mining decks. Break the drone cordon. Recover the station logs.</strong>
-            </div>
-            <div class="trajectory-data" aria-label="Calculated insertion telemetry">
-              <div><span>Altitude</span><strong id="telemetryAltitude">418 km</strong></div>
-              <div><span>Relative spin</span><strong id="telemetrySpin">0.7°/s</strong></div>
-              <div><span>Deck vector</span><strong id="telemetryBearing">214°</strong></div>
-              <div><span>Burn window</span><strong id="telemetryWindow">00:18</strong></div>
-            </div>
-            <button type="button" class="start-button" id="startBtn"><span>Commit burn</span></button>
-          </div>
-          <div class="controls-hint" aria-label="Keyboard and mouse controls">
-            <div><kbd>W A S D</kbd><span>Move</span></div>
-            <div><kbd>Mouse</kbd><span>Aim</span></div>
-            <div><kbd>Click</kbd><span>Fire</span></div>
-            <div><span class="key-pair"><kbd>Q</kbd><kbd>R</kbd></span><span>Weapon / strike</span></div>
-            <div><span class="key-pair"><kbd>E</kbd><kbd>P</kbd></span><span>Access / pause</span></div>
-          </div>
-        </div>
-      </div>
-      
-      <!-- Game Over Screen -->
-      <div id="gameOverScreen" class="overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="failed-title">
-        <div class="debrief-shell">
-          <p class="debrief-kicker">Fire-control solution lost</p>
-          <h2 class="game-over-title" id="failed-title">Mission failed</h2>
-          <div class="final-score">
-            <span>Final score <strong id="finalScore">0</strong></span>
-            <span>Waves survived <strong id="finalWave">0</strong></span>
-          </div>
-          <button type="button" class="start-button" id="restartBtn"><span>Recalculate orbit</span></button>
-        </div>
-      </div>
+  <body data-demo="orbital-strike" data-state="menu">
+    <canvas id="view" tabindex="-1" aria-label="First-person view of the Theta-7 mining decks"></canvas>
 
-      <!-- Mission Complete Screen (available for app.js progression wiring) -->
-      <div id="missionCompleteScreen" class="overlay complete-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="complete-title">
-        <div class="debrief-shell complete-shell">
-          <p class="debrief-kicker">Theta-7 extraction vector acquired</p>
-          <h2 class="game-over-title" id="complete-title">Mission complete</h2>
-          <div class="final-score">
-            <span>Final score <strong id="completeScore">0</strong></span>
-            <span>Logs recovered <strong id="completeLogs">0</strong></span>
-          </div>
-          <button type="button" class="start-button" id="extractionBtn"><span>Commit extraction</span></button>
-        </div>
-      </div>
+    <section id="startScreen" class="screen">
+      <h1>Orbital Strike</h1>
+      <p>Station Theta-7 has gone silent and its drones hold the mining decks. Clear each wave, recover three station logs, then deal with whatever is running the place.</p>
+      <button id="startBtn" class="main">Board the station</button>
+      <dl>
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move, <kbd>Shift</kbd> to run</dd></div>
+        <div><dt>Mouse</dt><dd>Aim and fire</dd></div>
+        <div><dt><kbd>Q</kbd></dt><dd>Change weapon</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Read a terminal</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Call the orbital strike</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Pause</dd></div>
+      </dl>
+    </section>
 
-      <!-- Pause Screen (available for app.js state wiring) -->
-      <div id="pauseScreen" class="overlay pause-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-        <div class="debrief-shell pause-shell">
-          <p class="debrief-kicker">Fire-control solution held</p>
-          <h2 class="game-over-title" id="pause-title">Orbit paused</h2>
-          <p class="pause-copy">Guidance is frozen at the current heading. Resume when the approach corridor is clear.</p>
-          <div class="pause-setting">
-            <label class="pause-setting-label" for="lookSensitivity">Gimbal rate</label>
-            <input type="range" id="lookSensitivity" min="0.4" max="2.5" step="0.1" value="1" aria-describedby="lookSensitivityValue" />
-            <output class="pause-setting-value" id="lookSensitivityValue" for="lookSensitivity">1.0&#215;</output>
-          </div>
-          <button type="button" class="start-button" id="resumeBtn"><span>Resume intercept</span></button>
-        </div>
-      </div>
-      
-      <!-- HUD -->
-      <div id="hud" style="display: none;">
-        <div class="visor-bearing" aria-hidden="true">
-          <div class="bearing-arc bearing-arc-outer" id="bearingRing"></div>
-          <div class="bearing-arc bearing-arc-inner"></div>
-          <span class="bearing-label bearing-label-port">270</span>
-          <span class="bearing-label bearing-label-center"><b id="headingValue">214</b>° / DV</span>
-          <span class="bearing-label bearing-label-starboard">090</span>
-          <span class="visor-lock">Solution tracking</span>
-        </div>
+    <section id="pauseScreen" class="screen" hidden>
+      <h2>Paused</h2>
+      <button id="resumeBtn" class="main">Resume</button>
+      <label>Look speed <input id="look" type="range" min="0.4" max="2.5" step="0.1" /> <output id="lookValue"></output></label>
+      <button id="muteBtn">Sound on</button>
+    </section>
 
-        <section class="objective-rail" aria-label="Current mission objective">
-          <span class="objective-index" aria-hidden="true">OBJ</span>
-          <div class="objective-copy">
-            <span>Active order</span>
-            <strong id="objectiveText">Breach the drone cordon</strong>
-          </div>
-          <div class="objective-logs">
-            <span>Station logs</span>
-            <strong><b id="logsRecovered">0</b> / <b id="logsRequired">3</b></strong>
-          </div>
-          <p id="missionStatus" class="mission-status" role="status">Insertion vector stable</p>
-        </section>
+    <section id="terminalScreen" class="screen" role="dialog" aria-labelledby="terminalTitle" hidden>
+      <h2 id="terminalTitle"></h2>
+      <p id="terminalText"></p>
+      <p id="terminalNote"></p>
+      <button id="closeBtn" class="main">Close</button>
+    </section>
 
-        <div class="flight-telemetry" aria-label="Orbital telemetry">
-          <span><b>ALT</b> 418 km</span>
-          <span><b>SPIN</b> 0.7°/s</span>
-          <span><b>VECTOR</b> 214°</span>
-        </div>
+    <section id="endScreen" class="screen" hidden>
+      <h2 id="endTitle"></h2>
+      <p id="endText"></p>
+      <button id="againBtn" class="main">Board again</button>
+    </section>
 
-        <div id="waveBanner" class="wave-banner" role="status" aria-live="polite"></div>
-
-        <div class="strike-meter" id="strikeMeter" role="progressbar" aria-label="Orbital strike charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="strike-meter-label"><span>Orbital strike</span><strong id="strikeCharge">0%</strong></div>
-          <div class="strike-track" aria-hidden="true">
-            <div class="strike-fill" id="strikeFill"></div>
-            <span class="strike-notch strike-notch-one"></span>
-            <span class="strike-notch strike-notch-two"></span>
-            <span class="strike-notch strike-notch-three"></span>
-          </div>
-          <span class="strike-state">Charging</span>
-        </div>
-
-        <div id="interactionPrompt" class="interaction-prompt" aria-live="polite"></div>
-
-        <div id="strikeReticle" class="strike-reticle" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-        </div>
-
-        <div id="strikeFlash" class="strike-flash" aria-hidden="true"></div>
-
-        <!-- Crosshair -->
-        <div class="crosshair">
-          <div class="crosshair-dot"></div>
-        </div>
-
-        <!-- Hit Marker -->
-        <div class="hit-marker" id="hitMarker">✕</div>
-
-        <!-- Wave Info -->
-        <div class="wave-info" aria-live="polite">
-          <div class="wave-number">WAVE</div>
-          <div class="wave-value" id="waveNumber">1</div>
-          <div class="enemies-remaining"><span id="enemiesRemaining">0</span> HOSTILES REMAINING</div>
-        </div>
-        
-        <!-- Radar -->
-        <div class="radar">
-          <canvas id="radarCanvas" width="116" height="116" role="img" aria-label="Hostile proximity radar">Hostile proximity radar</canvas>
-          <div class="radar-sweep"></div>
-          <div class="radar-center"></div>
-        </div>
-        
-        <!-- Health Bar -->
-        <div class="health-bar" role="meter" aria-label="Suit integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-          <span class="health-icon" aria-hidden="true">+</span>
-          <div class="health-track">
-            <div class="health-fill" id="healthFill"></div>
-          </div>
-          <span class="health-text" id="healthText">100</span>
-        </div>
-        
-        <!-- Ammo Display -->
-        <div class="ammo-display" aria-label="Weapon ammunition">
-          <div class="weapon-name" id="weaponName">PULSE PISTOL</div>
-          <div class="ammo-count" id="ammoCount">50</div>
-          <div class="ammo-reserve">/ <span id="maxAmmo">100</span></div>
-        </div>
-        
-        <!-- Weapon Icon -->
-        <div class="weapon-icon" id="weaponIcon" aria-hidden="true">▰</div>
-        
-        <!-- Pickup Notification -->
-        <div class="pickup-notification" id="pickupNotification"></div>
-        
-        <!-- Muzzle Flash -->
-        <div class="muzzle-flash" id="muzzleFlash"></div>
-
-        <!-- Damage Flash -->
-        <div class="damage-flash" id="damageFlash"></div>
-
-        <div class="touch-controls" aria-label="Touch controls">
-          <div class="touch-pad" aria-label="Movement controls">
-            <button type="button" class="touch-key touch-forward" data-key="KeyW" aria-label="Move forward">▲</button>
-            <button type="button" class="touch-key touch-left" data-key="KeyA" aria-label="Move left">◀</button>
-            <button type="button" class="touch-key touch-back" data-key="KeyS" aria-label="Move backward">▼</button>
-            <button type="button" class="touch-key touch-right" data-key="KeyD" aria-label="Move right">▶</button>
-          </div>
-          <div class="touch-actions">
-            <button type="button" class="touch-action" data-action="interact" aria-label="Open nearby terminal">E</button>
-            <button type="button" class="touch-action" data-action="weapon" aria-label="Switch weapon">Q</button>
-            <button type="button" class="touch-action touch-strike" data-action="strike" aria-label="Call orbital strike">Strike</button>
-            <button type="button" class="touch-action touch-fire" data-action="fire" aria-label="Fire weapon">Fire</button>
-          </div>
-        </div>
-        
-        <!-- Scanlines -->
-        <div class="scanlines"></div>
-        
-        <!-- Vignette -->
-        <div class="vignette"></div>
-      </div>
-      
-      <!-- Terminal Overlay -->
-      <div id="terminalOverlay" class="terminal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="terminal-heading">
-        <div class="terminal-header">
-          <span class="terminal-title" id="terminal-heading">Recovered station log</span>
-          <button type="button" class="terminal-close" id="closeTerminalBtn" aria-label="Close station log">Close</button>
-        </div>
-        <div class="terminal-content">
-          <div class="terminal-text" id="terminalText"></div>
-        </div>
+    <div id="hud">
+      <div id="hurt" aria-hidden="true"></div>
+      <div id="cross" aria-hidden="true"><i></i><i></i><i></i><i></i><b id="hitMarker"></b></div>
+      <div class="corner left top"><strong id="objective"></strong><span id="hostiles"></span><span>Score <b id="score">0</b></span></div>
+      <canvas id="radar" width="280" height="280" role="img" aria-label="Radar"></canvas>
+      <div id="boss" hidden><span>PROMETHEUS</span><div class="bar"><i id="bossBar"></i></div></div>
+      <p id="banner" role="status"></p>
+      <p id="prompt" hidden></p>
+      <p id="status" role="status"></p>
+      <div class="corner left bottom"><span>Suit</span><b id="health">100</b><div class="bar"><i id="healthBar"></i></div></div>
+      <div class="corner middle bottom"><span id="strikeText">Orbital strike</span><div class="bar"><i id="strikeBar"></i></div></div>
+      <div class="corner right bottom"><span id="weapon"></span><b id="ammo"></b> <span id="ammoMax"></span></div>
+      <div id="touch">
+        <div class="cross-pad"><button data-hold="KeyW" aria-label="Forward">▲</button><button data-hold="KeyA" aria-label="Left">◀</button><button data-hold="KeyD" aria-label="Right">▶</button><button data-hold="KeyS" aria-label="Back">▼</button></div>
+        <div class="actions"><button id="useBtn">Use</button><button id="swapBtn">Swap</button><button id="strikeBtn">Strike</button><button data-hold="fire" class="fire">Fire</button></div>
       </div>
     </div>
-    <script src="app.js"></script>
+
+    <script type="module" src="app.js"></script>
     <script src="../shared/microtools.js"></script>
   </body>
 </html>

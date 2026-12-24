@@ -1,5 +1,5 @@
-import * as T from './vendor/three.module.js';
-import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
+import * as T from '../shared/three/three.module.js';
+import {GLTFLoader} from '../shared/three/addons/loaders/GLTFLoader.js';
 import {buildFrogRig,createFrogAnimator} from './frog-animation.mjs';
 const canvas=document.querySelector('#study'),renderer=new T.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight*.8,false);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;
 const scene=new T.Scene();scene.background=new T.Color('#203c37');scene.add(new T.HemisphereLight('#fbf4d7','#526348',2.3));const light=new T.DirectionalLight('#ffe1ae',3);light.position.set(-3,5,4);scene.add(light);const fill=new T.DirectionalLight('#b5d9dc',1);fill.position.set(4,3,-3);scene.add(fill);

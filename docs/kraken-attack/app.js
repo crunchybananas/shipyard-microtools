@@ -1,585 +1,476 @@
-// Kraken Attack - Boss battle game
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+// Kraken Attack: circle the beast, cut its arms, and shoot the eye when it screams.
+// Everything is placed in polar space around the kraken, which keeps the
+// collision tests to one angle and one radius.
+import { TAU, calm, clamp, createArcade, ease, lerp, rand, sweep, turn } from '../shared/arcade.js';
+import { drawShip, drawWake, leaveWake } from '../shared/boats.js';
 
-// Logical game size comes from the canvas attributes; scale the backing
-// store by devicePixelRatio so rendering stays crisp on high-DPI displays.
-const WIDTH = canvas.width;
-const HEIGHT = canvas.height;
-const dpr = window.devicePixelRatio || 1;
-canvas.width = WIDTH * dpr;
-canvas.height = HEIGHT * dpr;
-canvas.style.width = `${WIDTH}px`;
-canvas.style.height = `${HEIGHT}px`;
-ctx.scale(dpr, dpr);
+const ARMS = 8;
+const BODY = 74;           // mantle radius
+const EYE = 34;
+const SEGMENTS = 16;
+const INK = '#5ef2d6';
 
-const startScreen = document.getElementById('startScreen');
-const victoryScreen = document.getElementById('victoryScreen');
-const gameOverScreen = document.getElementById('gameOverScreen');
-const hud = document.getElementById('hud');
-const startBtn = document.getElementById('startBtn');
-const playAgainBtn = document.getElementById('playAgainBtn');
-const restartBtn = document.getElementById('restartBtn');
+let ship, beast, shots, ink, wake;
+let depth, score, breather;
 
-const scoreEl = document.getElementById('score');
-const bossFill = document.getElementById('bossFill');
-const healthFill = document.getElementById('healthFill');
-const finalScoreEl = document.getElementById('finalScore');
-const victoryScoreEl = document.getElementById('victoryScore');
+const game = createArcade({ slug: 'kraken-attack', start, update, draw, idle, onKey });
+const { width: W, height: H, sound, fx, keys } = game;
+const CX = W / 2, CY = H / 2;
+const RIM = Math.min(W, H) / 2 - 30;
+const NEAR = BODY + 62;
+const at = (angle, radius) => ({ x: CX + Math.cos(angle) * radius, y: CY + Math.sin(angle) * radius });
 
-const CX = WIDTH / 2;
-const CY = HEIGHT / 2;
-
-const PLAYER_ORBIT = 180; // Player's distance from the kraken (arena radius)
-
-let gameRunning = false;
-let score = 0;
-let player, kraken, bullets, tentacles, particles;
-let keys = {};
-let lastTime = 0;
-
-class Player {
-  constructor() {
-    this.angle = -Math.PI / 2; // Start at top
-    this.radius = PLAYER_ORBIT; // Distance from center
-    this.speed = 2.5;
-    this.width = 30;
-    this.height = 40;
-    this.health = 100;
-    this.maxHealth = 100;
-    this.fireRate = 0.3;
-    this.lastFire = 0;
-    this.invincible = 0;
-  }
-
-  get x() { return CX + Math.cos(this.angle) * this.radius; }
-  get y() { return CY + Math.sin(this.angle) * this.radius; }
-
-  update(dt) {
-    if (keys['ArrowLeft'] || keys['KeyA']) this.angle -= this.speed * dt;
-    if (keys['ArrowRight'] || keys['KeyD']) this.angle += this.speed * dt;
-
-    this.lastFire -= dt;
-    if (keys['Space'] && this.lastFire <= 0) {
-      // Fire toward center (kraken)
-      const fireAngle = this.angle + Math.PI;
-      bullets.push(new Bullet(this.x, this.y, fireAngle));
-      this.lastFire = this.fireRate;
-    }
-
-    if (this.invincible > 0) this.invincible -= dt;
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.angle + Math.PI / 2 + Math.PI);
-
-    if (this.invincible > 0 && Math.floor(this.invincible * 10) % 2 === 0) {
-      ctx.globalAlpha = 0.5;
-    }
-
-    // Hull
-    ctx.fillStyle = '#8b5a2b';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2);
-    ctx.lineTo(this.width / 2, this.height / 3);
-    ctx.lineTo(this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 3, this.height / 2);
-    ctx.lineTo(-this.width / 2, this.height / 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#5d3a1a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Sail
-    ctx.fillStyle = '#f5f5f5';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.height / 2 + 5);
-    ctx.lineTo(12, 5);
-    ctx.lineTo(-12, 5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  takeDamage(amount) {
-    if (this.invincible > 0) return;
-    this.health -= amount;
-    this.invincible = 1;
-    healthFill.style.width = `${Math.max(0, this.health)}%`;
-    
-    for (let i = 0; i < 5; i++) {
-      particles.push(new Particle(this.x, this.y, '#ff6b6b'));
-    }
-  }
-}
-
-class Bullet {
-  constructor(x, y, angle) {
-    this.x = x;
-    this.y = y;
-    this.angle = angle;
-    this.speed = 350;
-    this.radius = 5;
-    this.dead = false;
-    this.grazedBody = false;
-  }
-
-  update(dt) {
-    this.x += Math.cos(this.angle) * this.speed * dt;
-    this.y += Math.sin(this.angle) * this.speed * dt;
-
-    // Check if hit kraken
-    const dx = this.x - CX;
-    const dy = this.y - CY;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-
-    if (dist < kraken.bodyRadius) {
-      if (kraken.hitsEye(this.x, this.y)) {
-        // Struck the eye itself
-        this.dead = true;
-        if (kraken.eyeVulnerable) {
-          // Direct hit on the glowing eye — bonus damage
-          kraken.takeDamage(20);
-          score += 200;
-          for (let i = 0; i < 6; i++) {
-            particles.push(new Particle(this.x, this.y, '#fbbf24'));
-          }
-        } else {
-          // Closed eye is armored
-          score += 5;
-          for (let i = 0; i < 3; i++) {
-            particles.push(new Particle(this.x, this.y, '#7c3aed'));
-          }
-        }
-      } else if (!this.grazedBody) {
-        this.grazedBody = true;
-        if (kraken.eyeVulnerable) {
-          // Soft mantle while the eye glows — base damage, punch through toward the eye
-          kraken.takeDamage(10);
-          score += 100;
-        } else {
-          // Armored hide deflects the shot
-          this.dead = true;
-          score += 5;
-          for (let i = 0; i < 3; i++) {
-            particles.push(new Particle(this.x, this.y, '#7c3aed'));
-          }
-        }
-      }
-    }
-
-    // Off screen
-    if (this.x < 0 || this.x > WIDTH || this.y < 0 || this.y > HEIGHT) {
-      this.dead = true;
-    }
-  }
-
-  draw() {
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Trail
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.3)';
-    ctx.beginPath();
-    ctx.arc(
-      this.x - Math.cos(this.angle) * 10,
-      this.y - Math.sin(this.angle) * 10,
-      this.radius * 0.6, 0, Math.PI * 2
-    );
-    ctx.fill();
-  }
-}
-
-class Kraken {
-  constructor() {
-    this.x = CX;
-    this.y = CY;
-    this.bodyRadius = 60;
-    this.eyeRx = 25;
-    this.eyeRy = 35;
-    this.health = 500;
-    this.maxHealth = 500;
-    this.phase = 1;
-    this.eyeVulnerable = false;
-    this.eyeTimer = 0;
-    this.attackTimer = 2;
-    this.tentacleCount = 6;
-    this.rotation = 0;
-  }
-
-  update(dt) {
-    this.rotation += dt * 0.3;
-    
-    // Eye vulnerability cycle
-    this.eyeTimer -= dt;
-    if (this.eyeTimer <= 0) {
-      this.eyeVulnerable = !this.eyeVulnerable;
-      this.eyeTimer = this.eyeVulnerable ? 2 : 4;
-    }
-
-    // Attack patterns based on phase
-    this.attackTimer -= dt;
-    if (this.attackTimer <= 0) {
-      this.attack();
-      this.attackTimer = Math.max(1, 3 - this.phase * 0.5);
-    }
-
-    // Update phase based on health
-    if (this.health < this.maxHealth * 0.3) this.phase = 3;
-    else if (this.health < this.maxHealth * 0.6) this.phase = 2;
-  }
-
-  hitsEye(x, y) {
-    // Point-in-ellipse test against the drawn eye
-    const dx = x - this.x;
-    const dy = y - this.y;
-    return (dx * dx) / (this.eyeRx * this.eyeRx) + (dy * dy) / (this.eyeRy * this.eyeRy) <= 1;
-  }
-
-  attack() {
-    // Spawn tentacle slams
-    const count = this.phase + 1;
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
-      tentacles.push(new Tentacle(angle));
-    }
-  }
-
-  takeDamage(amount) {
-    this.health -= amount;
-    bossFill.style.width = `${Math.max(0, (this.health / this.maxHealth) * 100)}%`;
-    
-    for (let i = 0; i < 8; i++) {
-      particles.push(new Particle(CX, CY, '#a78bfa'));
-    }
-  }
-
-  draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    // Body
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, this.bodyRadius);
-    gradient.addColorStop(0, '#5b21b6');
-    gradient.addColorStop(1, '#3b0764');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.bodyRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Tentacle bases
-    ctx.fillStyle = '#4c1d95';
-    for (let i = 0; i < this.tentacleCount; i++) {
-      const angle = (Math.PI * 2 / this.tentacleCount) * i + this.rotation;
-      const x = Math.cos(angle) * this.bodyRadius * 0.8;
-      const y = Math.sin(angle) * this.bodyRadius * 0.8;
-      ctx.beginPath();
-      ctx.arc(x, y, 15, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Eye
-    const eyeColor = this.eyeVulnerable ? '#ef4444' : '#1e1b4b';
-    const eyeGlow = this.eyeVulnerable ? 'rgba(239, 68, 68, 0.5)' : 'transparent';
-    
-    if (this.eyeVulnerable) {
-      ctx.shadowColor = '#ef4444';
-      ctx.shadowBlur = 20;
-    }
-    
-    ctx.fillStyle = eyeColor;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, this.eyeRx, this.eyeRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Pupil
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 8, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-    ctx.restore();
-  }
-}
-
-class Tentacle {
-  constructor(angle) {
-    this.angle = angle;
-    this.progress = 0;
-    this.speed = 1.5;
-    this.maxLength = 200;
-    this.width = 25;
-    this.dead = false;
-    this.warned = false;
-    this.warningTime = 0.8;
-  }
-
-  update(dt) {
-    if (!this.warned) {
-      this.warningTime -= dt;
-      if (this.warningTime <= 0) this.warned = true;
-      return;
-    }
-
-    this.progress += this.speed * dt;
-    
-    if (this.progress >= 1) {
-      // Check collision with player
-      const tipX = CX + Math.cos(this.angle) * (this.maxLength + 60);
-      const tipY = CY + Math.sin(this.angle) * (this.maxLength + 60);
-      
-      const dx = player.x - tipX;
-      const dy = player.y - tipY;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      
-      // Also check along the tentacle
-      const playerAngle = Math.atan2(player.y - CY, player.x - CX);
-      const angleDiff = Math.abs(playerAngle - this.angle);
-      const normalizedDiff = Math.min(angleDiff, Math.PI * 2 - angleDiff);
-      
-      if (normalizedDiff < 0.3 && player.radius < this.maxLength + 30) {
-        player.takeDamage(20);
-      }
-    }
-
-    if (this.progress >= 1.5) {
-      this.dead = true;
-    }
-  }
-
-  draw() {
-    const length = this.warned ? Math.min(this.progress, 1) * this.maxLength : 0;
-    
-    // Warning indicator
-    if (!this.warned) {
-      ctx.strokeStyle = `rgba(239, 68, 68, ${1 - this.warningTime})`;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 10]);
-      ctx.beginPath();
-      ctx.moveTo(CX, CY);
-      ctx.lineTo(
-        CX + Math.cos(this.angle) * 250,
-        CY + Math.sin(this.angle) * 250
-      );
-      ctx.stroke();
-      ctx.setLineDash([]);
-      return;
-    }
-
-    // Tentacle
-    ctx.save();
-    ctx.translate(CX, CY);
-    ctx.rotate(this.angle);
-
-    const gradient = ctx.createLinearGradient(60, 0, 60 + length, 0);
-    gradient.addColorStop(0, '#5b21b6');
-    gradient.addColorStop(1, '#7c3aed');
-
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(60, -this.width / 2);
-    ctx.lineTo(60 + length, -this.width / 4);
-    ctx.lineTo(60 + length + 20, 0);
-    ctx.lineTo(60 + length, this.width / 4);
-    ctx.lineTo(60, this.width / 2);
-    ctx.closePath();
-    ctx.fill();
-
-    // Suckers
-    ctx.fillStyle = '#a78bfa';
-    for (let i = 0; i < 4; i++) {
-      const x = 70 + (length / 4) * i;
-      if (x < 60 + length) {
-        ctx.beginPath();
-        ctx.arc(x, 0, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.restore();
-  }
-}
-
-class Particle {
-  constructor(x, y, color) {
-    this.x = x;
-    this.y = y;
-    this.vx = (Math.random() - 0.5) * 200;
-    this.vy = (Math.random() - 0.5) * 200;
-    this.life = 0.5 + Math.random() * 0.3;
-    this.maxLife = this.life;
-    this.radius = 3 + Math.random() * 4;
-    this.color = color;
-    this.dead = false;
-  }
-
-  update(dt) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    this.life -= dt;
-    if (this.life <= 0) this.dead = true;
-  }
-
-  draw() {
-    const alpha = this.life / this.maxLife;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = this.color;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius * alpha, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-}
-
-function drawBackground() {
-  // Deep ocean
-  const gradient = ctx.createRadialGradient(CX, CY, 0, CX, CY, 400);
-  gradient.addColorStop(0, '#1a0a2e');
-  gradient.addColorStop(1, '#0a0a1a');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // Murky particles
-  ctx.fillStyle = 'rgba(124, 58, 237, 0.05)';
-  const time = Date.now() / 1000;
-  for (let i = 0; i < 20; i++) {
-    const x = (Math.sin(time * 0.5 + i) * 0.5 + 0.5) * WIDTH;
-    const y = (Math.cos(time * 0.3 + i * 1.5) * 0.5 + 0.5) * HEIGHT;
-    ctx.beginPath();
-    ctx.arc(x, y, 20 + Math.sin(time + i) * 10, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Battle arena circle (player may not exist yet on the start screen)
-  ctx.strokeStyle = 'rgba(124, 58, 237, 0.2)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.arc(CX, CY, player ? player.radius : PLAYER_ORBIT, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-}
-
-function gameLoop(timestamp) {
-  if (!gameRunning) return;
-
-  const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
-  lastTime = timestamp;
-
-  // Update
-  player.update(dt);
-  kraken.update(dt);
-
-  bullets.forEach(b => b.update(dt));
-  bullets = bullets.filter(b => !b.dead);
-
-  tentacles.forEach(t => t.update(dt));
-  tentacles = tentacles.filter(t => !t.dead);
-
-  particles.forEach(p => p.update(dt));
-  particles = particles.filter(p => !p.dead);
-
-  scoreEl.textContent = score;
-
-  // Check win/lose
-  if (kraken.health <= 0) {
-    victory();
-    return;
-  }
-  if (player.health <= 0) {
-    defeat();
-    return;
-  }
-
-  // Draw
-  drawBackground();
-  tentacles.forEach(t => t.draw());
-  kraken.draw();
-  player.draw();
-  bullets.forEach(b => b.draw());
-  particles.forEach(p => p.draw());
-
-  requestAnimationFrame(gameLoop);
-}
-
-function startGame() {
-  player = new Player();
-  kraken = new Kraken();
-  bullets = [];
-  tentacles = [];
-  particles = [];
+function start() {
+  depth = 1;
   score = 0;
-
-  scoreEl.textContent = '0';
-  bossFill.style.width = '100%';
-  healthFill.style.width = '100%';
-
-  startScreen.classList.add('hidden');
-  victoryScreen.classList.add('hidden');
-  gameOverScreen.classList.add('hidden');
-  hud.classList.remove('hidden');
-
-  gameRunning = true;
-  lastTime = performance.now();
-  requestAnimationFrame(gameLoop);
+  ship = { angle: Math.PI / 2, radius: 230, spin: 0, drift: 0, heading: 1, hull: 100, reload: 0, dash: 0, dashing: 0, safe: 0 };
+  shots = [];
+  ink = [];
+  wake = [];
+  surface();
 }
 
-function victory() {
-  gameRunning = false;
-  score += 1000;
-  victoryScoreEl.textContent = score;
-  hud.classList.add('hidden');
-  victoryScreen.classList.remove('hidden');
+/** Bring up a fresh kraken for the current depth. */
+function surface() {
+  const hp = 800 + depth * 300;
+  beast = {
+    hp, max: hp, rise: 0, open: 0, stun: 0, hurt: 0, look: Math.PI / 2, next: 2.2, pull: 0,
+    arms: Array.from({ length: ARMS }, (_, i) => ({
+      home: (i / ARMS) * TAU, angle: (i / ARMS) * TAU, hp: armor(), alive: true, mode: 'idle', t: 0, reach: 0, phase: rand(TAU), flash: 0,
+    })),
+  };
+  breather = 0;
 }
 
-function defeat() {
-  gameRunning = false;
-  finalScoreEl.textContent = score;
-  hud.classList.add('hidden');
-  gameOverScreen.classList.remove('hidden');
-}
+const phase = () => (beast.hp > beast.max * 0.66 ? 1 : beast.hp > beast.max * 0.33 ? 2 : 3);
+const armor = () => 10 + depth * 3;
+const pace = () => 1 + (depth - 1) * 0.12;
 
-// Input
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-    e.preventDefault();
+function onKey(code) {
+  if ((code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyX') && ship.dash <= 0) {
+    ship.dash = 1.1;
+    ship.dashing = 0.2;
+    ship.safe = Math.max(ship.safe, 0.32);
+    ship.spin = ship.heading * 5.2;
+    sound.noise(1400, 0.22, 0.12);
   }
-});
+}
 
-window.addEventListener('keyup', e => {
-  keys[e.code] = false;
-});
+/** Behind the menu the beast just breathes and watches. */
+function idle(dt) {
+  beast.rise = 1;
+  Object.assign(ship, at(ship.angle += dt * 0.1, ship.radius));
+  beast.look = ship.angle;
+  for (const arm of beast.arms) moveArm(arm, dt);
+}
 
-document.querySelectorAll('.touch-controls [data-key]').forEach(button => {
-  const code = button.dataset.key;
-  const press = event => {
-    event.preventDefault();
-    keys[code] = true;
-    button.classList.add('is-pressed');
+function update(dt) {
+  moveShip(dt);
+  if (breather > 0) {
+    breather -= dt;
+    if (breather <= 0) { depth++; surface(); game.say(`Depth ${depth}. It is angrier.`); }
+  } else {
+    moveBeast(dt);
+  }
+  moveShots(dt);
+  moveInk(dt);
+  game.hud({
+    score: Math.round(score).toLocaleString(), depth, hull: Math.max(0, ship.hull), beast: Math.max(0, (beast.hp / beast.max) * 100),
+    arms: beast.arms.filter(arm => arm.alive).length,
+  });
+  if (ship.hull <= 0) {
+    sound.tone(160, 30, 1.2, 0.3);
+    game.end('Dragged under.', `You reached depth ${depth}. Cut the arms first: each one you sever forces the eye open.`, Math.round(score));
+  }
+}
+
+function moveShip(dt) {
+  const { x, y } = game.axis();
+  // Steering reads clockwise and anticlockwise, so left stays "turn left" all the way round.
+  ship.spin = ship.dashing > 0 ? ship.spin : lerp(ship.spin, -x * 1.75, 1 - Math.exp(-dt * 7));
+  ship.drift = lerp(ship.drift, y * 190 - beast.pull, 1 - Math.exp(-dt * 6));
+  if (x) ship.heading = -x;
+  ship.angle += ship.spin * dt * (230 / Math.max(ship.radius, 180));
+  ship.radius = clamp(ship.radius + ship.drift * dt, BODY + 24, RIM);
+  for (const timer of ['dash', 'dashing', 'safe', 'reload']) ship[timer] = Math.max(0, ship[timer] - dt);
+  Object.assign(ship, at(ship.angle, ship.radius));
+  leaveWake(wake, ship.x, ship.y);
+  if (ship.radius < NEAR - 20 && breather <= 0) {
+    hurtShip(12, 'Too close!');
+    ship.drift = 420; // thrown clear, so one mistake costs one hit
+    beast.pull = 0;
+  }
+
+  if (keys.Space && ship.reload <= 0) {
+    ship.reload = 0.2;
+    for (const side of [-1, 1]) shots.push({ ...at(ship.angle + (side * 11) / ship.radius, ship.radius - 12), angle: ship.angle + (side * 11) / ship.radius, radius: ship.radius - 12 });
+    sound.noise(1700, 0.09, 0.1);
+    sound.tone(170, 70, 0.12, 0.1);
+  }
+}
+
+function hurtShip(amount, word) {
+  if (ship.safe > 0) return false;
+  ship.hull -= amount;
+  ship.safe = 1;
+  fx.shake(9);
+  fx.burst(ship.x, ship.y, '#ffb070', 14, 190);
+  fx.text(ship.x, ship.y - 26, word || `-${amount}`, '#ff9d8a');
+  sound.noise(420, 0.35, 0.28);
+  sound.tone(120, 45, 0.3, 0.22);
+  return true;
+}
+
+function moveBeast(dt) {
+  const b = beast;
+  b.rise = Math.min(1, b.rise + dt * 0.8);
+  b.stun = Math.max(0, b.stun - dt);
+  b.hurt = Math.max(0, b.hurt - dt * 4);
+  b.look += turn(b.look, ship.angle) * dt * 4;
+  b.open = lerp(b.open, b.stun > 0 ? 1 : 0, 1 - Math.exp(-dt * 10));
+  b.pull = Math.max(0, b.pull - dt * 22);
+  for (const arm of b.arms) moveArm(arm, dt);
+  if (b.stun > 0 || b.rise < 1) return;
+
+  b.next -= dt * pace();
+  if (b.next > 0) return;
+  const p = phase();
+  const roll = Math.random();
+  if (p === 3 && roll < 0.22) whirlpool();
+  else if (roll < 0.3 + p * 0.06) spitInk(8 + p * 3 + depth);
+  else if (p > 1 && roll < 0.6) command('sweepWind', 1);
+  else command('wind', p);
+  b.next = 2.7 - p * 0.35;
+}
+
+/** Send the free arms nearest the ship to attack. */
+function command(mode, count) {
+  const lead = ship.angle + ship.spin * 0.45;
+  const ready = beast.arms.filter(arm => arm.alive && arm.mode === 'idle').sort((a, b) => Math.abs(turn(a.angle, lead)) - Math.abs(turn(b.angle, lead)));
+  ready.slice(0, count).forEach((arm, i) => {
+    arm.mode = mode;
+    arm.t = 0;
+    arm.target = lead + (i ? (i % 2 ? 1 : -1) * 0.5 : 0);
+    if (mode === 'sweepWind') { arm.way = Math.sign(turn(lead, ship.angle)) || 1; arm.target -= arm.way * 1.1; }
+  });
+  if (ready.length) sound.tone(70, 120, 0.5, 0.16, 'triangle');
+  else spitInk(12);
+}
+
+function whirlpool() {
+  beast.pull = 150;
+  game.say('Whirlpool! Pull away.');
+  sound.noise(260, 1.6, 0.25, 2);
+}
+
+function spitInk(count) {
+  const base = ship.angle;
+  for (let i = 0; i < count; i++) ink.push({ angle: base + (i / count) * TAU, radius: BODY, speed: 88 + 14 * pace(), curl: (i % 2 ? 1 : -1) * 0.22 });
+  sound.noise(500, 0.4, 0.2, 2);
+}
+
+/** Arm poses: how far it reaches and how it leans, per mode. */
+function moveArm(arm, dt) {
+  arm.t += dt * (arm.mode === 'dead' ? 1 : pace());
+  arm.flash = Math.max(0, arm.flash - dt * 5);
+  const settle = 1 - Math.exp(-dt * 5);
+  const go = mode => { arm.mode = mode; arm.t = 0; };
+  switch (arm.mode) {
+    case 'idle':
+      arm.angle += turn(arm.angle, arm.home + Math.sin(game.time * 0.3) * 0.4) * settle * 0.4;
+      arm.reach = lerp(arm.reach, 0.34 + Math.sin(game.time * 1.3 + arm.phase) * 0.05, settle);
+      break;
+    case 'wind':
+    case 'sweepWind':
+      arm.angle += turn(arm.angle, arm.target) * settle * 1.6;
+      arm.reach = lerp(arm.reach, 0.22, settle);
+      if (arm.t > 0.85) { go(arm.mode === 'wind' ? 'slam' : 'sweep'); sound.noise(300, 0.4, 0.26, 1.5); fx.shake(4); }
+      break;
+    case 'slam':
+      arm.reach = lerp(0.22, 1, ease(arm.t / 0.16));
+      strike(arm);
+      if (arm.t > 0.5) go('recover');
+      break;
+    case 'sweep':
+      arm.reach = lerp(0.22, 0.66, ease(arm.t / 0.25));
+      arm.angle += arm.way * dt * 1.75;
+      strike(arm);
+      if (arm.t > 1.5) go('recover');
+      break;
+    case 'recover':
+      arm.reach = lerp(arm.reach, 0.34, settle * 0.5);
+      if (arm.t > 0.9) go('idle');
+      break;
+    default: // dead: a stump until it regrows
+      arm.reach = lerp(arm.reach, 0.05, settle);
+      if (arm.t > 13 - Math.min(depth, 5)) { arm.alive = true; arm.hp = armor(); go('idle'); }
+  }
+  if (beast.stun > 0 && (arm.mode === 'wind' || arm.mode === 'sweepWind')) go('recover');
+}
+
+const tip = arm => BODY + arm.reach * (RIM + 26 - BODY);
+/** Is this polar point on the arm? */
+const touches = (arm, angle, radius, pad) =>
+  radius < tip(arm) && Math.abs(turn(arm.angle + sway(arm, (radius - BODY) / (tip(arm) - BODY)), angle)) * radius < pad;
+const sway = (arm, s) => Math.sin(game.time * 2.2 + arm.phase + s * 4) * 0.34 * s * (1 - clamp((arm.reach - 0.3) * 2.2));
+
+function strike(arm) {
+  if (!touches(arm, ship.angle, ship.radius, 24)) return;
+  if (ship.dashing > 0 && !arm.slipped) {
+    arm.slipped = true;
+    score += 150 * depth;
+    fx.text(ship.x, ship.y - 28, 'Slipped it +150', '#8ff5ff');
+    setTimeout(() => { arm.slipped = false; }, 700);
+  }
+  hurtShip(arm.mode === 'slam' ? 22 : 16);
+}
+
+function moveShots(dt) {
+  for (const shot of shots) {
+    shot.radius -= 560 * dt;
+    Object.assign(shot, at(shot.angle, shot.radius));
+    // Closer broadsides hit harder, and pay better.
+    const punch = lerp(1.7, 1, clamp((ship.radius - NEAR) / (RIM - NEAR)));
+    const arm = shot.radius > BODY && beast.arms.find(a => a.alive && touches(a, shot.angle, shot.radius, 17));
+    if (arm) { shot.dead = true; hitArm(arm, shot, punch); continue; }
+    const orb = ink.find(o => Math.abs(o.radius - shot.radius) < 15 && Math.abs(turn(o.angle, shot.angle)) * shot.radius < 15);
+    if (orb) { shot.dead = orb.dead = true; score += 15; fx.burst(shot.x, shot.y, INK, 6); continue; }
+    if (breather > 0 ? shot.radius < 10 : shot.radius < (beast.open > 0.5 ? EYE : BODY)) { shot.dead = true; if (breather <= 0) hitBody(shot, punch); }
+  }
+  sweep(shots);
+}
+
+function hitArm(arm, shot, punch) {
+  arm.hp -= punch * (arm.mode === 'recover' || arm.mode === 'slam' ? 1.6 : 0.8);
+  arm.flash = 1;
+  score += 10;
+  fx.burst(shot.x, shot.y, '#c79bff', 3, 90, 3, 0.35);
+  if (arm.hp > 0) return;
+  arm.alive = false;
+  arm.mode = 'dead';
+  arm.t = 0;
+  score += 250 * depth;
+  beast.stun = Math.min(5, beast.stun + 3.2);
+  fx.text(shot.x, shot.y - 20, 'Severed!', '#ffd1f2', 24);
+  fx.burst(shot.x, shot.y, '#8d5bd6', 26, 240, 7, 0.9);
+  fx.ring(CX, CY, '#ff8ad8', 210);
+  fx.shake(8);
+  game.say('The eye is open. Fire!');
+  sound.tone(620, 90, 0.8, 0.22, 'sawtooth');
+}
+
+function hitBody(shot, punch) {
+  if (beast.open <= 0.5) {
+    fx.burst(shot.x, shot.y, '#6b58a8', 2, 70, 3, 0.3);
+    return;
+  }
+  beast.hp -= 7 * punch;
+  beast.hurt = 1;
+  score += Math.round(30 * punch) * depth;
+  fx.burst(shot.x, shot.y, '#ffcf6b', 5, 170);
+  sound.tone(300, 150, 0.1, 0.1, 'square');
+  if (beast.hp > 0) return;
+  score += 2000 * depth;
+  ship.hull = Math.min(100, ship.hull + 35);
+  breather = 3.4;
+  ink.length = 0;
+  beast.pull = 0;
+  for (let i = 0; i < 6; i++) fx.ring(CX + rand(-50, 50), CY + rand(-50, 50), i % 2 ? '#ff8ad8' : INK, 160 + i * 40, 0.8 + i * 0.2);
+  fx.burst(CX, CY, '#8d5bd6', 90, 380, 9, 1.6);
+  fx.shake(18);
+  fx.text(CX, CY - 40, `Depth ${depth} cleared · hull +35`, '#fff', 28);
+  game.say('It sinks. Something larger stirs.');
+  sound.tone(240, 26, 2, 0.35, 'sawtooth');
+  sound.noise(300, 1.6, 0.3);
+}
+
+function moveInk(dt) {
+  for (const orb of ink) {
+    orb.radius += orb.speed * dt;
+    orb.angle += orb.curl * dt;
+    if (orb.radius > RIM + 40) orb.dead = true;
+    else if (Math.abs(orb.radius - ship.radius) < 20 && Math.abs(turn(orb.angle, ship.angle)) * ship.radius < 20 && hurtShip(10)) orb.dead = true;
+  }
+  sweep(ink);
+}
+
+// ---------------------------------------------------------------- drawing
+
+const sea = (() => {
+  const layer = new OffscreenCanvas(W, H), c = layer.getContext('2d');
+  const g = c.createRadialGradient(CX, CY, 20, CX, CY, W * 0.62);
+  g.addColorStop(0, '#0a0620');
+  g.addColorStop(0.35, '#15274f');
+  g.addColorStop(0.75, '#0e1a3b');
+  g.addColorStop(1, '#070a1c');
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  return layer;
+})();
+
+/** Broken foam lines spiral towards the beast and tighten in a whirlpool. */
+function drawSwirl(ctx, time) {
+  const drag = calm ? 0 : time * 0.12;
+  ctx.lineCap = 'round';
+  for (let ring = 0; ring < 11; ring++) {
+    const radius = 118 + ring * 46;
+    const spin = drag * (1 + 260 / radius) + ring * 1.9;
+    ctx.strokeStyle = `rgba(140, 205, 230, ${0.2 - ring * 0.012 + beast.pull / 900})`;
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 5; i++) {
+      const from = spin + (i / 5) * TAU;
+      ctx.beginPath();
+      ctx.arc(CX, CY, radius + Math.sin(time + i + ring) * 5, from, from + 0.35 + ((i * 7 + ring * 3) % 5) * 0.08);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawArm(ctx, arm) {
+  const end = tip(arm) - BODY + 34;
+  const base = lerp(27, 20, clamp(arm.reach));
+  const left = [], right = [];
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const s = i / SEGMENTS;
+    const p = at(arm.angle + sway(arm, s), BODY - 34 + end * s);
+    const next = at(arm.angle + sway(arm, s + 0.02), BODY - 34 + end * (s + 0.02));
+    const nx = next.y - p.y, ny = p.x - next.x, n = Math.hypot(nx, ny) || 1;
+    const w = base * (1 - s) ** 0.7 + (arm.alive ? 2.5 : 9);
+    left.push([p.x + (nx / n) * w, p.y + (ny / n) * w]);
+    right.push([p.x - (nx / n) * w, p.y - (ny / n) * w]);
+  }
+  const trace = () => {
+    ctx.beginPath();
+    for (const [x, y] of left) ctx.lineTo(x, y);
+    for (let i = SEGMENTS; i >= 0; i--) ctx.lineTo(...right[i]);
+    ctx.closePath();
   };
-  const release = event => {
-    event.preventDefault();
-    keys[code] = false;
-    button.classList.remove('is-pressed');
-  };
-  button.addEventListener('pointerdown', press);
-  button.addEventListener('pointerup', release);
-  button.addEventListener('pointercancel', release);
-  button.addEventListener('pointerleave', release);
-});
-window.addEventListener('blur', () => Object.keys(keys).forEach(code => { keys[code] = false; }));
+  trace();
+  ctx.fillStyle = arm.flash > 0.4 ? '#e9c8ff' : arm.mode === 'wind' || arm.mode === 'sweepWind' ? '#a03d86' : '#5b3a9c';
+  ctx.fill();
+  ctx.strokeStyle = '#1b0f3a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // A lit edge and one row of suckers give the flat shape some volume.
+  ctx.strokeStyle = '#a98bea';
+  ctx.beginPath();
+  for (let i = 1; i < SEGMENTS; i++) ctx.lineTo(lerp(left[i][0], right[i][0], 0.14), lerp(left[i][1], right[i][1], 0.14));
+  ctx.stroke();
+  ctx.fillStyle = '#d9a9d8';
+  for (let i = 3; i < SEGMENTS; i++) {
+    ctx.beginPath();
+    ctx.arc(lerp(left[i][0], right[i][0], 0.72), lerp(left[i][1], right[i][1], 0.72), 4.4 * (1 - i / SEGMENTS) + 0.8, 0, TAU);
+    ctx.fill();
+  }
+}
 
-startBtn.addEventListener('click', startGame);
-playAgainBtn.addEventListener('click', startGame);
-restartBtn.addEventListener('click', startGame);
+function drawTelegraph(ctx, arm) {
+  const t = clamp(arm.t / 0.85);
+  ctx.fillStyle = `rgba(255, 92, 120, ${0.08 + t * 0.2})`;
+  ctx.beginPath();
+  if (arm.mode === 'wind') {
+    const wide = 26 / RIM;
+    ctx.moveTo(CX, CY);
+    ctx.arc(CX, CY, RIM + 22, arm.target - wide * 1.6, arm.target + wide * 1.6);
+  } else {
+    const reach = BODY + 0.66 * (RIM + 26 - BODY), to = arm.target + arm.way * 2.6 * t;
+    ctx.moveTo(CX, CY);
+    ctx.arc(CX, CY, reach, Math.min(arm.target, to), Math.max(arm.target, to));
+  }
+  ctx.fill();
+}
 
-// Initial draw
-drawBackground();
+function drawBody(ctx, time) {
+  const b = beast;
+  const size = BODY * ease(b.rise) * (1 + Math.sin(time * 1.6) * 0.02);
+  const glow = ctx.createRadialGradient(CX - 22, CY - 26, 6, CX, CY, size * 1.1);
+  glow.addColorStop(0, b.hurt > 0.3 ? '#ffd9f5' : '#a272e6');
+  glow.addColorStop(0.5, '#5a3199');
+  glow.addColorStop(1, '#2a1257');
+  ctx.fillStyle = glow;
+  ctx.strokeStyle = '#1b0f3a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * TAU;
+    const p = at(a, size * (1 + 0.05 * Math.sin(a * 8 + time * 0.8) + 0.03 * Math.sin(a * 3 - time * 1.7)));
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = `rgba(94, 242, 214, ${0.35 + 0.25 * Math.sin(time * 2)})`;
+  for (let i = 0; i < 12; i++) {
+    const p = at(i * 2.4, size * (0.6 + (i % 4) * 0.09));
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2 + (i % 3), 0, TAU);
+    ctx.fill();
+  }
+
+  // The eye follows the ship; the lids part while it is stunned.
+  const lid = 0.12 + b.open * 0.88;
+  const look = at(b.look, 9);
+  if (b.open > 0.4) {
+    ctx.fillStyle = `rgba(255, 190, 90, ${0.16 + 0.08 * Math.sin(time * 14)})`;
+    ctx.beginPath();
+    ctx.arc(CX, CY, EYE * 1.9, 0, TAU);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(CX, CY, EYE * 1.15, EYE * lid, 0, 0, TAU);
+  ctx.fillStyle = '#ffe9b0';
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = b.open > 0.5 ? '#ff5d3a' : '#c7803a';
+  ctx.beginPath();
+  ctx.arc(look.x, look.y, 21, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#12061f';
+  ctx.beginPath();
+  ctx.ellipse(look.x, look.y, 5 + b.open * 5, 18, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+function draw(ctx, time) {
+  ctx.drawImage(sea, 0, 0);
+  drawSwirl(ctx, time);
+  if (breather <= 0) {
+    for (const arm of beast.arms) if (arm.mode === 'wind' || arm.mode === 'sweepWind') drawTelegraph(ctx, arm);
+    for (const arm of beast.arms) if (arm.reach < 0.5) drawArm(ctx, arm);
+  }
+  drawWake(ctx, wake);
+  if (ship.safe <= 0 || ship.dashing > 0 || Math.floor(time * 14) % 2) {
+    const lean = clamp(ship.drift / 300, -0.5, 0.5);
+    drawShip(ctx, { x: ship.x, y: ship.y, angle: ship.angle + (Math.PI / 2 + lean) * ship.heading, len: 76, beam: 30, sail: ship.dashing > 0 ? '#b8fbff' : '#f4ead0', fill: 0.4 + Math.abs(ship.spin) * 0.4 });
+  }
+  if (breather <= 0) {
+    for (const arm of beast.arms) if (arm.reach >= 0.5) drawArm(ctx, arm);
+    drawBody(ctx, time);
+  }
+  for (const orb of ink) {
+    const p = at(orb.angle, orb.radius);
+    ctx.fillStyle = '#5ef2d633';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 17, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 8, 0, TAU);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#ffd36b';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (const shot of shots) {
+    const tail = at(shot.angle, shot.radius + 15);
+    ctx.moveTo(shot.x, shot.y);
+    ctx.lineTo(tail.x, tail.y);
+  }
+  ctx.stroke();
+  fx.draw(ctx);
+}
+
+// Read by the browser checks through ?debug.
+game.world = () => ({ ship, beast, ink, shots, depth, command, spitInk });
