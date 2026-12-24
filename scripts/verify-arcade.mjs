@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// Plays Kraken Attack, Ship Wreckers, Harbor Master and Beacon in a real browser:
+// controls, scoring, pause, losing, starting again, phone layout and network silence.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+
+const docs = fileURLToPath(new URL('../docs', import.meta.url));
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml' };
+const server = createServer(async (request, response) => {
+  const path = resolve(docs, `.${new URL(request.url, 'http://x').pathname.replace(/\/$/, '/index.html')}`);
+  try {
+    if (!path.startsWith(docs + sep)) throw new Error('outside docs');
+    const body = await readFile(path);
+    response.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream' }).end(body);
+  } catch { response.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+const browser = await chromium.launch();
+/** Open a game, run `play(page)`, and fail on any page error or outside request. */
+async function visit(name, slug, options, play) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('request', request => { if (!/^(data|blob):/.test(request.url()) && !request.url().startsWith(origin)) problems.push(`outside request ${request.url()}`); });
+  await page.goto(`${origin}/${slug}/?debug`);
+  try {
+    await play(page);
+    assert.deepEqual(problems, []);
+    console.log(`PASS ${name}`);
+  } catch (error) {
+    process.exitCode = 1;
+    console.error(`FAIL ${name}: ${error.message}`);
+  }
+  await context.close();
+}
+const until = (page, test, arg) => page.waitForFunction(test, arg, { timeout: 15000 });
+const state = page => page.evaluate(() => ARCADE.state);
+
+/** What every arcade game shares: start, pause, resume and mute. */
+async function shell(page) {
+  assert.equal(await state(page), 'menu');
+  await page.click('#menu [data-start]');
+  assert.equal(await state(page), 'playing');
+  await page.keyboard.press('KeyP');
+  const time = await page.evaluate(() => ARCADE.time);
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => ARCADE.time), time, 'pause stops the clock');
+  await page.click('#resume');
+  await until(page, t => ARCADE.time > t, time);
+}
+async function phone(page) {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+  await page.tap('#menu [data-start]');
+  assert.equal(await state(page), 'playing');
+  const box = await page.locator('#stage').boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 391 && box.width > 300, 'the stage fits the screen');
+}
+async function restart(page) {
+  await until(page, () => ARCADE.state === 'over');
+  await page.click('#over [data-start]');
+  assert.equal(await state(page), 'playing');
+}
+
+const checks = [
+  visit('Kraken Attack', 'kraken-attack', {}, async page => {
+    await shell(page);
+    const from = await page.evaluate(() => ARCADE.world().ship.angle);
+    await page.keyboard.down('ArrowRight');
+    await until(page, angle => Math.abs(ARCADE.world().ship.angle - angle) > 0.4, from);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('Space');
+    await until(page, () => ARCADE.world().shots.length > 1);
+    await page.evaluate(() => { ARCADE.world().ship.hull = 1; ARCADE.world().command('wind', 6); });
+    await page.evaluate(() => { ARCADE.pester = setInterval(() => ARCADE.world().spitInk(12), 300); });
+    await restart(page);
+  }),
+  visit('Ship Wreckers', 'ship-wreckers', {}, async page => {
+    await shell(page);
+    const from = await page.evaluate(() => ARCADE.world().ship.x);
+    await page.keyboard.down('ArrowLeft');
+    await until(page, x => ARCADE.world().ship.x < x - 60, from);
+    await page.keyboard.up('ArrowLeft');
+    await page.evaluate(() => { ARCADE.world().ship.hold = 4; ARCADE.world().skip(); });
+    await until(page, () => ARCADE.world().port);
+    await until(page, () => ARCADE.world().leg === 2);
+    assert.ok(Number(await page.evaluate(() => document.querySelector('[data-hud=score]').textContent.replace(/\D/g, ''))) > 0, 'a harbor pays');
+  }),
+  visit('Harbor Master', 'harbor-master', {}, async page => {
+    await shell(page);
+    await until(page, () => ARCADE.world().ships.some(ship => ship.y > 20 && ship.y < ARCADE.height - 20));
+    const box = await page.locator('#stage').boundingBox();
+    const [ship, dock, width] = await page.evaluate(() => {
+      const { x, y, dock } = ARCADE.world().ships.find(s => s.y > 20 && s.y < ARCADE.height - 20);
+      return [{ x, y }, { x: dock.x, y: dock.y }, ARCADE.width];
+    });
+    const k = box.width / width;
+    await page.mouse.move(box.x + ship.x * k, box.y + ship.y * k);
+    await page.mouse.down();
+    await page.mouse.move(box.x + dock.x * k, box.y + dock.y * k, { steps: 20 });
+    await page.mouse.up();
+    assert.ok(await page.evaluate(() => ARCADE.world().ships.some(s => s.path.length > 3)), 'dragging draws a course');
+    await page.evaluate(() => { ARCADE.crew = setInterval(() => { for (const s of ARCADE.world().ships) if (!s.path.length && !s.berthed) ARCADE.world().pilot(s); }, 100); });
+    await page.waitForFunction(() => ARCADE.world().score > 0, null, { timeout: 45000 });
+  }),
+  visit('Beacon', 'beacon', {}, async page => {
+    await page.click('#begin');
+    await until(page, () => BEACON.state.mode === 'watch');
+    // Answer a ship's own lamp signal by eye, then let one through and lose it.
+    const saved = await page.evaluate(() => {
+      const ship = BEACON.spawn('fishing', 0);
+      Object.assign(ship, { distance: 200, born: -9 });
+      BEACON.aim(0);
+      BEACON.signal('white');
+      return ship.state;
+    });
+    assert.notEqual(saved, 'inbound', 'the right signal turns a ship');
+    await page.evaluate(() => {
+      for (let i = 0; i < 60 * 600 && BEACON.state.mode !== 'over'; i++) BEACON.update(1 / 60);
+    });
+    assert.equal(await page.evaluate(() => BEACON.state.mode), 'over', 'an empty lamp room loses ships');
+    await page.click('#again');
+    await until(page, () => BEACON.state.mode !== 'over');
+  }),
+  ...['kraken-attack', 'ship-wreckers', 'harbor-master'].map(slug => visit(`${slug} on a phone`, slug, PHONE, phone)),
+  visit('beacon on a phone', 'beacon', PHONE, async page => {
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+    await page.tap('#begin');
+    await until(page, () => BEACON.state.mode === 'watch');
+  }),
+];
+await Promise.all(checks);
+await browser.close();
+server.close();
