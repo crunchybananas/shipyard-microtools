@@ -4,72 +4,67 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ship Wreckers</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="Run cargo up a hostile coast. Every crate slows you down and raises what the next harbor pays." />
     <link rel="stylesheet" href="../shared/microtools.css" />
+    <link rel="stylesheet" href="../shared/arcade.css" />
+    <link rel="modulepreload" href="../shared/arcade.js" />
+    <link rel="modulepreload" href="../shared/boats.js" />
   </head>
-  <body data-demo="ship-wreckers">
-    <div class="container">
+  <body data-demo="ship-wreckers" data-arcade data-state="menu">
+    <main class="cabinet">
       <header>
-        <a href="../" class="back">← All Tools</a>
         <h1>Ship Wreckers</h1>
-        <p class="subtitle">Dodge rocks, blast pirates, collect cargo. How long can you survive?</p>
+        <div>
+          <button id="mute" type="button" aria-pressed="true">Sound on</button>
+          <button id="pause" type="button">Pause</button>
+        </div>
       </header>
-
-      <main>
-        <div class="game-container">
-          <canvas id="gameCanvas" width="600" height="500" role="img" aria-label="An open-water arcade arena with rocks, pirates, and cargo">Your browser needs canvas support to play Ship Wreckers.</canvas>
-          
-          <div id="startScreen" class="overlay">
-            <h2>No safe passage.</h2>
-            <p>Thread the rocks, outgun pirates, and bring the cargo home.</p>
-            <div class="controls-info">
-              <p><strong>WASD</strong> or <strong>Arrow Keys</strong> — Move</p>
-              <p><strong>Space</strong> — Fire cannons</p>
-              <p>Beware — pirate ships return fire!</p>
-            </div>
-            <button id="startBtn" class="play-btn">Leave the harbor</button>
-          </div>
-
-          <div id="gameOverScreen" class="overlay hidden">
-            <h2>💀 Ship Wrecked!</h2>
-            <p>Final Score: <span id="finalScore">0</span></p>
-            <p>Cargo Collected: <span id="finalCargo">0</span></p>
-            <button id="restartBtn" class="play-btn">Sail again</button>
-          </div>
-
-          <div id="hud" class="hud hidden">
-            <div class="hud-item">
-              <span class="hud-label">Score</span>
-              <span id="score" class="hud-value">0</span>
-            </div>
-            <div class="hud-item">
-              <span class="hud-label">Cargo</span>
-              <span id="cargo" class="hud-value">0</span>
-            </div>
-            <div class="hud-item">
-              <span class="hud-label">Health</span>
-              <div id="healthBar" class="health-bar">
-                <div id="healthFill" class="health-fill"></div>
-              </div>
-            </div>
-          </div>
+      <div class="hud">
+        <span>Score <b data-hud="score">0</b></span>
+        <span>Leg <b data-hud="leg">1</b></span>
+        <span>Hold <b data-hud="hold">0/8</b></span>
+        <span>Pays <b data-hud="pays">0</b></span>
+        <span>Hull <i class="bar" role="meter" aria-label="Hull" aria-valuemin="0" aria-valuemax="100" data-hud="hull"></i></span>
+      </div>
+      <div class="stage">
+        <p id="callout" role="status" aria-live="polite"></p>
+        <canvas id="stage" tabindex="0" role="img" aria-label="A cargo ship running a hostile coast"></canvas>
+        <section id="menu" class="panel" aria-label="Start">
+          <h2>No safe passage.</h2>
+          <p>Every crate slows you down and raises what the next harbor pays. Carry as much as you dare.</p>
+          <dl>
+            <dt>Arrows</dt><dd>Sail (or WASD)</dd>
+            <dt>Space</dt><dd>Hold to fire</dd>
+            <dt>Harbors</dt><dd>Sail into a berth to bank cargo and take its upgrade</dd>
+            <dt>Damage</dt><dd>Knocks a crate overboard</dd>
+            <dt>P · M</dt><dd>Pause · sound</dd>
+          </dl>
+          <button type="button" data-start>Leave the harbor</button>
+          <p id="best"></p>
+        </section>
+        <section id="paused" class="panel" aria-label="Paused" hidden>
+          <h2>Hove to.</h2>
+          <p>Paused. Press P to carry on.</p>
+          <button id="resume" type="button">Resume</button>
+        </section>
+        <section id="over" class="panel" aria-label="Game over" hidden>
+          <h2 id="overTitle"></h2>
+          <p id="overText"></p>
+          <p id="overScore"></p>
+          <button type="button" data-start>Sail again</button>
+        </section>
+      </div>
+      <div class="pad" role="group" aria-label="Touch controls">
+        <div>
+          <button type="button" data-key="ArrowUp" aria-label="Up">↑</button>
+          <button type="button" data-key="ArrowLeft" aria-label="Left">←</button>
+          <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
+          <button type="button" data-key="ArrowRight" aria-label="Right">→</button>
         </div>
-        <div class="touch-controls" aria-label="Touch game controls">
-          <div class="touch-controls__dpad">
-            <button type="button" data-key="ArrowUp" aria-label="Sail up">↑</button>
-            <button type="button" data-key="ArrowLeft" aria-label="Sail left">←</button>
-            <button type="button" data-key="ArrowDown" aria-label="Sail down">↓</button>
-            <button type="button" data-key="ArrowRight" aria-label="Sail right">→</button>
-          </div>
-          <button type="button" class="touch-fire" data-key="Space" aria-label="Fire cannons">Fire</button>
-        </div>
-      </main>
-
-      <footer>
-        <p>Part of <a href="https://github.com/crunchybananas/shipyard-microtools">Microtools</a></p>
-      </footer>
-    </div>
-    <script src="app.js"></script>
+        <button type="button" class="fire" data-key="Space">Fire</button>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
     <script src="../shared/microtools.js"></script>
   </body>
 </html>
