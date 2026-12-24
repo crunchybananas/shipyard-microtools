@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-13T00:00:00Z",
+  "updatedAt": "2026-12-24T00:00:00Z",
   "site": {
     "title": "Waggle Before / After",
     "description": "A public record of how the Waggle micro apps change, what we learned, and what still needs work.",
@@ -8,6 +8,126 @@
     "repository": "https://github.com/crunchybananas/shipyard-microtools"
   },
   "stories": [
+    {
+      "slug": "kraken-attack",
+      "title": "The kraken grew arms worth cutting",
+      "appSlug": "kraken-attack",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/kraken-attack.json",
+      "href": "./kraken-attack/",
+      "cover": "assets/kraken-attack/social.jpg"
+    },
+    {
+      "slug": "ship-wreckers",
+      "title": "Ship Wreckers put something at stake",
+      "appSlug": "ship-wreckers",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/ship-wreckers.json",
+      "href": "./ship-wreckers/",
+      "cover": "assets/ship-wreckers/social.jpg"
+    },
+    {
+      "slug": "harbor-master",
+      "title": "Harbor Master became a working port",
+      "appSlug": "harbor-master",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/harbor-master.json",
+      "href": "./harbor-master/",
+      "cover": "assets/harbor-master/social.jpg"
+    },
+    {
+      "slug": "dev-terminal",
+      "title": "The Developer’s Journey became one workday",
+      "appSlug": "dev-terminal",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/dev-terminal.json",
+      "href": "./dev-terminal/",
+      "cover": "assets/dev-terminal/social.jpg"
+    },
+    {
+      "slug": "lockstep",
+      "title": "Lockstep built its own console, and a game for it",
+      "appSlug": "lockstep",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/lockstep.json",
+      "href": "./lockstep/",
+      "cover": "assets/lockstep/social.jpg"
+    },
+    {
+      "slug": "heartwood-island",
+      "title": "Heartwood Island waits for the morning",
+      "appSlug": "heartwood-island",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/heartwood-island.json",
+      "href": "./heartwood-island/",
+      "cover": "assets/heartwood-island/social.jpg"
+    },
+    {
+      "slug": "beacon-lantern-room",
+      "title": "Beacon climbed into the lantern room",
+      "appSlug": "beacon",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/beacon-lantern-room.json",
+      "href": "./beacon-lantern-room/",
+      "cover": "assets/beacon-lantern-room/social.jpg"
+    },
+    {
+      "slug": "orbital-strike-boarding-party",
+      "title": "Orbital Strike learned to fight back",
+      "appSlug": "orbital-strike",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/orbital-strike-boarding-party.json",
+      "href": "./orbital-strike-boarding-party/",
+      "cover": "assets/orbital-strike-boarding-party/social.jpg"
+    },
+    {
+      "slug": "the-island-open-water",
+      "title": "The Island lets you see where you are going",
+      "appSlug": "the-island",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/the-island-open-water.json",
+      "href": "./the-island-open-water/",
+      "cover": "assets/the-island-open-water/social.jpg"
+    },
+    {
+      "slug": "realm-after-sunset",
+      "title": "Realm’s island learned to tell the time",
+      "appSlug": "realm",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/realm-after-sunset.json",
+      "href": "./realm-after-sunset/",
+      "cover": "assets/realm-after-sunset/social.jpg"
+    },
     {
       "slug": "wildhaven-clearer-living-towns",
       "title": "Wildhaven makes the next move clear",
@@ -106,7 +226,7 @@
     },
     {
       "slug": "demo-hub",
-      "title": "The demo hub \u2014 Useful little worlds",
+      "title": "The demo hub — Useful little worlds",
       "appSlug": null,
       "surfaceSlug": "demo-hub",
       "kind": "surface",
@@ -146,7 +266,7 @@
       "title": "Beacon",
       "category": "Games",
       "status": "published",
-      "story": "beacon"
+      "story": "beacon-lantern-room"
     },
     {
       "slug": "chronicle",
@@ -187,8 +307,8 @@
       "slug": "dev-terminal",
       "title": "Dev Terminal",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "dev-terminal"
     },
     {
       "slug": "elsewhen",
@@ -222,15 +342,15 @@
       "slug": "harbor-master",
       "title": "Harbor Master",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "harbor-master"
     },
     {
       "slug": "heartwood-island",
       "title": "Heartwood Island",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "heartwood-island"
     },
     {
       "slug": "http-status",
@@ -250,15 +370,15 @@
       "slug": "kraken-attack",
       "title": "Kraken Attack",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "kraken-attack"
     },
     {
       "slug": "lockstep",
       "title": "Lockstep",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "lockstep"
     },
     {
       "slug": "maelstrom",
@@ -286,7 +406,7 @@
       "title": "Orbital Strike",
       "category": "Games",
       "status": "published",
-      "story": "orbital-strike"
+      "story": "orbital-strike-boarding-party"
     },
     {
       "slug": "rate-limit",
@@ -300,7 +420,7 @@
       "title": "Realm",
       "category": "Games",
       "status": "published",
-      "story": "wildhaven-clearer-living-towns"
+      "story": "realm-after-sunset"
     },
     {
       "slug": "realm-rebuild",
@@ -327,8 +447,8 @@
       "slug": "ship-wreckers",
       "title": "Ship Wreckers",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "ship-wreckers"
     },
     {
       "slug": "synth-studio",
@@ -349,7 +469,7 @@
       "title": "The Island",
       "category": "Games",
       "status": "published",
-      "story": "the-island"
+      "story": "the-island-open-water"
     },
     {
       "slug": "token-lens",

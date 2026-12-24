@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "slug": "lockstep",
+  "title": "Lockstep built its own console, and a game for it",
+  "appSlug": "lockstep",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A console with nothing to play is a form. Ship the game, and own every part between two players.",
+  "summary": "Lockstep used to open on “Drop a ROM to start.” It now starts with WAKE, an original two-player game, running on a processor, picture and sound core written for this page.",
+  "versions": {
+    "before": {
+      "label": "Bring your own ROM",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Own console, own game",
+      "commit": "8fdc258"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "open",
+      "title": "Something to play at once",
+      "caption": "The first screen is a game, with online play one button away.",
+      "before": {
+        "src": "assets/lockstep/before-title.jpg",
+        "alt": "The old Lockstep page: an empty black area that says “Drop a ROM to start.”"
+      },
+      "after": {
+        "src": "assets/lockstep/after-title.jpg",
+        "alt": "The new Lockstep page showing the WAKE title screen and simple controls."
+      }
+    },
+    {
+      "id": "wake",
+      "title": "WAKE",
+      "caption": "Two boats leave walls of foam behind them. Do not cross a wake. A hops one square.",
+      "before": {
+        "src": "assets/lockstep/before-title.jpg",
+        "alt": "The old Lockstep page with no game loaded."
+      },
+      "after": {
+        "src": "assets/lockstep/after-play.jpg",
+        "alt": "A WAKE match in progress, one blue and one orange trail on a deep blue sea."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "No outside code",
+      "body": "The emulator and zip reader used to load from a public package site. Both are now part of the page, so it works without them."
+    },
+    {
+      "title": "Online play repairs itself",
+      "body": "Both sides compare fingerprints of the running game. If they differ, the host sends a fresh copy and play continues."
+    },
+    {
+      "title": "Save, load and rewind",
+      "body": "Hold a key to run time backward. You can also share one keyboard or use gamepads."
+    }
+  ],
+  "builderNote": {
+    "quote": "If two machines must agree on every frame, know exactly what every frame does.",
+    "context": "Implementation principle from this pass, not an owner endorsement. Owning the processor made the saves, rewind and online repair small features instead of workarounds."
+  },
+  "proof": [
+    {
+      "label": "Emulator",
+      "value": "Processor, five cartridge types, saves and zip files pass in scripts/verify-lockstep.mjs"
+    },
+    {
+      "label": "Online",
+      "value": "Two pages connected, played and repaired a deliberate mismatch"
+    },
+    {
+      "label": "Outside contact",
+      "value": "A public Google server helps two players find each other, only after Host or Join"
+    },
+    {
+      "label": "Still open",
+      "value": "Not tested with commercial cartridges"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/lockstep/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/8fdc258/docs/lockstep",
+    "download": "assets/lockstep/social.jpg"
+  },
+  "share": {
+    "summary": "A tiny console in a web page, with an original game inside and a friend one link away.",
+    "image": "assets/lockstep/social.jpg"
+  }
+}

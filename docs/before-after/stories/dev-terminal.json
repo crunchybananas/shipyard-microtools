@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "dev-terminal",
+  "title": "The Developer’s Journey became one workday",
+  "appSlug": "dev-terminal",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Give the story a clock, and small choices start to matter.",
+  "summary": "A tour of rooms with one ending became a workday with a ticket due today. What you do with the hours leads to one of six endings.",
+  "versions": {
+    "before": {
+      "label": "Room tour",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "One workday",
+      "commit": "7dd143c"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "desk",
+      "title": "A ticket, a clock and a map",
+      "caption": "The page now shows the time, your mood, the ticket and where you are.",
+      "before": {
+        "src": "assets/dev-terminal/before-title.jpg",
+        "alt": "The old terminal: a room description and an empty prompt."
+      },
+      "after": {
+        "src": "assets/dev-terminal/after-title.jpg",
+        "alt": "The new terminal with a map, a clock at 9:00, mood, ticket and suggested commands."
+      }
+    },
+    {
+      "id": "maya",
+      "title": "Fewer speeches, more to do",
+      "caption": "Maya’s advice is shorter, and it is about the bug you may be about to ship.",
+      "before": {
+        "src": "assets/dev-terminal/before-play.jpg",
+        "alt": "The old conversation with Maya, a long block of quoted text."
+      },
+      "after": {
+        "src": "assets/dev-terminal/after-play.jpg",
+        "alt": "The new conversation with Maya beside a map and choices such as examine duck."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Six endings",
+      "body": "Ship on autopilot, do the careful work, champion it, mentor someone, walk out, or let Tuesday happen."
+    },
+    {
+      "title": "The bug is real",
+      "body": "Review AI-written code and you find a fault that blocks shipping until you fix it. Skip the review and you find out later."
+    },
+    {
+      "title": "Easy to pick up",
+      "body": "Suggested commands, tab completion, history and a saved day mean nobody has to guess the parser’s mood."
+    }
+  ],
+  "builderNote": {
+    "quote": "If a choice does not take time, it is only a menu.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The earlier version had a single ending, reached by talking to the right people."
+  },
+  "proof": [
+    {
+      "label": "Endings",
+      "value": "All six reached by scripts/verify-dev-terminal.mjs"
+    },
+    {
+      "label": "Random play",
+      "value": "400 random days end properly with no dead ends or refused suggestions"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/dev-terminal/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/7dd143c/docs/dev-terminal",
+    "download": "assets/dev-terminal/social.jpg"
+  },
+  "share": {
+    "summary": "One ticket, one workday, six endings. How would you spend it?",
+    "image": "assets/dev-terminal/social.jpg"
+  }
+}

@@ -25,6 +25,19 @@ const SUPPORT_PAGES = [
   { name: 'before-after-realm', path: '/before-after/realm/index.html' },
   { name: 'before-after-the-island', path: '/before-after/the-island/index.html' },
   { name: 'before-after-beacon', path: '/before-after/beacon/index.html' },
+  { name: 'before-after-kraken-attack', path: '/before-after/kraken-attack/index.html' },
+  { name: 'before-after-ship-wreckers', path: '/before-after/ship-wreckers/index.html' },
+  { name: 'before-after-harbor-master', path: '/before-after/harbor-master/index.html' },
+  { name: 'before-after-dev-terminal', path: '/before-after/dev-terminal/index.html' },
+  { name: 'before-after-lockstep', path: '/before-after/lockstep/index.html' },
+  { name: 'before-after-heartwood-island', path: '/before-after/heartwood-island/index.html' },
+  { name: 'before-after-beacon-lantern-room', path: '/before-after/beacon-lantern-room/index.html' },
+  { name: 'before-after-orbital-strike-boarding-party', path: '/before-after/orbital-strike-boarding-party/index.html' },
+  { name: 'before-after-the-island-open-water', path: '/before-after/the-island-open-water/index.html' },
+  { name: 'before-after-realm-after-sunset', path: '/before-after/realm-after-sunset/index.html' },
+  { name: 'before-after-wildhaven-clearer-living-towns', path: '/before-after/wildhaven-clearer-living-towns/index.html' },
+  { name: 'before-after-realm-first-neighborhood', path: '/before-after/realm-first-neighborhood/index.html' },
+  { name: 'before-after-realm-mini-responsiveness', path: '/before-after/realm-mini-responsiveness/index.html' },
   { name: 'before-after-demo-hub', path: '/before-after/demo-hub/index.html' },
   { name: 'before-after-demo-hub-night-harbor', path: '/before-after/demo-hub-night-harbor/index.html' },
 ];
@@ -232,17 +245,21 @@ async function inspectPage(browser, serverOrigin, pageDefinition, viewport) {
   const pageErrors = [];
   const localHttpErrors = [];
   const localRequestFailures = [];
+  const answered = new Set();
 
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('response', response => {
+    if (response.ok()) answered.add(response.request());
     if (isLocalUrl(response.url(), serverOrigin) && response.status() >= 400) {
       localHttpErrors.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
     }
   });
   page.on('requestfailed', request => {
+    // Chromium sometimes reports a streamed file as aborted right after delivering all of it.
+    if (answered.has(request) && request.failure()?.errorText === 'net::ERR_ABORTED') return;
     if (isLocalUrl(request.url(), serverOrigin)) {
       localRequestFailures.push(
         `${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText ?? 'unknown failure'}`,

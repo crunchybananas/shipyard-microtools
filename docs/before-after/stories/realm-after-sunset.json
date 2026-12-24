@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "slug": "realm-after-sunset",
+  "title": "Realm’s island learned to tell the time",
+  "appSlug": "realm",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A day should look like one. The calendar was already counting; the light was not.",
+  "summary": "Realm’s clock said Evening while the sun stood still. The sun now crosses the island, windows light up one by one, and the moon keeps the town bright enough to build in.",
+  "versions": {
+    "before": {
+      "label": "Permanent afternoon",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Morning to moonlight",
+      "commit": "8828622"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "night",
+      "title": "The same town, after dark",
+      "caption": "Same save, same view, same hour on the clock.",
+      "before": {
+        "src": "assets/realm-after-sunset/before-night.jpg",
+        "alt": "The town at night in the old version, lit like midday."
+      },
+      "after": {
+        "src": "assets/realm-after-sunset/after-night.jpg",
+        "alt": "The town at night with blue roofs, lit windows and pools of light at the doors."
+      }
+    },
+    {
+      "id": "evening",
+      "title": "Long shadows",
+      "caption": "Late in the day the light warms and shadows stretch across the grass.",
+      "before": {
+        "src": "assets/realm-after-sunset/before-evening.jpg",
+        "alt": "The old evening, the same as noon."
+      },
+      "after": {
+        "src": "assets/realm-after-sunset/after-evening.jpg",
+        "alt": "The new evening with golden light and long tree shadows."
+      }
+    },
+    {
+      "id": "title",
+      "title": "An evening welcome",
+      "caption": "The opening village has its lamps on.",
+      "before": {
+        "src": "assets/realm-after-sunset/before-title.jpg",
+        "alt": "The old Realm title over a daylight village."
+      },
+      "after": {
+        "src": "assets/realm-after-sunset/after-title.jpg",
+        "alt": "The new Realm title over the same village at dusk."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "The town keeps house",
+      "body": "Windows come on at different times, doors have lamps, and cottage and bakery chimneys smoke."
+    },
+    {
+      "title": "Half the triangles",
+      "body": "The forest is drawn in patches and skips what is off screen. An established town fell from 3.19 to 1.62 million triangles."
+    },
+    {
+      "title": "Your saves are safe",
+      "body": "Only the light and the way trees are drawn changed. Rules, saves and online play did not."
+    }
+  ],
+  "builderNote": {
+    "quote": "Before adding a feature, check whether the game already knows something it is not showing.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The calendar already counted mornings, afternoons and evenings."
+  },
+  "proof": [
+    {
+      "label": "Tests",
+      "value": "479 pass, three of them new checks on the light"
+    },
+    {
+      "label": "Frame time",
+      "value": "No measurable change on the build Mac: about 12 ms before and after"
+    },
+    {
+      "label": "Dependency",
+      "value": "Three.js stays, served from Realm’s own folder"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/realm/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/8828622/docs/realm/wildhaven",
+    "download": "assets/realm-after-sunset/social.jpg"
+  },
+  "share": {
+    "summary": "Realm has evenings now. Watch the windows come on.",
+    "image": "assets/realm-after-sunset/social.jpg"
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "slug": "harbor-master",
+  "title": "Harbor Master became a working port",
+  "appSlug": "harbor-master",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "Drawing the route was already the best part. Give each line somewhere to go and something to avoid.",
+  "summary": "You could always draw a ship’s route, but it vanished at the dock and one bump ended the game. Ships now take time to unload, so a busy berth makes the next one wait, and it takes three accidents to close the harbor.",
+  "versions": {
+    "before": {
+      "label": "First pass",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Working harbor",
+      "commit": "f50f65d"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "The harbor is already open",
+      "caption": "Behind the menu, a pilot is quietly bringing ships in.",
+      "before": {
+        "src": "assets/harbor-master/before-title.jpg",
+        "alt": "The old Harbor Master menu in an empty bordered box."
+      },
+      "after": {
+        "src": "assets/harbor-master/after-title.jpg",
+        "alt": "The new menu over a live harbor chart with a ship on its course."
+      }
+    },
+    {
+      "id": "traffic",
+      "title": "A chart you can read at a glance",
+      "caption": "Ships look like ships, their courses stay visible and shoals get in the way. Docks carry a symbol as well as a color.",
+      "before": {
+        "src": "assets/harbor-master/before-play.jpg",
+        "alt": "The old game: two yellow arrowheads drifting between four striped docks."
+      },
+      "after": {
+        "src": "assets/harbor-master/after-play.jpg",
+        "alt": "The new game: three ships following dotted courses between shoals to docks marked with shapes."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Color is never the only clue",
+      "body": "Every dock and ship also carries a shape, so the game does not depend on telling red from green."
+    },
+    {
+      "title": "Docks are busy",
+      "body": "A ship holds its berth while it unloads. The next one has to wait off, and a prompt arrival pays more."
+    },
+    {
+      "title": "Tap to wait",
+      "body": "Dropping anchor lets another ship pass, which turns a near miss into a plan."
+    },
+    {
+      "title": "Playable without a mouse",
+      "body": "Tab picks a ship and Enter sends it in with a pilot for half pay."
+    }
+  ],
+  "builderNote": {
+    "quote": "Put a symbol on it before reaching for another color.",
+    "context": "Implementation principle from this pass, not an owner endorsement. Four dock colors carried the entire matching rule in the first version."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "Desktop and phone play, controls, pause and restart pass in scripts/verify-arcade.mjs"
+    },
+    {
+      "label": "Real dragging",
+      "value": "The test draws a course with the pointer and docks ships for points"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/harbor-master/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/f50f65d/docs/harbor-master",
+    "download": "assets/harbor-master/social.jpg"
+  },
+  "share": {
+    "summary": "Draw a course, drop an anchor and bring everyone in before the berths back up.",
+    "image": "assets/harbor-master/social.jpg"
+  }
+}

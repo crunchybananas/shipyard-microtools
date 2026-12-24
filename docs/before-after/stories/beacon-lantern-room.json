@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "beacon-lantern-room",
+  "title": "Beacon climbed into the lantern room",
+  "appSlug": "beacon",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "You keep the light, so you should be standing beside it.",
+  "summary": "Beacon watched its lighthouse from outside. You now stand at the rail, turn the lamp by hand and recognize ships by their shape.",
+  "versions": {
+    "before": {
+      "label": "Outside view",
+      "commit": "afc1709"
+    },
+    "after": {
+      "label": "Lantern room",
+      "commit": "132387f"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "title",
+      "title": "A lighthouse instead of a circle",
+      "caption": "The tower, rocks and beam are now part of the opening.",
+      "before": {
+        "src": "assets/beacon-lantern-room/before-title.jpg",
+        "alt": "The old Beacon title with a faint circle in the dark."
+      },
+      "after": {
+        "src": "assets/beacon-lantern-room/after-title.jpg",
+        "alt": "The new Beacon title with a lit lighthouse on black rocks."
+      }
+    },
+    {
+      "id": "watch",
+      "title": "From diagram to watch",
+      "caption": "A ship is a dark shape until the lamp finds her. Then you know what she is.",
+      "before": {
+        "src": "assets/beacon-lantern-room/before-watch.jpg",
+        "alt": "The old view: a small lighthouse seen from outside on dark water."
+      },
+      "after": {
+        "src": "assets/beacon-lantern-room/after-watch.jpg",
+        "alt": "The new view from the rail: a passenger ship lit by the lamp on a moonlit sea."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Silhouettes first",
+      "body": "Each ship has her own outline and answer. New kinds arrive night by night, with a codebook on hand."
+    },
+    {
+      "title": "Nights have a goal",
+      "body": "Bring enough ships home and dawn comes. Fog, rain and pirates make later nights harder."
+    },
+    {
+      "title": "A renderer of its own",
+      "body": "A 24 KB WebGL 2 module replaced the hosted copy of Three.js, and the game itself is about a third shorter."
+    }
+  ],
+  "builderNote": {
+    "quote": "Put the camera where the job is.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The outside view made the player a spectator of their own lamp."
+  },
+  "proof": [
+    {
+      "label": "Speed",
+      "value": "61 frames a second at 1280×800 on the build Mac"
+    },
+    {
+      "label": "Browser play",
+      "value": "Signals, losing, restarting and phone play pass in scripts/verify-arcade.mjs"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/beacon/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/132387f/docs/beacon",
+    "download": "assets/beacon-lantern-room/social.jpg"
+  },
+  "share": {
+    "summary": "Beacon now puts you at the rail with the lamp in your hands.",
+    "image": "assets/beacon-lantern-room/social.jpg"
+  }
+}
