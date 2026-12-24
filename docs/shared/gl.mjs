@@ -122,7 +122,7 @@ const FRAME = /* glsl */`#version 300 es
 precision highp float; precision highp int;
 uniform mat4 uView, uProjection;
 uniform vec3 uEye, uSkyLight, uGroundLight, uSunDir, uSunColor, uFogColor;
-uniform vec4 uLights[24];     // position and range, then color
+uniform vec4 uLights[32];     // position and range, then color
 uniform vec4 uSpot[3];        // position, direction with cosine of the edge, color with range
 uniform float uTime, uFog;
 uniform int uLightCount;
@@ -207,7 +207,7 @@ void main() {
 
 // --------------------------------------------------------------- renderer
 
-const FLOATS = 11, PLACE = 20, SPRITE = 11, MAX_LIGHTS = 12;
+const FLOATS = 11, PLACE = 20, SPRITE = 11, MAX_LIGHTS = 16;
 
 export function createView(canvas, { surface = '', maxScale = 2 } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });

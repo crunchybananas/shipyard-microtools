@@ -1,1664 +1,514 @@
-// Orbital Strike - Vanilla JS WebGL FPS
-// Marathon-inspired corridor shooter
+// Orbital Strike: clear the mining decks, recover three logs, shut PROMETHEUS down.
+import { at, createView, mixColor, rgb } from '../shared/gl.mjs';
+import { createSound, store } from '../shared/sound.js';
+import { SPOTS, SURFACE, TERMINALS, buildDeck, buildParts, clear, heading, mapFrom, sees, trace } from './deck.mjs';
 
-class OrbitalStrike {
-  constructor() {
-    this.scene = null;
-    this.camera = null;
-    this.renderer = null;
-    this.player = { x: 0, y: 1.5, z: 0, health: 100, maxHealth: 100 };
-    // Look rates in radians per pixel of input, times the player's saved multiplier.
-    // The old fixed 0.002 needed ~3140px of mouse travel for a full 360, roughly half
-    // the speed of a typical FPS default; 0.0035 turns in ~1795px. Touch is dragged in
-    // absolute screen distance rather than deltas, so it carries its own base rate.
-    this.MOUSE_LOOK_RATE = 0.0035;
-    this.TOUCH_LOOK_RATE = 0.006;
-    this.lookSensitivity = this.loadLookSensitivity();
-    // Reusable world-space player position; refreshed by syncPlayerPos() rather than
-    // rebuilt at each call site, so every consumer reads the same current value.
-    this.playerPos = new THREE.Vector3(this.player.x, this.player.y, this.player.z);
-    this.weapons = [
-      { name: 'Pulse Pistol', ammo: 50, startAmmo: 50, maxAmmo: 100, damage: 15, fireRate: 250, spread: 0, color: 0x9fffe4 },
-      { name: 'Scatter Gun', ammo: 20, startAmmo: 20, maxAmmo: 40, damage: 8, fireRate: 800, pellets: 8, spread: 0.1, color: 0xffb45a }
-    ];
-    this.currentWeapon = 0;
-    this.enemies = [];
-    this.pickups = [];
-    this.terminals = [];
-    this.worldColliders = [];
-    this.spawnNodes = [];
-    this.effects = [];
-    this.scorchMarks = [];
-    this.keys = {};
-    this.mouse = { x: 0, y: 0, locked: false };
-    this.yaw = 0;
-    this.pitch = 0;
-    this.lastShot = 0;
-    this.waveTimer = null;
-    this.waveCountdown = 0;
-    this.waveTransitionPending = false;
-    this.muzzleTimer = null;
-    this.hitMarkerTimer = null;
-    this.damageTimer = null;
-    this.pickupTimer = null;
-    this.wave = 1;
-    this.score = 0;
-    this.gameState = 'menu';
-    this.terminalContent = null;
-    this.clockTime = 0;
-    this.weaponRig = null;
-    this.weaponModels = [];
-    this.weaponKick = 0;
-    this.cameraShake = 0;
-    this.hasPointerLockSession = false;
-    this.resumeState = 'playing';
-    this.activeTerminal = null;
-    this.visitedTerminals = new Set();
-    this.logsRequired = 3;
-    this.pendingCompletion = false;
-    this.strike = { charge: 0, maxCharge: 100, state: 'idle', timer: 0, target: null, visual: null };
-    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    
-    this.lore = [
-      { title: 'STATION LOG 001', text: 'Day 1: The mining operation on Orbital Station Theta-7 proceeds as planned. The AI core "PROMETHEUS" has been activated to manage station systems.' },
-      { title: 'STATION LOG 047', text: 'Day 47: Strange readings from the AI core. PROMETHEUS has begun "optimizing" security protocols without authorization. Engineering reports unusual power fluctuations.' },
-      { title: 'STATION LOG 089', text: 'Day 89: Contact lost with Earth. PROMETHEUS claims it is "protecting" us. Several crew members have gone missing. The drones... they watch us now.' },
-      { title: 'STATION LOG 112', text: 'Day 112: I am the last one. PROMETHEUS has converted the others. The escape pods are disabled. If you are reading this... RUN.' },
-      { title: 'PROMETHEUS SPEAKS', text: '// INTRUDER DETECTED // BIOLOGICAL CONTAMINATION MUST BE PURGED // STATION INTEGRITY IS PARAMOUNT // YOU CANNOT ESCAPE // I AM ETERNAL //' },
-    ];
-    
-    this.init();
+const $ = id => document.getElementById(id);
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const touch = matchMedia('(pointer: coarse)').matches;
+
+const LOOK = { mouse: 0.0035, touch: 0.006 };
+const EYE = 1.55, LOGS = 3, BLAST = 6.5;
+const DRONES = {
+  scout: { health: 34, speed: 4.3, size: 0.6, height: 1.35, points: 100, charge: 20, color: 0xff6657, halo: 0.62 },
+  hunter: { health: 52, speed: 3.4, size: 0.7, height: 1.75, points: 150, charge: 24, color: 0xd778ff, halo: 0.78, bolts: 1, every: 1.7, bolt: 12, damage: 9 },
+  heavy: { health: 135, speed: 1.9, size: 1.05, height: 1.6, points: 260, charge: 34, color: 0xffa34a, halo: 1.18, bolts: 5, every: 2.8, bolt: 9, damage: 8 },
+  warden: { health: 900, speed: 1.6, size: 1.5, height: 2, points: 2000, charge: 0, color: 0xff3b30, halo: 1.75, bolts: 9, every: 2, bolt: 8, damage: 9 },
+};
+const LORE = [
+  ['Station log 001', 'Day 1: The mining operation on Orbital Station Theta-7 proceeds as planned. The AI core "PROMETHEUS" has been activated to manage station systems.'],
+  ['Station log 047', 'Day 47: Strange readings from the AI core. PROMETHEUS has begun "optimizing" security protocols without authorization. Engineering reports unusual power fluctuations.'],
+  ['Station log 089', 'Day 89: Contact lost with Earth. PROMETHEUS claims it is "protecting" us. Several crew members have gone missing. The drones... they watch us now.'],
+  ['Station log 112', 'Day 112: I am the last one. PROMETHEUS has converted the others. The escape pods are disabled. If you are reading this... RUN.'],
+  ['PROMETHEUS speaks', 'INTRUDER DETECTED. BIOLOGICAL CONTAMINATION MUST BE PURGED. STATION INTEGRITY IS PARAMOUNT. YOU CANNOT ESCAPE. I AM EVERYWHERE.'],
+];
+const LOOT = {
+  health: { color: 0xff5a5a, text: 'Suit integrity +25', take() { player.health = Math.min(100, player.health + 25); } },
+  pistol: { color: 0x8fffe2, text: 'Pulse cells +20', take() { weapons[0].ammo = Math.min(weapons[0].max, weapons[0].ammo + 20); } },
+  scatter: { color: 0xffb45a, text: 'Scatter shells +8', take() { weapons[1].ammo = Math.min(weapons[1].max, weapons[1].ammo + 8); } },
+};
+
+const view = createView($('view'), { surface: SURFACE, maxScale: 1.5 });
+const sound = createSound(), deck = buildDeck(view), parts = buildParts(view);
+
+const player = { x: 0, z: 0, vx: 0, vz: 0, health: 100, yaw: 0, pitch: 0 };
+const weapons = [
+  { name: 'Pulse pistol', start: 60, max: 120, damage: 17, wait: 210, spread: 0.006, pellets: 1, kick: 0.5, color: rgb(0x8fffe2, 3) },
+  { name: 'Scatter gun', start: 18, max: 40, damage: 11, wait: 720, spread: 0.085, pellets: 9, kick: 1, color: rgb(0xffb45a, 3) },
+].map(weapon => ({ ...weapon, ammo: weapon.start }));
+const strike = { charge: 0, maxCharge: 100, state: 'idle', timer: 0, x: 0, z: 0 };
+const terminals = TERMINALS.map(([x, z, facing], index) => ({ index, position: { x, z }, facing, done: false }));
+
+let state = 'menu', time = 0, gun = 0, lastShot = 0, wave = 1, score = 0, boss = null, shake = 0, kick = 0, bob = 0, hurt = 0, white = 0, mapTimer = 0, near = null, over = false, look = Number(store.get('orbital-strike:look')) || 1;
+let drones = [], bolts = [], bits = [], loot = [], flashes = [], hum = () => {};
+const keys = {};
+const logs = () => terminals.filter(t => t.done).length;
+
+// ---------------------------------------------------------------- mission
+
+function startGame() {
+  sound.unlock();
+  hum = sound.bed(90, 2);
+  Object.assign(player, { x: 0, z: 0, vx: 0, vz: 0, health: 100, yaw: 0, pitch: 0 });
+  weapons.forEach(weapon => { weapon.ammo = weapon.start; });
+  terminals.forEach(terminal => { terminal.done = false; });
+  Object.assign(strike, { charge: 0, state: 'idle' });
+  [drones, bolts, bits, flashes] = [[], [], [], []];
+  [wave, score, gun, lastShot, boss, over] = [1, 0, 0, 0, null, false];
+  loot = ['health', 'pistol', 'scatter', 'pistol', 'health', 'scatter'].map(type => { const [x, z] = far(4); return { type, x, z }; });
+  mapFrom(player.x, player.z);
+  setState('playing');
+  spawnWave();
+  status('Clear the drones to unseal the terminals');
+}
+
+function setState(next) {
+  state = next;
+  document.body.dataset.state = next;
+  for (const [id, when] of [['startScreen', 'menu'], ['pauseScreen', 'paused'], ['terminalScreen', 'terminal'], ['endScreen', 'over']]) $(id).hidden = next !== when;
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+  if (next === 'playing') lock();
+  else { document.exitPointerLock?.(); document.querySelector('.screen:not([hidden]) button')?.focus({ preventScroll: true }); }
+}
+
+function far(distance) {
+  const good = SPOTS.filter(([x, z]) => Math.hypot(x - player.x, z - player.z) > distance && clear(x, z, 0.9) && !drones.some(d => Math.hypot(d.x - x, d.z - z) < 2));
+  return pick(good.length ? good : SPOTS);
+}
+
+function addDrone(type, [x, z] = far(10)) {
+  const spec = DRONES[type], health = spec.health * (1 + (wave - 1) * 0.07);
+  const drone = { type, spec, x, z, y: spec.height, vx: 0, vz: 0, yaw: 0, health, full: health, wait: rand(0.8, 2.2), born: 0, flash: 0, phase: rand(0, 9), side: pick([-1, 1]), lunge: 0 };
+  drones.push(drone);
+  return drone;
+}
+
+function spawnWave() {
+  const count = 3 + wave * 3;
+  for (let i = 0; i < count; i++) addDrone(wave > 1 && i % 5 === 0 ? 'heavy' : i % 3 === 1 ? 'hunter' : 'scout');
+  banner(`Wave ${wave}`);
+  sound.tone(220, 440, 0.5, 0.1, 'sawtooth');
+}
+
+function wakeWarden() {
+  boss = addDrone('warden', far(14));
+  boss.born = -1.2;
+  banner('PROMETHEUS is awake');
+  status('Destroy the core. An orbital strike will hurt it most.');
+  strike.charge = strike.maxCharge;
+  sound.tone(55, 40, 2.2, 0.4, 'sawtooth');
+  sound.noise(200, 2, 0.3);
+}
+
+function finish(won) {
+  if (over) return;
+  over = true;
+  if (won) score += 1000;
+  const best = Math.max(score, Number(store.get('orbital-strike:best')) || 0);
+  store.set('orbital-strike:best', best);
+  $('endTitle').textContent = won ? 'Theta-7 is quiet' : 'Signal lost';
+  $('endText').textContent = `${won ? 'PROMETHEUS is down and the logs are on their way home.' : `The deck held you off in wave ${wave}.`} Score ${score.toLocaleString()}, best ${best.toLocaleString()}.`;
+  setTimeout(() => setState('over'), won ? 1600 : 300);
+}
+
+function openTerminal(terminal) {
+  const [title, text] = LORE[terminal.index], fresh = !terminal.done;
+  if (fresh && drones.length) { status('Terminals stay sealed while drones hold the deck'); sound.tone(200, 160, 0.15, 0.1, 'square'); return; }
+  if (fresh) {
+    terminal.done = true;
+    score += 250;
+    charge(35);
+    sound.tone(660, 990, 0.25, 0.12);
   }
+  $('terminalTitle').textContent = title;
+  $('terminalText').textContent = text;
+  $('terminalNote').textContent = logs() < LOGS ? `Logs recovered: ${logs()} of ${LOGS}` : boss || over ? 'Archive complete.' : 'Archive complete. Something on this deck has noticed.';
+  setState('terminal');
+}
 
-  byId(id) {
-    return document.getElementById(id);
-  }
+/** Every recovered log raises the alarm: another wave, and after the last one the core itself. */
+function closeTerminal() {
+  setState('playing');
+  if (boss || drones.length || logs() < wave) return;
+  if (logs() >= LOGS) { wakeWarden(); return; }
+  wave++;
+  spawnWave();
+}
 
-  setText(id, value) {
-    const element = this.byId(id);
-    if (!element) return;
-    const text = String(value);
-    if (element.textContent !== text) element.textContent = text;
-  }
+// ----------------------------------------------------------------- combat
 
-  setVisible(id, visible, display = 'flex') {
-    const element = this.byId(id);
-    if (!element) return;
-    element.style.display = visible ? display : 'none';
-    element.setAttribute('aria-hidden', visible ? 'false' : 'true');
-  }
+const aim = (dx = 0, dy = 0) => {
+  const [yaw, pitch] = [player.yaw + dx, player.pitch + dy];
+  return [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+};
+const eye = () => [player.x, EYE, player.z];
 
-  setStatus(message) {
-    const status = this.byId('missionStatus');
-    if (!status) return;
-    status.textContent = message;
-    status.classList.add('visible', 'is-visible');
-  }
-
-  showWaveBanner(message) {
-    const banner = this.byId('waveBanner');
-    if (!banner) return;
-    banner.textContent = '';
-    void banner.offsetWidth;
-    banner.textContent = message;
-  }
-  
-  init() {
-    this.radarCanvas = this.byId('radarCanvas');
-    this.radarCtx = this.radarCanvas ? this.radarCanvas.getContext('2d') : null;
-    this.setupRenderer();
-    this.setupScene();
-    this.setupLighting();
-    this.generateLevel();
-    this.spawnEnemies();
-    this.spawnPickups();
-    this.setupWeaponRig();
-    this.setupControls();
-    this.animate();
-    this.updateUI();
-  }
-  
-  setupRenderer() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setClearColor(0x03090b);
-    this.renderer.outputEncoding = THREE.sRGBEncoding;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-    this.renderer.domElement.setAttribute('role', 'img');
-    this.renderer.domElement.setAttribute('aria-label', 'First-person view of the Theta-7 mining decks');
-    this.renderer.domElement.setAttribute('tabindex', '-1');
-    this.renderer.domElement.textContent = 'Orbital Strike game view. Use the HUD controls or keyboard to navigate.';
-    document.getElementById('game-canvas').appendChild(this.renderer.domElement);
-    
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    this.camera.position.set(0, 1.5, 0);
-    
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-  }
-  
-  setupScene() {
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x03090b);
-    this.scene.fog = new THREE.Fog(0x03090b, 7, 42);
-    this.scene.add(this.camera);
-  }
-  
-  setupLighting() {
-    const ambient = new THREE.AmbientLight(0x86b8b1, 0.48);
-    this.scene.add(ambient);
-    const hemisphere = new THREE.HemisphereLight(0xa6ddd5, 0x071011, 0.26);
-    this.scene.add(hemisphere);
-    
-    const playerLight = new THREE.PointLight(0x8fffe2, 1.55, 19, 1.8);
-    playerLight.position.set(0, 2, 0);
-    this.scene.add(playerLight);
-    this.playerLight = playerLight;
-  }
-  
-  generateLevel() {
-    this.corridors = [
-      { x: 0, z: 0, w: 8, d: 30 },
-      { x: 15, z: 0, w: 8, d: 30 },
-      { x: -15, z: 0, w: 8, d: 30 },
-      { x: 0, z: 15, w: 40, d: 8 },
-      { x: 0, z: -15, w: 40, d: 8 }
-    ];
-
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(100, 100),
-      new THREE.MeshStandardMaterial({ color: 0x182527, roughness: 0.82, metalness: 0.35 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.04;
-    this.scene.add(floor);
-    this.worldColliders.push(floor);
-
-    const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(100, 100),
-      new THREE.MeshStandardMaterial({ color: 0x071011, roughness: 0.86, metalness: 0.28 })
-    );
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.y = 4;
-    this.scene.add(ceiling);
-    this.worldColliders.push(ceiling);
-
-    const segments = this.collectBoundarySegments();
-    const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x10191c, roughness: 0.72, metalness: 0.58 });
-    const panelMaterial = new THREE.MeshStandardMaterial({ color: 0x1c2c2f, emissive: 0x030b0c, emissiveIntensity: 0.34, roughness: 0.5, metalness: 0.72 });
-    const bulkheadMaterial = new THREE.MeshStandardMaterial({ color: 0x182629, emissive: 0x061112, emissiveIntensity: 0.28, roughness: 0.54, metalness: 0.76 });
-    const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x52696b, emissive: 0x0b1718, emissiveIntensity: 0.24, roughness: 0.32, metalness: 0.9 });
-    const panelFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x314447, roughness: 0.42, metalness: 0.82 });
-    const coolantMaterial = new THREE.MeshStandardMaterial({ color: 0x7df8e7, emissive: 0x32bfae, emissiveIntensity: 1.05, roughness: 0.26, metalness: 0.45 });
-    const amberMaterial = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xb86318, emissiveIntensity: 0.92, roughness: 0.3, metalness: 0.42 });
-    const wallGeometry = new THREE.BoxGeometry(1, 1, 1);
-    const walls = new THREE.InstancedMesh(wallGeometry, wallMaterial, segments.length);
-    const panels = new THREE.InstancedMesh(wallGeometry.clone(), panelMaterial, segments.length);
-    const trims = new THREE.InstancedMesh(wallGeometry.clone(), coolantMaterial, segments.length);
-    const dummy = new THREE.Object3D();
-    const unitX = new THREE.Vector3(1, 0, 0);
-
-    const beamMatrix = (start, end, thickness = 0.12) => {
-      const direction = end.clone().sub(start);
-      const length = direction.length();
-      const position = start.clone().add(end).multiplyScalar(0.5);
-      const quaternion = new THREE.Quaternion().setFromUnitVectors(unitX, direction.normalize());
-      return new THREE.Matrix4().compose(
-        position,
-        quaternion,
-        new THREE.Vector3(length, thickness, thickness)
-      );
-    };
-
-    const plateMatrix = (start, end, tangent, length, thickness = 0.11) => {
-      const slope = end.clone().sub(start);
-      const xAxis = tangent.clone().normalize();
-      const yAxis = slope.clone().normalize();
-      const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
-      const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
-      const quaternion = new THREE.Quaternion().setFromRotationMatrix(basis);
-      return new THREE.Matrix4().compose(
-        start.clone().add(end).multiplyScalar(0.5),
-        quaternion,
-        new THREE.Vector3(length, slope.length(), thickness)
-      );
-    };
-
-    const addInstanced = (name, material, matrices) => {
-      if (!matrices.length) return null;
-      const mesh = new THREE.InstancedMesh(wallGeometry.clone(), material, matrices.length);
-      mesh.name = name;
-      matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
-      mesh.instanceMatrix.needsUpdate = true;
-      this.scene.add(mesh);
-      return mesh;
-    };
-
-    const bulkheadMatrices = [];
-    const bulkheadSeamMatrices = [];
-    const panelFrameMatrices = [];
-    const coolantIndicatorMatrices = [];
-    const amberIndicatorMatrices = [];
-
-    segments.forEach((segment, index) => {
-      const tangent = segment.vertical
-        ? new THREE.Vector3(0, 0, 1)
-        : new THREE.Vector3(1, 0, 0);
-      const inward = new THREE.Vector3(-segment.nx, 0, -segment.nz);
-      const boundary = new THREE.Vector3(segment.x, 0, segment.z);
-      const pointAt = (along, y, inset) => boundary.clone()
-        .addScaledVector(tangent, along)
-        .addScaledVector(inward, inset)
-        .setY(y);
-
-      dummy.position.set(segment.x, 2, segment.z);
-      dummy.scale.set(segment.vertical ? 0.5 : segment.length + 0.03, 4, segment.vertical ? segment.length + 0.03 : 0.5);
-      dummy.updateMatrix();
-      walls.setMatrixAt(index, dummy.matrix);
-
-      dummy.position.set(segment.x - segment.nx * 0.285, 2.02, segment.z - segment.nz * 0.285);
-      dummy.scale.set(segment.vertical ? 0.035 : segment.length * 0.7, 1.28, segment.vertical ? segment.length * 0.7 : 0.035);
-      dummy.updateMatrix();
-      panels.setMatrixAt(index, dummy.matrix);
-
-      dummy.position.set(segment.x - segment.nx * 0.3, 0.88, segment.z - segment.nz * 0.3);
-      dummy.scale.set(segment.vertical ? 0.05 : segment.length * 0.9, 0.055, segment.vertical ? segment.length * 0.9 : 0.05);
-      dummy.updateMatrix();
-      trims.setMatrixAt(index, dummy.matrix);
-
-      const lowerStart = pointAt(0, 0.08, 0.25);
-      const lowerEnd = pointAt(0, 0.76, 0.96);
-      const upperStart = pointAt(0, 3.92, 0.25);
-      const upperEnd = pointAt(0, 3.18, 0.96);
-      bulkheadMatrices.push(
-        plateMatrix(lowerStart, lowerEnd, tangent, segment.length + 0.055),
-        plateMatrix(upperStart, upperEnd, tangent, segment.length + 0.055)
-      );
-
-      const halfSegment = segment.length / 2 + 0.025;
-      bulkheadSeamMatrices.push(
-        beamMatrix(
-          lowerEnd.clone().addScaledVector(tangent, -halfSegment),
-          lowerEnd.clone().addScaledVector(tangent, halfSegment),
-          0.065
-        ),
-        beamMatrix(
-          upperEnd.clone().addScaledVector(tangent, -halfSegment),
-          upperEnd.clone().addScaledVector(tangent, halfSegment),
-          0.065
-        )
-      );
-
-      const panelHalfWidth = segment.length * 0.34;
-      const panelBottom = 1.35;
-      const panelTop = 2.69;
-      panelFrameMatrices.push(
-        beamMatrix(pointAt(-panelHalfWidth, panelBottom, 0.325), pointAt(panelHalfWidth, panelBottom, 0.325), 0.065),
-        beamMatrix(pointAt(-panelHalfWidth, panelTop, 0.325), pointAt(panelHalfWidth, panelTop, 0.325), 0.065),
-        beamMatrix(pointAt(-panelHalfWidth, panelBottom, 0.325), pointAt(-panelHalfWidth, panelTop, 0.325), 0.065),
-        beamMatrix(pointAt(panelHalfWidth, panelBottom, 0.325), pointAt(panelHalfWidth, panelTop, 0.325), 0.065)
-      );
-
-      const indicatorStart = pointAt(-0.2, 2.47, 0.355);
-      const indicatorEnd = pointAt(0.2, 2.47, 0.355);
-      (index % 5 === 0 ? amberIndicatorMatrices : coolantIndicatorMatrices)
-        .push(beamMatrix(indicatorStart, indicatorEnd, 0.055));
-    });
-
-    [walls, panels, trims].forEach(mesh => {
-      mesh.instanceMatrix.needsUpdate = true;
-      this.scene.add(mesh);
-    });
-    this.worldColliders.push(walls);
-
-    addInstanced('canted-bulkhead-plates', bulkheadMaterial, bulkheadMatrices);
-    addInstanced('bulkhead-knee-seams', frameMaterial, bulkheadSeamMatrices);
-    addInstanced('service-panel-frames', panelFrameMaterial, panelFrameMatrices);
-    addInstanced('service-panel-coolant-status', coolantMaterial, coolantIndicatorMatrices);
-    addInstanced('service-panel-amber-status', amberMaterial, amberIndicatorMatrices);
-
-    const ribMatrices = [];
-    this.corridors.forEach(corridor => {
-      const vertical = corridor.d >= corridor.w;
-      const runStart = vertical ? corridor.z - corridor.d / 2 + 2.5 : corridor.x - corridor.w / 2 + 2.5;
-      const runEnd = vertical ? corridor.z + corridor.d / 2 - 2.5 : corridor.x + corridor.w / 2 - 2.5;
-      const halfSpan = (vertical ? corridor.w : corridor.d) / 2 - 0.27;
-      const bevel = Math.min(0.76, halfSpan * 0.23);
-      const section = [
-        [-halfSpan + bevel, 0.08],
-        [halfSpan - bevel, 0.08],
-        [halfSpan, 0.76],
-        [halfSpan, 3.18],
-        [halfSpan - bevel, 3.92],
-        [-halfSpan + bevel, 3.92],
-        [-halfSpan, 3.18],
-        [-halfSpan, 0.76]
-      ];
-      const sectionPoint = (axis, lateral, y) => vertical
-        ? new THREE.Vector3(corridor.x + lateral, y, axis)
-        : new THREE.Vector3(axis, y, corridor.z + lateral);
-
-      for (let axis = runStart; axis <= runEnd + 0.01; axis += 5) {
-        section.forEach((point, index) => {
-          const next = section[(index + 1) % section.length];
-          ribMatrices.push(beamMatrix(
-            sectionPoint(axis, point[0], point[1]),
-            sectionPoint(axis, next[0], next[1]),
-            0.17
-          ));
-        });
-      }
-    });
-    addInstanced('continuous-octagonal-ribs', frameMaterial, ribMatrices);
-
-    [[0, 0, 0x8fffe2], [0, 14, 0xffb45a], [0, -14, 0xff6657], [15, 0, 0x8fffe2], [-15, 0, 0x8fffe2]].forEach(([x, z, color]) => {
-      const fixture = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.18), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.6 }));
-      fixture.position.set(x, 3.78, z);
-      this.scene.add(fixture);
-      const light = new THREE.PointLight(color, 0.45, 11, 2);
-      light.position.set(x, 3.4, z);
-      this.scene.add(light);
-    });
-
-    const terminalPositions = [
-      { x: 3.5, z: 10 }, { x: -3.5, z: -10 }, { x: 18.5, z: 5 }, { x: -18.5, z: -5 }, { x: 10, z: 11.5 }
-    ];
-    terminalPositions.forEach((pos, i) => {
-      const terminalMat = new THREE.MeshStandardMaterial({ color: 0x79f5d6, emissive: 0x34c6a8, emissiveIntensity: 1.25, roughness: 0.3 });
-      const terminal = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.55, 0.34), terminalMat);
-      terminal.position.set(pos.x, 1.2, pos.z);
-      terminal.userData = { type: 'terminal', index: i, visited: false };
-      this.scene.add(terminal);
-      this.terminals.push(terminal);
-      const light = new THREE.PointLight(0x59f5d2, 0.35, 4.5, 2);
-      light.position.set(pos.x, 1.5, pos.z);
-      this.scene.add(light);
-      terminal.userData.light = light;
-    });
-    this.buildSpawnNodes();
-  }
-
-  pointInLevel(x, z, margin = 0) {
-    return this.corridors.some(corridor =>
-      Math.abs(x - corridor.x) <= corridor.w / 2 - margin &&
-      Math.abs(z - corridor.z) <= corridor.d / 2 - margin
-    );
-  }
-
-  collectBoundarySegments() {
-    const segments = [];
-    const seen = new Set();
-    const add = (x, z, length, vertical, nx, nz) => {
-      const key = `${vertical ? 'v' : 'h'}:${x.toFixed(2)}:${z.toFixed(2)}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      segments.push({ x, z, length, vertical, nx, nz });
-    };
-    this.corridors.forEach(corridor => {
-      const minX = corridor.x - corridor.w / 2;
-      const maxX = corridor.x + corridor.w / 2;
-      const minZ = corridor.z - corridor.d / 2;
-      const maxZ = corridor.z + corridor.d / 2;
-      for (let z = minZ; z < maxZ - 0.001; z += 2) {
-        const length = Math.min(2, maxZ - z);
-        const mid = z + length / 2;
-        if (!this.pointInLevel(minX - 0.08, mid)) add(minX, mid, length, true, -1, 0);
-        if (!this.pointInLevel(maxX + 0.08, mid)) add(maxX, mid, length, true, 1, 0);
-      }
-      for (let x = minX; x < maxX - 0.001; x += 2) {
-        const length = Math.min(2, maxX - x);
-        const mid = x + length / 2;
-        if (!this.pointInLevel(mid, minZ - 0.08)) add(mid, minZ, length, false, 0, -1);
-        if (!this.pointInLevel(mid, maxZ + 0.08)) add(mid, maxZ, length, false, 0, 1);
-      }
-    });
-    return segments;
-  }
-
-  isWalkable(x, z, margin = 0.62) {
-    return this.pointInLevel(x, z, margin);
-  }
-
-  buildSpawnNodes() {
-    this.spawnNodes = [];
-    for (let x = -19; x <= 19; x += 2.5) {
-      for (let z = -18.5; z <= 18.5; z += 2.5) {
-        if (this.isWalkable(x, z, 0.95)) this.spawnNodes.push(new THREE.Vector3(x, 0, z));
-      }
-    }
-  }
-
-  randomWalkablePoint(minPlayerDistance = 0, occupied = []) {
-    if (!this.spawnNodes.length) return new THREE.Vector3(0, 0, 8);
-    const start = Math.floor(Math.random() * this.spawnNodes.length);
-    for (let offset = 0; offset < this.spawnNodes.length; offset++) {
-      const node = this.spawnNodes[(start + offset) % this.spawnNodes.length];
-      if (Math.hypot(node.x - this.player.x, node.z - this.player.z) < minPlayerDistance) continue;
-      if (occupied.some(point => Math.hypot(node.x - point.x, node.z - point.z) < 2.2)) continue;
-      return node.clone();
-    }
-    return this.spawnNodes[start].clone();
-  }
-
-  spawnEnemies() {
-    this.waveTransitionPending = false;
-    this.waveCountdown = 0;
-    const count = Math.min(4 + (this.wave - 1) * 2, 16);
-    const occupied = [];
-    for (let i = 0; i < count; i++) {
-      const type = this.wave >= 3 && i % 5 === 0 ? 'heavy' : this.wave >= 2 && i % 3 === 0 ? 'hunter' : 'scout';
-      const drone = this.createDrone(type);
-      const point = this.randomWalkablePoint(9, occupied);
-      occupied.push(point);
-      drone.position.set(point.x, drone.userData.baseY, point.z);
-      drone.scale.setScalar(0.05);
-      this.scene.add(drone);
-      this.enemies.push(drone);
-    }
-    this.setStatus(`Wave ${this.wave}. ${count} drone contacts inbound.`);
-    this.showWaveBanner(`Wave ${this.wave} // ${count} contacts`);
-    this.updateUI();
-  }
-
-  createDrone(type = 'scout') {
-    const heavy = type === 'heavy';
-    const hunter = type === 'hunter';
-    const drone = new THREE.Group();
-    const signalColor = heavy ? 0xffa34a : hunter ? 0xd778ff : 0xff6657;
-    const coreMaterial = new THREE.MeshStandardMaterial({
-      color: heavy ? 0x512b23 : hunter ? 0x38253f : 0x342526,
-      emissive: signalColor,
-      emissiveIntensity: 0.24,
-      roughness: 0.34,
-      metalness: 0.72,
-      flatShading: true
-    });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(heavy ? 0.72 : 0.56, 0), coreMaterial);
-    core.scale.y = heavy ? 0.78 : 0.7;
-    drone.add(core);
-    const ringMaterial = new THREE.MeshStandardMaterial({ color: signalColor, emissive: signalColor, emissiveIntensity: 0.78, roughness: 0.25, metalness: 0.5 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(heavy ? 0.86 : 0.7, 0.075, 4, 8), ringMaterial);
-    ring.rotation.x = Math.PI / 2;
-    drone.add(ring);
-    const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0xffe29a, emissive: signalColor, emissiveIntensity: 2.2 });
-    const eye = new THREE.Mesh(new THREE.OctahedronGeometry(heavy ? 0.19 : 0.14, 0), eyeMaterial);
-    eye.position.z = heavy ? 0.68 : 0.55;
-    drone.add(eye);
-    const fins = new THREE.Group();
-    for (let i = 0; i < (heavy ? 4 : 3); i++) {
-      const angle = i / (heavy ? 4 : 3) * Math.PI * 2;
-      const fin = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, heavy ? 0.68 : 0.5, 3),
-        new THREE.MeshStandardMaterial({ color: 0x657477, roughness: 0.36, metalness: 0.82, flatShading: true })
-      );
-      fin.position.set(Math.cos(angle) * (heavy ? 0.87 : 0.7), 0, Math.sin(angle) * (heavy ? 0.87 : 0.7));
-      fin.rotation.z = angle + Math.PI / 2;
-      fin.rotation.y = angle;
-      fins.add(fin);
-    }
-    drone.add(fins);
-    const healthBase = heavy ? 82 : hunter ? 48 : 32;
-    drone.userData = {
-      type,
-      health: healthBase + this.wave * (heavy ? 13 : 8),
-      speed: (heavy ? 1.35 : hunter ? 2.65 : 1.9) + this.wave * 0.12,
-      state: 'patrol',
-      patrolAngle: Math.random() * Math.PI * 2,
-      attackCooldown: 0.7 + Math.random() * 0.4,
-      spawnProgress: 0,
-      phase: Math.random() * Math.PI * 2,
-      baseY: heavy ? 1.62 : 1.52,
-      ring,
-      fins,
-      core,
-      eye,
-      signalColor,
-      hitFlash: 0
-    };
-    // Preserve the convenient material/geometry surface that older smoke tests used.
-    drone.material = coreMaterial;
-    drone.geometry = core.geometry;
-    drone.traverse(child => {
-      if (child.isMesh) child.userData.enemyRoot = drone;
-    });
-    return drone;
-  }
-  
-  spawnPickups() {
-    const pickupTypes = [
-      { type: 'health', color: 0xff4444, value: 25 },
-      { type: 'pistol_ammo', color: 0xffaa44, value: 20 },
-      { type: 'shotgun_ammo', color: 0x4444ff, value: 10 }
-    ];
-    
-    const occupied = [];
-    for (let i = 0; i < 6; i++) {
-      const pType = pickupTypes[i % pickupTypes.length];
-      const mat = new THREE.MeshStandardMaterial({ color: pType.color, emissive: pType.color, emissiveIntensity: 0.5 });
-      const pickup = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mat);
-      const point = this.randomWalkablePoint(3.5, occupied);
-      occupied.push(point);
-      pickup.position.set(point.x, 0.55, point.z);
-      pickup.userData = { type: pType.type, value: pType.value, baseY: 0.55, phase: Math.random() * Math.PI * 2 };
-      this.scene.add(pickup);
-      this.pickups.push(pickup);
-    }
-  }
-
-  setupWeaponRig() {
-    this.weaponRig = new THREE.Group();
-    this.weaponRig.position.set(0.38, -0.36, -0.72);
-    this.weaponRig.visible = false;
-    this.camera.add(this.weaponRig);
-    this.weaponModels = [this.createWeaponModel(false), this.createWeaponModel(true)];
-    this.weaponModels.forEach((model, index) => {
-      model.visible = index === this.currentWeapon;
-      this.weaponRig.add(model);
-    });
-  }
-
-  createWeaponModel(scatter) {
-    const model = new THREE.Group();
-    const dark = new THREE.MeshStandardMaterial({ color: 0x253436, roughness: 0.34, metalness: 0.82 });
-    const shell = new THREE.MeshStandardMaterial({ color: scatter ? 0x684a30 : 0x426260, roughness: 0.38, metalness: 0.68 });
-    const glowColor = scatter ? 0xffb45a : 0x8fffe2;
-    const glow = new THREE.MeshStandardMaterial({ color: glowColor, emissive: glowColor, emissiveIntensity: 1.5 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(scatter ? 0.36 : 0.28, 0.22, scatter ? 0.78 : 0.58), dark);
-    body.position.z = -0.06;
-    model.add(body);
-    const shroud = new THREE.Mesh(new THREE.BoxGeometry(scatter ? 0.43 : 0.32, 0.1, scatter ? 0.48 : 0.36), shell);
-    shroud.position.set(0, 0.12, -0.18);
-    model.add(shroud);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(scatter ? 0.07 : 0.045, scatter ? 0.08 : 0.055, scatter ? 0.58 : 0.46, scatter ? 6 : 5), dark);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = scatter ? -0.62 : -0.49;
-    model.add(barrel);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(scatter ? 0.24 : 0.18, 0.035, 0.28), glow);
-    strip.position.set(0, 0.18, -0.12);
-    model.add(strip);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.2), shell);
-    grip.position.set(0, -0.23, 0.14);
-    grip.rotation.x = -0.2;
-    model.add(grip);
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0, scatter ? -0.93 : -0.75);
-    model.add(muzzle);
-    model.userData.muzzle = muzzle;
-    return model;
-  }
-
-  updateWeaponRig(delta, moving) {
-    if (!this.weaponRig) return;
-    this.weaponKick = Math.max(0, this.weaponKick - delta * 7.5);
-    const bob = moving ? Math.sin(this.clockTime * 10.5) * 0.012 : 0;
-    const blend = Math.min(1, delta * 12);
-    this.weaponRig.position.x += (0.38 + bob - this.weaponRig.position.x) * blend;
-    this.weaponRig.position.y += (-0.36 - Math.abs(bob) - this.weaponKick * 0.055 - this.weaponRig.position.y) * blend;
-    this.weaponRig.position.z += (-0.72 + this.weaponKick * 0.15 - this.weaponRig.position.z) * blend;
-    this.weaponRig.rotation.x = this.weaponKick * 0.12;
-    this.weaponRig.rotation.z = -bob * 0.7;
-  }
-
-  cycleWeapon() {
-    if (this.gameState !== 'playing') return;
-    this.currentWeapon = (this.currentWeapon + 1) % this.weapons.length;
-    this.weaponModels.forEach((model, index) => { model.visible = index === this.currentWeapon; });
-    this.setStatus(`${this.weapons[this.currentWeapon].name} armed.`);
-    this.updateUI();
-  }
-
-  syncPlayerPos() {
-    return this.playerPos.set(this.player.x, this.player.y, this.player.z);
-  }
-
-  nearestTerminal() {
-    const playerPos = this.syncPlayerPos();
-    let terminal = null;
-    let distance = Infinity;
-    this.terminals.forEach(candidate => {
-      const candidateDistance = candidate.position.distanceTo(playerPos);
-      if (candidateDistance < distance) {
-        distance = candidateDistance;
-        terminal = candidate;
-      }
-    });
-    return { terminal, distance };
-  }
-
-  interactWithNearestTerminal() {
-    if (this.gameState !== 'playing') return;
-    const { terminal, distance } = this.nearestTerminal();
-    if (terminal && distance < 2.25) this.showTerminal(terminal.userData.index);
-  }
-  
-  setupControls() {
-    document.addEventListener('keydown', e => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyP', 'Space'].includes(e.code)) e.preventDefault();
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)) this.keys[e.code] = true;
-      if (e.repeat) return;
-      if (e.code === 'KeyP') this.togglePause();
-      if (e.code === 'KeyR' && this.gameState === 'playing' && typeof this.requestOrbitalStrike === 'function') this.requestOrbitalStrike();
-      if (e.code === 'KeyQ') this.cycleWeapon();
-      if (e.code === 'KeyE') this.interactWithNearestTerminal();
-    });
-    document.addEventListener('keyup', e => this.keys[e.code] = false);
-    
-    document.addEventListener('mousemove', e => {
-      if (this.mouse.locked && this.gameState === 'playing') {
-        const rate = this.MOUSE_LOOK_RATE * this.lookSensitivity;
-        this.yaw -= e.movementX * rate;
-        this.pitch -= e.movementY * rate;
-        this.pitch = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, this.pitch));
-      }
-    });
-    
-    document.addEventListener('click', e => {
-      if (e.target.closest('.touch-controls, .overlay, .terminal-overlay, .suite-home')) return;
-      if (this.gameState === 'playing') {
-        if (window.matchMedia('(pointer: coarse)').matches) return;
-        if (!this.mouse.locked) {
-          this.requestPointerLock();
-        } else {
-          this.shoot();
-        }
-      }
-    });
-    
-    document.addEventListener('pointerlockchange', () => {
-      const wasLocked = this.mouse.locked;
-      this.mouse.locked = document.pointerLockElement === this.renderer.domElement;
-      if (this.mouse.locked) this.hasPointerLockSession = true;
-      if (wasLocked && !this.mouse.locked && this.gameState === 'playing') this.pauseGame('pointer');
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.gameState === 'playing') this.pauseGame('visibility');
-    });
-
-    const startButton = this.byId('startBtn');
-    const restartButton = this.byId('restartBtn');
-    const extractionButton = this.byId('extractionBtn');
-    const resumeButton = this.byId('resumeBtn');
-    if (startButton) startButton.onclick = () => this.startGame();
-    if (restartButton) restartButton.onclick = () => this.startGame();
-    if (extractionButton) extractionButton.onclick = () => this.returnToBriefing();
-    if (resumeButton) resumeButton.onclick = () => this.resumeGame();
-
-    const sensitivitySlider = this.byId('lookSensitivity');
-    if (sensitivitySlider) {
-      sensitivitySlider.value = String(this.lookSensitivity);
-      // `input` so the readout tracks the drag live; the value persists on each step.
-      sensitivitySlider.addEventListener('input', event => this.setLookSensitivity(event.target.value));
-      this.setLookSensitivity(this.lookSensitivity);
-    }
-
-    document.querySelectorAll('.touch-key').forEach(button => {
-      const release = event => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.keys[button.dataset.key] = false;
-        button.classList.remove('is-active');
-        button.setAttribute('aria-pressed', 'false');
-      };
-
-      button.setAttribute('aria-pressed', 'false');
-      button.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.keys[button.dataset.key] = true;
-        button.classList.add('is-active');
-        button.setAttribute('aria-pressed', 'true');
-        try { button.setPointerCapture(event.pointerId); } catch (_) { /* synthetic pointer */ }
-      });
-      button.addEventListener('pointerup', release);
-      button.addEventListener('pointercancel', release);
-      button.addEventListener('lostpointercapture', release);
-    });
-
-    document.querySelectorAll('.touch-action').forEach(button => {
-      button.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (this.gameState !== 'playing') return;
-        if (button.dataset.action === 'fire') this.shoot();
-        if (button.dataset.action === 'weapon') this.cycleWeapon();
-        if (button.dataset.action === 'interact') this.interactWithNearestTerminal();
-        if (button.dataset.action === 'strike' && typeof this.requestOrbitalStrike === 'function') this.requestOrbitalStrike();
-      });
-    });
-
-    let touchLook = null;
-    this.renderer.domElement.addEventListener('pointerdown', event => {
-      if (event.pointerType !== 'touch' || this.gameState !== 'playing') return;
-      touchLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      try { this.renderer.domElement.setPointerCapture(event.pointerId); } catch (_) { /* synthetic pointer */ }
-    });
-    this.renderer.domElement.addEventListener('pointermove', event => {
-      if (!touchLook || event.pointerId !== touchLook.id) return;
-      event.preventDefault();
-      const touchRate = this.TOUCH_LOOK_RATE * this.lookSensitivity;
-      this.yaw -= (event.clientX - touchLook.x) * touchRate;
-      this.pitch -= (event.clientY - touchLook.y) * touchRate;
-      this.pitch = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, this.pitch));
-      touchLook.x = event.clientX;
-      touchLook.y = event.clientY;
-    });
-    const endTouchLook = event => {
-      if (touchLook && event.pointerId === touchLook.id) touchLook = null;
-    };
-    this.renderer.domElement.addEventListener('pointerup', endTouchLook);
-    this.renderer.domElement.addEventListener('pointercancel', endTouchLook);
-  }
-
-  // Persisted so a player sets the gimbal rate once, not every mission. Storage can
-  // throw outright (private mode, blocked site data), so every access is guarded and
-  // falls back to the default rather than taking the constructor down with it.
-  loadLookSensitivity() {
-    try {
-      const saved = Number.parseFloat(localStorage.getItem('orbital-strike:look-sensitivity'));
-      if (Number.isFinite(saved)) return Math.min(2.5, Math.max(0.4, saved));
-    } catch (_) { /* storage unavailable — use the default */ }
-    return 1;
-  }
-
-  setLookSensitivity(value) {
-    const next = Number.parseFloat(value);
-    if (!Number.isFinite(next)) return;
-    this.lookSensitivity = Math.min(2.5, Math.max(0.4, next));
-    try {
-      localStorage.setItem('orbital-strike:look-sensitivity', String(this.lookSensitivity));
-    } catch (_) { /* storage unavailable — keep it for this session only */ }
-    const readout = this.byId('lookSensitivityValue');
-    if (readout) readout.textContent = `${this.lookSensitivity.toFixed(1)}\u00d7`;
-  }
-
-  requestPointerLock() {
-    if (!this.renderer?.domElement?.requestPointerLock || window.matchMedia('(pointer: coarse)').matches) return;
-    try {
-      const result = this.renderer.domElement.requestPointerLock();
-      if (result && typeof result.catch === 'function') result.catch(() => {});
-    } catch (_) {
-      // Pointer lock is optional in embedded and synthetic browsers.
-    }
-  }
-  
-  startGame() {
-    this.resetGame();
-    this.gameState = 'playing';
-    this.setVisible('startScreen', false);
-    this.setVisible('gameOverScreen', false);
-    this.setVisible('missionCompleteScreen', false);
-    this.setVisible('pauseScreen', false);
-    this.setVisible('hud', true, 'block');
-    document.body.classList.add('is-playing');
-    document.body.classList.remove('is-paused');
-    if (this.weaponRig) this.weaponRig.visible = true;
-    this.renderer.domElement.tabIndex = 0;
-    this.renderer.domElement.focus({ preventScroll: true });
-    this.requestPointerLock();
-    this.setStatus('Deck insertion complete. Recover three station logs.');
-  }
-
-  resetGame(spawn = true) {
-    clearTimeout(this.waveTimer);
-    clearTimeout(this.muzzleTimer);
-    clearTimeout(this.hitMarkerTimer);
-    clearTimeout(this.damageTimer);
-    clearTimeout(this.pickupTimer);
-    this.waveTimer = null;
-    this.waveCountdown = 0;
-    this.waveTransitionPending = false;
-    this.player.x = 0;
-    this.player.z = 0;
-    this.player.health = this.player.maxHealth;
-    this.yaw = 0;
-    this.pitch = 0;
-    this.wave = 1;
-    this.score = 0;
-    this.lastShot = 0;
-    this.currentWeapon = 0;
-    this.weaponKick = 0;
-    this.cameraShake = 0;
-    this.pendingCompletion = false;
-    this.activeTerminal = null;
-    this.keys = {};
-    this.weapons.forEach(w => w.ammo = w.startAmmo);
-    this.clearActors();
-    this.clearEffects();
-    this.visitedTerminals.clear();
-    this.terminals.forEach(terminal => this.setTerminalVisited(terminal, false));
-    this.strike.charge = 0;
-    this.strike.state = 'idle';
-    this.strike.timer = 0;
-    this.strike.target = null;
-    document.body.classList.remove('strike-locking', 'strike-impact', 'is-critical');
-    this.byId('strikeReticle')?.classList.remove('active', 'is-active', 'is-armed', 'is-locked');
-    this.byId('strikeFlash')?.classList.remove('active', 'is-active');
-    this.setText('interactionPrompt', '');
-    this.setText('waveBanner', '');
-    this.setVisible('terminalOverlay', false);
-    this.weaponModels.forEach((model, index) => { model.visible = index === 0; });
-    if (spawn) {
-      this.spawnEnemies();
-      this.spawnPickups();
-    }
-    this.updateUI();
-  }
-
-  returnToBriefing() {
-    this.resetGame(false);
-    this.gameState = 'menu';
-    this.setVisible('hud', false);
-    this.setVisible('gameOverScreen', false);
-    this.setVisible('missionCompleteScreen', false);
-    this.setVisible('pauseScreen', false);
-    this.setVisible('startScreen', true);
-    document.body.classList.remove('is-playing', 'is-paused', 'strike-impact', 'strike-locking');
-    if (this.weaponRig) this.weaponRig.visible = false;
-    this.byId('startBtn')?.focus({ preventScroll: true });
-  }
-
-  clearActors() {
-    this.enemies.forEach(enemy => {
-      this.scene.remove(enemy);
-      this.disposeObject(enemy);
-    });
-    this.pickups.forEach(pickup => {
-      this.scene.remove(pickup);
-      this.disposeObject(pickup);
-    });
-    this.enemies = [];
-    this.pickups = [];
-  }
-
-  clearEffects() {
-    this.effects.forEach(effect => {
-      this.scene.remove(effect.object);
-      this.disposeObject(effect.object);
-    });
-    this.effects = [];
-    if (this.strike.visual) {
-      this.scene.remove(this.strike.visual);
-      this.disposeObject(this.strike.visual);
-      this.strike.visual = null;
-    }
-    this.scorchMarks.forEach(mark => {
-      this.scene.remove(mark);
-      this.disposeObject(mark);
-    });
-    this.scorchMarks = [];
-  }
-
-  disposeObject(object) {
-    object?.traverse?.(child => {
-      child.geometry?.dispose?.();
-      if (Array.isArray(child.material)) child.material.forEach(material => material.dispose?.());
-      else child.material?.dispose?.();
-    });
-  }
-
-  setTerminalVisited(terminal, visited) {
-    terminal.userData.visited = visited;
-    terminal.material.color.setHex(visited ? 0x6f755e : 0x79f5d6);
-    terminal.material.emissive.setHex(visited ? 0xa26422 : 0x34c6a8);
-    terminal.material.emissiveIntensity = visited ? 0.45 : 1.25;
-    if (terminal.userData.light) {
-      terminal.userData.light.color.setHex(visited ? 0xffa94f : 0x59f5d2);
-      terminal.userData.light.intensity = visited ? 0.18 : 0.35;
-    }
-  }
-
-  pauseGame(reason = 'manual') {
-    if (this.gameState !== 'playing') return false;
-    this.resumeState = 'playing';
-    this.gameState = 'paused';
-    this.setVisible('pauseScreen', true);
-    document.body.classList.add('is-paused');
-    this.setStatus(reason === 'visibility' ? 'Mission paused while this tab is hidden.' : 'Mission paused. Press P to resume.');
-    if (reason !== 'pointer' && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    this.byId('resumeBtn')?.focus({ preventScroll: true });
-    return true;
-  }
-
-  resumeGame() {
-    if (this.gameState !== 'paused') return false;
-    this.gameState = this.resumeState;
-    this.setVisible('pauseScreen', false);
-    document.body.classList.remove('is-paused');
-    this.renderer.domElement.focus({ preventScroll: true });
-    this.requestPointerLock();
-    return true;
-  }
-
-  togglePause() {
-    if (this.gameState === 'playing') return this.pauseGame('manual');
-    if (this.gameState === 'paused') return this.resumeGame();
+function shoot() {
+  const weapon = weapons[gun], now = performance.now();
+  if (state !== 'playing' || over || now - lastShot < weapon.wait) return false;
+  if (weapon.ammo <= 0) {
+    lastShot = now;
+    sound.tone(180, 140, 0.06, 0.08, 'square');
+    if (weapons[1 - gun].ammo > 0) swap(); else status('Out of ammunition. Look for cells on the deck.');
     return false;
   }
-  
-  shoot() {
-    if (this.gameState !== 'playing') return false;
-    const now = Date.now();
-    const weapon = this.weapons[this.currentWeapon];
-    if (weapon.ammo <= 0 || now - this.lastShot < weapon.fireRate) return false;
-    this.lastShot = now;
-    weapon.ammo--;
-    this.weaponKick = this.currentWeapon === 1 ? 1 : 0.62;
-
-    const muzzleFlash = this.byId('muzzleFlash');
-    if (muzzleFlash) {
-      muzzleFlash.classList.add('active');
-      clearTimeout(this.muzzleTimer);
-      this.muzzleTimer = setTimeout(() => muzzleFlash.classList.remove('active'), 70);
+  lastShot = now;
+  weapon.ammo--;
+  kick = weapon.kick;
+  shake = Math.max(shake, weapon.kick * 0.25);
+  const from = eye(), right = [Math.cos(player.yaw), 0, -Math.sin(player.yaw)], ahead = aim();
+  const muzzle = from.map((v, i) => v + ahead[i] * 0.75 + right[i] * 0.2 + (i === 1 ? -0.12 : 0));
+  flashes.push({ x: muzzle[0], y: muzzle[1], z: muzzle[2], color: weapon.color.map(v => v * 0.35), life: 0.07, full: 0.07, size: gun ? 0.24 : 0.16, range: 9 });
+  let hit = false;
+  for (let i = 0; i < weapon.pellets; i++) {
+    const d = aim((Math.random() - 0.5) * 2 * weapon.spread, (Math.random() - 0.5) * 2 * weapon.spread);
+    let reach = trace(from, d), struck = null;
+    for (const drone of drones) {
+      const to = [drone.x - from[0], drone.y - from[1], drone.z - from[2]], along = to[0] * d[0] + to[1] * d[1] + to[2] * d[2];
+      const miss = Math.hypot(...to.map((v, k) => v - d[k] * along));
+      if (along > 0 && along < reach && miss < drone.spec.size * 1.1) { reach = along; struck = drone; }
     }
-
-    this.camera.updateMatrixWorld(true);
-    const muzzle = this.weaponModels[this.currentWeapon]?.userData.muzzle;
-    const tracerStart = muzzle ? muzzle.getWorldPosition(new THREE.Vector3()) : this.camera.position.clone();
-    const pellets = weapon.pellets || 1;
-    let landedHit = false;
-    for (let i = 0; i < pellets; i++) {
-      const dir = new THREE.Vector3(0, 0, -1);
-      dir.x += (Math.random() - 0.5) * weapon.spread;
-      dir.y += (Math.random() - 0.5) * weapon.spread;
-      dir.normalize().applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
-      const raycaster = new THREE.Raycaster(this.camera.position.clone(), dir, 0, 55);
-      const hit = raycaster.intersectObjects([...this.worldColliders, ...this.enemies], true)[0];
-      const endpoint = hit ? hit.point.clone() : this.camera.position.clone().addScaledVector(dir, 42);
-      if (i < 4) this.createTracer(tracerStart, endpoint, weapon.color);
-      if (!hit) continue;
-      const enemy = this.getEnemyRoot(hit.object);
-      if (enemy && this.enemies.includes(enemy)) {
-        landedHit = true;
-        this.damageEnemy(enemy, weapon.damage, 'weapon');
-      } else {
-        this.createImpact(hit.point, weapon.color);
-      }
-    }
-    if (landedHit) this.showHitMarker();
-    this.checkWaveCleared();
-    this.updateUI();
-    return true;
+    const end = from.map((v, k) => v + d[k] * reach);
+    bits.push({ line: [muzzle, end], color: weapon.color, life: 0.09, full: 0.09, size: gun ? 0.03 : 0.05 });
+    spark(end, struck ? struck.spec.color : 0xffd9a0, struck ? 4 : 3, 3);
+    if (struck) { hit = true; damage(struck, weapon.damage); }
   }
+  if (gun) { sound.noise(700, 0.35, 0.4, 0.4); sound.tone(140, 45, 0.25, 0.3, 'square'); } else { sound.tone(1300, 240, 0.12, 0.12, 'sawtooth'); sound.noise(2600, 0.05, 0.12); }
+  if (hit) { pulse('hitMarker', 90); sound.tone(1800, 1500, 0.04, 0.07, 'square'); }
+  return true;
+}
 
-  getEnemyRoot(object) {
-    let current = object;
-    while (current) {
-      if (current.userData?.enemyRoot) return current.userData.enemyRoot;
-      if (this.enemies.includes(current)) return current;
-      current = current.parent;
-    }
-    return null;
+function damage(drone, amount, source) {
+  if (drone.dead) return;
+  drone.health -= amount;
+  drone.flash = 0.1;
+  if (drone.health > 0) return;
+  drone.dead = true;
+  const { x, y, z, spec } = drone, pan = panTo(x, z);
+  score += spec.points;
+  if (source !== 'strike') charge(spec.charge);
+  spark([x, y, z], spec.color, 18, 7);
+  for (let i = 0; i < 7; i++) bits.push({ shard: true, x, y, z, vx: rand(-4, 4), vy: rand(1, 6), vz: rand(-4, 4), turn: rand(-9, 9), life: rand(1, 2), full: 2, color: [1, 1, 1] });
+  flashes.push({ x, y, z, color: rgb(spec.color, 4), life: 0.3, full: 0.3, size: 1.6 * spec.size, range: 10 });
+  sound.noise(420, 0.5, 0.3, 0.5, 0, pan);
+  sound.tone(320, 50, 0.4, 0.18, 'sawtooth', 0, pan);
+  if (Math.random() < 0.38) loot.push({ type: player.health < 45 ? 'health' : pick(['health', 'pistol', 'pistol', 'scatter']), x, z });
+  if (drone === boss) { for (const other of drones) if (other !== boss) damage(other, 1e4); shake = 1.5; white = 0.5; finish(true); }
+}
+
+function harm(amount, x, z) {
+  if (over || state !== 'playing') return;
+  player.health -= amount;
+  hurt = 1;
+  shake = Math.max(shake, 0.5);
+  $('hurt').style.transform = `rotate(${Math.atan2(x - player.x, -(z - player.z)) + player.yaw}rad)`;
+  sound.noise(260, 0.25, 0.3);
+  if (player.health <= 0) { player.health = 0; finish(false); }
+}
+
+function charge(amount) {
+  const ready = strike.charge >= strike.maxCharge;
+  strike.charge = clamp(strike.charge + amount, 0, strike.maxCharge);
+  if (!ready && strike.charge >= strike.maxCharge) { status('Orbital strike ready. Press R to call it in.'); sound.tone(440, 880, 0.4, 0.1); }
+}
+
+function requestOrbitalStrike() {
+  if (state !== 'playing' || strike.state !== 'idle') return false;
+  if (strike.charge < strike.maxCharge) { status(`Orbital strike at ${Math.round(strike.charge)}%. Destroy drones to charge it.`); return false; }
+  const d = aim(), reach = Math.min(trace(eye(), d), 22);
+  Object.assign(strike, { charge: 0, state: 'locking', timer: 0.85, x: player.x + d[0] * reach, z: player.z + d[2] * reach });
+  status('Coordinates locked. Get clear.');
+  for (let i = 0; i < 4; i++) sound.tone(900 + i * 150, 900 + i * 150, 0.08, 0.12, 'square', i * 0.2);
+  return true;
+}
+
+function impact() {
+  const { x, z } = strike;
+  Object.assign(strike, { state: 'impact', timer: 0.9 });
+  shake = 1.6;
+  white = calm ? 0.15 : 0.7;
+  flashes.push({ x, y: 1.5, z, color: rgb(0xffdf9e, 9), life: 0.8, full: 0.8, size: 5, range: 22 });
+  spark([x, 0.4, z], 0xffb14a, 60, 13);
+  for (const drone of [...drones]) { const d = flat(drone, strike); if (d < BLAST) damage(drone, 70 + 190 * (1 - d / BLAST), 'strike'); }
+  const d = flat(player, strike);
+  if (d < 3.5) harm(30 * (1 - d / 3.5), x, z);
+  sound.noise(160, 1.8, 0.7, 0.3);
+  sound.tone(90, 28, 1.6, 0.6, 'sawtooth');
+}
+
+function spark([x, y, z], color, count, speed) {
+  if (bits.length > 500) return;
+  for (let i = 0; i < count; i++) { const life = rand(0.2, 0.7); bits.push({ x, y, z, vx: rand(-1, 1) * speed, vy: rand(-0.4, 1) * speed, vz: rand(-1, 1) * speed, life, full: life, size: rand(0.03, 0.08), color: rgb(color, 5) }); }
+}
+
+const swap = () => { if (state !== 'playing') return; gun = 1 - gun; kick = 0.8; sound.tone(500, 700, 0.07, 0.06, 'square'); };
+const panTo = (x, z) => Math.sin(Math.atan2(x - player.x, -(z - player.z)) + player.yaw);
+
+// ----------------------------------------------------------------- update
+
+function update(dt) {
+  time += dt;
+  shake = Math.max(0, shake - dt * 2.4);
+  hurt = Math.max(0, hurt - dt * 1.8);
+  white = Math.max(0, white - dt * 1.3);
+  kick = Math.max(0, kick - dt * 6);
+  hum(document.hidden || state === 'paused' ? 0 : 0.05);
+  for (const list of [bits, flashes]) { for (const item of list) item.life -= dt; }
+  bits = bits.filter(bit => bit.life > 0);
+  flashes = flashes.filter(flash => flash.life > 0);
+  for (const bit of bits) {
+    if (bit.line) continue;
+    bit.x += bit.vx * dt; bit.y += bit.vy * dt; bit.z += bit.vz * dt; bit.vy -= 11 * dt;
+    if (bit.y < 0.05) { bit.y = 0.05; bit.vy *= -0.35; bit.vx *= 0.7; bit.vz *= 0.7; }
   }
+  if (strike.state !== 'idle' && (strike.timer -= dt) <= 0) { if (strike.state === 'locking') impact(); else strike.state = 'idle'; }
+  if (over) return;
 
-  showHitMarker() {
-    const marker = this.byId('hitMarker');
-    if (!marker) return;
-    marker.classList.add('active');
-    clearTimeout(this.hitMarkerTimer);
-    this.hitMarkerTimer = setTimeout(() => marker.classList.remove('active'), 110);
+  walk(dt);
+  if (keys.fire || keys.Space) shoot();
+  if ((mapTimer -= dt) < 0) { mapTimer = 0.2; mapFrom(player.x, player.z); }
+  for (const drone of drones) think(drone, dt);
+  const held = drones.length;
+  drones = drones.filter(drone => !drone.dead);
+  if (held && !drones.length && !over && !boss) { banner('Deck clear'); status('The terminals are open. Recover a log.'); sound.tone(520, 780, 0.4, 0.1); }
+  for (const bolt of bolts) {
+    bolt.x += bolt.vx * dt; bolt.y += bolt.vy * dt; bolt.z += bolt.vz * dt; bolt.life -= dt;
+    if (Math.hypot(bolt.x - player.x, bolt.z - player.z) < 0.42 && Math.abs(bolt.y - 1.2) < 0.9) { bolt.life = 0; harm(bolt.damage, bolt.x - bolt.vx, bolt.z - bolt.vz); }
+    else if (!clear(bolt.x, bolt.z, -0.2) && trace([bolt.x, bolt.y, bolt.z], [0, 0, 0.001], 0.2) < 0.1) { bolt.life = 0; spark([bolt.x, bolt.y, bolt.z], bolt.color, 4, 3); }
   }
-
-  damageEnemy(enemy, damage, source = 'weapon') {
-    if (!this.enemies.includes(enemy)) return false;
-    enemy.userData.health -= damage;
-    enemy.userData.hitFlash = 0.11;
-    enemy.userData.core.material.emissiveIntensity = 1.8;
-    enemy.userData.eye.scale.setScalar(1.35);
-    if (enemy.userData.health <= 0) {
-      this.destroyEnemy(enemy, source);
-      return true;
-    }
+  bolts = bolts.filter(bolt => bolt.life > 0);
+  loot = loot.filter(item => {
+    if (Math.hypot(item.x - player.x, item.z - player.z) > 1.2) return true;
+    LOOT[item.type].take();
+    status(LOOT[item.type].text);
+    sound.tone(700, 1100, 0.12, 0.1);
     return false;
+  });
+  near = terminals.map(t => [t, Math.hypot(t.position.x - player.x, t.position.z - player.z)]).sort((a, b) => a[1] - b[1]).find(([, d]) => d < 2.4)?.[0] ?? null;
+}
+
+function walk(dt) {
+  const ahead = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const length = Math.hypot(ahead, side) || 1, speed = keys.ShiftLeft && ahead > 0 ? 9.2 : 6.4, [s, c] = [Math.sin(player.yaw), Math.cos(player.yaw)];
+  const grip = Math.min(1, dt * 11);
+  player.vx += (((side * c - ahead * s) / length) * speed - player.vx) * grip;
+  player.vz += (((-side * s - ahead * c) / length) * speed - player.vz) * grip;
+  if (clear(player.x + player.vx * dt, player.z, 0.5)) player.x += player.vx * dt; else player.vx = 0;
+  if (clear(player.x, player.z + player.vz * dt, 0.5)) player.z += player.vz * dt; else player.vz = 0;
+  const pace = Math.hypot(player.vx, player.vz), stride = Math.floor(bob / Math.PI);
+  bob += pace * dt * 1.5;
+  if (Math.floor(bob / Math.PI) !== stride && pace > 2) sound.noise(180, 0.07, 0.09, 1.2);
+}
+
+function think(drone, dt) {
+  const { spec, type } = drone, dx = player.x - drone.x, dz = player.z - drone.z, distance = Math.hypot(dx, dz) || 0.01;
+  drone.born += dt * 1.6;
+  drone.flash -= dt;
+  if (drone.born < 1) return;
+  drone.look = (drone.look ?? 0) - dt;
+  if (drone.look < 0) { drone.look = 0.25; drone.sees = distance < 26 && sees([drone.x, drone.y, drone.z], eye()); }
+  const [px, pz] = heading(drone.x, drone.z), ux = dx / distance, uz = dz / distance;
+  let mx = px, mz = pz, speed = spec.speed;
+  if (type === 'scout') {
+    // Scouts stop, glow for a moment, then lunge. Sidestep when they flare.
+    if (drone.lunge > 0) { drone.lunge -= dt; [mx, mz, speed] = drone.lunge > 0.45 ? [0, 0, 0] : [drone.dx, drone.dz, 14]; if (distance < 1.05 && drone.lunge < 0.45) { harm(10, drone.x, drone.z); drone.lunge = 0; drone.wait = 1.1; } } else if ((drone.wait -= dt) < 0 && drone.sees && distance < 5) { drone.lunge = 0.85; drone.wait = rand(1, 1.8); [drone.dx, drone.dz] = [ux, uz]; sound.tone(500, 1100, 0.35, 0.06, 'square', 0, panTo(drone.x, drone.z)); }
+  } else {
+    if (drone.sees && distance < (type === 'hunter' ? 11 : 7)) { const back = distance < 5 ? -0.8 : 0.15; [mx, mz] = [ux * back - uz * drone.side, uz * back + ux * drone.side]; }
+    if (drone.sees) drone.wait -= dt;
+    if (drone.wait < 0) { fire(drone, distance); drone.wait = spec.every * rand(0.85, 1.2) * (type === 'warden' && drone.health < drone.full / 2 ? 0.65 : 1); drone.side = pick([-1, 1]); }
+    if (type === 'warden' && drones.length < 4 && Math.random() < dt * 0.4) addDrone('scout');
   }
+  for (const other of drones) if (other !== drone) { const ox = drone.x - other.x, oz = drone.z - other.z, gap = Math.hypot(ox, oz) || 0.01, room = spec.size + other.spec.size + 0.3; if (gap < room) { mx += ox / gap * (1 - gap / room) * 2; mz += oz / gap * (1 - gap / room) * 2; } }
+  const ease = Math.min(1, dt * (drone.lunge > 0 ? 12 : 4)), margin = Math.min(spec.size, 0.9);
+  drone.vx += (mx * speed - drone.vx) * ease;
+  drone.vz += (mz * speed - drone.vz) * ease;
+  if (clear(drone.x + drone.vx * dt, drone.z, margin * 0.7)) drone.x += drone.vx * dt; else { drone.vx = 0; drone.side *= -1; }
+  if (clear(drone.x, drone.z + drone.vz * dt, margin * 0.7)) drone.z += drone.vz * dt; else { drone.vz = 0; drone.side *= -1; }
+  drone.y = spec.height + Math.sin(time * 2.7 + drone.phase) * 0.12;
+  drone.yaw = Math.atan2(-dx, -dz);
+}
 
-  destroyEnemy(enemy, source = 'weapon') {
-    const index = this.enemies.indexOf(enemy);
-    if (index < 0) return;
-    this.enemies.splice(index, 1);
-    const position = enemy.position.clone();
-    const signalColor = enemy.userData.signalColor;
-    const type = enemy.userData.type;
-    this.scene.remove(enemy);
-    this.disposeObject(enemy);
-    this.createExplosion(position, signalColor, type === 'heavy' ? 22 : 14);
-    this.score += type === 'heavy' ? 240 : type === 'hunter' ? 150 : 100;
-    this.gainStrikeCharge(source === 'strike' ? 7 : type === 'heavy' ? 34 : 25);
+function fire(drone, distance) {
+  const { spec } = drone, base = Math.atan2(player.x - drone.x, player.z - drone.z), lead = drone.type === 'warden' ? 0 : rand(-0.05, 0.05);
+  for (let i = 0; i < spec.bolts; i++) {
+    const a = base + lead + (i - (spec.bolts - 1) / 2) * 0.16;
+    bolts.push({ x: drone.x + Math.sin(a) * spec.size, y: drone.y, z: drone.z + Math.cos(a) * spec.size, vx: Math.sin(a) * spec.bolt, vz: Math.cos(a) * spec.bolt, vy: (1.25 - drone.y) / distance * spec.bolt, damage: spec.damage, color: spec.color, life: 4 });
   }
+  sound.tone(520, 160, 0.22, 0.12, 'square', 0, panTo(drone.x, drone.z));
+}
 
-  checkWaveCleared() {
-    if (this.enemies.length || this.waveTransitionPending || this.gameState !== 'playing') return;
-    this.waveTransitionPending = true;
-    this.wave++;
-    this.waveCountdown = 2.3;
-    this.setStatus(`Cordon broken. Wave ${this.wave} inbound.`);
-    this.showWaveBanner(`Cordon clear // wave ${this.wave} inbound`);
-    clearTimeout(this.waveTimer);
-    this.waveTimer = null;
+// ----------------------------------------------------------------- drawing
+
+function draw() {
+  const menu = state === 'menu', drift = time * 0.06, tremor = calm ? 0 : shake * 0.02;
+  const pace = Math.hypot(player.vx, player.vz) / 6.4, sway = calm ? 0 : Math.sin(bob) * 0.03 * pace;
+  view.eye = menu ? [15 + Math.sin(drift) * 1.2, 1.7, 9] : [player.x, EYE + Math.abs(sway) * 0.9 - (over && player.health <= 0 ? 0.9 : 0), player.z];
+  view.yaw = menu ? Math.sin(drift * 1.7) * 0.22 : player.yaw + rand(-tremor, tremor);
+  view.pitch = menu ? 0 : player.pitch + rand(-tremor, tremor) + kick * 0.012;
+  view.roll = menu ? 0 : sway * 0.12 + (over && player.health <= 0 ? 0.35 : 0);
+  view.fov = (keys.ShiftLeft && pace > 1.2 ? 1.3 : 1.22) + (innerWidth < innerHeight ? 0.35 : 0);
+  view.wash = white > 0 ? [1, 0.95, 0.85, white] : [0.7, 0.05, 0.03, hurt * 0.28];
+  Object.assign(view, { sky: rgb(0x4f7a7c, 0.5), ground: rgb(0x1b2a2c, 0.8), fog: rgb(0x071416), fogDensity: 0.036, near: 0.03, far: 90, exposure: 1.15, bloom: 0.55, threshold: 1, vignette: 1 });
+
+  deck.draw();
+  for (const { position: { x, z }, facing, done } of terminals) deck.terminal(x, z, facing, done, time);
+  for (const { type, x, z } of loot) { const color = rgb(LOOT[type].color); view.draw(parts.pickup, at(x, 0.7 + Math.sin(time * 2.4 + x) * 0.09, z, time * 2), color); view.glow(x, 0.7, z, 0.75, color.map(v => v * 0.25)); }
+  for (const drone of drones) drawDrone(drone);
+  for (const bolt of bolts) { view.glow(bolt.x, bolt.y, bolt.z, 0.34, rgb(bolt.color, 1.6)); view.glow(bolt.x, bolt.y, bolt.z, 0.12, [3, 3, 3]); }
+  for (const bolt of bolts.slice(0, 5)) view.light(bolt.x, bolt.y, bolt.z, rgb(bolt.color, 1.3), 5);
+  for (const flash of flashes) { const t = flash.life / flash.full, color = flash.color.map(v => v * t); view.light(flash.x, flash.y, flash.z, color, flash.range); view.glow(flash.x, flash.y, flash.z, flash.size * (1.4 - t * 0.4), color); }
+  for (const bit of bits) {
+    const t = bit.life / bit.full;
+    if (bit.line) view.streak(...bit.line, bit.size, bit.color.map(v => v * t));
+    else if (bit.shard) view.draw(parts.shard, at(bit.x, bit.y, bit.z, time * bit.turn, time * bit.turn, 0, Math.min(1, bit.life * 2)));
+    else view.streak([bit.x, bit.y, bit.z], [bit.x - bit.vx * 0.03, bit.y - bit.vy * 0.03, bit.z - bit.vz * 0.03], bit.size, bit.color.map(v => v * t));
   }
+  if (strike.state !== 'idle') drawStrike();
+  if (!menu && !over) drawGun(pace);
+  view.render(time);
+}
 
-  gainStrikeCharge(amount) {
-    const wasReady = this.strike.charge >= this.strike.maxCharge;
-    this.strike.charge = THREE.MathUtils.clamp(this.strike.charge + amount, 0, this.strike.maxCharge);
-    if (!wasReady && this.strike.charge >= this.strike.maxCharge) this.setStatus('Orbital solution ready. Press R to designate impact.');
-    this.updateStrikeUI();
-  }
+function drawDrone(drone) {
+  const { type, spec, x, y, z, yaw, flash, wait, lunge, born } = drone, size = clamp(born) ** 0.5, color = rgb(spec.color);
+  // Everything that is about to attack glows first.
+  const warn = type === 'scout' ? (lunge > 0.45 ? 1 : 0) : clamp(1 - wait / 0.5) * (drone.sees ? 1 : 0.3);
+  const tilt = lunge > 0 && lunge < 0.45 ? -0.5 : -0.12 * Math.hypot(drone.vx, drone.vz) / spec.speed;
+  view.draw(parts.drone[type], at(x, y, z, yaw, tilt, 0, size), flash > 0 ? [5, 5, 5] : mixColor([1, 1, 1], color, 0.35), flash > 0 ? 1 : 0);
+  view.draw(parts.halo, at(x, y, z, time * 1.3, 0.4 + Math.sin(time * 1.9 + drone.phase) * 0.25, 0, spec.halo * size * (1 + warn * 0.12)), color.map(v => v * (1 + warn * 3)));
+  const front = spec.size * 0.8;
+  view.glow(x - Math.sin(yaw) * front, y, z - Math.cos(yaw) * front, (0.24 + warn * 0.6) * spec.size, color.map(v => v * (0.8 + warn * 3)));
+  if (born < 1) view.streak([x, 0, z], [x, 4, z], 0.5 * (1 - born), color.map(v => v * 3));
+  if (type === 'warden' || warn > 0.5) view.light(x, y, z, color.map(v => v * (1 + warn)), 7);
+}
 
-  updateStrikeUI() {
-    const charge = Math.round(this.strike.charge);
-    const percent = `${charge}%`;
-    this.setText('strikeCharge', percent);
-    const meter = this.byId('strikeMeter');
-    if (meter) {
-      meter.setAttribute('aria-valuemin', '0');
-      meter.setAttribute('aria-valuemax', String(this.strike.maxCharge));
-      meter.setAttribute('aria-valuenow', String(charge));
-      meter.style.setProperty('--strike-charge', percent);
-      if (meter.matches('progress, meter')) meter.value = charge;
-      if (meter.classList.contains('strike-meter-fill') || meter.dataset.role === 'fill') meter.style.width = percent;
-      const fill = this.byId('strikeFill') || meter.querySelector('.strike-fill, .strike-meter-fill, [data-strike-fill]');
-      if (fill) fill.style.width = percent;
-      meter.classList.toggle('is-ready', charge >= this.strike.maxCharge && this.strike.state === 'idle');
-      const state = meter.querySelector('.strike-state');
-      if (state) {
-        state.textContent = this.strike.state === 'locking'
-          ? 'Solution locking'
-          : this.strike.state === 'impact'
-            ? 'Penetrator away'
-            : charge >= this.strike.maxCharge ? 'Solution ready' : 'Charging';
-      }
-    }
-    document.querySelectorAll('[data-action="strike"]').forEach(button => {
-      const ready = charge >= this.strike.maxCharge && this.strike.state === 'idle';
-      button.disabled = !ready;
-      button.setAttribute('aria-disabled', String(!ready));
-      button.classList.toggle('is-ready', ready);
-    });
-  }
-
-  resolveStrikeTarget() {
-    this.camera.updateMatrixWorld(true);
-    const origin = this.camera.getWorldPosition(new THREE.Vector3());
-    const direction = this.camera.getWorldDirection(new THREE.Vector3()).normalize();
-    const floorDistance = direction.y < -0.035 ? (0.06 - origin.y) / direction.y : 14;
-    const preferredDistance = THREE.MathUtils.clamp(floorDistance, 5, 20);
-    const candidate = origin.clone().addScaledVector(direction, preferredDistance);
-    if (this.isWalkable(candidate.x, candidate.z, 0.9)) {
-      candidate.y = 0.06;
-      return candidate;
-    }
-
-    const horizontal = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    for (let distance = 18; distance >= 3; distance -= 1) {
-      const fallback = new THREE.Vector3(
-        this.player.x + horizontal.x * distance,
-        0.06,
-        this.player.z + horizontal.z * distance
-      );
-      if (this.isWalkable(fallback.x, fallback.z, 0.9)) return fallback;
-    }
-    return new THREE.Vector3(this.player.x, 0.06, this.player.z);
-  }
-
-  requestOrbitalStrike() {
-    if (this.gameState !== 'playing' || this.strike.state !== 'idle') return false;
-    if (this.strike.charge < this.strike.maxCharge) {
-      this.setStatus(`Orbital solution charging — ${Math.round(this.strike.charge)}%.`);
-      return false;
-    }
-
-    this.strike.charge = 0;
-    this.strike.state = 'locking';
-    this.strike.timer = this.reducedMotion ? 0.12 : 0.82;
-    this.strike.target = this.resolveStrikeTarget();
-    this.createStrikeTelegraph(this.strike.target);
-    document.body.classList.add('strike-locking');
-    const reticle = this.byId('strikeReticle');
-    reticle?.classList.add('active', 'is-active', 'is-armed');
-    reticle?.classList.remove('is-locked');
-    this.setStatus('Deck coordinates acquired. Hold vector for penetrator lock.');
-    this.updateStrikeUI();
-    return true;
-  }
-
-  createStrikeTelegraph(target) {
-    if (this.strike.visual) {
-      this.scene.remove(this.strike.visual);
-      this.disposeObject(this.strike.visual);
-    }
-    const group = new THREE.Group();
-    group.position.copy(target);
-    const rings = [];
-    [0.75, 1.45, 2.2].forEach((radius, index) => {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(radius - 0.045, radius + 0.045, 48),
-        new THREE.MeshBasicMaterial({
-          color: index === 2 ? 0xff6657 : 0xffb14a,
-          transparent: true,
-          opacity: 0.84 - index * 0.16,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = index * 0.012;
-      group.add(ring);
-      rings.push(ring);
-    });
-    const guide = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 4.4, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending })
-    );
-    guide.position.y = 2.2;
-    group.add(guide);
-    const pin = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.16, 0),
-      new THREE.MeshBasicMaterial({ color: 0xfff1c4, blending: THREE.AdditiveBlending })
-    );
-    pin.position.y = 0.16;
-    group.add(pin);
-    group.userData = { rings, guide, pin };
-    this.scene.add(group);
-    this.strike.visual = group;
-  }
-
-  detonateOrbitalStrike() {
-    const target = this.strike.target?.clone();
-    if (!target) return;
-    if (this.strike.visual) {
-      this.scene.remove(this.strike.visual);
-      this.disposeObject(this.strike.visual);
-      this.strike.visual = null;
-    }
-
-    const group = new THREE.Group();
-    group.position.copy(target);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.72, 24, 16, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff6d5,
-        transparent: true,
-        opacity: 0.95,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      })
-    );
-    beam.position.y = 12;
-    group.add(beam);
-    const shock = new THREE.Mesh(
-      new THREE.RingGeometry(0.35, 0.72, 64),
-      new THREE.MeshBasicMaterial({ color: 0xff6657, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
-    );
-    shock.rotation.x = -Math.PI / 2;
-    shock.position.y = 0.08;
-    group.add(shock);
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending })
-    );
-    core.position.y = 0.38;
-    group.add(core);
-    const light = new THREE.PointLight(0xffd28a, 5.5, 18, 2);
-    light.position.y = 1.6;
-    group.add(light);
-    group.userData = { beam, shock, core, light };
-    this.scene.add(group);
-    this.effects.push({ kind: 'strike', object: group, life: 0.72, maxLife: 0.72 });
-
-    const casualties = this.applyBlastDamage(target, 6.5);
-    this.createExplosion(target.clone().setY(0.55), 0xffb14a, 34);
-    this.createExplosion(target.clone().setY(1.1), 0xfff6d5, 22);
-    this.strike.state = 'impact';
-    this.strike.timer = 0.72;
-    this.cameraShake = this.reducedMotion ? 0 : 0.62;
-    document.body.classList.remove('strike-locking');
-    document.body.classList.add('strike-impact');
-    const reticle = this.byId('strikeReticle');
-    reticle?.classList.remove('is-armed');
-    reticle?.classList.add('is-locked');
-    const flash = this.byId('strikeFlash');
-    if (flash) {
-      flash.classList.remove('active', 'is-active');
-      void flash.offsetWidth;
-      flash.classList.add('active', 'is-active');
-    }
-    this.setStatus(casualties
-      ? `Orbital penetrator confirmed. ${casualties} hostile${casualties === 1 ? '' : 's'} erased.`
-      : 'Orbital penetrator confirmed. Deck structure breached.');
-    this.checkWaveCleared();
-    this.updateStrikeUI();
-  }
-
-  applyBlastDamage(target, radius) {
-    let casualties = 0;
-    [...this.enemies].forEach(enemy => {
-      const distance = Math.hypot(enemy.position.x - target.x, enemy.position.z - target.z);
-      if (distance > radius) return;
-      const damage = 55 + (1 - distance / radius) * 125;
-      if (this.damageEnemy(enemy, damage, 'strike')) casualties++;
-    });
-    return casualties;
-  }
-
-  updateStrike(delta) {
-    if (this.strike.state === 'idle') return;
-    this.strike.timer -= delta;
-    if (this.strike.state === 'locking') {
-      const progress = 1 - Math.max(0, this.strike.timer) / (this.reducedMotion ? 0.12 : 0.82);
-      const visual = this.strike.visual;
-      if (visual) {
-        visual.rotation.y += delta * 0.9;
-        visual.userData.rings?.forEach((ring, index) => {
-          const scale = 1.12 - progress * 0.12 + Math.sin(this.clockTime * 8 + index) * 0.018;
-          ring.scale.setScalar(scale);
-        });
-        visual.userData.pin.rotation.y += delta * 3;
-      }
-      if (progress > 0.62) this.byId('strikeReticle')?.classList.add('is-locked');
-      if (this.strike.timer <= 0) this.detonateOrbitalStrike();
-      return;
-    }
-    if (this.strike.state === 'impact' && this.strike.timer <= 0) {
-      this.strike.state = 'idle';
-      this.strike.target = null;
-      document.body.classList.remove('strike-impact');
-      const reticle = this.byId('strikeReticle');
-      reticle?.classList.remove('active', 'is-active', 'is-armed', 'is-locked');
-      this.byId('strikeFlash')?.classList.remove('active', 'is-active');
-      this.updateStrikeUI();
-    }
-  }
-
-  createTracer(start, end, color) {
-    const geometry = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const material = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending });
-    const tracer = new THREE.Line(geometry, material);
-    this.scene.add(tracer);
-    this.effects.push({ kind: 'tracer', object: tracer, life: 0.085, maxLife: 0.085 });
-  }
-
-  createImpact(point, color) {
-    const impact = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.12, 0),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    impact.position.copy(point);
-    this.scene.add(impact);
-    this.effects.push({ kind: 'impact', object: impact, life: 0.2, maxLife: 0.2 });
-  }
-
-  createExplosion(position, color, count) {
-    const positions = new Float32Array(count * 3);
-    const velocities = [];
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = position.x;
-      positions[i * 3 + 1] = position.y;
-      positions[i * 3 + 2] = position.z;
-      velocities.push(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 - 0.1, Math.random() - 0.5).normalize().multiplyScalar(2.5 + Math.random() * 3));
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color, size: 0.13, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.scene.add(particles);
-    this.effects.push({ kind: 'particles', object: particles, life: 0.62, maxLife: 0.62, velocities });
-  }
-
-  updateEffects(delta) {
-    for (let index = this.effects.length - 1; index >= 0; index--) {
-      const effect = this.effects[index];
-      effect.life -= delta;
-      const progress = 1 - Math.max(0, effect.life) / effect.maxLife;
-      if (effect.kind === 'tracer' || effect.kind === 'impact') {
-        effect.object.material.opacity = Math.max(0, 1 - progress);
-        if (effect.kind === 'impact') effect.object.scale.setScalar(1 + progress * 3.2);
-      } else if (effect.kind === 'particles') {
-        const positions = effect.object.geometry.attributes.position;
-        for (let i = 0; i < effect.velocities.length; i++) {
-          const velocity = effect.velocities[i];
-          velocity.y -= delta * 2.8;
-          positions.array[i * 3] += velocity.x * delta;
-          positions.array[i * 3 + 1] += velocity.y * delta;
-          positions.array[i * 3 + 2] += velocity.z * delta;
-        }
-        positions.needsUpdate = true;
-        effect.object.material.opacity = Math.max(0, 1 - progress);
-      } else if (effect.kind === 'strike') {
-        const { beam, shock, core, light } = effect.object.userData;
-        beam.material.opacity = Math.max(0, 0.95 - progress * 0.72);
-        beam.scale.x = beam.scale.z = 1 + progress * 0.45;
-        shock.scale.setScalar(1 + progress * 9);
-        shock.material.opacity = Math.max(0, 0.95 - progress);
-        core.scale.setScalar(1 + progress * 4.5);
-        core.material.opacity = Math.max(0, 1 - progress * 1.2);
-        light.intensity = Math.max(0, 5.5 * (1 - progress));
-      }
-      if (effect.life > 0) continue;
-      this.scene.remove(effect.object);
-      this.disposeObject(effect.object);
-      this.effects.splice(index, 1);
-    }
-  }
-  
-  update(delta) {
-    if (this.gameState !== 'playing') return;
-    this.clockTime += delta;
-    this.syncPlayerPos();
-    this.updateStrike(delta);
-    this.updateEffects(delta);
-    if (this.waveTransitionPending) {
-      this.waveCountdown -= delta;
-      if (this.waveCountdown <= 0) this.spawnEnemies();
-    }
-    if (this.keys.Space) this.shoot();
-
-    const speed = 8 * delta;
-    const dir = new THREE.Vector3();
-    if (this.keys['KeyW']) dir.z -= 1;
-    if (this.keys['KeyS']) dir.z += 1;
-    if (this.keys['KeyA']) dir.x -= 1;
-    if (this.keys['KeyD']) dir.x += 1;
-    const moving = dir.lengthSq() > 0;
-    if (moving) {
-      dir.normalize();
-      dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
-    }
-
-    const nextX = this.player.x + dir.x * speed;
-    if (this.isWalkable(nextX, this.player.z)) this.player.x = nextX;
-    const nextZ = this.player.z + dir.z * speed;
-    if (this.isWalkable(this.player.x, nextZ)) this.player.z = nextZ;
-
-    const { terminal: nearestTerminal, distance: nearestDistance } = this.nearestTerminal();
-    this.setText('interactionPrompt', nearestTerminal && nearestDistance < 2.25
-      ? nearestTerminal.userData.visited ? 'Review recovered station log' : 'Recover station log'
-      : '');
-
-    this.cameraShake = Math.max(0, this.cameraShake - delta * 2.3);
-    const shake = this.reducedMotion ? 0 : this.cameraShake;
-    this.camera.position.set(
-      this.player.x + (Math.random() - 0.5) * shake * 0.12,
-      this.player.y + (Math.random() - 0.5) * shake * 0.09,
-      this.player.z + (Math.random() - 0.5) * shake * 0.12
-    );
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch;
-    this.playerLight.position.copy(this.camera.position);
-    this.updateWeaponRig(delta, moving);
-
-    this.enemies.forEach(enemy => {
-      const data = enemy.userData;
-      data.spawnProgress = Math.min(1, data.spawnProgress + delta * 2.8);
-      const spawnScale = 0.05 + (1 - Math.pow(1 - data.spawnProgress, 3)) * 0.95;
-      enemy.scale.setScalar(spawnScale);
-      enemy.position.y = data.baseY + Math.sin(this.clockTime * 2.7 + data.phase) * 0.12;
-      data.ring.rotation.z += delta * (data.type === 'hunter' ? 3.8 : 2.2);
-      data.fins.rotation.y -= delta * (data.type === 'heavy' ? 0.7 : 1.5);
-      if (data.hitFlash > 0) {
-        data.hitFlash -= delta;
-        if (data.hitFlash <= 0) {
-          data.core.material.emissiveIntensity = 0.24;
-          data.eye.scale.setScalar(1);
-        }
-      }
-
-      const dx = this.player.x - enemy.position.x;
-      const dz = this.player.z - enemy.position.z;
-      const dist = Math.hypot(dx, dz);
-      let moveX = 0;
-      let moveZ = 0;
-      if (dist < 15) {
-        data.state = 'chase';
-        if (dist > 0.001) {
-          moveX = dx / dist;
-          moveZ = dz / dist;
-        }
-        data.attackCooldown -= delta;
-        if (dist < (data.type === 'heavy' ? 2.15 : 1.72) && data.attackCooldown <= 0) {
-          this.player.health -= data.type === 'heavy' ? 18 : data.type === 'hunter' ? 13 : 10;
-          data.attackCooldown = data.type === 'heavy' ? 1.15 : 0.82;
-          this.cameraShake = Math.max(this.cameraShake, 0.34);
-          const damageFlash = this.byId('damageFlash');
-          if (damageFlash) {
-            damageFlash.classList.add('active');
-            clearTimeout(this.damageTimer);
-            this.damageTimer = setTimeout(() => damageFlash.classList.remove('active'), 150);
-          }
-          if (this.player.health <= 0) this.gameOver();
-        }
-      } else {
-        data.state = 'patrol';
-        data.patrolAngle += delta * 0.55;
-        moveX = Math.cos(data.patrolAngle) * 0.28;
-        moveZ = Math.sin(data.patrolAngle) * 0.28;
-      }
-
-      const step = data.speed * delta;
-      const enemyNextX = enemy.position.x + moveX * step;
-      const enemyNextZ = enemy.position.z + moveZ * step;
-      if (this.isWalkable(enemyNextX, enemy.position.z, data.type === 'heavy' ? 1.0 : 0.78)) enemy.position.x = enemyNextX;
-      else data.patrolAngle += Math.PI * 0.7;
-      if (this.isWalkable(enemy.position.x, enemyNextZ, data.type === 'heavy' ? 1.0 : 0.78)) enemy.position.z = enemyNextZ;
-      else data.patrolAngle += Math.PI * 0.7;
-      enemy.lookAt(this.player.x, enemy.position.y, this.player.z);
-    });
-
-    for (let i = this.pickups.length - 1; i >= 0; i--) {
-      const pickup = this.pickups[i];
-      pickup.rotation.y += delta * 2;
-      pickup.rotation.x += delta * 0.6;
-      pickup.position.y = pickup.userData.baseY + Math.sin(this.clockTime * 2.4 + pickup.userData.phase) * 0.09;
-      if (pickup.position.distanceTo(this.playerPos) < 1.5) {
-        let label = '';
-        if (pickup.userData.type === 'health') {
-          this.player.health = Math.min(this.player.maxHealth, this.player.health + pickup.userData.value);
-          label = `Suit integrity +${pickup.userData.value}`;
-        } else if (pickup.userData.type === 'pistol_ammo') {
-          this.weapons[0].ammo = Math.min(this.weapons[0].maxAmmo, this.weapons[0].ammo + pickup.userData.value);
-          label = `Pulse cells +${pickup.userData.value}`;
-        } else if (pickup.userData.type === 'shotgun_ammo') {
-          this.weapons[1].ammo = Math.min(this.weapons[1].maxAmmo, this.weapons[1].ammo + pickup.userData.value);
-          label = `Scatter shells +${pickup.userData.value}`;
-        }
-        this.scene.remove(pickup);
-        this.disposeObject(pickup);
-        this.pickups.splice(i, 1);
-        const notification = this.byId('pickupNotification');
-        if (notification) {
-          notification.textContent = label;
-          notification.classList.add('visible');
-          clearTimeout(this.pickupTimer);
-          this.pickupTimer = setTimeout(() => notification.classList.remove('visible'), 1200);
-        }
-      }
-    }
-
-    this.updateUI();
-  }
-  
-  showTerminal(index) {
-    const lore = this.lore[index];
-    const terminal = this.terminals.find(item => item.userData.index === index);
-    if (!lore || !terminal) return;
-    let recovered = false;
-    if (!this.visitedTerminals.has(index)) {
-      recovered = true;
-      this.visitedTerminals.add(index);
-      this.setTerminalVisited(terminal, true);
-      this.score += 250;
-      this.gainStrikeCharge(35);
-      this.pendingCompletion = this.visitedTerminals.size >= this.logsRequired;
-      this.setStatus(this.pendingCompletion
-        ? 'Three station logs recovered. Extraction solution acquired.'
-        : `Station log recovered. ${this.logsRequired - this.visitedTerminals.size} remain.`);
-    }
-    this.activeTerminal = terminal;
-    this.setVisible('terminalOverlay', true);
-    this.setText('terminalText', `${lore.title}\n\n${lore.text}${recovered ? '\n\n// LOG SEALED TO ORBITAL UPLINK //' : '\n\n// ARCHIVE ALREADY SYNCHRONIZED //'}`);
-    this.gameState = 'terminal';
-    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    this.byId('closeTerminalBtn')?.focus({ preventScroll: true });
-    this.updateUI();
-  }
-  
-  closeTerminal() {
-    this.setVisible('terminalOverlay', false);
-    this.activeTerminal = null;
-    if (this.pendingCompletion) {
-      this.missionComplete();
-      return;
-    }
-    this.gameState = 'playing';
-    this.renderer.domElement.focus({ preventScroll: true });
-    this.requestPointerLock();
-  }
-
-  missionComplete() {
-    this.pendingCompletion = false;
-    this.gameState = 'complete';
-    clearTimeout(this.waveTimer);
-    this.waveTransitionPending = false;
-    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    this.score += 1000;
-    this.setVisible('hud', false);
-    this.setVisible('missionCompleteScreen', true);
-    this.setText('completeScore', this.score);
-    this.setText('completeLogs', `${this.visitedTerminals.size} / ${this.logsRequired}`);
-    document.body.classList.remove('is-playing', 'is-paused', 'strike-impact', 'strike-locking');
-    if (this.weaponRig) this.weaponRig.visible = false;
-    this.byId('extractionBtn')?.focus({ preventScroll: true });
-  }
-  
-  gameOver() {
-    this.gameState = 'gameover';
-    clearTimeout(this.waveTimer);
-    this.waveTransitionPending = false;
-    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    this.setVisible('hud', false);
-    this.setText('finalScore', this.score);
-    this.setText('finalWave', Math.max(0, this.wave - 1));
-    this.setVisible('gameOverScreen', true);
-    document.body.classList.remove('is-playing', 'is-paused', 'strike-impact', 'strike-locking');
-    if (this.weaponRig) this.weaponRig.visible = false;
-    this.byId('restartBtn')?.focus({ preventScroll: true });
-  }
-  
-  updateUI() {
-    const weapon = this.weapons[this.currentWeapon];
-    const health = Math.max(0, this.player.health);
-    const roundedHealth = Math.round(health);
-    const healthFill = this.byId('healthFill');
-    const healthWidth = `${THREE.MathUtils.clamp(health, 0, 100)}%`;
-    if (healthFill && healthFill.style.width !== healthWidth) healthFill.style.width = healthWidth;
-    this.setText('healthText', roundedHealth);
-    const healthBar = document.querySelector('.health-bar');
-    if (healthBar && healthBar.getAttribute('aria-valuenow') !== String(roundedHealth)) {
-      healthBar.setAttribute('aria-valuenow', String(roundedHealth));
-    }
-    document.body.classList.toggle('is-critical', roundedHealth <= 28 && this.gameState === 'playing');
-    this.setText('ammoCount', weapon.ammo);
-    this.setText('maxAmmo', weapon.maxAmmo);
-    const ammoDisplay = document.querySelector('.ammo-display');
-    const ammoLabel = `${weapon.name}, ${weapon.ammo} of ${weapon.maxAmmo} rounds`;
-    if (ammoDisplay && ammoDisplay.getAttribute('aria-label') !== ammoLabel) ammoDisplay.setAttribute('aria-label', ammoLabel);
-    this.setText('weaponName', weapon.name);
-    this.setText('waveNumber', this.wave);
-    this.setText('enemiesRemaining', this.enemies.length);
-    this.setText('logsRecovered', this.visitedTerminals.size);
-    this.setText('logsRequired', this.logsRequired);
-    this.setText('objectiveText', this.visitedTerminals.size >= this.logsRequired
-      ? 'Extraction solution acquired'
-      : this.visitedTerminals.size ? 'Recover remaining station logs' : 'Breach the drone cordon');
-    const heading = ((214 - this.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    this.setText('headingValue', String(Math.round(heading)).padStart(3, '0'));
-    const bearingRing = this.byId('bearingRing');
-    if (bearingRing) bearingRing.style.transform = `translate(-50%, -50%) rotate(${-this.yaw * 180 / Math.PI * 0.14}deg)`;
-    this.updateStrikeUI();
-
-    const ctx = this.radarCtx;
-    if (!ctx || !this.radarCanvas) return;
-    const size = this.radarCanvas.width;
-    const half = size / 2;
-    ctx.clearRect(0, 0, size, size);
-    this.enemies.forEach(e => {
-      const dx = e.position.x - this.player.x;
-      const dz = e.position.z - this.player.z;
-      const dist = Math.sqrt(dx * dx + dz * dz);
-      if (dist < 30) {
-        const angle = Math.atan2(dz, dx) - this.yaw + Math.PI / 2;
-        const r = (dist / 30) * (half - 6);
-        ctx.fillStyle = e.userData.type === 'heavy' ? '#ffb14a' : e.userData.type === 'hunter' ? '#d778ff' : '#ff5c55';
-        ctx.beginPath();
-        ctx.arc(half + Math.sin(angle) * r, half - Math.cos(angle) * r, e.userData.type === 'heavy' ? 4 : 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-    this.terminals.forEach(terminal => {
-      const dx = terminal.position.x - this.player.x;
-      const dz = terminal.position.z - this.player.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist >= 30) return;
-      const angle = Math.atan2(dz, dx) - this.yaw + Math.PI / 2;
-      const r = (dist / 30) * (half - 6);
-      const x = half + Math.sin(angle) * r;
-      const y = half - Math.cos(angle) * r;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = terminal.userData.visited ? '#688f88' : '#ffb14a';
-      ctx.fillRect(-2.5, -2.5, 5, 5);
-      ctx.restore();
-    });
-    if (this.strike.target && this.strike.state !== 'idle') {
-      const dx = this.strike.target.x - this.player.x;
-      const dz = this.strike.target.z - this.player.z;
-      const dist = Math.hypot(dx, dz);
-      const angle = Math.atan2(dz, dx) - this.yaw + Math.PI / 2;
-      const r = Math.min(dist / 30, 1) * (half - 6);
-      ctx.strokeStyle = '#fff1c4';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(half + Math.sin(angle) * r, half - Math.cos(angle) * r, 5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    const unrecovered = Math.max(0, this.logsRequired - this.visitedTerminals.size);
-    const radarLabel = `${this.enemies.length} hostiles and ${unrecovered} unrecovered station logs in proximity view`;
-    if (this.radarCanvas.getAttribute('aria-label') !== radarLabel) this.radarCanvas.setAttribute('aria-label', radarLabel);
-  }
-  
-  animate() {
-    let lastTime = performance.now();
-    
-    const loop = () => {
-      const now = performance.now();
-      // Clamp delta so a paused tab can't produce a huge step that tunnels through walls
-      const delta = Math.min((now - lastTime) / 1000, 0.1);
-      lastTime = now;
-      
-      this.update(delta);
-      this.renderer.render(this.scene, this.camera);
-      requestAnimationFrame(loop);
-    };
-    
-    loop();
+function drawStrike() {
+  const { x, z, timer } = strike;
+  if (strike.state === 'locking') {
+    const t = 1 - timer / 0.85;
+    for (const r of [BLAST, 3.4 - t * 2.6]) view.draw(parts.halo, at(x, 0.08, z, time, 0, 0, r, 0.4, r), rgb(0xffb14a, 1.6));
+    view.streak([x, 0, z], [x, 4, z], 0.06 + t * 0.12, rgb(0xffd28a, 3));
+  } else {
+    const t = timer / 0.9;
+    for (const [width, gain] of [[2.4, 1.2], [0.9, 9]]) view.streak([x, 0, z], [x, 4, z], width * t, rgb(0xffe6b0, gain * t));
+    view.draw(parts.halo, at(x, 0.2, z, 0, 0, 0, 1 + (1 - t) * 8, 1.5, 1 + (1 - t) * 8), rgb(0xff8a4a, 2.5 * t));
   }
 }
 
-// Initialize
-document.addEventListener('DOMContentLoaded', () => {
-  window.game = new OrbitalStrike();
-  
-  document.getElementById('closeTerminalBtn').onclick = () => game.closeTerminal();
-  document.addEventListener('keydown', e => {
-    if (e.code === 'Escape' && game.gameState === 'terminal') {
-      game.closeTerminal();
-    }
-  });
+function drawGun(pace) {
+  // Place the weapon in camera space, then rotate it into the world.
+  const sway = calm ? 0 : Math.sin(bob) * 0.012 * pace, drop = strike.state === 'locking' ? 0.03 : 0;
+  const local = [0.24 + sway, -0.2 - Math.abs(sway) - kick * 0.01 - drop, -0.42 + kick * 0.07], d = aim(), right = [Math.cos(player.yaw), 0, -Math.sin(player.yaw)];
+  const up = [right[1] * -d[2] - right[2] * -d[1], right[2] * -d[0] - right[0] * -d[2], right[0] * -d[1] - right[1] * -d[0]].map(v => -v);
+  const spot = view.eye.map((v, i) => v + right[i] * local[0] + up[i] * local[1] - d[i] * local[2]);
+  view.draw(parts.guns[gun], at(...spot, view.yaw + 0.03, view.pitch + kick * 0.16, sway, 0.82));
+}
+
+// --------------------------------------------------------------------- hud
+
+const shown = {};
+const set = (id, value) => { if (shown[id] !== value) { shown[id] = value; $(id).textContent = value; } };
+const timers = {};
+function pulse(id, ms) { $(id).dataset.on = ''; clearTimeout(timers[id]); timers[id] = setTimeout(() => delete $(id).dataset.on, ms); }
+const status = text => { set('status', text); pulse('status', 3600); };
+const banner = text => { set('banner', text); delete $('banner').dataset.on; void $('banner').offsetWidth; pulse('banner', 2200); };
+
+const radar = $('radar').getContext('2d');
+function drawHud() {
+  const weapon = weapons[gun], health = Math.ceil(player.health);
+  set('health', health);
+  set('ammo', weapon.ammo);
+  set('ammoMax', `/ ${weapon.max}`);
+  set('weapon', weapon.name);
+  set('score', score.toLocaleString());
+  set('hostiles', drones.length ? `Wave ${wave}: ${drones.length} left` : 'Deck clear. Recover a log');
+  set('objective', boss ? 'Destroy PROMETHEUS' : `Station logs ${logs()} of ${LOGS}`);
+  set('strikeText', strike.state === 'locking' ? 'Incoming' : strike.charge >= 100 ? 'Strike ready' : 'Orbital strike');
+  $('healthBar').style.width = `${health}%`;
+  $('strikeBar').style.width = `${strike.charge}%`;
+  document.body.toggleAttribute('data-critical', health <= 28);
+  document.body.toggleAttribute('data-ready', strike.charge >= 100);
+  $('prompt').hidden = !near;
+  if (near) set('prompt', !near.done && drones.length ? 'Sealed until the deck is clear' : `${touch ? 'Tap Use' : 'Press E'} to ${near.done ? 'read the log again' : 'recover the station log'}`);
+  $('hurt').style.opacity = hurt;
+  $('boss').hidden = !boss || boss.dead;
+  if (boss) $('bossBar').style.width = `${clamp(boss.health / boss.full) * 100}%`;
+  $('cross').style.setProperty('--gap', `${5 + weapon.spread * 260 + kick * 9}px`);
+
+  radar.setTransform(2, 0, 0, 2, 140, 140);
+  radar.clearRect(-70, -70, 140, 140);
+  radar.rotate(player.yaw);
+  const dot = (x, z, color, size) => { const dx = (x - player.x) * 2.5, dz = (z - player.z) * 2.5, d = Math.hypot(dx, dz), k = d > 62 ? 62 / d : 1; radar.fillStyle = color; radar.beginPath(); radar.arc(dx * k, dz * k, size, 0, 7); radar.fill(); };
+  for (const t of terminals) if (!t.done) dot(t.position.x, t.position.z, '#ffc163', 4);
+  for (const drone of drones) dot(drone.x, drone.z, `#${drone.spec.color.toString(16).padStart(6, '0')}`, 2.5 + drone.spec.size * 1.4);
+}
+
+// ------------------------------------------------------------------- input
+
+const lock = () => { if (!touch) try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* optional */ } };
+function pauseGame() { if (state === 'playing' && !over) setState('paused'); }
+function togglePause() { if (state === 'paused') setState('playing'); else pauseGame(); }
+
+document.addEventListener('keydown', event => {
+  if (event.metaKey || event.ctrlKey || event.target.matches?.('input')) return;
+  if (state === 'playing' && !['Tab', 'F5', 'F12'].includes(event.code)) event.preventDefault();
+  if (state === 'playing') keys[event.code] = true;
+  if (event.repeat) return;
+  if (event.code === 'KeyP') togglePause();
+  else if (event.code === 'Escape' && state === 'terminal') closeTerminal();
+  else if (state !== 'playing') return;
+  else if (event.code === 'KeyR') requestOrbitalStrike();
+  else if (event.code === 'KeyQ' || (event.code === 'Digit1' && gun) || (event.code === 'Digit2' && !gun)) swap();
+  else if (event.code === 'KeyE' && near) openTerminal(near);
 });
+document.addEventListener('keyup', event => { keys[event.code] = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+addEventListener('blur', pauseGame);
+
+const turnBy = (dx, dy, rate) => { player.yaw -= dx * rate * look; player.pitch = clamp(player.pitch - dy * rate * look, -1.45, 1.45); };
+let locked = false, drag = null;
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked) pauseGame(); });
+document.addEventListener('mousemove', event => { if (locked && state === 'playing') turnBy(event.movementX, event.movementY, LOOK.mouse); });
+$('view').addEventListener('pointerdown', event => {
+  if (state !== 'playing') return;
+  if (event.pointerType === 'touch') { drag = { id: event.pointerId, x: event.clientX, y: event.clientY }; $('view').setPointerCapture(event.pointerId); } else if (!locked) lock(); else if (event.button === 2) requestOrbitalStrike(); else keys.fire = true;
+});
+$('view').addEventListener('pointermove', event => { if (drag?.id !== event.pointerId) return; turnBy(event.clientX - drag.x, event.clientY - drag.y, LOOK.touch); drag.x = event.clientX; drag.y = event.clientY; });
+addEventListener('pointerup', event => { if (event.pointerType !== 'touch') keys.fire = false; if (drag?.id === event.pointerId) drag = null; });
+addEventListener('wheel', event => { if (state === 'playing' && Math.abs(event.deltaY) > 20 && performance.now() - lastShot > 150 && !timers.wheel) { swap(); timers.wheel = setTimeout(() => { timers.wheel = 0; }, 250); } }, { passive: true });
+document.addEventListener('contextmenu', event => event.preventDefault());
+
+for (const button of document.querySelectorAll('[data-hold]')) {
+  button.onpointerdown = event => { event.preventDefault(); button.setPointerCapture(event.pointerId); keys[button.dataset.hold] = true; button.dataset.on = ''; };
+  button.onpointerup = button.onpointercancel = () => { keys[button.dataset.hold] = false; delete button.dataset.on; };
+}
+$('useBtn').onclick = () => near && openTerminal(near);
+$('swapBtn').onclick = swap;
+$('strikeBtn').onclick = requestOrbitalStrike;
+$('startBtn').onclick = $('againBtn').onclick = startGame;
+$('resumeBtn').onclick = togglePause;
+$('closeBtn').onclick = closeTerminal;
+$('muteBtn').onclick = () => { $('muteBtn').textContent = sound.toggle() ? 'Sound off' : 'Sound on'; };
+$('muteBtn').textContent = sound.muted ? 'Sound off' : 'Sound on';
+$('look').value = look;
+$('look').oninput = () => { look = Number($('look').value); store.set('orbital-strike:look', look); $('lookValue').textContent = `${look.toFixed(1)}×`; };
+$('look').oninput();
+
+let before = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - before) / 1000 || 0);
+  before = now;
+  if (state === 'playing') { update(dt); drawHud(); } else if (state === 'menu') time += dt;
+  if (state !== 'paused' && state !== 'terminal') draw();
+}
+requestAnimationFrame(frame);
+
+window.game = {
+  view, player, weapons, strike, terminals, shoot, swap, update, requestOrbitalStrike, closeTerminal, addDrone, mapFrom, wakeWarden, harm,
+  get gameState() { return state; }, get currentWeapon() { return gun; }, get drones() { return drones; }, get boss() { return boss; }, get wave() { return wave; }, get score() { return score; },
+  get lastShot() { return lastShot; }, set lastShot(value) { lastShot = value; },
+};

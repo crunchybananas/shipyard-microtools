@@ -828,7 +828,6 @@ body[data-demo="maelstrom"] { --suite-theme: #150e0b; --suite-home-ink: #ffe6b2;
 body[data-demo="manifest"] { --suite-theme: #10251f; --suite-home-ink: #e9f4d2; --suite-selection: #d7ff53; --suite-focus: #f5c255; }
 body[data-demo="flowforge"] { --suite-theme: #062e47; --suite-home-ink: #e5fbff; --suite-selection: #f1b84a; --suite-focus: #f1b84a; }
 body[data-demo="synth-studio"] { --suite-theme: #3f4935; --suite-home-ink: #fff9de; --suite-selection: #ff6b4a; --suite-focus: #ff6b4a; }
-body[data-demo="orbital-strike"] { --suite-theme: #071b19; --suite-home-ink: #e1fff3; --suite-selection: #ffb44a; --suite-focus: #ffb44a; }
 
 body[data-demo="realm"] { --suite-theme: #142018; --suite-home-ink: #fff0bc; --suite-selection: #ffd166; --suite-focus: #ffd166; }
 body[data-demo="realm"] .title-content { max-width: 630px; padding: clamp(20px, 4vw, 42px); border: 1px solid rgba(255,209,102,.28); border-radius: 2px; background: linear-gradient(135deg, rgba(5,12,9,.87), rgba(5,12,9,.48)); box-shadow: 14px 16px 0 rgba(0,0,0,.25); text-align: left; }
