@@ -76,7 +76,7 @@ Classic falling blocks with a nautical twist.
 - **Lockstep** - A two-player console with its own NES core and an original game, WAKE
 - **The Developer's Journey** - A text adventure about one workday, with six endings
 
-No game loads a library from another site. The Island, Heartwood Island and Realm draw with a copy of Three.js kept in this repository; the rest use no libraries. The arcade games share a small kit in `docs/shared/`.
+No game loads a library from another site. The Island, Heartwood Island and Realm draw with a copy of Three.js kept in this repository; the rest use no libraries. The Island also contains an unfinished shared mode that would load Firebase; it is switched off. Realm's optional online co-op and Lockstep's online play contact Google services only when a player starts them. The arcade games share a small kit in `docs/shared/`.
 
 Check them with:
 
