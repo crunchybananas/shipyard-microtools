@@ -4,57 +4,58 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Harbor Master</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="Draw a course for every ship, keep them off the rocks and each other, and get them unloaded." />
     <link rel="stylesheet" href="../shared/microtools.css" />
+    <link rel="stylesheet" href="../shared/arcade.css" />
+    <link rel="modulepreload" href="../shared/arcade.js" />
+    <link rel="modulepreload" href="../shared/boats.js" />
   </head>
-  <body data-demo="harbor-master">
-    <div class="container">
+  <body data-demo="harbor-master" data-arcade data-state="menu">
+    <main class="cabinet">
       <header>
-        <a href="../" class="back">← All Tools</a>
         <h1>Harbor Master</h1>
-        <p class="subtitle">Draw paths to guide ships to matching docks. Don't let them collide!</p>
-      </header>
-
-      <main>
-        <div class="game-container">
-          <canvas id="gameCanvas" width="600" height="500" role="img" aria-label="A busy harbor where ships are routed to matching docks">Your browser needs canvas support to play Harbor Master.</canvas>
-          
-          <div id="startScreen" class="overlay">
-            <h2>Take the channel.</h2>
-            <p>Draw a safe course for every incoming ship.</p>
-            <div class="controls-info">
-              <p><strong>Drag</strong> (mouse or touch) from a ship to draw its path</p>
-              <p><strong>Match colors</strong> — Red ships → Red dock</p>
-              <p><strong>Avoid collisions</strong> — Game over if ships crash!</p>
-            </div>
-            <button id="startBtn" class="play-btn">Open the harbor</button>
-          </div>
-
-          <div id="gameOverScreen" class="overlay hidden">
-            <h2>💥 Collision!</h2>
-            <p>Ships Docked: <span id="finalScore">0</span></p>
-            <p>High Score: <span id="highScore">0</span></p>
-            <button id="restartBtn" class="play-btn">Reopen the harbor</button>
-          </div>
-
-          <div id="hud" class="hud hidden">
-            <div class="hud-item">
-              <span class="hud-label">Docked</span>
-              <span id="score" class="hud-value">0</span>
-            </div>
-            <div class="hud-item">
-              <span class="hud-label">Ships</span>
-              <span id="shipCount" class="hud-value">0</span>
-            </div>
-          </div>
+        <div>
+          <button id="mute" type="button" aria-pressed="true">Sound on</button>
+          <button id="pause" type="button">Pause</button>
         </div>
-      </main>
-
-      <footer>
-        <p>Part of <a href="https://github.com/crunchybananas/shipyard-microtools">Microtools</a></p>
-      </footer>
-    </div>
-    <script src="app.js"></script>
+      </header>
+      <div class="hud">
+        <span>Score <b data-hud="score">0</b></span>
+        <span>Day <b data-hud="day">1</b></span>
+        <span>To dock <b data-hud="due">0</b></span>
+        <span>Streak <b data-hud="streak">0</b></span>
+        <span>Safety <b data-hud="safety">●●●</b></span>
+      </div>
+      <div class="stage">
+        <p id="callout" role="status" aria-live="polite"></p>
+        <canvas id="stage" tabindex="0" role="img" aria-label="A harbor chart with ships, rocks and four docks"></canvas>
+        <section id="menu" class="panel" aria-label="Start">
+          <h2>Take the channel.</h2>
+          <p>Every ship needs the dock that carries its color and symbol. Three accidents close the harbor.</p>
+          <dl>
+            <dt>Drag</dt><dd>Draw a course from a ship to its dock</dd>
+            <dt>Tap</dt><dd>Drop or raise a ship’s anchor</dd>
+            <dt>Tab</dt><dd>Pick a ship from the keyboard</dd>
+            <dt>Enter</dt><dd>Send it in with a pilot, for half pay</dd>
+            <dt>P · M</dt><dd>Pause · sound</dd>
+          </dl>
+          <button type="button" data-start>Open the harbor</button>
+          <p id="best"></p>
+        </section>
+        <section id="paused" class="panel" aria-label="Paused" hidden>
+          <h2>All stop.</h2>
+          <p>Paused. Press P to carry on.</p>
+          <button id="resume" type="button">Resume</button>
+        </section>
+        <section id="over" class="panel" aria-label="Game over" hidden>
+          <h2 id="overTitle"></h2>
+          <p id="overText"></p>
+          <p id="overScore"></p>
+          <button type="button" data-start>Reopen the harbor</button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
     <script src="../shared/microtools.js"></script>
   </body>
 </html>
