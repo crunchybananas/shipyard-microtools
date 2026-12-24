@@ -1,211 +1,44 @@
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+* { box-sizing: border-box; margin: 0; }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-  background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
-  color: #e4e4e7;
-  min-height: 100vh;
-  line-height: 1.6;
-}
+body[data-demo="dev-terminal"] { display: grid; place-items: center; min-height: 100dvh; padding: 16px 16px 68px; }
+.desk { width: min(100%, 1080px); }
+.desk h1 { margin-bottom: 14px; color: #d7f7c3; font: 700 clamp(28px, 5vw, 50px)/.95 var(--suite-display); letter-spacing: -.035em; }
 
-.container {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
-}
+.terminal { display: grid; grid-template: "log side" 1fr "chips side" auto "prompt side" auto / 1fr 230px; height: min(720px, 100dvh - 160px); border: 1px solid #5d775c; background: #070a08; box-shadow: 0 24px 90px #0009; font: 15px/1.6 var(--suite-mono); }
 
-header {
-  text-align: center;
-  margin-bottom: 1.5rem;
-}
+#output { grid-area: log; overflow-y: auto; padding: 22px 24px; color: #cfe6cf; }
+#output p { max-width: 72ch; margin-bottom: 10px; }
+#output .speech { padding-left: 14px; border-left: 2px solid #f4b83f; color: #ffe0a0; }
+#output .thought { color: #9fc3d6; font-style: italic; }
+#output .good { color: #a5f283; font-weight: 700; }
+#output .hint { color: #8fb094; font-size: 13px; }
+#output .place { margin-top: 18px; color: #fff; font-size: 18px; font-weight: 700; }
+#output .command { margin-top: 18px; color: #7fd4ff; }
+#output .command::before { content: "> "; }
 
-.back {
-  display: inline-block;
-  color: #22c55e;
-  text-decoration: none;
-  margin-bottom: 1rem;
-  font-size: 0.9rem;
-}
+#chips { grid-area: chips; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 24px; border-top: 1px solid #263a28; }
+#chips button { min-height: 34px; padding: 0 12px; border: 1px solid #4d6b4f; border-radius: 3px; color: #d9ffba; background: #111d14; font: 13px var(--suite-mono); cursor: pointer; }
+#chips button:hover { background: #21402a; }
 
-.back:hover {
-  text-decoration: underline;
-}
+#prompt { grid-area: prompt; display: flex; align-items: center; gap: 10px; padding: 4px 24px; border-top: 1px solid #354936; background: #0b100d; color: #a5f283; }
+#input { flex: 1; min-width: 0; min-height: 46px; border: 0; color: #f0ffe4; background: none; caret-color: #f4b83f; font: 16px var(--suite-mono); }
+#input:focus-visible { outline: 0 !important; }
 
-h1 {
-  font-size: 1.8rem;
-  margin-bottom: 0.5rem;
-  color: #fff;
-}
+.side { grid-area: side; padding: 22px 18px; border-left: 1px solid #263a28; background: #0b110d; }
+.side dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin-bottom: 24px; font-size: 13px; }
+.side dl div { display: contents; }
+.side dt { color: #8fb094; }
+.side dd { margin: 0; color: #fff; text-align: right; }
+#map { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 10px; text-align: center; }
+#map [data-room] { padding: 9px 1px; border: 1px solid #37503a; color: #a8c6a9; }
+#map [data-here] { border-color: #f4b83f; color: #14190f; background: #f4b83f; font-weight: 700; }
 
-.subtitle {
-  color: #94a3b8;
-  font-size: 1rem;
-}
-
-.terminal {
-  background: #0d0d14;
-  border-radius: 12px;
-  border: 1px solid #2d2d3d;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-
-.terminal-header {
-  background: #1a1a2e;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid #2d2d3d;
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.dot.red { background: #ff5f57; }
-.dot.yellow { background: #febc2e; }
-.dot.green { background: #28c840; }
-
-.terminal-title {
-  margin-left: 8px;
-  color: #64748b;
-  font-size: 0.85rem;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-}
-
-.terminal-output {
-  padding: 1.5rem;
-  min-height: 400px;
-  max-height: 500px;
-  overflow-y: auto;
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-  font-size: 0.95rem;
-  line-height: 1.7;
-}
-
-.terminal-output p {
-  margin-bottom: 1rem;
-}
-
-.terminal-output .location {
-  color: #22c55e;
-  font-weight: bold;
-  margin-bottom: 0.5rem;
-}
-
-.terminal-output .description {
-  color: #d4d4d8;
-}
-
-.terminal-output .items {
-  color: #fbbf24;
-  font-style: italic;
-}
-
-.terminal-output .hint {
-  color: #64748b;
-  font-size: 0.85rem;
-}
-
-.terminal-output .command {
-  color: #60a5fa;
-}
-
-.terminal-output .error {
-  color: #ef4444;
-}
-
-.terminal-output .success {
-  color: #22c55e;
-}
-
-.terminal-output .dialogue {
-  color: #c084fc;
-  padding-left: 1rem;
-  border-left: 2px solid #7c3aed;
-  margin: 0.5rem 0;
-}
-
-.terminal-output .thought {
-  color: #94a3b8;
-  font-style: italic;
-}
-
-.terminal-output .achievement {
-  background: linear-gradient(90deg, rgba(34, 197, 94, 0.1), transparent);
-  border-left: 3px solid #22c55e;
-  padding: 0.5rem 1rem;
-  margin: 0.5rem 0;
-}
-
-.input-line {
-  display: flex;
-  align-items: center;
-  padding: 1rem 1.5rem;
-  background: #0a0a10;
-  border-top: 1px solid #2d2d3d;
-}
-
-.prompt {
-  color: #22c55e;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-weight: bold;
-  margin-right: 0.75rem;
-}
-
-input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: #fff;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 1rem;
-  outline: none;
-}
-
-input::placeholder {
-  color: #4b5563;
-}
-
-footer {
-  text-align: center;
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  color: #64748b;
-  font-size: 0.875rem;
-}
-
-footer a {
-  color: #22c55e;
-  text-decoration: none;
-}
-
-footer a:hover {
-  text-decoration: underline;
-}
-
-/* Scrollbar styling */
-.terminal-output::-webkit-scrollbar {
-  width: 8px;
-}
-
-.terminal-output::-webkit-scrollbar-track {
-  background: #1a1a2e;
-}
-
-.terminal-output::-webkit-scrollbar-thumb {
-  background: #3d3d5c;
-  border-radius: 4px;
-}
-
-.terminal-output::-webkit-scrollbar-thumb:hover {
-  background: #4d4d6c;
+@media (max-width: 760px) {
+  .terminal { grid-template: "side" auto "log" 1fr "chips" auto "prompt" auto / 1fr; height: calc(100dvh - 140px); font-size: 14px; }
+  .side { padding: 8px 14px; border: 0; border-bottom: 1px solid #263a28; }
+  .side dl { display: flex; justify-content: space-between; margin: 0; font-size: 12px; }
+  .side dl div { display: block; }
+  .side dd { text-align: left; }
+  #map { display: none; }
+  #output, #chips, #prompt { padding-inline: 14px; }
 }

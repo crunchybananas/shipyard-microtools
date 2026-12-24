@@ -4,38 +4,33 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>The Developer's Journey</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="A text adventure about one workday, one ticket and six ways it can end." />
     <link rel="stylesheet" href="../shared/microtools.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="modulepreload" href="story.mjs" />
   </head>
   <body data-demo="dev-terminal">
-    <div class="container">
-      <header>
-        <a href="../" class="back">← All Tools</a>
-        <h1>The Developer's Journey</h1>
-        <p class="subtitle">A text adventure about coding, AI, and finding your place in a changing world.</p>
-      </header>
-
-      <main>
-        <div class="terminal">
-          <div class="terminal-header">
-            <span class="dot red"></span>
-            <span class="dot yellow"></span>
-            <span class="dot green"></span>
-            <span class="terminal-title">~/developer-journey</span>
-          </div>
-          <div id="output" class="terminal-output"></div>
-          <div class="input-line">
-            <span class="prompt">></span>
-            <input type="text" id="input" placeholder="Type a command..." autocomplete="off" autofocus />
-          </div>
-        </div>
-      </main>
-
-      <footer>
-        <p>Part of <a href="https://github.com/crunchybananas/shipyard-microtools">Microtools</a></p>
-      </footer>
-    </div>
-    <script src="app.js"></script>
+    <main class="desk">
+      <h1>The Developer's Journey</h1>
+      <div class="terminal">
+        <aside class="side" aria-label="Your day">
+          <dl>
+            <div><dt>Time</dt><dd id="clock"></dd></div>
+            <div><dt>Mood</dt><dd id="mood"></dd></div>
+            <div><dt>Ticket</dt><dd id="ticket"></dd></div>
+            <div><dt>Endings</dt><dd id="found"></dd></div>
+          </dl>
+          <div id="map" aria-hidden="true"></div>
+        </aside>
+        <div id="output" role="log" aria-live="polite" aria-label="Story" tabindex="0"></div>
+        <div id="chips" role="group" aria-label="Suggested commands"></div>
+        <form id="prompt">
+          <span aria-hidden="true">&gt;</span>
+          <input id="input" aria-label="Command" placeholder="Type a command" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+        </form>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
     <script src="../shared/microtools.js"></script>
   </body>
 </html>
