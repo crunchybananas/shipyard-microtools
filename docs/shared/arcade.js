@@ -2,6 +2,8 @@
 // pause and sub-stepping, input, synthesized sound, particles and a DOM HUD.
 // No dependencies, no asset files.
 
+import { createSound, store } from './sound.js';
+
 export const TAU = Math.PI * 2;
 export const clamp = (v, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -20,65 +22,6 @@ export const sweep = list => {
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const portrait = innerWidth < 700 && innerHeight > innerWidth;
-
-const store = {
-  get: key => { try { return localStorage.getItem(key); } catch { return null; } },
-  set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage is optional */ } },
-};
-
-/** Synthesized effects. Nothing is created until the first user gesture. */
-function createSound() {
-  let ctx, out, hiss;
-  let muted = store.get('arcade:muted') === '1';
-  const ready = () => ctx?.state === 'running' && !muted;
-  const envelope = (gain, at, dur) => {
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(gain, at + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    g.connect(out);
-    return g;
-  };
-  return {
-    get muted() { return muted; },
-    toggle() { muted = !muted; store.set('arcade:muted', muted ? '1' : '0'); return muted; },
-    unlock() {
-      if (!ctx) {
-        ctx = new AudioContext();
-        out = ctx.createDynamicsCompressor();
-        out.connect(ctx.destination);
-        hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-        const data = hiss.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      }
-      if (ctx.state === 'suspended') ctx.resume();
-    },
-    tone(from, to, dur, gain = 0.15, type = 'sine', delay = 0) {
-      if (!ready()) return;
-      const at = ctx.currentTime + delay;
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(from, at);
-      osc.frequency.exponentialRampToValueAtTime(to, at + dur);
-      osc.connect(envelope(gain, at, dur));
-      osc.start(at);
-      osc.stop(at + dur);
-    },
-    noise(freq, dur, gain = 0.15, q = 0.8, delay = 0) {
-      if (!ready()) return;
-      const at = ctx.currentTime + delay;
-      const src = ctx.createBufferSource();
-      const filter = ctx.createBiquadFilter();
-      src.buffer = hiss;
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(freq, at);
-      filter.frequency.exponentialRampToValueAtTime(freq * 0.4, at + dur);
-      filter.Q.value = q;
-      src.connect(filter).connect(envelope(gain, at, dur));
-      src.start(at, Math.random() * 0.5, dur);
-    },
-  };
-}
 
 /** Particles, rings, floating words and screen shake. */
 function createFx() {
