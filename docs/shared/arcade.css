@@ -1,0 +1,72 @@
+/* Cabinet for the 2D arcade games. Each game sets its own --game-* colors. */
+* { box-sizing: border-box; margin: 0; }
+
+body[data-arcade] {
+  --suite-home-ink: #f5f2df;
+  --suite-selection: #ffe04a;
+  --suite-theme: var(--game-bg);
+  --suite-focus: var(--game-accent);
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 14px 16px 66px;
+  color: #f3f2e8;
+  background: radial-gradient(circle at 50% -10%, var(--game-glow), transparent 60%) var(--game-bg);
+  font-family: var(--suite-sans);
+}
+body[data-demo="harbor-master"] { --game-bg: #062a34; --game-glow: #1b6a74; --game-accent: #ffcf45; --game-line: #69b9ba; }
+body[data-demo="kraken-attack"] { --game-bg: #100a26; --game-glow: #4b1c66; --game-accent: #ff8ad8; --game-line: #9768aa; }
+body[data-demo="ship-wreckers"] { --game-bg: #072330; --game-glow: #1d6478; --game-accent: #ff9a5c; --game-line: #658d9a; }
+
+/* The cabinet is as large as the window allows with nothing pushed off screen. */
+.cabinet { width: min(100%, 1120px, (100dvh - 160px) * var(--ratio, 1.333)); }
+.cabinet header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.cabinet h1 { color: #f8f4dd; font: 700 clamp(28px, 4.4vw, 46px)/.95 var(--suite-display); letter-spacing: -.035em; }
+.cabinet header div { display: flex; gap: 8px; }
+.cabinet header button { min-height: 36px; padding: 0 12px; border: 1px solid var(--game-line); border-radius: 2px; color: inherit; background: #0004; font-size: 13px; cursor: pointer; }
+body[data-state="menu"] #pause, body[data-state="over"] #pause { visibility: hidden; }
+
+#callout { position: absolute; z-index: 1; top: 12px; left: 50%; width: max-content; max-width: 90%; translate: -50%; color: #fff; font-size: 16px; font-weight: 700; text-align: center; text-shadow: 0 1px 8px #000, 0 0 2px #000; pointer-events: none; }
+.hud { display: flex; gap: 4px 24px; align-items: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--game-line); border-bottom: 0; background: #0006; font-size: 13px; }
+.hud span { color: #b6cbd0; white-space: nowrap; }
+.hud b { color: #fff; font-size: 17px; font-variant-numeric: tabular-nums; }
+.hud .bar { display: inline-block; width: clamp(54px, 13vw, 170px); height: 10px; margin-left: 4px; border-radius: 5px; background: linear-gradient(var(--bar, #6fe3a1) 0 0) 0 / calc(var(--v, 1) * 100%) no-repeat #fff2; transition: background-size .15s; }
+
+.stage { position: relative; border: 1px solid var(--game-line); box-shadow: 0 24px 60px #0007; }
+.stage canvas { display: block; width: 100%; aspect-ratio: var(--ratio, 1.333); touch-action: none; }
+
+.panel { position: absolute; inset: 0; display: grid; align-content: center; justify-items: start; gap: 12px; overflow: auto; padding: clamp(20px, 6%, 64px); background: linear-gradient(90deg, color-mix(in srgb, var(--game-bg) 94%, transparent), color-mix(in srgb, var(--game-bg) 35%, transparent)); }
+.panel[hidden] { display: none; }
+.panel h2 { color: #fff; font: 700 clamp(30px, 6vw, 60px)/.95 var(--suite-display); letter-spacing: -.035em; text-wrap: balance; }
+.panel p { max-width: 46ch; color: #d5e0e2; line-height: 1.5; }
+.panel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; max-width: 520px; font-size: 14px; line-height: 1.4; }
+.panel dt { color: var(--game-accent); font-weight: 700; white-space: nowrap; }
+.panel dd { margin: 0; color: #d5e0e2; }
+.panel button { min-width: 190px; min-height: 48px; margin-top: 6px; padding: 0 22px; border: 0; border-radius: 2px; color: #10141c; background: var(--game-accent); font-weight: 700; cursor: pointer; }
+.panel button:hover { filter: brightness(1.1); }
+#overScore { color: #fff; font-size: 20px; font-weight: 700; }
+
+.pad { display: none; align-items: center; justify-content: space-between; margin-top: 14px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.pad > div { display: grid; grid-template: repeat(2, 54px) / repeat(3, 54px); gap: 5px; }
+body[data-arcade] .pad button { width: 54px; height: 54px; border: 1px solid var(--game-line); border-radius: 50%; color: #fff; background: #fff1; font-weight: 700; touch-action: none; }
+.pad [data-key="ArrowUp"] { grid-area: 1 / 2; }
+.pad [data-key="ArrowLeft"] { grid-area: 2 / 1; }
+.pad [data-key="ArrowDown"] { grid-area: 2 / 2; }
+.pad [data-key="ArrowRight"] { grid-area: 2 / 3; }
+body[data-arcade] .pad .fire { width: 84px; height: 84px; color: #10141c; background: var(--game-accent); }
+.pad .is-down { filter: brightness(1.4); transform: scale(.94); }
+
+@media (pointer: coarse), (max-width: 700px) {
+  .pad { display: flex; }
+  .cabinet { width: min(100%, (100dvh - 290px) * var(--ratio, 1.333)); min-width: min(100%, 330px); }
+}
+@media (max-width: 700px) {
+  body[data-arcade] { padding-inline: 10px; }
+  .hud { justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 11px; }
+  .hud b { font-size: 14px; }
+  .hud .bar { display: block; margin: 2px 0 0; }
+  .panel { padding: 18px; gap: 9px; }
+  .panel p { font-size: 14px; }
+  .panel dl { font-size: 12px; gap: 4px 10px; }
+}
+body[data-arcade] .stage canvas:focus-visible { outline: 0 !important; }
