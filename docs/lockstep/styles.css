@@ -1,0 +1,57 @@
+* { box-sizing: border-box; margin: 0; }
+
+body[data-demo="lockstep"] {
+  --suite-theme: #17151c; --suite-home-ink: #fff4df; --suite-selection: #ffb454; --suite-focus: #ffb454;
+  --line: #3a3544; --panel: #211e29; --ink: #f4eee4; --dim: #aaa2b5; --blue: #48cdde; --amber: #ea9e22;
+  min-height: 100dvh; color: var(--ink); background: #17151c; font: 15px/1.45 var(--suite-sans);
+}
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px 26px; width: min(100%, 1180px); margin: auto; padding: 24px 24px 80px; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+h1 { font: 700 clamp(32px, 4.5vw, 54px)/1 var(--suite-display); letter-spacing: -.04em; }
+header p, .small { color: var(--dim); }
+h2 { margin-bottom: 8px; font-size: 16px; }
+h3 { margin: 14px 0 6px; font-size: 14px; }
+
+.stage { position: relative; justify-self: center; width: min(100%, calc((100dvh - 180px) * 1.142)); padding: 14px; border-radius: 14px; background: #0c0b0f; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px var(--line), 0 24px 60px #0007; }
+#screen { display: block; width: 100%; aspect-ratio: 8 / 7; border-radius: 6px; background: #000; image-rendering: pixelated; }
+[data-paused] #screen { filter: saturate(.3) brightness(.6); }
+[data-rewind] #screen { filter: hue-rotate(-12deg) contrast(1.2) saturate(.7); }
+[data-drop] .stage { box-shadow: 0 0 0 4px var(--amber); }
+#toast { position: absolute; inset: auto 0 34px; width: fit-content; max-width: 90%; margin: auto; padding: 8px 16px; border-radius: 6px; color: #17151c; background: #fff4df; font-weight: 600; }
+
+aside { display: grid; align-content: start; gap: 12px; }
+aside section { padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#net { margin-bottom: 10px; color: var(--dim); }
+#net[data-tone="good"] { color: #8ee6a5; }
+#net[data-tone="warn"] { color: #ffc76e; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.small { margin-top: 8px; font-size: 13px; }
+aside button { min-height: 36px; padding: 0 12px; border: 1px solid #564f63; border-radius: 6px; color: var(--ink); background: #2d2937; font: 600 14px var(--suite-sans); cursor: pointer; }
+aside button:hover:not(:disabled) { border-color: var(--amber); }
+aside button:disabled { opacity: .45; }
+aside button.main { border-color: var(--amber); color: #20160a; background: var(--amber); }
+#rewind { touch-action: none; user-select: none; }
+body:not([data-online]) .online, body[data-online] .offline { display: none; }
+label { display: block; margin: 8px 0 4px; color: var(--dim); font-size: 13px; }
+textarea { width: 100%; padding: 8px; border: 1px solid #564f63; border-radius: 6px; color: var(--ink); background: #17151c; font: 12px var(--suite-mono); resize: vertical; }
+[hidden] { display: none !important; }
+
+table { width: 100%; border-spacing: 0 5px; font-size: 13px; }
+th { color: var(--dim); font-weight: 500; text-align: left; }
+th[scope="col"]:nth-child(2) { color: var(--blue); }
+th[scope="col"]:nth-child(3) { color: var(--amber); }
+kbd { display: inline-block; min-width: 22px; margin-right: 2px; padding: 1px 5px; border: 1px solid #564f63; border-radius: 4px; background: #2d2937; font: 12px var(--suite-mono); text-align: center; }
+
+#touch { display: none; grid-column: 1 / -1; justify-content: space-between; align-items: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+#touch button { border: 1px solid #564f63; color: var(--ink); background: #2d2937; font: 700 16px var(--suite-sans); }
+#touch [data-held] { color: #20160a; background: var(--amber); }
+.cross { display: grid; grid: repeat(3, 50px) / repeat(3, 50px); }
+.cross :nth-child(1) { grid-area: 1 / 2; } .cross :nth-child(2) { grid-area: 2 / 1; } .cross :nth-child(3) { grid-area: 2 / 3; } .cross :nth-child(4) { grid-area: 3 / 2; }
+.middle { display: grid; gap: 10px; }
+#touch .middle button { padding: 8px 12px; border-radius: 99px; font-size: 12px; }
+.actions { display: flex; gap: 10px; }
+#touch .actions button { width: 62px; height: 62px; border-radius: 50%; }
+.actions :last-child { transform: translateY(-14px); }
+
+@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 80px; } .stage { padding: 6px; } }
+@media (pointer: coarse) { #touch { display: flex; } .keys { display: none; } .stage, #touch { order: 0; } aside { order: 1; } }
