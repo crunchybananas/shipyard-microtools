@@ -1,3 +1,4 @@
+import { createDaylight } from './daylight.js';
 import { createSeaMaterial, groundTint, quarryStoneGeometry, meadowTuftGeometry } from './coastal-landscape.js';
 import { herdStatus } from './livestock.js';
 import { depositFraction } from './minerals.js';
@@ -24,6 +25,7 @@ export const CELL = 1.8;
 const TAU = Math.PI * 2;
 const MAP_WIDTH=(ISLAND_BOUNDS.maxX-ISLAND_BOUNDS.minX)*CELL,MAP_DEPTH=(ISLAND_BOUNDS.maxZ-ISLAND_BOUNDS.minZ)*CELL;
 const MAP_ZOOM=Math.max(MAP_WIDTH,MAP_DEPTH)*1.3;
+const GROVE=9;
 const FRONTIER_ICONS=['wall','gate','tower','outpost','spearman','archer'];
 const rand = (x, z, seed = 1) => { const v = Math.sin(x * 127.1 + z * 311.7 + seed * 74.7) * 43758.5453; return v - Math.floor(v); };
 const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
@@ -124,6 +126,7 @@ export class VillageWorld {
     this.templates.set('garden', this.makeCropGarden());
     this.replaceTrees();
     this.boat = this.clone('boat'); this.boat.position.set(17, -0.1, 22); this.boat.rotation.y = -0.15; this.scene.add(this.boat);
+    this.cell=CELL;this.daylight=createDaylight(this);
     return this.icons();
   }
   makeCropGarden(){
@@ -151,7 +154,8 @@ export class VillageWorld {
       for(const crop of Object.keys(CROPS)){const rows=model.getObjectByName(`crop_${crop}`);if(rows){rows.visible=crop===bed.crop;rows.scale.y=.15+.85*ratio;}}
     }
   }
-  clone(type,level=1) { const name=type==='cottage'&&level>1?'upgrade_cottage':level>1&&['pasture','henhouse','assay'].includes(type)?type+'_upgrade':BUILDINGS[type]?.model||type;const template=this.templates.get(name);if(!template)throw new Error(`Missing runtime model: ${name}`);return template.clone(true); }
+  modelName(type){return BUILDINGS[type]?.model||type;}
+  clone(type,level=1) { const name=type==='cottage'&&level>1?'upgrade_cottage':level>1&&['pasture','henhouse','assay'].includes(type)?type+'_upgrade':this.modelName(type);const template=this.templates.get(name);if(!template)throw new Error(`Missing runtime model: ${name}`);return template.clone(true); }
   terrain() {
     // Clip a bounded grid against the canonical coastline. Unlike a radial fan,
     // this follows the western and eastern headlands and their concave bays.
@@ -245,10 +249,15 @@ export class VillageWorld {
       const template=this.templates.get(type);template.updateWorldMatrix(true,true);let source;template.traverse(n=>{if(n.isMesh)source=n;});
       const geo=source.geometry.clone().applyMatrix4(source.matrixWorld);
       const sites=this.treeSites.filter(t=>(rand(t.x,t.z,31)>.73?'cypress':'broadleaf')===type);
-      const trees=new THREE.InstancedMesh(geo,source.material,sites.length);
-      sites.forEach((t,i)=>{const size=t.s*(type==='broadleaf'?.83:.92);this.setInstance(trees,i,t.x*CELL,groundHeight(t.x,t.z),t.z*CELL,size,size,size,rand(t.x,t.z)*6);trees.setColorAt(i,new THREE.Color().setRGB(.90+rand(t.x,t.z,2)*.1,.92+rand(t.x,t.z,7)*.08,.87+rand(t.x,t.z,8)*.13));const key=`${t.tile.x},${t.tile.z}`;if(!this.decor.has(key))this.decor.set(key,[]);this.decor.get(key).push({meshes:[trees],index:i,matrix:matrix.clone(),treeId:t.id});});
-      trees.userData.treeSites=sites; trees.castShadow=true;trees.receiveShadow=true;this.scene.add(trees);
-      this.seasonalTrees.push({type,mesh:trees,originalColors:geo.attributes.color.array.slice()});
+      // One batch per patch of forest, so the renderer can skip whatever is off screen.
+      const patches=new Map();
+      for(const site of sites){const patch=`${Math.floor(site.x/GROVE)},${Math.floor(site.z/GROVE)}`;if(!patches.has(patch))patches.set(patch,[]);patches.get(patch).push(site);}
+      for(const grove of patches.values()){
+        const trees=new THREE.InstancedMesh(geo,source.material,grove.length);
+        grove.forEach((t,i)=>{const size=t.s*(type==='broadleaf'?.83:.92);this.setInstance(trees,i,t.x*CELL,groundHeight(t.x,t.z),t.z*CELL,size,size,size,rand(t.x,t.z)*6);trees.setColorAt(i,new THREE.Color().setRGB(.90+rand(t.x,t.z,2)*.1,.92+rand(t.x,t.z,7)*.08,.87+rand(t.x,t.z,8)*.13));const key=`${t.tile.x},${t.tile.z}`;if(!this.decor.has(key))this.decor.set(key,[]);this.decor.get(key).push({meshes:[trees],index:i,matrix:matrix.clone(),treeId:t.id});});
+        trees.userData.treeSites=grove; trees.castShadow=true;trees.receiveShadow=true;trees.computeBoundingSphere();this.scene.add(trees);
+      }
+      this.seasonalTrees.push({type,mesh:{geometry:geo},originalColors:geo.attributes.color.array.slice()});
     }
   }
   syncSeasonVisuals(){
@@ -273,7 +282,7 @@ export class VillageWorld {
         colors.needsUpdate=true;
       }
       if(this.flowers){const tones=palette.flowers.map(hex=>new THREE.Color(hex));for(let i=0;i<this.flowerCount;i++)this.flowers.setColorAt(i,tones[i%tones.length]);this.flowers.count=Math.floor(this.flowerCount*palette.flowerDensity);this.flowers.instanceColor.needsUpdate=true;}
-      this.skyLight?.color.set(palette.skyLight);this.skyLight?.groundColor.set(palette.groundLight);
+      this.skyLight?.groundColor.set(palette.groundLight);
     }
     if(festival.active&&hearth){
       if(!this.festivalBunting)this.createFestivalBunting();
@@ -1254,7 +1263,7 @@ export class VillageWorld {
     renderer.dispose();return result;
   }
   resize(){const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.width=w;this.height=h;this.updateCamera(1);}
-  updateCamera(dt){const a=1-Math.exp(-dt*9);this.azimuth+=(this.targetAzimuth-this.azimuth)*a;this.zoom+=(this.targetZoom-this.zoom)*(1-Math.exp(-dt*14));this.target.lerp(new THREE.Vector3(this.pan.x,Math.max(.65,groundHeight(this.pan.x/CELL,this.pan.z/CELL)),this.pan.z),a);const radius=Math.max(43,this.zoom*1.1);this.camera.position.set(this.target.x+Math.sin(this.azimuth)*radius,this.target.y+radius*36/43,this.target.z+Math.cos(this.azimuth)*radius);this.sun.position.set(this.target.x-23,this.target.y+34,this.target.z+15);this.sun.target.position.copy(this.target);const shadowSpan=Math.max(29,Math.min(78,this.zoom*.72));Object.assign(this.sun.shadow.camera,{left:-shadowSpan,right:shadowSpan,top:shadowSpan,bottom:-shadowSpan,far:180});this.sun.shadow.camera.updateProjectionMatrix();this.camera.lookAt(this.target);const aspect=this.width/this.height;this.camera.left=-this.zoom*aspect/2;this.camera.right=this.zoom*aspect/2;this.camera.top=this.zoom/2;this.camera.bottom=-this.zoom/2;this.camera.updateProjectionMatrix();}
+  updateCamera(dt){const a=1-Math.exp(-dt*9);this.azimuth+=(this.targetAzimuth-this.azimuth)*a;this.zoom+=(this.targetZoom-this.zoom)*(1-Math.exp(-dt*14));this.target.lerp(new THREE.Vector3(this.pan.x,Math.max(.65,groundHeight(this.pan.x/CELL,this.pan.z/CELL)),this.pan.z),a);const radius=Math.max(43,this.zoom*1.1);this.camera.position.set(this.target.x+Math.sin(this.azimuth)*radius,this.target.y+radius*36/43,this.target.z+Math.cos(this.azimuth)*radius);this.sun.target.position.copy(this.target);const shadowSpan=Math.max(29,Math.min(78,this.zoom*.72));Object.assign(this.sun.shadow.camera,{left:-shadowSpan,right:shadowSpan,top:shadowSpan,bottom:-shadowSpan,far:180});this.sun.shadow.camera.updateProjectionMatrix();this.camera.lookAt(this.target);const aspect=this.width/this.height;this.camera.left=-this.zoom*aspect/2;this.camera.right=this.zoom*aspect/2;this.camera.top=this.zoom/2;this.camera.bottom=-this.zoom/2;this.camera.updateProjectionMatrix();}
   rotate(amount){this.targetAzimuth+=amount*Math.PI/4;this.onCamera?.();}
   zoomBy(amount){this.targetZoom=THREE.MathUtils.clamp(this.targetZoom+amount,10,MAP_ZOOM);this.onCamera?.();}
   home(){this.followingFisher=null;this.pan.set(0,0,0);this.targetZoom=this.width<700?43:32;this.targetAzimuth=Math.PI/4;}
@@ -1348,9 +1357,8 @@ export class VillageWorld {
       this.lugger.rotation.z = .014 * Math.sin(this.clock * .72);
     }
     if(this.boat){const gx=won?5.45:17,gz=won?17.3:22;this.boat.position.x+=(gx-this.boat.position.x)*Math.min(1,dt*.18);this.boat.position.z+=(gz-this.boat.position.z)*Math.min(1,dt*.18);this.boat.position.y=-.10+(this.reduced?0:Math.sin(this.clock*1.2)*.045);this.boat.rotation.z=this.reduced?0:Math.sin(this.clock*.9)*.025;}
-    // Daylight stays readable; a gentle late-afternoon warmth replaces a black night.
-    const warmth=Math.max(0,Math.sin(dayTime*Math.PI)),sun=this.seasonColors?.sun||[1,.94,.85];this.sun.color.setRGB(sun[0],sun[1]-warmth*.035,sun[2]-warmth*.065);
-    if(this.state && Math.floor(this.clock*2)!==this.lastWoodlandFrame){this.lastWoodlandFrame=Math.floor(this.clock*2);this.syncWoodland();this.syncMinerals();this.syncSeasonVisuals();}
+    this.daylight?.update(this.reduced?0:this.clock,dayTime,this.seasonColors);
+    if(this.state && Math.floor(this.clock*2)!==this.lastWoodlandFrame){this.lastWoodlandFrame=Math.floor(this.clock*2);this.syncWoodland();this.syncMinerals();this.syncSeasonVisuals();this.daylight?.settle();}
     this.renderer.render(this.scene,this.camera);
   }
   diagnostics(){return{drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,actors:this.actors.length,buildings:this.buildings.size,troops:this.troops.size,fortifications:this.fortifications.size,neighbors:this.neighborModels.size,pixelRatio:this.renderer.getPixelRatio(),webgl:this.renderer.capabilities.isWebGL2};}
