@@ -9,6 +9,18 @@
   },
   "stories": [
     {
+      "slug": "small-tools-readable",
+      "title": "Sixteen small tools you can actually read",
+      "appSlug": null,
+      "surfaceSlug": "small-tools",
+      "kind": "surface",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/small-tools-readable.json",
+      "href": "./small-tools-readable/",
+      "cover": "assets/small-tools-readable/social.jpg"
+    },
+    {
       "slug": "orbital-strike-lights-out",
       "title": "The station has a view, and then the lights go out",
       "appSlug": "orbital-strike",
@@ -304,6 +316,13 @@
       "category": "Collection",
       "status": "in-revision",
       "story": "demo-hub-night-harbor"
+    },
+    {
+      "slug": "small-tools",
+      "title": "Small tools",
+      "category": "Collection",
+      "status": "published",
+      "story": "small-tools-readable"
     }
   ],
   "apps": [

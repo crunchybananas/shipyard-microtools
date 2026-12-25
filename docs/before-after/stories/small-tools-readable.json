@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "slug": "small-tools-readable",
+  "title": "Sixteen small tools you can actually read",
+  "appSlug": null,
+  "surfaceSlug": "small-tools",
+  "kind": "surface",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A tool nobody can read is broken, however well it computes.",
+  "summary": "The small tools moved from a dark theme to a light one, but their stylesheets never followed. Pale text landed on pale paper: 154 pieces of it failed the contrast standard and some could not be seen at all. Every color now comes from the tool’s own theme, and five tools answer while you type.",
+  "versions": {
+    "before": {
+      "label": "Dark text rules on light paper",
+      "commit": "9b951d8"
+    },
+    "after": {
+      "label": "One theme per tool",
+      "commit": "132cc59"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "http",
+      "title": "Every status code is back",
+      "caption": "HTTP Field Guide lists each code as a button. In the old skin the buttons were nearly the color of the paper.",
+      "before": {
+        "src": "assets/small-tools-readable/before-http.jpg",
+        "alt": "The earlier HTTP Field Guide: faint pink 404, unreadable guidance and code buttons that almost vanish into the page."
+      },
+      "after": {
+        "src": "assets/small-tools-readable/after-http.jpg",
+        "alt": "The new version: a dark red 404, readable guidance and clearly outlined code buttons."
+      }
+    },
+    {
+      "id": "ids",
+      "title": "The IDs have names again",
+      "caption": "ID Press printed each format’s name in white on white. The empty black cell is gone too.",
+      "before": {
+        "src": "assets/small-tools-readable/before-ids.jpg",
+        "alt": "The earlier ID Press: five cards with no visible titles and an empty black square."
+      },
+      "after": {
+        "src": "assets/small-tools-readable/after-ids.jpg",
+        "alt": "The new version: cards titled UUID v4, UUID v7, ULID, Nano ID and Short ID, filling the sheet."
+      }
+    },
+    {
+      "id": "json",
+      "title": "The output is no longer behind a green box",
+      "caption": "JSON Workbench’s success message took over the output column. Results now appear beside the input as you type.",
+      "before": {
+        "src": "assets/small-tools-readable/before-json.jpg",
+        "alt": "The earlier JSON Workbench: a large pale green panel where the output should be."
+      },
+      "after": {
+        "src": "assets/small-tools-readable/after-json.jpg",
+        "alt": "The new version: formatted JSON in color beside the input."
+      }
+    },
+    {
+      "id": "roast",
+      "title": "A score you can read",
+      "caption": "Preflight Roast lost its leftover purple and cyan, and its notes are legible.",
+      "before": {
+        "src": "assets/small-tools-readable/before-roast.jpg",
+        "alt": "The earlier score: a red 7 on a purple and blue circle, with pale gray notes."
+      },
+      "after": {
+        "src": "assets/small-tools-readable/after-roast.jpg",
+        "alt": "The new version: a white 7 on a red circle, with dark readable notes."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Fixed at the source",
+      "body": "Thirteen stylesheets still set dark-theme colors that the light skin only partly covered. Those colors are gone, not covered again."
+    },
+    {
+      "title": "Answers while you type",
+      "body": "JSON, Base64, Text Diff, Cron Timetable and HTTP Field Guide update as you type. The buttons still work."
+    },
+    {
+      "title": "Three bugs on the way",
+      "body": "Cron no longer shows the last schedule’s runs beside an unfinished one, a new status message is no longer hidden by the previous one’s timer, and searching for a status no longer rewrites your words."
+    }
+  ],
+  "builderNote": {
+    "quote": "Measure what people see, not what the stylesheet says.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Contrast",
+      "value": "Text below WCAG AA went from 154 pieces to none, measured empty and in use"
+    },
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-tools.mjs uses all sixteen tools on a desktop and a phone and measures their text"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/132cc59/docs/shared",
+    "download": "assets/small-tools-readable/social.jpg"
+  },
+  "share": {
+    "summary": "154 unreadable labels, found by measuring and fixed at the source.",
+    "image": "assets/small-tools-readable/social.jpg"
+  }
+}
