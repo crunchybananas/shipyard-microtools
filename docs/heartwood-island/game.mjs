@@ -153,7 +153,7 @@ const fanfare = () => [392, 523.25, 659.25].forEach((pitch, i) => chime(pitch, i
 /** Every melody that comes home joins the pond, an octave down and very quiet. */
 function chorus() {
   if (elapsed < chorusAt || !save.shrines.length || document.querySelector('dialog[open]')) return;
-  const { pattern } = SHRINES.find(shrine => shrine.id === save.shrines[Math.floor(Math.random() * save.shrines.length)]);
+  const melody = save.shrines[Math.floor(Math.random() * save.shrines.length)], { pattern } = SHRINES.find(shrine => shrine.id === melody);
   pattern.forEach((note, i) => chime(NOTES[note].pitch / 2, i * 0.42, 0.02, 1.4));
   chorusAt = elapsed + 7 + Math.random() * 6;
 }

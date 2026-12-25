@@ -60,6 +60,17 @@ await checkJournal(page, action, discoveryOrder);
 await action(page.locator('#menu-button'));await action(page.locator('#reset'));await action(page.locator('#cancel-reset'));await expect(page.locator('#reset-confirm')).toBeHidden();await action(page.locator('#motion'));await action(page.locator('[data-close="settings"]'));await action(page.locator('#zoom'));await page.waitForTimeout(600);
 assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal overflow');const budget=await page.locator('#scene').evaluate(e=>({...e.dataset}));assert.ok(Number(budget.triangles)<180000,'bounded mesh budget');assert.ok(Number(budget.drawCalls)<160,'bounded draw budget');assert.deepEqual(errors,[]);if(process.env.HEARTWOOD_EVIDENCE){await mkdir(process.env.HEARTWOOD_EVIDENCE,{recursive:true});await page.screenshot({path:resolve(process.env.HEARTWOOD_EVIDENCE,`island-${mobile?'mobile':'desktop'}.png`)});}console.log(`PASS ${mobile?'mobile touch':'desktop'}: movement stops, 3 shrines, cancel/reopen during melody, wrong note recovery, win, journal story unlocks and reload in different orders, settings/reset cancel; draw calls ${budget.drawCalls}, triangles ${budget.triangles}`);await context.close();}
 
+// The island hums a finished melody every few seconds. Each frame's random numbers alternate
+// between high and low here, which once matched no melody and froze the game for good.
+const humming=await browser.newContext({viewport:{width:390,height:844}});await humming.addInitScript(()=>{
+  localStorage.setItem('heartwood-island-v1',JSON.stringify({version:1,shrines:['moon','moss'],plates:[],complete:false,sound:false}));
+  const nextFrame=window.requestAnimationFrame.bind(window);let high=true;
+  Math.random=()=>(high=!high)?0:0.99;
+  window.requestAnimationFrame=callback=>nextFrame(now=>{high=true;callback(now);});
+});
+const h=await humming.newPage(),humErrors=[];h.on('pageerror',e=>humErrors.push(e.message));await h.goto(base);await h.locator('#begin').click();await h.waitForTimeout(12000);
+assert.deepEqual(humErrors,[]);await h.locator('[data-destination="dew"]').click();await expect(h.locator('#nearby')).toContainText('dawn',{timeout:45000});await humming.close();console.log('PASS the island keeps moving while it hums');
+
 // Storage denial must not block loading; WebGL denial must offer the usable 2D fallback.
 const denied=await browser.newContext();await denied.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('Storage denied');}}));const d=await denied.newPage();await d.goto(base);await expect(d.locator('#begin')).toBeVisible();await d.locator('#begin').click();await d.locator('#menu-button').click();await expect(d.locator('#save-status')).toContainText('unavailable');await denied.close();
 const noGL=await browser.newContext();await noGL.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return /webgl/.test(type)?null:old.call(this,type,...args);};});const g=await noGL.newPage();await g.goto(base);await expect(g.locator('#fallback')).toBeVisible();await expect(g.locator('#fallback a')).toHaveAttribute('href','./assets/plates/frog-alchemist.svg');await noGL.close();console.log('PASS denied storage and unavailable WebGL fallbacks');
