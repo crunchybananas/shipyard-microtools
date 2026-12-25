@@ -4386,7 +4386,8 @@ function buildVegetation(core, r, coastKit) {
 // quarters is interior furniture, vaultDrips is driven off the island ref only.
 // 'handMarks' is pruned from the 1:240 clone: a ground scuff is ~4 mm there, sub-pixel
 // at every angle, and the clone would double its instance cost for nothing.
-const MODEL_PRUNE = new Set(['drownedGallery', 'jetty', 'quarters', 'vaultDrips', 'vaultVista', 'watcher', 'region2', 'region3', 'region4', 'stairFoot', 'galleryHatch', 'stairRope', 'drain', 'hallGlyphs', 'handMarks', 'towerShaft', 'towerStair', 'towerRails', 'vaultRibs', 'archiveFurniture', 'towerLanding', 'towerLog', 'coastalPines', 'archiveTin', 'workingStudy']);
+// 'pebbleFringe' likewise: its stones are under 0.4 mm there, and cost 150k triangles.
+const MODEL_PRUNE = new Set(['drownedGallery', 'jetty', 'quarters', 'vaultDrips', 'vaultVista', 'watcher', 'region2', 'region3', 'region4', 'stairFoot', 'galleryHatch', 'stairRope', 'drain', 'hallGlyphs', 'handMarks', 'towerShaft', 'towerStair', 'towerRails', 'vaultRibs', 'archiveFurniture', 'towerLanding', 'towerLog', 'coastalPines', 'archiveTin', 'workingStudy', 'pebbleFringe']);
 
 export function instantiateModel(core, modelAnchor) {
   const modelRoot = core.clone(true);
