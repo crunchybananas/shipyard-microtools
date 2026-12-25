@@ -9,6 +9,30 @@
   },
   "stories": [
     {
+      "slug": "orbital-strike-lights-out",
+      "title": "The station has a view, and then the lights go out",
+      "appSlug": "orbital-strike",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/orbital-strike-lights-out.json",
+      "href": "./orbital-strike-lights-out/",
+      "cover": "assets/orbital-strike-lights-out/social.jpg"
+    },
+    {
+      "slug": "beacon-lifeboats",
+      "title": "Losing a ship is no longer the end of her crew",
+      "appSlug": "beacon",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/beacon-lifeboats.json",
+      "href": "./beacon-lifeboats/",
+      "cover": "assets/beacon-lifeboats/social.jpg"
+    },
+    {
       "slug": "kraken-attack-whirlpool",
       "title": "The whirlpool started pulling its weight",
       "appSlug": "kraken-attack",
@@ -302,7 +326,7 @@
       "title": "Beacon",
       "category": "Games",
       "status": "published",
-      "story": "beacon-lantern-room"
+      "story": "beacon-lifeboats"
     },
     {
       "slug": "chronicle",
@@ -442,7 +466,7 @@
       "title": "Orbital Strike",
       "category": "Games",
       "status": "published",
-      "story": "orbital-strike-boarding-party"
+      "story": "orbital-strike-lights-out"
     },
     {
       "slug": "rate-limit",

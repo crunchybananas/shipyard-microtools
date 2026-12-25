@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "orbital-strike-lights-out",
+  "title": "The station has a view, and then the lights go out",
+  "appSlug": "orbital-strike",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A space station should show you space, and each wave should feel different from the last.",
+  "summary": "Every hall was sealed and every wave was the same fight with more drones. Windows now look out on the planet the station orbits, the second wave cuts the power, the third runs under red alarms, and each log you recover offers an upgrade.",
+  "versions": {
+    "before": {
+      "label": "Sealed decks",
+      "commit": "e394549"
+    },
+    "after": {
+      "label": "Windows and moods",
+      "commit": "5d42fcf"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "deck",
+      "title": "A window onto the planet",
+      "caption": "The same hall and the same drones. The outer walls are now glass, and the planet turns slowly outside.",
+      "before": {
+        "src": "assets/orbital-strike-lights-out/before-deck.jpg",
+        "alt": "The earlier game: a closed blue-green corridor with three drones and an orange crate."
+      },
+      "after": {
+        "src": "assets/orbital-strike-lights-out/after-deck.jpg",
+        "alt": "The new version: the same corridor with tall windows showing stars and a cloudy blue planet."
+      }
+    },
+    {
+      "id": "blackout",
+      "title": "Wave two cuts the power",
+      "caption": "The lamps fail and stutter, and you fight by flashlight and by the glow of the drones.",
+      "before": {
+        "src": "assets/orbital-strike-lights-out/before-blackout.jpg",
+        "alt": "The earlier second wave: a heavy drone in an evenly lit green corridor."
+      },
+      "after": {
+        "src": "assets/orbital-strike-lights-out/after-blackout.jpg",
+        "alt": "The new second wave: the same drone caught in a flashlight beam in a dark corridor."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Three moods",
+      "body": "Steady light, then a blackout with a flashlight, then red alarms that last through the final boss."
+    },
+    {
+      "title": "Upgrades",
+      "body": "Each recovered log offers two of six: harder hits, more pellets, thicker armor, a faster strike, more supplies or a full repair."
+    },
+    {
+      "title": "A planet made of math",
+      "body": "Stars, clouds, land and sunlight are computed in the window glass. There are no image files."
+    }
+  ],
+  "builderNote": {
+    "quote": "Before adding more enemies, change what the room feels like.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-orbital-strike.mjs recovers a log, takes an upgrade and checks that the second wave starts"
+    },
+    {
+      "label": "Speed",
+      "value": "A steady 60 frames a second at 1280 by 800 on the development Mac"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/orbital-strike/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/5d42fcf/docs/orbital-strike",
+    "download": "assets/orbital-strike-lights-out/social.jpg"
+  },
+  "share": {
+    "summary": "A planet outside the glass, a blackout inside, and an upgrade with every log.",
+    "image": "assets/orbital-strike-lights-out/social.jpg"
+  }
+}

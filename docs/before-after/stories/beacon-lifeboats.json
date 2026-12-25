@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "beacon-lifeboats",
+  "title": "Losing a ship is no longer the end of her crew",
+  "appSlug": "beacon",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A lighthouse is there to bring people home, so a wreck should give you one more thing to do.",
+  "summary": "A lost ship used to cost a life and nothing else. She now leaves a lifeboat that drifts out to sea unless you hold the lamp on it. Dawn brings a choice of improvements for the light, and clear nights bring the northern lights.",
+  "versions": {
+    "before": {
+      "label": "Lantern room",
+      "commit": "e394549"
+    },
+    "after": {
+      "label": "Lifeboats and aurora",
+      "commit": "5d42fcf"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "night",
+      "title": "Northern lights over the second night",
+      "caption": "The aurora is reflected in the water and bright enough to show a ship outside the beam.",
+      "before": {
+        "src": "assets/beacon-lifeboats/before-night.jpg",
+        "alt": "The earlier second night: a passenger ship in the beam under a cloudy blue sky."
+      },
+      "after": {
+        "src": "assets/beacon-lifeboats/after-night.jpg",
+        "alt": "The new second night: green curtains of light over the same ship and a dark sea with green reflections."
+      }
+    },
+    {
+      "id": "lifeboat",
+      "title": "A wreck leaves someone to save",
+      "caption": "The lamp and the view dip onto the lifeboat, and the crew rows in while the light is on them.",
+      "before": {
+        "src": "assets/beacon-lifeboats/before-lifeboat.jpg",
+        "alt": "The earlier game: a sinking passenger ship with the beam shining past it."
+      },
+      "after": {
+        "src": "assets/beacon-lifeboats/after-lifeboat.jpg",
+        "alt": "The new version: the beam resting on a small orange lifeboat beyond the sinking ship."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Lifeboats",
+      "body": "Hold the light on one and the crew rows home, which counts toward a perfect night. Look away too long and it drifts out of sight."
+    },
+    {
+      "title": "A choice at dawn",
+      "body": "Two of six improvements each morning, such as a wider lens, twin foghorns or trained crews. Each can be fitted once."
+    },
+    {
+      "title": "A forecast that is right",
+      "body": "The card for each night now names the weather you get. It used to promise clear skies before a storm."
+    }
+  ],
+  "builderNote": {
+    "quote": "A mistake is more interesting when it hands you a new job.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-arcade.mjs loses a ship, brings her lifeboat home, reaches dawn and fits an improvement"
+    },
+    {
+      "label": "Speed",
+      "value": "A steady 60 frames a second at 1280 by 800 on the development Mac"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/beacon/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/5d42fcf/docs/beacon",
+    "download": "assets/beacon-lifeboats/social.jpg"
+  },
+  "share": {
+    "summary": "Lost a ship? Hold the light on her lifeboat until the crew rows home.",
+    "image": "assets/beacon-lifeboats/social.jpg"
+  }
+}

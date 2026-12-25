@@ -42,7 +42,7 @@ pnpm --filter {app-name} build
 ## 🎮 Games
 
 ### Orbital Strike 🆕
-Marathon-inspired WebGL FPS. Clear drones from a corrupted space station, recover three logs, then face PROMETHEUS.
+Marathon-inspired WebGL FPS. Clear drones from a corrupted space station, take an upgrade with each of three logs, then face PROMETHEUS.
 
 | | Vanilla |
 |---|---|
@@ -69,7 +69,7 @@ Classic falling blocks with a nautical twist.
 ### More Games
 - **Heartwood Island** - Recover three lost melodies and bring the morning back to a tiny 3D island
 - **Realm** - Found an island town and keep it through seasons, trade and trouble
-- **Beacon** - Keep a lighthouse: find ships by lamp, know them by shape, signal in time
+- **Beacon** - Keep a lighthouse: find ships by lamp, know them by shape, signal in time, and light the lifeboats home
 - **Kraken Attack** - A boss fight in a whirlpool; cut an arm to open the eye, and use the powder kegs
 - **Ship Wreckers** - A cargo run between cliffs and guns, where every crate slows you down and pays more
 - **Harbor Master** - Draw courses to busy docks, around a ferry that never gives way

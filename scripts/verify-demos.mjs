@@ -27,6 +27,8 @@ const SUPPORT_PAGES = [
   { name: 'before-after-beacon', path: '/before-after/beacon/index.html' },
   { name: 'before-after-kraken-attack-whirlpool', path: '/before-after/kraken-attack-whirlpool/index.html' },
   { name: 'before-after-ship-wreckers-hostile-coast', path: '/before-after/ship-wreckers-hostile-coast/index.html' },
+  { name: 'before-after-orbital-strike-lights-out', path: '/before-after/orbital-strike-lights-out/index.html' },
+  { name: 'before-after-beacon-lifeboats', path: '/before-after/beacon-lifeboats/index.html' },
   { name: 'before-after-harbor-master-ferry', path: '/before-after/harbor-master-ferry/index.html' },
   { name: 'before-after-kraken-attack', path: '/before-after/kraken-attack/index.html' },
   { name: 'before-after-ship-wreckers', path: '/before-after/ship-wreckers/index.html' },
