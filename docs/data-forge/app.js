@@ -536,7 +536,7 @@ function showToast(message) {
     position: fixed;
     bottom: 2rem;
     right: 2rem;
-    background: #10b981;
+    background: #0b7a55;
     color: white;
     padding: 1rem 1.5rem;
     border-radius: 0.5rem;

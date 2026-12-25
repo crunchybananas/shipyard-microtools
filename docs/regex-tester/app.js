@@ -225,7 +225,7 @@ function showToast(message, type = 'success') {
   toast.className = 'toast';
   toast.textContent = message;
   
-  const bgColor = type === 'error' ? '#dc2626' : '#10b981';
+  const bgColor = type === 'error' ? '#b91c1c' : '#0b7a55';
   toast.style.cssText = `
     position: fixed;
     bottom: 2rem;

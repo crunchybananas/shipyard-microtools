@@ -36,7 +36,6 @@ body {
 }
 
 .header p {
-  opacity: 0.9;
   font-size: 1rem;
 }
 
@@ -150,7 +149,7 @@ section h2 {
   display: block;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 0.75rem;
 }
 
@@ -204,7 +203,7 @@ section h2 {
 .field-input label {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #6b7280;
+  color: #4b5563;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -219,7 +218,7 @@ section h2 {
 
 .field-remove {
   padding: 0.5rem 1rem;
-  background: #dc2626;
+  background: #b91c1c;
   color: white;
   border: none;
   border-radius: 0.375rem;
@@ -305,7 +304,7 @@ section h2 {
 .empty-state {
   text-align: center;
   padding: 3rem;
-  color: #6b7280;
+  color: #4b5563;
   background: #f9fafb;
   border: 2px dashed #e5e7eb;
   border-radius: 0.5rem;

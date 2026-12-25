@@ -22,7 +22,7 @@ body {
 }
 
 .header {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%);
   color: white;
   padding: 2rem;
   display: flex;
@@ -36,7 +36,6 @@ body {
 }
 
 .header p {
-  opacity: 0.9;
   font-size: 1rem;
 }
 
@@ -54,7 +53,7 @@ body {
   cursor: pointer;
   transition: all 0.2s;
   background: white;
-  color: #6366f1;
+  color: #4f46e5;
 }
 
 .btn:hover {
@@ -63,7 +62,7 @@ body {
 }
 
 .btn.primary {
-  background: #f59e0b;
+  background: #9a5b00;
   color: white;
 }
 
@@ -105,7 +104,7 @@ section h2 {
 }
 
 .regex-delimiter {
-  color: #f59e0b;
+  color: #9a5b00;
   font-size: 1.5rem;
   font-weight: bold;
 }
@@ -121,7 +120,7 @@ section h2 {
 }
 
 #pattern::placeholder {
-  color: #6b7280;
+  color: #4b5563; opacity: 1;
 }
 
 .flags {
@@ -149,21 +148,21 @@ section h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #6b7280;
+  border: 2px solid #4b5563;
   border-radius: 0.25rem;
-  color: #6b7280;
+  color: #4b5563;
   font-weight: bold;
   transition: all 0.2s;
 }
 
 .flag-label input:checked + span {
-  background: #f59e0b;
-  border-color: #f59e0b;
+  background: #9a5b00;
+  border-color: #9a5b00;
   color: white;
 }
 
 .error-message {
-  color: #dc2626;
+  color: #b91c1c;
   font-size: 0.875rem;
   margin-top: 0.5rem;
   font-family: 'Courier New', monospace;
@@ -185,7 +184,7 @@ section h2 {
   display: block;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 0.75rem;
 }
 
@@ -208,8 +207,8 @@ section h2 {
 }
 
 .pattern-btn:hover {
-  border-color: #6366f1;
-  color: #6366f1;
+  border-color: #4f46e5;
+  color: #4f46e5;
   background: #f3f4f6;
 }
 
@@ -227,7 +226,7 @@ section h2 {
 
 #testString:focus {
   outline: none;
-  border-color: #6366f1;
+  border-color: #4f46e5;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
 }
 
@@ -237,7 +236,7 @@ section h2 {
   background: #f3f4f6;
   border-radius: 0.5rem;
   font-size: 0.875rem;
-  color: #6b7280;
+  color: #4b5563;
 }
 
 .results-header {
@@ -248,7 +247,7 @@ section h2 {
 }
 
 .match-count {
-  background: #6366f1;
+  background: #4f46e5;
   color: white;
   padding: 0.5rem 1rem;
   border-radius: 0.5rem;
@@ -293,7 +292,7 @@ section h2 {
 
 .match-card-header {
   font-weight: 600;
-  color: #6366f1;
+  color: #4f46e5;
   margin-bottom: 0.75rem;
   font-size: 0.875rem;
 }
@@ -311,7 +310,7 @@ section h2 {
   display: flex;
   gap: 1rem;
   font-size: 0.75rem;
-  color: #6b7280;
+  color: #4b5563;
 }
 
 .substitution-controls {
@@ -333,7 +332,7 @@ section h2 {
 
 #replacement:focus {
   outline: none;
-  border-color: #6366f1;
+  border-color: #4f46e5;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
 }
 
@@ -379,7 +378,7 @@ section h2 {
 .reference-card h3 {
   font-size: 1rem;
   margin-bottom: 1rem;
-  color: #6366f1;
+  color: #4f46e5;
 }
 
 .reference-card ul {
@@ -403,7 +402,7 @@ section h2 {
   border-radius: 0.25rem;
   font-family: 'Courier New', monospace;
   font-weight: bold;
-  color: #dc2626;
+  color: #b91c1c;
   margin-right: 0.5rem;
 }
 
@@ -423,7 +422,7 @@ section h2 {
 }
 
 .saved-pattern:hover {
-  border-color: #6366f1;
+  border-color: #4f46e5;
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
@@ -437,7 +436,7 @@ section h2 {
 .saved-pattern-regex {
   font-family: 'Courier New', monospace;
   font-size: 0.875rem;
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 0.5rem;
   word-break: break-all;
 }
@@ -459,19 +458,19 @@ section h2 {
 }
 
 .saved-pattern-btn.load {
-  background: #6366f1;
+  background: #4f46e5;
   color: white;
 }
 
 .saved-pattern-btn.delete {
-  background: #dc2626;
+  background: #b91c1c;
   color: white;
 }
 
 .empty-state {
   text-align: center;
   padding: 3rem;
-  color: #6b7280;
+  color: #4b5563;
 }
 
 .footer {
@@ -479,7 +478,7 @@ section h2 {
   padding: 1.5rem;
   color: white;
   font-size: 0.875rem;
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%);
 }
 
 @media (max-width: 768px) {

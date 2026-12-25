@@ -241,17 +241,29 @@ function setViewMode(mode) {
   if (currentDiff) renderDiff(currentDiff);
 }
 
-diffBtn.addEventListener('click', () => {
+function compare() {
   const a = textA.value;
   const b = textB.value;
 
   if (!a && !b) {
-    alert('Enter text in both fields to compare');
+    textA.focus();
     return;
   }
 
   currentDiff = annotateDiff(computeDiff(a, b));
   renderDiff(currentDiff);
+}
+
+diffBtn.addEventListener('click', compare);
+
+// Compare while typing, once both sides have text. Very long texts wait for the button.
+let typing;
+for (const box of [textA, textB]) box.addEventListener('input', () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    const lines = box => box.value.split('\n').length;
+    if (textA.value && textB.value && lines(textA) * lines(textB) < 1e6) compare();
+  }, 200);
 });
 
 unifiedViewBtn.addEventListener('click', () => setViewMode('unified'));
@@ -261,6 +273,7 @@ swapBtn.addEventListener('click', () => {
   const temp = textA.value;
   textA.value = textB.value;
   textB.value = temp;
+  if (currentDiff) compare();
 });
 
 clearBtn.addEventListener('click', () => {

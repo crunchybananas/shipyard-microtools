@@ -44,7 +44,7 @@ h1 { font: 400 clamp(45px, 4.4vw, 78px)/.9 var(--serif); letter-spacing: -.058em
 .visitor-button span { margin-right: 5px; }
 .machine { min-width: 0; position: relative; display: flex; flex-direction: column; justify-content: center; }
 .machine-top { display: flex; justify-content: space-between; gap: 15px; color: #4f6780; font-size: 12px; padding: 10px 5px; }
-#lap-label { white-space: nowrap; opacity: .85; }
+#lap-label { white-space: nowrap; }
 .stage { position: relative; width: 100%; aspect-ratio: 1000 / 720; min-height: 365px; touch-action: none; user-select: none; border-radius: 48%; }
 #instrument { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .bells { position: absolute; inset: 0; pointer-events: none; }
@@ -61,7 +61,7 @@ h1 { font: 400 clamp(45px, 4.4vw, 78px)/.9 var(--serif); letter-spacing: -.058em
 kbd { font: 10px var(--sans); border: 1px solid #b5c5d2; padding: 2px 4px; border-radius: 3px; }
 .transport { display: flex; align-items: center; gap: 15px; padding: 13px 16px; border: 1px solid #bdcdda; border-radius: 8px; background: linear-gradient(180deg, #f5f8fac9, #dce6eec9); box-shadow: 0 3px 0 #b8c9d54a, inset 0 1px 0 white; }
 .record-button { display: inline-flex; align-items: center; gap: 10px; padding: 12px 15px; color: #f6f8ff; background: var(--blue); border-radius: 5px; white-space: nowrap; font-size: 13px; box-shadow: 0 2px 0 #244591; }
-.record-button kbd { border-color: #8da4df; opacity: .9; font-size: 9px; margin-left: 4px; }
+.record-button kbd { border-color: #8da4df; font-size: 9px; margin-left: 4px; }
 .record-dot { width: 7px; height: 7px; border: 1px solid #e2eaff; border-radius: 50%; }
 .record-button.is-armed { background: #ac5868; box-shadow: 0 2px 0 #793946; }
 .record-button.is-armed .record-dot { background: #f6e5e8; }
@@ -77,7 +77,7 @@ kbd { font: 10px var(--sans); border: 1px solid #b5c5d2; padding: 2px 4px; borde
 .shelf-heading { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 13px; }
 .shelf-heading h2 { font-weight: 500; margin: 0; font-size: 13px; }
 #hand-count { font-size: 11px; color: var(--soft); white-space: nowrap; }
-.empty-hands { font: 400 20px/1.4 var(--serif); color: #6f8194; margin: 28px 0; }
+.empty-hands { font: 400 20px/1.4 var(--serif); color: var(--soft); margin: 28px 0; }
 .hands { list-style: none; padding: 0; margin: 0; }
 .hand { border-bottom: 1px solid var(--line); padding: 14px 0 11px; }
 .hand-heading { display: flex; align-items: center; gap: 9px; font-size: 12px; }

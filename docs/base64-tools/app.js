@@ -39,10 +39,12 @@ function normalizeBase64(input) {
   return b64;
 }
 
+let statusTimer;
 function showStatus(message, type) {
+  clearTimeout(statusTimer);
   status.textContent = message;
   status.className = `status ${type}`;
-  setTimeout(() => {
+  statusTimer = setTimeout(() => {
     status.classList.add('hidden');
   }, 3000);
 }
@@ -58,32 +60,29 @@ tabs.forEach(tab => {
 });
 
 // Text encoding/decoding
+const encode = text => btoa(Array.from(new TextEncoder().encode(text), byte => String.fromCharCode(byte)).join(''));
+const decode = b64 => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(normalizeBase64(b64)), ch => ch.charCodeAt(0)));
+
 encodeTextBtn.addEventListener('click', () => {
-  const text = textInput.value;
-  if (!text) {
-    showStatus('Enter some text to encode', 'error');
-    return;
-  }
-  try {
-    base64Input.value = btoa(unescape(encodeURIComponent(text)));
-    showStatus('✓ Encoded successfully', 'success');
-  } catch (e) {
-    showStatus(`Encoding failed: ${e.message}`, 'error');
-  }
+  if (!textInput.value) return showStatus('Enter some text to encode', 'error');
+  base64Input.value = encode(textInput.value);
+  showStatus('✓ Encoded successfully', 'success');
 });
 
 decodeTextBtn.addEventListener('click', () => {
-  const b64 = base64Input.value.trim();
-  if (!b64) {
-    showStatus('Enter some Base64 to decode', 'error');
-    return;
-  }
+  if (!base64Input.value.trim()) return showStatus('Enter some Base64 to decode', 'error');
   try {
-    textInput.value = decodeURIComponent(escape(atob(normalizeBase64(b64))));
+    textInput.value = decode(base64Input.value);
     showStatus('✓ Decoded successfully', 'success');
-  } catch (e) {
-    showStatus(`Decoding failed: Invalid Base64`, 'error');
+  } catch {
+    showStatus('This is not Base64 text. Use File/Image for other files', 'error');
   }
+});
+
+// Each box follows the other while you type. Half-typed Base64 waits quietly.
+textInput.addEventListener('input', () => { base64Input.value = encode(textInput.value); });
+base64Input.addEventListener('input', () => {
+  try { textInput.value = decode(base64Input.value); } catch { /* not finished yet */ }
 });
 
 // File handling

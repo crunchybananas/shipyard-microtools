@@ -20,6 +20,7 @@ const FIELD_RANGES = [
 ];
 
 parseBtn.addEventListener('click', parseCron);
+cronInput.addEventListener('input', parseCron);
 cronInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') parseCron();
 });
@@ -246,6 +247,8 @@ function parseCron() {
   if (parts.length !== 5) {
     humanReadable.textContent = 'Invalid: expected 5 fields (minute hour day month weekday)';
     humanReadable.classList.add('error');
+    fieldBreakdown.querySelectorAll('.field-value').forEach(value => { value.textContent = '—'; });
+    nextRunsList.innerHTML = '<li>Waiting for all five fields</li>';
     return;
   }
   

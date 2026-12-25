@@ -18,10 +18,12 @@ let lastParsed = null;
 let hasParsed = false;
 let currentView = 'text';
 
+let statusTimer;
 function showStatus(message, type) {
+  clearTimeout(statusTimer);
   status.textContent = message;
   status.className = `status ${type}`;
-  setTimeout(() => {
+  statusTimer = setTimeout(() => {
     status.classList.add('hidden');
   }, 3000);
 }
@@ -496,8 +498,12 @@ copyBtn.addEventListener('click', () => {
 });
 
 // Auto-format on paste
-jsonInput.addEventListener('paste', () => {
-  setTimeout(() => {
+// Format while typing, whenever the text is valid. Errors wait for the button.
+let typing;
+jsonInput.addEventListener('input', () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    try { JSON.parse(jsonInput.value); } catch { return; }
     formatBtn.click();
-  }, 100);
+  }, 200);
 });

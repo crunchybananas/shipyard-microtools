@@ -226,7 +226,7 @@ function showSearchResults(query, codes) {
   searchResults.classList.remove('hidden');
 }
 
-function lookupCode(code) {
+function lookupCode(code, scroll = true) {
   const info = STATUS_CODES[code];
 
   if (!info) {
@@ -251,11 +251,16 @@ function lookupCode(code) {
   resultCard.classList.remove('hidden');
 
   // Scroll to result
-  resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (scroll) resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-function runLookup() {
+function runLookup({ typing = false } = {}) {
   const query = codeInput.value.trim();
+
+  if (!query && typing) {
+    hideAllResults();
+    return;
+  }
 
   if (!query) {
     showNoMatches('Type a status code like 404, or a keyword like “teapot” or “redirect”.');
@@ -264,7 +269,7 @@ function runLookup() {
 
   // Exact numeric code wins
   if (/^\d+$/.test(query) && STATUS_CODES[parseInt(query)]) {
-    lookupCode(parseInt(query));
+    lookupCode(parseInt(query), !typing);
     return;
   }
 
@@ -273,14 +278,14 @@ function runLookup() {
   if (matches.length === 0) {
     showNoMatches(`No matches for “${query}”. Try a code like 404 or a keyword like “redirect”.`);
   } else if (matches.length === 1) {
-    codeInput.value = matches[0];
-    lookupCode(matches[0]);
+    lookupCode(matches[0], !typing);
   } else {
     showSearchResults(query, matches);
   }
 }
 
-lookupBtn.addEventListener('click', runLookup);
+lookupBtn.addEventListener('click', () => runLookup());
+codeInput.addEventListener('input', () => runLookup({ typing: true }));
 
 codeInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {

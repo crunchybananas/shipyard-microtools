@@ -816,7 +816,7 @@ select {
   --cream-deep: #d6c9a8;
   --olive: #3f4935;
   --olive-deep: #252d24;
-  --coral: #dc6551;
+  --coral: #c04a37;
   --mustard: #c99a3e;
   --focus: #176c73;
   --suite-theme: #3f4935;
@@ -1260,7 +1260,7 @@ select,
 }
 
 .keyboard-hint {
-  color: #68715f;
+  color: #586150;
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
@@ -1308,7 +1308,7 @@ select,
 }
 
 .white-key .key-hint {
-  color: #77796d;
+  color: #5f6156;
 }
 
 .black-key {

@@ -6,7 +6,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #4a5ad0 0%, #764ba2 100%);
   min-height: 100vh;
   padding: 2rem;
   color: #1a202c;
@@ -22,7 +22,7 @@ body {
 }
 
 .header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #4a5ad0 0%, #764ba2 100%);
   color: white;
   padding: 2rem;
   display: flex;
@@ -54,7 +54,7 @@ body {
   cursor: pointer;
   transition: all 0.2s;
   background: white;
-  color: #667eea;
+  color: #4a5ad0;
 }
 
 .btn:hover {
@@ -185,7 +185,7 @@ body {
 
 .color-rgb {
   font-size: 0.75rem;
-  color: #6b7280;
+  color: #4b5563;
   margin-top: 0.25rem;
 }
 
@@ -219,7 +219,7 @@ body {
 }
 
 .subtitle {
-  color: #6b7280;
+  color: #4b5563;
   margin-bottom: 1.5rem;
 }
 
@@ -301,19 +301,19 @@ body {
   background: transparent;
   cursor: pointer;
   font-weight: 600;
-  color: #6b7280;
+  color: #4b5563;
   border-bottom: 2px solid transparent;
   margin-bottom: -2px;
   transition: all 0.2s;
 }
 
 .tab:hover {
-  color: #667eea;
+  color: #4a5ad0;
 }
 
 .tab.active {
-  color: #667eea;
-  border-bottom-color: #667eea;
+  color: #4a5ad0;
+  border-bottom-color: #4a5ad0;
 }
 
 #exportOutput {
@@ -334,7 +334,7 @@ body {
   padding: 1.5rem;
   color: white;
   font-size: 0.875rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #4a5ad0 0%, #764ba2 100%);
 }
 
 @media (max-width: 768px) {
