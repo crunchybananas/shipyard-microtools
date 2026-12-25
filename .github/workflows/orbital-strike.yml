@@ -17,7 +17,8 @@ on:
   workflow_dispatch:
 jobs:
   controls:
-    runs-on: ubuntu-latest
+    # Playwright 1.59 has no Chromium for Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
