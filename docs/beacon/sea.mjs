@@ -4,13 +4,24 @@
 export const swell = (x, z, t, rough) => rough * (Math.sin(x * 0.05 + t * 0.9) + 0.8 * Math.sin(z * 0.043 - t * 0.7 + 1.3) + 1.2 * Math.sin((x + z) * 0.021 + t * 0.5));
 
 const HEAVENS = /* glsl */`
-uniform float uDawn, uFlash, uCloud; uniform vec3 uMoon;
+uniform float uDawn, uFlash, uCloud, uAurora; uniform vec3 uMoon;
+/** Curtains of northern light, hung around the horizon and folded by noise. */
+vec3 aurora(vec3 d) {
+  vec3 c = vec3(0); vec2 w = normalize(d.xz + 1e-5); float t = uTime;
+  for (int i = 0; i < 3; i++) {
+    float k = float(i), h = d.y - (.07 + k * .1 + .16 * noise(w * 2.6 + k * 5. + t * .04));
+    float folds = .3 + .7 * noise(w * 34. + 5. * noise(w * 6. + t * .09 + k) + vec2(t * .25, k));
+    c += mix(vec3(.12, .95, .5), vec3(.5, .2, .85), clamp(h * 4.2, 0., 1.)) * smoothstep(0., .03, h) * exp(-max(h, 0.) * 7.) * folds * smoothstep(.3, .72, noise(w * 1.9 + k * 9. - t * .025));
+  }
+  return c;
+}
 vec3 heavens(vec3 d) {
   float up = max(d.y, 0.);
   vec3 night = mix(vec3(.035, .062, .115), vec3(.004, .008, .022), pow(up, .45));
   vec3 day = mix(vec3(1.05, .52, .26), vec3(.12, .26, .5), pow(up, .4)) + vec3(1.2, .45, .12) * pow(max(dot(d, normalize(vec3(.35, .03, -1))), 0.), 14.);
   float near = max(dot(d, uMoon), 0.);
   night += vec3(.16, .21, .33) * pow(near, 40.) * (1. - uCloud * .7) + vec3(.05, .07, .12) * pow(near, 6.);
+  if (uAurora > .01) night += aurora(vec3(d.x, up, d.z)) * uAurora * .5;
   return mix(night, day, uDawn) + vec3(.4, .48, .7) * uFlash * (.35 + up);
 }`;
 

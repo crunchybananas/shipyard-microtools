@@ -31,6 +31,11 @@ body:not([data-playing]) .hud { display: none; }
 
 #card { inset: 74px 0 auto; display: grid; justify-items: center; gap: 8px; text-align: center; pointer-events: none; animation: rise .6s ease-out; text-shadow: 0 2px 12px #000; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+#dawn { inset: 24% 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); justify-content: center; gap: 12px; padding: 0 16px; animation: rise .6s ease-out; }
+#dawn h2, #dawn p { grid-column: 1 / -1; text-align: center; text-shadow: 0 2px 14px #000c; }
+#dawn button { display: grid; align-content: start; gap: 2px; padding: 16px 18px; border: 1px solid #f8d27280; border-radius: 6px; color: #eef3f6; background: #0a1520e8; font: 15px/1.4 var(--suite-sans); text-align: left; cursor: pointer; }
+#dawn button:is(:hover, :focus-visible) { border-color: #f8d272; background: #14263a; }
+#dawn b { color: #ffe193; font-size: 18px; }
 #note { bottom: 128px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 4px; color: #ffd0c2; background: #07111dcc; white-space: nowrap; }
 #note[data-good="true"] { color: #ffeec2; }
 

@@ -27,12 +27,13 @@ export default async function experience(h) {
   await h.navigate(url);
   await ready();
   await beginPlay(h);
-  // Judge the controls after their ordinary CSS reveal has finished, rather than
-  // spending most of a fixed wall-time wait on software rendering the arrival.
-  await h.evaluate(`Promise.all(document.getElementById('controls-hint').getAnimations().map(a=>a.finished))`);
+  // The hint hides itself after nine seconds, which software GL can spend on a few
+  // frames. Show it again the way the game does and judge its settled look at once.
 
   const chrome = await h.evaluate(`(() => {
     const hint = document.getElementById('controls-hint');
+    ABYME.UI.showHint();
+    hint.style.transition = 'none';
     const r = hint.getBoundingClientRect();
     const cs = getComputedStyle(hint);
     const notes = document.getElementById('journal');

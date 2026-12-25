@@ -151,8 +151,30 @@ const checks = [
       return ship.state;
     });
     assert.notEqual(saved, 'inbound', 'the right signal turns a ship');
+    // A lost ship leaves a lifeboat, and the lamp brings her crew home.
+    const crew = await page.evaluate(() => {
+      const ship = BEACON.spawn('fishing', 2), { home } = BEACON.state;
+      Object.assign(ship, { distance: 54, lean: 0 });
+      for (let i = 0; i < 60 && !BEACON.boats.length; i++) BEACON.update(1 / 60);
+      const launched = BEACON.boats.length;
+      for (let i = 0; i < 60 * 12 && BEACON.boats.length; i++) { BEACON.aim(BEACON.boats[0].bearing); BEACON.update(1 / 60); }
+      return { launched, left: BEACON.boats.length, landed: BEACON.state.home - home };
+    });
+    assert.deepEqual(crew, { launched: 1, left: 0, landed: 1 }, 'the light brings a lifeboat home');
+    // Answer everything until dawn, then fit one of the two improvements.
     await page.evaluate(() => {
-      for (let i = 0; i < 60 * 600 && BEACON.state.mode !== 'over'; i++) BEACON.update(1 / 60);
+      for (let i = 0; i < 60 * 400 && BEACON.state.mode === 'watch'; i++) {
+        for (const ship of BEACON.ships) if (ship.state === 'inbound' && ship.distance < 300) { BEACON.aim(ship.bearing); ship.spec.code.forEach(lamp => BEACON.signal(lamp)); }
+        BEACON.update(1 / 60);
+      }
+    });
+    assert.equal(await page.locator('#dawn button').count(), 2, 'dawn offers two improvements');
+    const plain = await page.evaluate(() => JSON.stringify(BEACON.light));
+    await page.keyboard.press('Digit1');
+    assert.equal(await page.evaluate(() => BEACON.state.night), 2, 'choosing starts the next night');
+    assert.notEqual(await page.evaluate(() => JSON.stringify(BEACON.light)), plain, 'the improvement is fitted');
+    await page.evaluate(() => {
+      for (let i = 0; i < 60 * 900 && BEACON.state.mode !== 'over'; i++) BEACON.update(1 / 60);
     });
     assert.equal(await page.evaluate(() => BEACON.state.mode), 'over', 'an empty lamp room loses ships');
     await page.click('#again');

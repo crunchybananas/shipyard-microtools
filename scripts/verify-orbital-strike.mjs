@@ -186,11 +186,16 @@ try {
     window.game.player.z = t.position.z + 1.2;
     window.game.update(0.001);
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
-    const opened = window.game.gameState;
-    if (opened === 'terminal') window.game.closeTerminal();
-    return opened;
+    return window.game.gameState;
   });
   record('E opens a station terminal', interact === 'terminal');
+
+  // A recovered log offers two upgrades. Taking one closes it and starts the next wave.
+  const offered = await page.locator('#upgrades button').count();
+  await page.keyboard.press('Digit1');
+  const taken = await page.evaluate(() => ({ state: window.game.gameState, wave: window.game.wave, drones: window.game.drones.length }));
+  record('a log offers an upgrade, then the next wave', offered === 2 && taken.state === 'playing' && taken.wave === 2 && taken.drones > 0,
+    `${offered} offered, wave ${taken.wave}, ${taken.drones} drones`);
 
   // After all that, the loop must STILL be alive — catches a throw introduced by any
   // of the interactions above, not just on the first frame. Frame count again, so a

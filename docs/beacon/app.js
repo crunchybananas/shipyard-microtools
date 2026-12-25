@@ -6,7 +6,7 @@ import { createSound, store } from '../shared/sound.js';
 import { FLEET, LIGHTS, MAST, buildFleet } from './fleet.mjs';
 import { SEA, SEA_VERTEX, SKY, swell } from './sea.mjs';
 
-const TAU = Math.PI * 2, HORIZON = 430, ROCKS = 52, BEAM = 0.13, LAMP = 33, LIVES = 5;
+const TAU = Math.PI * 2, HORIZON = 430, ROCKS = 52, ADRIFT = 215, LAMP = 33, LIVES = 5;
 const $ = id => document.getElementById(id);
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -46,11 +46,31 @@ const rocks = view.mesh([
 
 // ------------------------------------------------------------------- game
 
+/** Each dawn offers two of these, and each can be fitted once. */
+const UPGRADES = [
+  ['Wider lens', 'The beam covers a third more sea', () => { light.beam *= 1.33; }],
+  ['Oiled bearings', 'The lamp turns half again as fast', () => { light.turn *= 1.5; }],
+  ['Twin foghorns', 'The horn is ready twice as often', () => { light.horn *= 2; }],
+  ['Bell buoys', 'The chart always shows every ship', () => { light.bells = true; }],
+  ['Reef marker', 'One ship each night steers clear by herself', () => { light.marker = 1; }],
+  ['Trained crews', 'Lifeboats row home slowly without your light', () => { light.crews = true; }],
+];
+const plainLight = () => ({ beam: 0.13, turn: 1.5, horn: 1 / 24, bells: false, marker: 0, crews: false });
+
 let mode = 'title', time = 0, modeTime = 0, night = 1, score = 0, streak = 0, wrecks = 0, home = 0, sent = 0, quota = 0, nextShip = 0;
 let bearing = 0, spin = 0, steer = 0, drag = null, horn = 1, hush = 0, dawn = 0, flash = 0, thunder = 0, flare = null, flareTime = 0, shake = 0, target = null;
-let ships = [], sparks = [], surf = () => {}, wind = () => {};
-const weather = { fog: 0.0016, cloud: 0.2, rough: 0.9, rain: 0 };
-const forecast = n => [{ fog: 0.0015, cloud: 0.15, rough: 0.8, rain: 0 }, { fog: 0.0022, cloud: 0.5, rough: 1, rain: 0 }, { fog: 0.0019, cloud: 0.95, rough: 2, rain: 1 }, { fog: 0.0031, cloud: 0.6, rough: 0.6, rain: 0 }, { fog: 0.0025, cloud: 1, rough: 2.3, rain: 1 }][(n - 1) % 5];
+let light = plainLight(), offers = [], markers = 0, reach = 330;
+let ships = [], boats = [], sparks = [], surf = () => {}, wind = () => {};
+const weather = { fog: 0.0016, cloud: 0.2, rough: 0.9, rain: 0, aurora: 0.3 };
+const FORECASTS = [
+  { name: 'Clear skies', fog: 0.0015, cloud: 0.15, rough: 0.8, rain: 0, aurora: 0.25 },
+  { name: 'Northern lights', fog: 0.0014, cloud: 0.1, rough: 0.9, rain: 0, aurora: 1 },
+  { name: 'Heavy weather', fog: 0.0019, cloud: 0.95, rough: 2, rain: 1, aurora: 0 },
+  { name: 'Fog', fog: 0.0031, cloud: 0.6, rough: 0.6, rain: 0, aurora: 0 },
+  { name: 'Storm and fog', fog: 0.0025, cloud: 1, rough: 2.3, rain: 1, aurora: 0 },
+];
+const forecast = n => FORECASTS[(n - 1) % 5];
+const PITCH = { green: 523, red: 330, white: 784 };
 const known = () => Object.entries(FLEET).filter(([, ship]) => ship.from <= night);
 const place = (b, d) => [Math.sin(b) * d, -Math.cos(b) * d];
 
@@ -61,6 +81,9 @@ function begin() {
   score = streak = wrecks = 0;
   bearing = spin = 0;
   ships = [];
+  boats = [];
+  light = plainLight();
+  offers = UPGRADES.slice();
   $('title').hidden = $('over').hidden = true;
   startNight(1);
 }
@@ -71,11 +94,13 @@ function startNight(n) {
   sent = home = 0;
   nextShip = 2.5;
   horn = 1;
+  markers = light.marker;
+  $('dawn').hidden = true;
   setMode('watch');
   document.body.dataset.playing = '';
   const fresh = Object.entries(FLEET).filter(([, ship]) => ship.from === n);
   const card = $('card');
-  card.replaceChildren(el('h2', '', `Night ${n}`), el('p', '', fresh.length ? 'New in the codebook' : ['', '', '', '', 'Storm and fog', 'Clear skies', 'Haze', 'Heavy weather', 'Thick fog'][n] ?? 'The ships keep coming'));
+  card.replaceChildren(el('h2', '', `Night ${n}`), el('p', '', forecast(n).name + (fresh.length ? '. New in the codebook:' : '')));
   for (const [type] of fresh) card.append(entry(type));
   card.hidden = false;
   setTimeout(() => { card.hidden = true; }, 5200);
@@ -101,23 +126,23 @@ function aimed() {
   let best = null, nearest = Infinity;
   for (const ship of ships) {
     if (ship.state !== 'inbound') continue;
-    const off = Math.abs(turn(bearing, ship.bearing)), room = BEAM + ship.spec.size / ship.distance * 0.6;
+    const off = Math.abs(turn(bearing, ship.bearing)), room = light.beam + ship.spec.size / ship.distance * 0.6;
     if (off < room && off < nearest) { nearest = off; best = ship; }
   }
   return best;
 }
 
-function signal(light) {
+function signal(lamp) {
   if (mode !== 'watch') return;
-  flare = light;
+  flare = lamp;
   flareTime = 0.24;
-  sound.tone({ green: 523, red: 330, white: 784 }[light], { green: 523, red: 330, white: 784 }[light], 0.2, 0.14, 'triangle');
-  const button = document.querySelector(`[data-light="${light}"]`);
+  sound.tone(PITCH[lamp], PITCH[lamp], 0.2, 0.14, 'triangle');
+  const button = document.querySelector(`[data-light="${lamp}"]`);
   button.dataset.on = '';
   setTimeout(() => delete button.dataset.on, 160);
   const ship = target = aimed();
   if (!ship) { note('No ship in the beam'); return; }
-  if (light !== ship.spec.code[ship.done]) {
+  if (lamp !== ship.spec.code[ship.done]) {
     ship.done = 0;
     streak = 0;
     note('Wrong light. Check the codebook');
@@ -148,6 +173,44 @@ function blowHorn() {
   note('The foghorn holds every ship for a moment', true);
 }
 
+/** Every dawn that has something left to fit offers a choice, and waits for it. */
+function offer() {
+  const pair = [];
+  while (pair.length < 2 && offers.length) pair.push(offers.splice(Math.floor(Math.random() * offers.length), 1)[0]);
+  if (!pair.length) return;
+  $('dawn').replaceChildren(el('h2', '', 'Dawn'), el('p', '', `${home} of ${quota} crews came home. The supply boat brings one of these:`), ...pair.map(([name, text, fit], i) => {
+    const button = el('button');
+    button.append(el('b', '', name), el('span', '', text));
+    button.onclick = () => {
+      fit();
+      offers.push(...pair.filter((_, k) => k !== i)); // the one you left comes back
+      sound.tone(523, 1046, 0.4, 0.1, 'sine');
+      startNight(night + 1);
+    };
+    return button;
+  }));
+  $('dawn').hidden = false;
+}
+
+/** A crew rows toward the tower while the lamp shows them the way, and drifts out to sea while it doesn't. */
+function row(boat, dt) {
+  boat.age += dt;
+  boat.lit += ((Math.abs(turn(bearing, boat.bearing)) < light.beam + 0.03 ? 1 : 0) - boat.lit) * Math.min(1, dt * 6);
+  boat.distance += (boat.lit > 0.5 ? -10 : light.crews ? -3 : 3) * dt;
+  if (boat.distance < ROCKS - 6) {
+    boat.done = true;
+    home++;
+    score += 100;
+    note(`The ${boat.name} crew is ashore  +100`, true);
+    [392, 523, 659].forEach((f, i) => sound.tone(f, f, 0.35, 0.1, 'sine', i * 0.09));
+    hud();
+  } else if (boat.distance > ADRIFT) {
+    boat.done = true;
+    note('A lifeboat drifted out of sight');
+    sound.tone(196, 130, 0.9, 0.1, 'sine');
+  }
+}
+
 function wreck(ship) {
   ship.state = 'wrecked';
   ship.age = 0;
@@ -159,9 +222,12 @@ function wreck(ship) {
   sound.tone(110, 40, 1.2, 0.25, 'sawtooth', 0, pan);
   const [x, z] = place(ship.bearing, ship.distance);
   for (let i = 0; i < 46; i++) sparks.push({ x, y: 4, z, vx: rand(-9, 9), vy: rand(6, 24), vz: rand(-9, 9), life: rand(0.6, 2), size: rand(0.5, 1.6) });
-  note(`${ship.spec.name} lost on the rocks`);
   hud();
-  if (wrecks < LIVES) return;
+  if (wrecks < LIVES) {
+    boats.push({ name: ship.spec.name.toLowerCase(), bearing: ship.bearing + rand(0.12, 0.2) * Math.sign(ship.lean || 1), distance: 135, age: 0, lit: 0 });
+    note(`${ship.spec.name} lost. Hold the light on her lifeboat`);
+    return;
+  }
   setMode('over');
   delete document.body.dataset.playing;
   const best = Math.max(score, Number(store.get('beacon:best')) || 0);
@@ -176,19 +242,19 @@ function update(dt) {
   modeTime += dt;
   const watching = mode === 'watch';
   // The lens is heavy: it takes a moment to start and to stop.
-  const push = watching ? steer * 1.5 : 0;
+  const push = watching ? steer * light.turn : 0;
   spin += (push - spin) * Math.min(1, dt * 5);
   if (mode === 'title' || mode === 'over') bearing += dt * 0.35;
   else if (!drag) bearing += spin * dt;
   else { const step = drag.want * Math.min(1, dt * 14); bearing += step; drag.want -= step; }
   bearing = ((bearing % TAU) + TAU) % TAU;
 
-  for (const key of Object.keys(weather)) weather[key] += (forecast(night)[key] - weather[key]) * Math.min(1, dt * 0.5);
+  for (const key in weather) weather[key] += (forecast(night)[key] - weather[key]) * Math.min(1, dt * 0.5);
   dawn += ((mode === 'dawn' ? 1 : 0) - dawn) * Math.min(1, dt * (mode === 'dawn' ? 0.9 : 1.6));
   flash = Math.max(0, flash - dt * 2.6);
   if (weather.rain > 0.6 && (thunder -= dt) < 0) { thunder = rand(5, 13); flash = 1; sound.noise(120, 2.6, 0.35, 0.3, rand(0.3, 1.2)); }
   hush = Math.max(0, hush - dt);
-  horn = Math.min(1, horn + dt / 24);
+  horn = Math.min(1, horn + dt * light.horn);
   flareTime -= dt;
   shake = Math.max(0, shake - dt * 1.2);
   surf(document.hidden ? 0 : 0.05 + weather.rough * 0.025, 0.8);
@@ -199,14 +265,20 @@ function update(dt) {
     ship.age += dt;
     ship.reply = Math.max(0, ship.reply - dt);
     ship.heard = Math.max(0, ship.heard - dt);
-    ship.lit += ((Math.abs(turn(bearing, ship.bearing)) < BEAM + ship.spec.size / ship.distance * 0.5 ? 1 : 0) - ship.lit) * Math.min(1, dt * 6);
+    ship.lit += ((Math.abs(turn(bearing, ship.bearing)) < light.beam + ship.spec.size / ship.distance * 0.5 ? 1 : 0) - ship.lit) * Math.min(1, dt * 6);
     if (ship.state === 'inbound') {
-      if (ship.lit > 0.5 || flash > 0.6) ship.seen = { bearing: ship.bearing, distance: ship.distance, at: time };
+      if (ship.lit > 0.5 || flash > 0.6 || light.bells) ship.seen = { bearing: ship.bearing, distance: ship.distance, at: time };
       if (!watching) continue;
       const lean = ship.lean * clamp(ship.distance / 330, 0.15, 1), pace = ship.speed * (hush ? 0.08 : 1) * dt;
       ship.distance -= Math.cos(lean) * pace;
       ship.bearing += Math.sin(lean) * pace / ship.distance;
-      if (ship.distance < ROCKS + ship.spec.size * 0.3) wreck(ship);
+      if (ship.distance > ROCKS + ship.spec.size * 0.3) continue;
+      if (!markers) { wreck(ship); continue; }
+      markers--;
+      home++;
+      Object.assign(ship, { state: 'safe', age: 0 });
+      note(`${ship.spec.name} steered clear of the reef marker`, true);
+      hud();
     } else if (ship.state === 'safe') ship.distance += ship.speed * dt * 2.2 * clamp(ship.age - 0.6);
   }
   ships = ships.filter(ship => !(ship.state === 'safe' && ship.age > 11) && !(ship.state === 'wrecked' && ship.age > 9));
@@ -214,16 +286,22 @@ function update(dt) {
   for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 14 * dt; }
 
   if (watching) {
+    for (const boat of boats) row(boat, dt);
+    boats = boats.filter(boat => !boat.done);
+    // The lamp, and your eye with it, dips onto a lifeboat in its path.
+    const boat = boats.find(b => b.lit > 0.2);
+    reach += ((boat ? boat.distance : 330) - reach) * Math.min(1, dt * 4);
     const inbound = ships.filter(ship => ship.state === 'inbound').length;
     nextShip = Math.min(nextShip, inbound ? Infinity : 3) - dt;
     if (sent < quota && nextShip < 0) { spawn(); sent++; nextShip = Math.max(5, 13 - night * 1.3) * rand(0.8, 1.2); }
-    if (sent === quota && !inbound && wrecks < LIVES) {
+    if (sent === quota && !inbound && !boats.length && wrecks < LIVES) {
       setMode('dawn');
-      if (wrecks && home === quota) { wrecks--; note('Every ship came home. One wreck repaired', true); } else note(`Dawn. ${home} of ${quota} ships came home`, true);
+      if (wrecks && home === quota) { wrecks--; note('Every crew came home. One wreck repaired', true); }
       score += home * 50;
       hud();
+      offer();
     }
-  } else if (mode === 'dawn' && modeTime > 6.5) startNight(night + 1);
+  } else if (mode === 'dawn' && modeTime > 5 && $('dawn').hidden) startNight(night + 1);
 }
 
 // ----------------------------------------------------------------- drawing
@@ -238,24 +316,26 @@ function draw() {
   const far = [Math.sin(orbit) * 92, 25, Math.cos(orbit) * 92];
   view.eye = far.map((v, i) => v + ([0, 31.4, 0][i] - v) * climb);
   view.yaw = outside || climb < 1 ? orbit + turn(orbit, -bearing) * climb - (1 - climb) * (wide ? -0.3 : 0) : -bearing;
-  view.pitch = -0.075 * climb + 0.02 * (1 - climb);
+  view.pitch = -(0.075 + (330 - reach) / 2000) * climb + 0.02 * (1 - climb);
   view.roll = calm ? 0 : (Math.random() - 0.5) * shake * 0.012 - spin * 0.012 * climb;
   view.fov = (innerWidth < innerHeight ? 1.15 : 0.92) - (target ? 0.05 : 0);
   view.near = 0.4;
   view.far = 2600;
 
+  // The aurora is bright enough to show a ship's outline without the lamp.
+  const glow = weather.aurora * (1 - dawn);
   const color = flareTime > 0 ? LIGHTS[flare] : rgb(0xffe7b0, 1.5), pulse = flareTime > 0 ? 1.8 : 1;
   const [bx, bz] = place(bearing, 1);
-  view.spot = { from: [0, LAMP, 0], to: [bx * 330, 0, bz * 330], edge: Math.cos(BEAM * 1.15), color: color.map(v => v * 1.15 * pulse * (1 - dawn * 0.8)), range: 240 };
+  view.spot = { from: [0, LAMP, 0], to: [bx * reach, 0, bz * reach], edge: Math.cos(light.beam * 1.15), color: color.map(v => v * 1.15 * pulse * (1 - dawn * 0.8)), range: 240 };
   view.sunDir = dawn > 0.5 ? [0.35, 0.25, -1] : MOON;
   view.sun = mixColor(rgb(0x7f97c9, 0.5 - weather.cloud * 0.3), rgb(0xffb27a, 1.6), dawn).map(v => v + flash * 0.9);
-  view.sky = mixColor(rgb(0x33486b, 0.75), rgb(0xa9b6cc, 0.9), dawn).map(v => v + flash * 0.4);
+  view.sky = mixColor(rgb(0x33486b, 0.75), rgb(0xa9b6cc, 0.9), dawn).map((v, i) => v + flash * 0.4 + glow * [0.05, 0.3, 0.17][i]);
   view.ground = mixColor(rgb(0x0a121c), rgb(0x57483f), dawn);
   view.fog = mixColor(NIGHT_FOG, DAWN_FOG, dawn).map(v => v * (1 - weather.cloud * 0.3 * (1 - dawn)) + flash * 0.12);
   view.fogDensity = weather.fog * (1 - dawn * 0.45);
   Object.assign(view, { exposure: 1.25 - dawn * 0.55, bloom: 0.75, threshold: 0.75, vignette: 0.75 });
 
-  const air = { uDawn: dawn, uFlash: flash, uCloud: weather.cloud, uMoon: MOON, uRough: weather.rough };
+  const air = { uDawn: dawn, uFlash: flash, uCloud: weather.cloud, uMoon: MOON, uRough: weather.rough, uAurora: glow };
   view.paint(water, air, sea);
   view.paint(sky, air);
   view.draw(rocks, at(0, 0, 0));
@@ -265,15 +345,26 @@ function draw() {
   if (climb < 1) view.glow(0, LAMP, 0, 17, color.map(v => v * (1 - climb)));
   // The shaft is a chain of soft lights that widens with distance, denser in fog.
   const haze = (0.012 + weather.fog * 10) * (1 - dawn);
-  for (let i = 1; i <= 30; i++) { const d = 8 + i * i * 0.42; view.glow(bx * d, LAMP - d * 0.1, bz * d, 1.6 + d * BEAM * 1.5, color.map(v => v * haze * (climb < 1 ? 1.6 : 0.45) * (1 - i / 34))); }
+  for (let i = 1; i <= 30; i++) { const d = 8 + i * i * 0.42; view.glow(bx * d, LAMP - d * 0.1, bz * d, 1.6 + d * light.beam * 1.5, color.map(v => v * haze * (climb < 1 ? 1.6 : 0.45) * (1 - i / 34))); }
 
   for (const ship of ships) drawShip(ship);
+  for (const boat of boats) drawBoat(boat);
   for (const s of sparks) view.glow(s.x, s.y, s.z, s.size, rgb(0xff8a3c, s.life * 2));
   if (weather.rain > 0.05) for (let i = 0; i < 420 * weather.rain; i++) {
     const a = i * 2.399, d = 6 + (i * 7.3) % 46, y = 56 - ((time * 46 + i * 13.7) % 50), x = view.eye[0] + Math.sin(a) * d, z = view.eye[2] + Math.cos(a) * d;
     view.streak([x, y, z], [x + 0.5, y - 2.2, z], 0.03, rgb(0x9fb6d6, 0.3 + flash));
   }
   view.render(time);
+}
+
+function drawBoat({ bearing: b, distance, age, lit }) {
+  const [x, z] = place(b, distance), y = swell(x, z, time, weather.rough) - 0.4, pull = lit > 0.5 ? Math.sin(time * 5) : 0;
+  view.draw(fleet.lifeboat, at(x, y, z, Math.PI - b, pull * 0.05, Math.sin(time * 1.3 + b * 9) * 0.08 * weather.rough, 1.25));
+  for (const side of [-1, 1]) view.streak([x + Math.cos(b) * side * 2.6, y + 3, z + Math.sin(b) * side * 2.6], [x + Math.cos(b) * side * 9 + Math.sin(b) * pull * 3, y + 0.6, z + Math.sin(b) * side * 9 - Math.cos(b) * pull * 3], 0.3, rgb(0xc99a5c, 0.5 + lit));
+  // They burn a flare so you can find them.
+  const burn = 0.7 + 0.3 * Math.sin(age * 17) * Math.sin(age * 11);
+  view.glow(x, y + 9, z, 5, rgb(0xff5a2a, 1.6 * burn));
+  view.light(x, y + 9, z, rgb(0xff6a30, 26 * burn), 46);
 }
 
 function drawShip(ship) {
@@ -333,11 +424,18 @@ function drawChart() {
   c.strokeStyle = '#6f8ba033';
   for (const r of [0.33, 0.66, 1]) { c.beginPath(); c.arc(0, 0, 88 * r, 0, TAU); c.stroke(); }
   c.fillStyle = '#ffe7b055';
-  c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 88, bearing - Math.PI / 2 - BEAM, bearing - Math.PI / 2 + BEAM); c.fill();
+  c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 88, bearing - Math.PI / 2 - light.beam, bearing - Math.PI / 2 + light.beam); c.fill();
   c.fillStyle = '#8b5a45';
   c.beginPath(); c.arc(0, 0, ROCKS * scale, 0, TAU); c.fill();
   c.fillStyle = '#ffe7b0';
   c.beginPath(); c.arc(0, 0, 3, 0, TAU); c.fill();
+  for (const boat of boats) {
+    const [x, z] = place(boat.bearing, boat.distance * scale);
+    c.strokeStyle = '#ff7a3c';
+    c.lineWidth = 2.5;
+    c.beginPath(); c.arc(x, z, 5 + (time * 6) % 5, 0, TAU); c.stroke();
+    c.lineWidth = 1;
+  }
   for (const ship of ships) {
     if (ship.state !== 'inbound') continue;
     if (ship.seen) {
@@ -377,6 +475,7 @@ addEventListener('keydown', event => {
   steering();
   if (event.repeat) return;
   if (SIGNALS[event.code]) signal(SIGNALS[event.code]);
+  if (mode === 'dawn' && /^Digit[12]$/.test(event.code)) $('dawn').querySelectorAll('button')[event.code.at(-1) - 1]?.click();
   if (event.code === 'Space') blowHorn();
   if (event.code === 'KeyP' || event.code === 'Escape') pause();
 });
@@ -410,5 +509,5 @@ $('intro').replaceChildren(...['fishing', 'passenger'].map(entry));
 requestAnimationFrame(frame);
 
 if (new URLSearchParams(location.search).has('debug')) {
-  window.BEACON = { view, begin, signal, blowHorn, startNight, spawn, aimed, update, get ships() { return ships; }, aim(b) { bearing = b; }, get state() { return { mode, night, score, wrecks, home, quota, bearing, horn, paused }; } };
+  window.BEACON = { view, begin, signal, blowHorn, startNight, spawn, aimed, update, get ships() { return ships; }, get boats() { return boats; }, get light() { return light; }, aim(b) { bearing = b; }, get state() { return { mode, night, score, wrecks, home, quota, bearing, horn, paused }; } };
 }

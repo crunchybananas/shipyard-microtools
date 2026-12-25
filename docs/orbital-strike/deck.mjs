@@ -79,6 +79,22 @@ export const SURFACE = /* glsl */`
     float vent = step(.5, hash(vec2(floor(along / 2.), 3.))) * step(abs(p.y - 2.05), .34) * step(f.x, .26);
     albedo *= 1. - vent * .75 * step(.5, fract(p.y * 12.));
   } else if (kind == 3) gloss = .75;
+  else if (kind == 5) {                                // a window: stars, and the planet Theta-7 orbits
+    vec3 d = normalize(p - uEye); float turn = uTime * .006; d.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * d.xz;
+    vec2 g = vec2(atan(d.z, d.x) * 40., d.y * 46.), cell = floor(g); float pickStar = hash(cell);
+    vec3 sky = vec3(.006, .01, .018) + step(.86, pickStar) * smoothstep(.16, 0., length(fract(g) - .3 - .4 * vec2(hash(cell + 3.), hash(cell + 7.)))) * mix(vec3(.7, .85, 1.3), vec3(1.3, 1., .7), hash(cell + 11.)) * 1.6;
+    vec3 c = vec3(1.35, -1.15, -2.1), sun = normalize(vec3(-.75, .5, -.2)); float along = dot(d, c), miss = dot(c, c) - along * along, r2 = 2.6;
+    sky += vec3(.16, .42, .62) * smoothstep(1.3, 1., miss / r2) * step(0., along) * .45;
+    if (along > 0. && miss < r2) {
+      vec3 s = (d * (along - sqrt(r2 - miss)) - c) / sqrt(r2); float day = smoothstep(-.12, .5, dot(s, sun)), rim = pow(1. - max(dot(s, -d), 0.), 3.);
+      // Two stacks of noise, one for land and one for weather, sharpened toward the small scales.
+      float land = 0., cloud = 0., size = 3., part = .5;
+      for (int i = 0; i < 5; i++) { vec2 o = vec2(float(i) * 7.1, uTime * .004); land += part * noise(s.xy * size + s.z * size * .7 + o.x); cloud += part * noise(vec2(s.x + s.z * .6, s.y * 2.2) * size * 1.4 + o); size *= 2.3; part *= .55; }
+      vec3 ground = mix(vec3(.012, .05, .1), mix(vec3(.17, .1, .055), vec3(.07, .1, .05), noise(s.zx * 6.)), smoothstep(.5, .56, land));
+      sky = mix(ground, vec3(.5, .55, .6), smoothstep(.5, .8, cloud) * .85) * day * .85 + vec3(.12, .34, .55) * rim * (day * .8 + .05);
+    }
+    albedo = sky; gloss = .5; glow = 1.15;
+  }
   else if (kind == 4) { float f = step(.5, fract((p.x + p.z + p.y) * 2.6)); albedo = mix(albedo * (.7 + .5 * noise((p.xz + p.y) * 5.)), vec3(.02), f * step(abs(p.y - .22), .09)); gloss = .4; }`;
 
 const steel = rgb(0x5d7374), plate = rgb(0x33474a), dark = rgb(0x1a2527), amber = rgb(0xffb14a), cyan = rgb(0x6ff2dc);
@@ -92,6 +108,12 @@ export function buildDeck(view) {
     [box(1.01, 0.07, 0.08), at(0, 0.82, 0.16), steel, metal], [box(1.01, 0.09, 0.09), at(0, 3.16, 0.16), steel, metal], [tube(0.06, 0.06, 1.01, 6), at(0, 3.42, 0.42, 0, 0, Math.PI / 2), steel, metal],
     [box(0.92, 0.035, 0.03), at(0, 0.93, 0.14), cyan, { glow: 1.6 }],
   ]);
+  // The same wall with its middle cut out for glass.
+  const port = view.mesh([
+    [slab(0, 0.72, 0.8, 0.12), at(0, 0, 0), plate, panel], [slab(3.2, 0.12, 4, 0.72), at(0, 0, 0), dark, panel], [box(1.01, 2.4, 0.02), at(0, 2, -0.08), [1, 1, 1], { kind: 5 }],
+    [box(1.01, 0.16, 0.26), at(0, 0.84, 0.04), steel, metal], [box(1.01, 0.16, 0.26), at(0, 3.14, 0.04), steel, metal], [tube(0.06, 0.06, 1.01, 6), at(0, 3.42, 0.42, 0, 0, Math.PI / 2), steel, metal],
+  ]);
+  const mullion = view.mesh([[box(0.14, 2.4, 0.28), at(0, 2, 0.05), steel, metal]]);
   const floor = view.mesh([[box(46, 0.1, 44), at(0, -0.05, 0), rgb(0x3a4648), { kind: 1 }], [box(46, 0.1, 44), at(0, 4.05, 0), dark, panel]]);
   const post = view.mesh([[tube(0.82, 0.82, 4, 8), at(0, 2, 0, Math.PI / 8), dark, metal], ...[0.9, 3.1].map(y => [tube(0.86, 0.86, 0.12, 8), at(0, y, 0, Math.PI / 8), amber, { glow: y > 2 ? 0.7 : 0 }])]);
   const lamp = view.mesh([[box(2.6, 0.1, 0.34), at(0, 3.93, 0), dark], [box(2.4, 0.05, 0.18), at(0, 3.87, 0), [1, 1, 1], { glow: 4 }]]);
@@ -109,23 +131,37 @@ export function buildDeck(view) {
   }
   const arch = view.mesh(arches);
 
-  const walls = [], posts = [];
+  const walls = [], posts = [], ports = [], mullions = [];
   for (let x = -21.5; x < 22; x++) for (let z = -20.5; z < 21; z++) {
     if (!inside(x, z)) continue;
-    for (const [dx, dz, yaw] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [0, -1, 0]]) if (!inside(x + dx, z + dz)) walls.push(at(x + dx / 2, 0, z + dz / 2, yaw));
+    for (const [dx, dz, yaw] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [0, -1, 0]]) {
+      if (inside(x + dx, z + dz)) continue;
+      // Long runs of the outer hull are glass, broken every five meters.
+      const place = at(x + dx / 2, 0, z + dz / 2, yaw), along = dx ? z : x, outer = Math.abs(dx ? x : z) > 18;
+      const glass = outer && Math.abs(along) < 13 && Math.floor(Math.abs(along)) % 5 !== 2;
+      (glass ? ports : walls).push(place);
+      if (glass && Math.floor(Math.abs(along)) % 5 === 0) mullions.push(place);
+    }
     for (const dx of [1, -1]) for (const dz of [1, -1]) if (inside(x + dx, z) && inside(x, z + dz) && !inside(x + dx, z + dz)) posts.push(at(x + dx / 2, 0, z + dz / 2));
   }
   const crates = CRATES.map(([x, z, w, h, d]) => at(x, 0, z, 0, 0, 0, w, h, d));
 
   return {
-    draw() {
+    /** `power(i)` gives each lamp its color and strength this frame. */
+    draw(power) {
       view.draw(floor, at(0, 0, 0));
       view.draw(arch, at(0, 0, 0));
       for (const place of walls) view.draw(wall, place);
+      for (const place of ports) view.draw(port, place);
+      for (const place of mullions) view.draw(mullion, place);
       for (const place of posts) view.draw(post, place);
       for (const place of crates) view.draw(crate, place);
       // The light's range also tells the floor shader which way the fixture runs.
-      for (const { x, z, long, color } of LAMPS) { view.draw(lamp, at(x, 0, z, long ? 0 : Math.PI / 2), rgb(color)); view.light(x, 3.5, z, rgb(color, 1.7), long ? 11 : 11.5); }
+      LAMPS.forEach(({ x, z, long, color }, i) => {
+        const shine = power(rgb(color), i);
+        view.draw(lamp, at(x, 0, z, long ? 0 : Math.PI / 2), shine);
+        view.light(x, 3.5, z, shine.map(v => v * 1.7), long ? 11 : 11.5);
+      });
     },
     terminal(x, z, facing, done, time) {
       const yaw = facing * Math.PI / 2, color = done ? rgb(0xffa94f, 0.5) : rgb(0x59f5d2, 0.7 + 0.2 * Math.sin(time * 3));

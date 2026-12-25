@@ -49,5 +49,11 @@ const BUILD = {
   ],
 };
 
+// Not in the codebook: she carries the crew of a wreck and only needs light to row by.
+BUILD.lifeboat = [
+  [hull(13, 5, 2), at(0, 0, 0), rgb(0xe8622c)], [box(4.4, 0.4, 1), at(0, 2.1, -1), wood], [box(4.6, 0.4, 1), at(0, 2.1, 2.4), wood],
+  ...[[-1, -1], [1, 0.4], [-0.6, 2.4], [1.1, 3]].flatMap(([x, z]) => [[tube(0.65, 0.5, 2), at(x, 3.2, z), rgb(0xf2b63c)], [tube(0.42, 0.36, 0.8), at(x, 4.6, z), rgb(0xd9a27c)]]),
+];
+
 export const buildFleet = view => Object.fromEntries(Object.entries(BUILD).map(([type, parts]) => [type, view.mesh(parts)]));
 export const MAST = { fishing: 14, passenger: 22, cargo: 24, warship: 28, pirate: 37 };

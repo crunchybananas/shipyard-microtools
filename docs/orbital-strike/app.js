@@ -32,6 +32,19 @@ const LOOT = {
   scatter: { color: 0xffb45a, text: 'Scatter shells +8', take() { weapons[1].ammo = Math.min(weapons[1].max, weapons[1].ammo + 8); } },
 };
 
+/** Each recovered log offers two of these. */
+const UPGRADES = [
+  ['Overcharged cells', 'The pulse pistol hits a third harder', () => { mods.pistol *= 1.34; }],
+  ['Wide choke', 'The scatter gun fires four more pellets', () => { mods.pellets += 4; }],
+  ['Plated suit', 'Take a third less damage', () => { mods.armor *= 0.67; }],
+  ['Fast uplink', 'The orbital strike charges twice as fast', () => { mods.uplink *= 2; }],
+  ['Salvage rig', 'Drones drop supplies twice as often', () => { mods.salvage *= 2; }],
+  ['Field repair', 'Restore the suit and refill both weapons', () => { player.health = 100; weapons.forEach(weapon => { weapon.ammo = weapon.max; }); }],
+];
+const freshMods = () => ({ pistol: 1, pellets: 0, armor: 1, uplink: 1, salvage: 1 });
+/** The station turns on you by degrees: how bright, how red, and whether you need the flashlight. */
+const MOODS = { steady: [1, 0, 0], blackout: [0.05, 0, 1], alarm: [0.8, 1, 0.35] };
+
 const view = createView($('view'), { surface: SURFACE, maxScale: 1.5 });
 const sound = createSound(), deck = buildDeck(view), parts = buildParts(view);
 
@@ -44,6 +57,7 @@ const strike = { charge: 0, maxCharge: 100, state: 'idle', timer: 0, x: 0, z: 0 
 const terminals = TERMINALS.map(([x, z, facing], index) => ({ index, position: { x, z }, facing, done: false }));
 
 let state = 'menu', time = 0, gun = 0, lastShot = 0, wave = 1, score = 0, boss = null, shake = 0, kick = 0, bob = 0, hurt = 0, white = 0, mapTimer = 0, near = null, over = false, look = Number(store.get('orbital-strike:look')) || 1;
+let mods = freshMods(), offers = [], mood = [...MOODS.steady];
 let drones = [], bolts = [], bits = [], loot = [], flashes = [], hum = () => {};
 const keys = {};
 const logs = () => terminals.filter(t => t.done).length;
@@ -59,6 +73,8 @@ function startGame() {
   Object.assign(strike, { charge: 0, state: 'idle' });
   [drones, bolts, bits, flashes] = [[], [], [], []];
   [wave, score, gun, lastShot, boss, over] = [1, 0, 0, 0, null, false];
+  mods = freshMods();
+  offers = UPGRADES.slice();
   loot = ['health', 'pistol', 'scatter', 'pistol', 'health', 'scatter'].map(type => { const [x, z] = far(4); return { type, x, z }; });
   mapFrom(player.x, player.z);
   setState('playing');
@@ -90,7 +106,8 @@ function addDrone(type, [x, z] = far(10)) {
 function spawnWave() {
   const count = 3 + wave * 3;
   for (let i = 0; i < count; i++) addDrone(wave > 1 && i % 5 === 0 ? 'heavy' : i % 3 === 1 ? 'hunter' : 'scout');
-  banner(`Wave ${wave}`);
+  banner(['Wave 1', 'Lights out', 'Red alert'][wave - 1]);
+  if (wave === 2) sound.tone(120, 24, 1.6, 0.3, 'sawtooth');
   sound.tone(220, 440, 0.5, 0.1, 'sawtooth');
 }
 
@@ -118,7 +135,10 @@ function finish(won) {
 function openTerminal(terminal) {
   const [title, text] = LORE[terminal.index], fresh = !terminal.done;
   if (fresh && drones.length) { status('Terminals stay sealed while drones hold the deck'); sound.tone(200, 160, 0.15, 0.1, 'square'); return; }
+  $('upgrades').replaceChildren();
+  $('closeBtn').hidden = fresh;
   if (fresh) {
+    offer();
     terminal.done = true;
     score += 250;
     charge(35);
@@ -128,6 +148,24 @@ function openTerminal(terminal) {
   $('terminalText').textContent = text;
   $('terminalNote').textContent = logs() < LOGS ? `Logs recovered: ${logs()} of ${LOGS}` : boss || over ? 'Archive complete.' : 'Archive complete. Something on this deck has noticed.';
   setState('terminal');
+}
+
+/** Put two upgrades on the terminal. Taking one closes it. */
+function offer() {
+  const pair = [];
+  while (pair.length < 2) pair.push(offers.splice(Math.floor(Math.random() * offers.length), 1)[0]);
+  $('upgrades').append(...pair.map(([name, text, take], i) => {
+    const button = document.createElement('button');
+    button.innerHTML = `<kbd>${i + 1}</kbd><b>${name}</b><span>${text}</span>`;
+    button.onclick = () => {
+      take();
+      offers.push(...pair.filter(other => other[0] !== name)); // the one you left may come back
+      sound.tone(520, 1040, 0.3, 0.12);
+      closeTerminal();
+      status(name);
+    };
+    return button;
+  }));
 }
 
 /** Every recovered log raises the alarm: another wave, and after the last one the core itself. */
@@ -164,7 +202,7 @@ function shoot() {
   const muzzle = from.map((v, i) => v + ahead[i] * 0.75 + right[i] * 0.2 + (i === 1 ? -0.12 : 0));
   flashes.push({ x: muzzle[0], y: muzzle[1], z: muzzle[2], color: weapon.color.map(v => v * 0.35), life: 0.07, full: 0.07, size: gun ? 0.24 : 0.16, range: 9 });
   let hit = false;
-  for (let i = 0; i < weapon.pellets; i++) {
+  for (let i = 0; i < weapon.pellets + (gun ? mods.pellets : 0); i++) {
     const d = aim((Math.random() - 0.5) * 2 * weapon.spread, (Math.random() - 0.5) * 2 * weapon.spread);
     let reach = trace(from, d), struck = null;
     for (const drone of drones) {
@@ -175,7 +213,7 @@ function shoot() {
     const end = from.map((v, k) => v + d[k] * reach);
     bits.push({ line: [muzzle, end], color: weapon.color, life: 0.09, full: 0.09, size: gun ? 0.03 : 0.05 });
     spark(end, struck ? struck.spec.color : 0xffd9a0, struck ? 4 : 3, 3);
-    if (struck) { hit = true; damage(struck, weapon.damage); }
+    if (struck) { hit = true; damage(struck, weapon.damage * (gun ? 1 : mods.pistol)); }
   }
   if (gun) { sound.noise(700, 0.35, 0.4, 0.4); sound.tone(140, 45, 0.25, 0.3, 'square'); } else { sound.tone(1300, 240, 0.12, 0.12, 'sawtooth'); sound.noise(2600, 0.05, 0.12); }
   if (hit) { pulse('hitMarker', 90); sound.tone(1800, 1500, 0.04, 0.07, 'square'); }
@@ -196,13 +234,13 @@ function damage(drone, amount, source) {
   flashes.push({ x, y, z, color: rgb(spec.color, 4), life: 0.3, full: 0.3, size: 1.6 * spec.size, range: 10 });
   sound.noise(420, 0.5, 0.3, 0.5, 0, pan);
   sound.tone(320, 50, 0.4, 0.18, 'sawtooth', 0, pan);
-  if (Math.random() < 0.38) loot.push({ type: player.health < 45 ? 'health' : pick(['health', 'pistol', 'pistol', 'scatter']), x, z });
+  if (Math.random() < 0.38 * mods.salvage) loot.push({ type: player.health < 45 ? 'health' : pick(['health', 'pistol', 'pistol', 'scatter']), x, z });
   if (drone === boss) { for (const other of drones) if (other !== boss) damage(other, 1e4); shake = 1.5; white = 0.5; finish(true); }
 }
 
 function harm(amount, x, z) {
   if (over || state !== 'playing') return;
-  player.health -= amount;
+  player.health -= amount * mods.armor;
   hurt = 1;
   shake = Math.max(shake, 0.5);
   $('hurt').style.transform = `rotate(${Math.atan2(x - player.x, -(z - player.z)) + player.yaw}rad)`;
@@ -212,7 +250,7 @@ function harm(amount, x, z) {
 
 function charge(amount) {
   const ready = strike.charge >= strike.maxCharge;
-  strike.charge = clamp(strike.charge + amount, 0, strike.maxCharge);
+  strike.charge = clamp(strike.charge + amount * mods.uplink, 0, strike.maxCharge);
   if (!ready && strike.charge >= strike.maxCharge) { status('Orbital strike ready. Press R to call it in.'); sound.tone(440, 880, 0.4, 0.1); }
 }
 
@@ -266,6 +304,8 @@ function update(dt) {
     if (bit.y < 0.05) { bit.y = 0.05; bit.vy *= -0.35; bit.vx *= 0.7; bit.vz *= 0.7; }
   }
   if (strike.state !== 'idle' && (strike.timer -= dt) <= 0) { if (strike.state === 'locking') impact(); else strike.state = 'idle'; }
+  const want = boss || wave === 3 ? MOODS.alarm : wave === 2 ? MOODS.blackout : MOODS.steady;
+  mood = mood.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 2.5));
   if (over) return;
 
   walk(dt);
@@ -354,7 +394,17 @@ function draw() {
   view.wash = white > 0 ? [1, 0.95, 0.85, white] : [0.7, 0.05, 0.03, hurt * 0.28];
   Object.assign(view, { sky: rgb(0x4f7a7c, 0.5), ground: rgb(0x1b2a2c, 0.8), fog: rgb(0x071416), fogDensity: 0.036, near: 0.03, far: 90, exposure: 1.15, bloom: 0.55, threshold: 1, vignette: 1 });
 
-  deck.draw();
+  const [bright, red, torch] = menu ? MOODS.steady : mood;
+  view.sky = view.sky.map(v => v * (0.25 + 0.75 * bright));
+  view.ground = view.ground.map(v => v * (0.3 + 0.7 * bright));
+  const ahead = aim();
+  view.spot = { from: [player.x + Math.cos(player.yaw) * 0.25, EYE - 0.15, player.z - Math.sin(player.yaw) * 0.25], to: [player.x + ahead[0] * 9, EYE + ahead[1] * 9, player.z + ahead[2] * 9], edge: 0.87, color: rgb(0xfff2d8, 2.1 * torch), range: 12 };
+  deck.draw((color, i) => {
+    // Failing lamps stutter; alarm lamps turn red and pulse along the hall.
+    const stutter = calm ? 0 : Math.max(0, Math.sin(time * 1.7 + i * 2.4) * Math.sin(time * 23 + i * 9) - 0.72) * 2.4 * (1 - bright);
+    const beat = calm ? 0.6 : 0.3 + 0.7 * Math.max(0, Math.sin(time * 3.2 + i * 0.7)) ** 2;
+    return mixColor(color, rgb(0xff3020, 1.5 * beat), red).map(v => v * (bright + stutter));
+  });
   for (const { position: { x, z }, facing, done } of terminals) deck.terminal(x, z, facing, done, time);
   for (const { type, x, z } of loot) { const color = rgb(LOOT[type].color); view.draw(parts.pickup, at(x, 0.7 + Math.sin(time * 2.4 + x) * 0.09, z, time * 2), color); view.glow(x, 0.7, z, 0.75, color.map(v => v * 0.25)); }
   for (const drone of drones) drawDrone(drone);
@@ -424,7 +474,7 @@ function drawHud() {
   set('ammoMax', `/ ${weapon.max}`);
   set('weapon', weapon.name);
   set('score', score.toLocaleString());
-  set('hostiles', drones.length ? `Wave ${wave}: ${drones.length} left` : 'Deck clear. Recover a log');
+  set('hostiles', boss ? `Escorts: ${Math.max(0, drones.length - 1)}` : drones.length ? `Wave ${wave}: ${drones.length} left` : 'Deck clear. Recover a log');
   set('objective', boss ? 'Destroy PROMETHEUS' : `Station logs ${logs()} of ${LOGS}`);
   set('strikeText', strike.state === 'locking' ? 'Incoming' : strike.charge >= 100 ? 'Strike ready' : 'Orbital strike');
   $('healthBar').style.width = `${health}%`;
@@ -458,7 +508,8 @@ document.addEventListener('keydown', event => {
   if (state === 'playing') keys[event.code] = true;
   if (event.repeat) return;
   if (event.code === 'KeyP') togglePause();
-  else if (event.code === 'Escape' && state === 'terminal') closeTerminal();
+  else if (state === 'terminal' && /^Digit[12]$/.test(event.code)) $('upgrades').children[event.code.at(-1) - 1]?.click();
+  else if (event.code === 'Escape' && state === 'terminal' && !$('closeBtn').hidden) closeTerminal();
   else if (state !== 'playing') return;
   else if (event.code === 'KeyR') requestOrbitalStrike();
   else if (event.code === 'KeyQ' || (event.code === 'Digit1' && gun) || (event.code === 'Digit2' && !gun)) swap();
@@ -508,7 +559,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 window.game = {
-  view, player, weapons, strike, terminals, shoot, swap, update, requestOrbitalStrike, closeTerminal, addDrone, mapFrom, wakeWarden, harm,
+  view, player, weapons, strike, spawnWave, set wave(value) { wave = value; }, get mods() { return mods; }, terminals, shoot, swap, update, requestOrbitalStrike, closeTerminal, addDrone, mapFrom, wakeWarden, harm,
   get gameState() { return state; }, get currentWeapon() { return gun; }, get drones() { return drones; }, get boss() { return boss; }, get wave() { return wave; }, get score() { return score; },
   get lastShot() { return lastShot; }, set lastShot(value) { lastShot = value; },
 };
