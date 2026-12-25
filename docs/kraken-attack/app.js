@@ -1,21 +1,27 @@
 // Kraken Attack: circle the beast, cut its arms, and shoot the eye when it screams.
+// Powder kegs ride the whirlpool in; set one off beside an arm to tear it away.
 // Everything is placed in polar space around the kraken, which keeps the
 // collision tests to one angle and one radius.
-import { TAU, calm, clamp, createArcade, ease, lerp, rand, sweep, turn } from '../shared/arcade.js';
-import { drawShip, drawWake, leaveWake } from '../shared/boats.js';
+import { TAU, clamp, createArcade, ease, lerp, near, rand, sweep, turn } from '../shared/arcade.js';
+import { drawShip } from '../shared/boats.js';
+import { createWater, nightfall } from '../shared/water.js';
 
 const ARMS = 8;
 const BODY = 74;           // mantle radius
 const EYE = 34;
 const SEGMENTS = 16;
 const INK = '#5ef2d6';
+const BLAST = 104;         // reach of a powder keg
+// Each depth is lit differently: moonlight, sick green, blood red.
+const GLOOM = ['#a7b2ec', '#9fd6b4', '#e09aa6'];
 
-let ship, beast, shots, ink, wake;
-let depth, score, breather;
+let ship, beast, shots, ink, kegs;
+let depth, score, breather, kegIn;
 
 const game = createArcade({ slug: 'kraken-attack', start, update, draw, idle, onKey });
 const { width: W, height: H, sound, fx, keys } = game;
 const CX = W / 2, CY = H / 2;
+const water = createWater({ width: W, height: H, deep: '#14306a', shallow: '#3f86b8' });
 const RIM = Math.min(W, H) / 2 - 30;
 const NEAR = BODY + 62;
 const at = (angle, radius) => ({ x: CX + Math.cos(angle) * radius, y: CY + Math.sin(angle) * radius });
@@ -26,7 +32,9 @@ function start() {
   ship = { angle: Math.PI / 2, radius: 230, spin: 0, drift: 0, heading: 1, hull: 100, reload: 0, dash: 0, dashing: 0, safe: 0 };
   shots = [];
   ink = [];
-  wake = [];
+  kegs = [];
+  kegIn = 5;
+  water.clear();
   surface();
 }
 
@@ -62,6 +70,7 @@ function idle(dt) {
   Object.assign(ship, at(ship.angle += dt * 0.1, ship.radius));
   beast.look = ship.angle;
   for (const arm of beast.arms) moveArm(arm, dt);
+  churn();
 }
 
 function update(dt) {
@@ -72,8 +81,10 @@ function update(dt) {
   } else {
     moveBeast(dt);
   }
+  moveKegs(dt);
   moveShots(dt);
   moveInk(dt);
+  churn();
   game.hud({
     score: Math.round(score).toLocaleString(), depth, hull: Math.max(0, ship.hull), beast: Math.max(0, (beast.hp / beast.max) * 100),
     arms: beast.arms.filter(arm => arm.alive).length,
@@ -94,7 +105,6 @@ function moveShip(dt) {
   ship.radius = clamp(ship.radius + ship.drift * dt, BODY + 24, RIM);
   for (const timer of ['dash', 'dashing', 'safe', 'reload']) ship[timer] = Math.max(0, ship[timer] - dt);
   Object.assign(ship, at(ship.angle, ship.radius));
-  leaveWake(wake, ship.x, ship.y);
   if (ship.radius < NEAR - 20 && breather <= 0) {
     hurtShip(12, 'Too close!');
     ship.drift = 420; // thrown clear, so one mistake costs one hit
@@ -231,6 +241,8 @@ function moveShots(dt) {
     Object.assign(shot, at(shot.angle, shot.radius));
     // Closer broadsides hit harder, and pay better.
     const punch = lerp(1.7, 1, clamp((ship.radius - NEAR) / (RIM - NEAR)));
+    const keg = kegs.find(k => !k.dead && near(k, shot, 22));
+    if (keg) { shot.dead = true; detonate(keg); continue; }
     const arm = shot.radius > BODY && beast.arms.find(a => a.alive && touches(a, shot.angle, shot.radius, 17));
     if (arm) { shot.dead = true; hitArm(arm, shot, punch); continue; }
     const orb = ink.find(o => Math.abs(o.radius - shot.radius) < 15 && Math.abs(turn(o.angle, shot.angle)) * shot.radius < 15);
@@ -284,6 +296,51 @@ function hitBody(shot, punch) {
   sound.noise(300, 1.6, 0.3);
 }
 
+/** The current carries kegs in from the rim until the beast crushes them. */
+function moveKegs(dt) {
+  if (breather <= 0 && (kegIn -= dt) < 0 && kegs.length < 3) {
+    kegIn = rand(6, 9);
+    kegs.push({ angle: ship.angle + rand(1.4, 4.8), radius: RIM + 40, turn: rand(TAU) });
+  }
+  for (const keg of kegs) {
+    const pull = 1 + beast.pull / 60;
+    keg.radius -= 15 * pull * dt;
+    keg.angle += (52 / keg.radius) * pull * dt;
+    keg.turn += dt * 0.8;
+    Object.assign(keg, at(keg.angle, keg.radius));
+    if (keg.radius < BODY + 8) { keg.dead = true; fx.burst(keg.x, keg.y, '#b98750', 8, 90); }
+  }
+  sweep(kegs);
+}
+
+function detonate(keg) {
+  if (keg.dead) return;
+  keg.dead = true;
+  score += 100 * depth;
+  fx.burst(keg.x, keg.y, '#ffcf6b', 34, 320, 7, 0.8);
+  fx.ring(keg.x, keg.y, '#ffb36b', BLAST, 0.5);
+  fx.shake(10);
+  for (let i = 0; i < 26; i++) water.wake(keg.x + rand(-60, 60), keg.y + rand(-60, 60), rand(6, 20), 0.5);
+  sound.noise(260, 0.7, 0.35);
+  sound.tone(110, 32, 0.6, 0.3);
+  // It tears at every arm in reach, burns away ink, and sets off its neighbors.
+  for (const arm of beast.arms) if (arm.alive && breather <= 0 && tip(arm) > keg.radius - BLAST * 0.7 && Math.abs(turn(arm.angle, keg.angle)) * keg.radius < BLAST) hitArm(arm, keg, 8 + depth * 2);
+  if (beast.open > 0.5 && breather <= 0 && keg.radius < BODY + BLAST) for (let i = 0; i < 8 && beast.hp > 0; i++) hitBody(keg, 1.4);
+  for (const orb of ink) if (near(at(orb.angle, orb.radius), keg, BLAST)) orb.dead = true;
+  for (const other of kegs) if (near(other, keg, BLAST)) detonate(other);
+  if (near(ship, keg, BLAST * 0.8)) hurtShip(18, 'Too near the powder!');
+}
+
+/** Foam from the hull, the body and the tips of the arms. */
+function churn() {
+  const stern = ship.angle - 0.13 * ship.heading;
+  for (const side of [-9, 9]) { const p = at(stern, ship.radius + side); water.wake(p.x, p.y, 5, 0.16); }
+  if (breather > 0) return;
+  for (const arm of beast.arms) { const p = at(arm.angle + sway(arm, 1), tip(arm)); water.wake(p.x, p.y, 11, arm.mode === 'slam' || arm.mode === 'sweep' ? 0.6 : 0.035); }
+  const p = at(rand(TAU), BODY + 6);
+  water.wake(p.x, p.y, 16, 0.3);
+}
+
 function moveInk(dt) {
   for (const orb of ink) {
     orb.radius += orb.speed * dt;
@@ -296,34 +353,19 @@ function moveInk(dt) {
 
 // ---------------------------------------------------------------- drawing
 
-const sea = (() => {
-  const layer = new OffscreenCanvas(W, H), c = layer.getContext('2d');
-  const g = c.createRadialGradient(CX, CY, 20, CX, CY, W * 0.62);
-  g.addColorStop(0, '#0a0620');
-  g.addColorStop(0.35, '#15274f');
-  g.addColorStop(0.75, '#0e1a3b');
-  g.addColorStop(1, '#070a1c');
-  c.fillStyle = g;
-  c.fillRect(0, 0, W, H);
-  return layer;
-})();
-
-/** Broken foam lines spiral towards the beast and tighten in a whirlpool. */
-function drawSwirl(ctx, time) {
-  const drag = calm ? 0 : time * 0.12;
-  ctx.lineCap = 'round';
-  for (let ring = 0; ring < 11; ring++) {
-    const radius = 118 + ring * 46;
-    const spin = drag * (1 + 260 / radius) + ring * 1.9;
-    ctx.strokeStyle = `rgba(140, 205, 230, ${0.2 - ring * 0.012 + beast.pull / 900})`;
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 5; i++) {
-      const from = spin + (i / 5) * TAU;
-      ctx.beginPath();
-      ctx.arc(CX, CY, radius + Math.sin(time + i + ring) * 5, from, from + 0.35 + ((i * 7 + ring * 3) % 5) * 0.08);
-      ctx.stroke();
-    }
-  }
+function drawKeg(ctx, { x, y, turn: lean }, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(lean);
+  ctx.fillStyle = '#0006';
+  ctx.beginPath(); ctx.ellipse(3, 5, 17, 12, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#a4552f';
+  ctx.beginPath(); ctx.roundRect(-16, -11, 32, 22, 7); ctx.fill();
+  ctx.fillStyle = '#2a1a16';
+  for (const band of [-10, 6]) ctx.fillRect(band, -11.5, 4, 23);
+  ctx.fillStyle = Math.sin(time * 9 + x) > 0 ? '#ffe08a' : '#ff6a4d';
+  ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fill();
+  ctx.restore();
 }
 
 function drawArm(ctx, arm) {
@@ -434,13 +476,12 @@ function drawBody(ctx, time) {
 }
 
 function draw(ctx, time) {
-  ctx.drawImage(sea, 0, 0);
-  drawSwirl(ctx, time);
+  water.draw(ctx, time, { swirl: breather > 0 ? 0.35 : 0.8 + beast.pull / 130 });
   if (breather <= 0) {
     for (const arm of beast.arms) if (arm.mode === 'wind' || arm.mode === 'sweepWind') drawTelegraph(ctx, arm);
     for (const arm of beast.arms) if (arm.reach < 0.5) drawArm(ctx, arm);
   }
-  drawWake(ctx, wake);
+  for (const keg of kegs) drawKeg(ctx, keg, time);
   if (ship.safe <= 0 || ship.dashing > 0 || Math.floor(time * 14) % 2) {
     const lean = clamp(ship.drift / 300, -0.5, 0.5);
     drawShip(ctx, { x: ship.x, y: ship.y, angle: ship.angle + (Math.PI / 2 + lean) * ship.heading, len: 76, beam: 30, sail: ship.dashing > 0 ? '#b8fbff' : '#f4ead0', fill: 0.4 + Math.abs(ship.spin) * 0.4 });
@@ -449,6 +490,12 @@ function draw(ctx, time) {
     for (const arm of beast.arms) if (arm.reach >= 0.5) drawArm(ctx, arm);
     drawBody(ctx, time);
   }
+  // The lantern, the ink and the open eye are what light the water.
+  const lamps = [{ x: ship.x, y: ship.y, r: 120 }, ...kegs.map(({ x, y }) => ({ x, y, r: 60, color: 'red' }))];
+  for (const orb of ink) lamps.push({ ...at(orb.angle, orb.radius), r: 62, color: 'teal' });
+  if (breather <= 0 && beast.open > 0.4) lamps.push({ x: CX, y: CY, r: 190 });
+  nightfall(ctx, W, H, GLOOM[(depth - 1) % GLOOM.length], lamps, 0.8);
+
   for (const orb of ink) {
     const p = at(orb.angle, orb.radius);
     ctx.fillStyle = '#5ef2d633';
@@ -473,4 +520,4 @@ function draw(ctx, time) {
 }
 
 // Read by the browser checks through ?debug.
-game.world = () => ({ ship, beast, ink, shots, depth, command, spitInk });
+game.world = () => ({ ship, beast, ink, shots, kegs, depth, command, spitInk, dive: n => { depth = n; surface(); } });

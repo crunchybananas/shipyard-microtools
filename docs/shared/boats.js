@@ -57,25 +57,3 @@ export function drawShip(ctx, { x, y, angle, len = 60, beam = 24, hull = '#6d422
   ctx.fill();
   ctx.restore();
 }
-
-/** A fading V of foam behind a moving boat. `trail` holds past {x, y} points, newest last. */
-export function drawWake(ctx, trail, width = 14, color = '210, 240, 245') {
-  for (let i = 1; i < trail.length; i++) {
-    const t = i / trail.length;
-    const a = trail[i - 1], b = trail[i];
-    ctx.strokeStyle = `rgba(${color}, ${t * 0.2})`;
-    ctx.lineWidth = width * (1.5 - t);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-  }
-}
-
-/** Record a wake point about every `gap` pixels. */
-export function leaveWake(trail, x, y, gap = 9, max = 16) {
-  const last = trail.at(-1);
-  if (last && (last.x - x) ** 2 + (last.y - y) ** 2 < gap * gap) return;
-  trail.push({ x, y });
-  if (trail.length > max) trail.shift();
-}

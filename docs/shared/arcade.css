@@ -65,7 +65,7 @@ body[data-arcade] .pad .fire { width: 84px; height: 84px; color: #10141c; backgr
   .hud { justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 11px; }
   .hud b { font-size: 14px; }
   .hud .bar { display: block; margin: 2px 0 0; }
-  .panel { padding: 18px; gap: 9px; }
+  .panel { padding: 18px; gap: 9px; background: color-mix(in srgb, var(--game-bg) 86%, transparent); }
   .panel p { font-size: 14px; }
   .panel dl { font-size: 12px; gap: 4px 10px; }
 }

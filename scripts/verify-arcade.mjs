@@ -29,6 +29,7 @@ async function visit(name, slug, options, play) {
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', error => problems.push(error.message));
+  page.on('console', message => { if (message.text().startsWith('Drawing a plain sea')) problems.push(message.text()); });
   page.on('request', request => { if (!/^(data|blob):/.test(request.url()) && !request.url().startsWith(origin)) problems.push(`outside request ${request.url()}`); });
   await page.goto(`${origin}/${slug}/?debug`);
   try {
@@ -78,6 +79,17 @@ const checks = [
     await page.keyboard.up('ArrowRight');
     await page.keyboard.down('Space');
     await until(page, () => ARCADE.world().shots.length > 1);
+    await page.keyboard.up('Space');
+    // A keg set off beside an arm hurts that arm and leaves the far side alone.
+    const [close, far] = await page.evaluate(() => {
+      const { beast, kegs, shots } = ARCADE.world(), arm = beast.arms.find(a => a.alive && a.mode === 'idle');
+      const other = beast.arms[(beast.arms.indexOf(arm) + 4) % 8], armor = [arm.hp, other.hp];
+      const x = ARCADE.width / 2 + Math.cos(arm.angle) * 130, y = ARCADE.height / 2 + Math.sin(arm.angle) * 130;
+      kegs.push({ angle: arm.angle, radius: 130, turn: 0, x, y });
+      shots.push({ angle: arm.angle, radius: 150, x, y });
+      return new Promise(done => setTimeout(() => done([armor[0] - arm.hp, armor[1] - other.hp]), 400));
+    });
+    assert.ok(close >= 8 && far < 8, `the blast is local (${close} near, ${far} far)`);
     await page.evaluate(() => { ARCADE.world().ship.hull = 1; ARCADE.world().command('wind', 6); });
     await page.evaluate(() => { ARCADE.pester = setInterval(() => ARCADE.world().spitInk(12), 300); });
     await restart(page);
@@ -88,6 +100,13 @@ const checks = [
     await page.keyboard.down('ArrowLeft');
     await until(page, x => ARCADE.world().ship.x < x - 60, from);
     await page.keyboard.up('ArrowLeft');
+    // Holding into the cliffs costs hull but never leaves the water.
+    await page.evaluate(() => { ARCADE.keys.ArrowLeft = true; ARCADE.world().ship.safe = 0; });
+    await until(page, () => ARCADE.world().ship.hull < 100);
+    assert.ok(await page.evaluate(() => { const { ship, west } = ARCADE.world(); return ship.x >= west(ship.y); }), 'the ship stays off the land');
+    await page.evaluate(() => { ARCADE.keys.ArrowLeft = false; Object.assign(ARCADE.world().ship, { x: ARCADE.width / 2, vx: 0 }); });
+    await page.evaluate(() => { ARCADE.world().spawn('battery', 60, 120).reload = 0; });
+    await until(page, () => ARCADE.world().shells.length > 0);
     await page.evaluate(() => { ARCADE.world().ship.hold = 4; ARCADE.world().skip(); });
     await until(page, () => ARCADE.world().port);
     await until(page, () => ARCADE.world().leg === 2);
@@ -109,6 +128,16 @@ const checks = [
     assert.ok(await page.evaluate(() => ARCADE.world().ships.some(s => s.path.length > 3)), 'dragging draws a course');
     await page.evaluate(() => { ARCADE.crew = setInterval(() => { for (const s of ARCADE.world().ships) if (!s.path.length && !s.berthed) ARCADE.world().pilot(s); }, 100); });
     await page.waitForFunction(() => ARCADE.world().score > 0, null, { timeout: 45000 });
+    // Day two brings the ferry, which sinks whatever lies in her lane.
+    await page.evaluate(() => {
+      const { openDay, ships } = ARCADE.world();
+      clearInterval(ARCADE.crew);
+      ships.length = 0;
+      openDay();
+      ARCADE.world().ferry.wait = 0;
+      ARCADE.lane = setInterval(() => { const [ship] = ARCADE.world().ships; if (ship) Object.assign(ship, { x: ARCADE.width / 2, y: ARCADE.world().ferry.y, anchored: true }); }, 50);
+    });
+    await until(page, () => ARCADE.world().strikes > 0);
   }),
   visit('Beacon', 'beacon', {}, async page => {
     await page.click('#begin');

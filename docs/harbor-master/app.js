@@ -1,6 +1,7 @@
 // Harbor Master: draw a course for every ship, keep them apart, get them unloaded.
-import { TAU, clamp, createArcade, lerp, near, pick, rand, sweep, turn } from '../shared/arcade.js';
-import { drawShip, drawWake, leaveWake } from '../shared/boats.js';
+import { TAU, clamp, createArcade, ease, lerp, near, pick, rand, sweep, turn } from '../shared/arcade.js';
+import { drawShip, hullPath } from '../shared/boats.js';
+import { createWater, nightfall } from '../shared/water.js';
 
 // Color is always paired with a symbol, so matching never depends on hue.
 const LINES = [
@@ -17,16 +18,25 @@ const CLASSES = {
 const CELL = 24;
 const WARN = 92;
 
-let ships, docks, rocks, blocked;
-let day, due, docked, spawnIn, rest, strikes, score, streak;
+let ships, docks, rocks, blocked, ferry;
+let day, total, due, docked, spawnIn, rest, strikes, score, streak;
 let picked = null, course = null, pointer = null;
 
 const game = createArcade({ slug: 'harbor-master', start, update, draw, idle, onKey });
 const { width: W, height: H, canvas, sound, fx } = game;
+const water = createWater({ width: W, height: H, deep: '#0f5a70', shallow: '#3fb6b0' });
+const LANE = H * 0.51; // the ferry's crossing
+const QUAYS = [H * 0.3, H * 0.72];
+
+/** Width of the land at height y, the same on both sides: slim at the docks, broad between them. */
+const shore = y => 90 - 58 * QUAYS.reduce((most, quay) => Math.max(most, Math.exp(-(((y - quay) / 72) ** 2))), 0);
+const ashore = (p, room = 26) => p.x < shore(p.y) + room || p.x > W - shore(p.y) - room;
 
 function start() {
   ships = [];
-  docks = LINES.map((line, i) => ({ line, x: i < 2 ? W - 34 : 34, y: H * (i % 2 ? 0.72 : 0.3), face: i < 2 ? Math.PI : 0, ship: null, left: 0 }));
+  docks = LINES.map((line, i) => ({ line, x: i < 2 ? W - 34 : 34, y: QUAYS[i % 2], face: i < 2 ? Math.PI : 0, ship: null, left: 0 }));
+  ferry = { x: shore(LANE) + 44, y: LANE, way: 1, wait: 9, len: 88, beam: 34 };
+  water.clear();
   day = strikes = score = streak = 0;
   picked = course = pointer = null;
   openDay();
@@ -34,7 +44,7 @@ function start() {
 
 function openDay() {
   day++;
-  due = 5 + day * 2;
+  total = due = 5 + day * 2;
   docked = 0;
   rest = 0;
   spawnIn = 0.6;
@@ -42,16 +52,26 @@ function openDay() {
   const seeded = n => ((Math.sin(day * 91.7 + n * 47.3) * 43758.5) % 1 + 1) % 1;
   rocks = Array.from({ length: Math.min(1 + day, 5) }, (_, i) => ({
     x: W * (0.3 + 0.4 * seeded(i * 3)), y: H * (0.2 + 0.62 * ((i + seeded(i * 3 + 1)) / Math.min(1 + day, 5))), r: 24 + 24 * seeded(i * 3 + 2),
-    shape: Array.from({ length: 11 }, (_, k) => 0.8 + 0.3 * seeded(i * 20 + k)),
   }));
+  // The ferry's lane stays open.
+  for (const rock of rocks) {
+    const room = rock.r + 52;
+    if (Math.abs(rock.y - LANE) < room) rock.y = LANE + (rock.y < LANE ? -room : room);
+  }
   blocked = new Set();
-  for (let c = 0; c < W / CELL; c++) for (let r = 0; r < H / CELL; r++) if (rocks.some(k => Math.hypot(c * CELL + 12 - k.x, r * CELL + 12 - k.y) < k.r + 32)) blocked.add(c + r * 100);
+  for (let c = 0; c < W / CELL; c++) for (let r = 0; r < H / CELL; r++) {
+    const p = { x: c * CELL + 12, y: r * CELL + 12 };
+    // Pilots also keep clear of the ferry's landings.
+    const landing = Math.abs(p.y - LANE) < 54 && ashore(p, 112);
+    if (landing || ashore(p) || rocks.some(rock => near(rock, p, rock.r + 32))) blocked.add(c + r * 100);
+  }
 }
 
 /** The menu shows the harbor working under its own pilot. */
 function idle(dt) {
   if (ships.length < 4 && (spawnIn -= dt) < 0) { arrive(); spawnIn = 2; pilot(ships.at(-1)); }
   for (const ship of ships) sail(ship, dt);
+  cross(dt);
   unload(dt);
   sweep(ships);
 }
@@ -59,7 +79,7 @@ function idle(dt) {
 function update(dt) {
   if (rest > 0) {
     rest -= dt;
-    if (rest <= 0) { openDay(); game.say(`Day ${day}. ${due} ships due.`); }
+    if (rest <= 0) { openDay(); game.say(day === 2 ? 'Day 2. The ferry is running, and she never gives way.' : `Day ${day}. ${due} ships due.`); }
   } else if (due > 0 && (spawnIn -= dt) <= 0) {
     spawnIn = arrive() ? Math.max(1.7, 5 - day * 0.4) * rand(0.8, 1.2) : 0.5;
   } else if (!due && !ships.length) {
@@ -70,6 +90,7 @@ function update(dt) {
     [392, 523, 659].forEach((f, i) => sound.tone(f, f, 0.35, 0.12, 'triangle', i * 0.12));
   }
   for (const ship of ships) sail(ship, dt);
+  if (day > 1) cross(dt);
   unload(dt);
   collide();
   sweep(ships);
@@ -84,7 +105,7 @@ function arrive() {
     const fromTop = Math.random() < 0.5;
     const x = rand(W * 0.2, W * 0.8), y = fromTop ? -40 : H + 40;
     if (ships.some(other => Math.hypot(other.x - x, other.y - y) < 150)) continue;
-    ships.push({ kind, ...CLASSES[kind], dock, x, y, angle: fromTop ? Math.PI / 2 : -Math.PI / 2, path: [], wake: [], anchored: false, age: 0, near: 0 });
+    ships.push({ kind, ...CLASSES[kind], dock, x, y, angle: fromTop ? Math.PI / 2 : -Math.PI / 2, path: [], anchored: false, age: 0, near: 0 });
     due--;
     sound.tone(196, 185, 0.5, 0.06, 'triangle');
     return true;
@@ -101,16 +122,17 @@ function sail(ship, dt) {
     if (near(goal, ship, 12)) ship.path.shift();
   } else {
     // With no course left a ship holds its heading, and turns back at the edge.
-    const m = 46;
-    if ((ship.x < m && Math.cos(ship.angle) < 0) || (ship.x > W - m && Math.cos(ship.angle) > 0)) ship.angle = Math.PI - ship.angle;
+    const m = 46, edge = shore(ship.y) + 30;
+    if ((ship.x < edge && Math.cos(ship.angle) < 0) || (ship.x > W - edge && Math.cos(ship.angle) > 0)) ship.angle = Math.PI - ship.angle;
     if ((ship.y < m && Math.sin(ship.angle) < 0 && ship.age > 2) || (ship.y > H - m && Math.sin(ship.angle) > 0 && ship.age > 2)) ship.angle = -ship.angle;
   }
   // Wait off an occupied berth instead of ramming it.
   const { dock } = ship;
   if (goal && dock.ship && near(dock, ship, 105 + ship.len / 2)) return;
-  ship.x += Math.cos(ship.angle) * ship.speed * dt;
+  if (ship.piloted && yields(ship)) return;
+  ship.x = clamp(ship.x + Math.cos(ship.angle) * ship.speed * dt, shore(ship.y) + ship.beam / 2, W - shore(ship.y) - ship.beam / 2);
   ship.y += Math.sin(ship.angle) * ship.speed * dt;
-  leaveWake(ship.wake, ship.x - Math.cos(ship.angle) * ship.len * 0.4, ship.y - Math.sin(ship.angle) * ship.len * 0.4);
+  churn(ship);
   if (!dock.ship && near(dock, ship, 58)) {
     dock.ship = ship;
     dock.left = dock.total = ship.unload;
@@ -119,6 +141,29 @@ function sail(ship, dt) {
     sound.tone(330, 440, 0.16, 0.1, 'triangle');
   }
 }
+
+const churn = ({ x, y, angle, len, beam }) => water.wake(x - Math.cos(angle) * len * 0.42, y - Math.sin(angle) * len * 0.42, beam * 0.34, 0.07);
+
+/** The ferry crosses on her own clock and never turns or stops for anyone. */
+function cross(dt) {
+  const { wait } = ferry;
+  ferry.wait -= dt;
+  if (wait > 2 && ferry.wait <= 2 && game.state === 'playing') for (const f of [98, 124]) sound.tone(f, f, 0.8, 0.1, 'sawtooth');
+  if (ferry.wait > 0) return;
+  ferry.x += ferry.way * 66 * dt;
+  churn({ ...ferry, angle: ferry.way > 0 ? 0 : Math.PI });
+  const dockside = shore(LANE) + 44;
+  if (ferry.way > 0 ? ferry.x < W - dockside : ferry.x > dockside) return;
+  ferry.way *= -1;
+  ferry.wait = Math.max(4, 12 - day);
+}
+
+/** A pilot waits short of the lane until the ferry has gone by. */
+const yields = ship => {
+  const off = LANE - ship.y, room = ship.len / 2 + 24;
+  return day > 1 && ferry.wait < 2 && Math.abs(off) > room && Math.abs(off) < room + 30
+    && off * Math.sin(ship.angle) > 0 && (ship.x - ferry.x) * ferry.way > -70;
+};
 
 function unload(dt) {
   for (const dock of docks) {
@@ -149,6 +194,11 @@ function collide() {
     const a = ships[i];
     if (a.berthed || a.dead) continue;
     for (const rock of rocks) if (near(rock, a, rock.r + a.beam * 0.5)) { wreck([a], 'Aground!'); break; }
+    if (day > 1 && !a.dead) {
+      const x = Math.max(0, Math.abs(a.x - ferry.x) - ferry.len * 0.36), gap = Math.hypot(x, a.y - LANE) - a.beam * 0.6;
+      if (gap < 15) wreck([a], 'Rammed by the ferry!');
+      else if (gap < 60) a.near = 1;
+    }
     for (let j = i + 1; j < ships.length && !a.dead; j++) {
       const b = ships[j];
       if (b.berthed || b.dead) continue;
@@ -174,7 +224,7 @@ function wreck(sunk, word) {
   sound.tone(110, 40, 0.6, 0.25);
   if (strikes < 3) { game.say(`${3 - strikes} accident${strikes === 2 ? '' : 's'} left before the harbor is closed.`); return; }
   game.hud({ safety: '○○○' });
-  game.end('Harbor closed.', `Three accidents, on day ${day}. Anchor a ship to let another pass.`, score);
+  game.end('Harbor closed.', `Three accidents, on day ${day}. Anchor a ship to let another pass${day > 1 ? ', and give the ferry her lane' : ''}.`, score);
 }
 
 // ------------------------------------------------------------------ orders
@@ -240,6 +290,7 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('pointermove', event => {
   if (event.pointerId !== pointer || !picked) return;
   const p = toStage(event);
+  if (!near(p, picked.dock, 80)) p.x = clamp(p.x, shore(p.y) + 28, W - shore(p.y) - 28); // courses stay afloat
   if (Math.hypot(p.x - picked.x, p.y - picked.y) < 26 && !course.length) return;
   const last = course.at(-1);
   if (last && Math.hypot(p.x - last.x, p.y - last.y) < 14) return;
@@ -262,24 +313,51 @@ for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type,
 
 // ----------------------------------------------------------------- drawing
 
-const chart = (() => {
+const HOUSES = [['#b5533c', '#8f3d2c'], ['#c9793f', '#a35c2b'], ['#7d8794', '#5f6975'], ['#a8483a', '#7f342a']];
+
+// The town is painted once, on the land the water shader has already lit.
+const windows = [];
+const town = (() => {
   const layer = new OffscreenCanvas(W, H), c = layer.getContext('2d');
-  const g = c.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#1b7f8c');
-  g.addColorStop(0.5, '#126276');
-  g.addColorStop(1, '#0d4a62');
-  c.fillStyle = g;
-  c.fillRect(0, 0, W, H);
-  c.strokeStyle = '#d5f7f1';
-  c.lineCap = 'round';
-  c.lineWidth = 2;
-  for (let i = 0; i < 170; i++) {
-    const x = rand(W), y = rand(H), w = rand(8, 20);
-    c.globalAlpha = rand(0.04, 0.14);
-    c.beginPath();
-    c.moveTo(x - w, y);
-    c.quadraticCurveTo(x, y - 6, x + w, y);
-    c.stroke();
+  const tree = (x, y, r) => {
+    for (const [dx, dy, k, color] of [[3, 4, 1.05, '#0004'], [0, 0, 1, '#3d6b45'], [-r * 0.25, -r * 0.3, 0.6, '#5f9157']]) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(x + dx, y + dy, r * k, 0, TAU);
+      c.fill();
+    }
+  };
+  for (const side of [0, 1]) for (let y = 16; y < H; y += 25) {
+    if ([...QUAYS, LANE].some((quay, i) => Math.abs(y - quay) < (i < 2 ? 74 : 32))) continue;
+    for (let inland = 26; inland < shore(y) + 8; inland += 29) {
+      const x = side ? W - shore(y) + inland : shore(y) - inland, wide = rand(17, 23), deep = rand(14, 18);
+      if (Math.random() < 0.3) { tree(x, y, rand(7, 10)); continue; }
+      const [lit, shaded] = pick(HOUSES);
+      c.save();
+      c.translate(x, y);
+      c.rotate(rand(-0.12, 0.12) + (Math.random() < 0.4 ? Math.PI / 2 : 0));
+      c.fillStyle = '#0005';
+      c.fillRect(-wide / 2 + 3, -deep / 2 + 4, wide, deep);
+      c.fillStyle = lit;
+      c.fillRect(-wide / 2, -deep / 2, wide, deep / 2);
+      c.fillStyle = shaded;
+      c.fillRect(-wide / 2, 0, wide, deep / 2);
+      c.fillStyle = '#e8d9bf';
+      c.fillRect(-wide / 2, -0.8, wide, 1.6);
+      c.fillRect(wide * 0.18, -deep * 0.34, 4, 4);
+      c.restore();
+      if (Math.random() < 0.7) windows.push({ x, y: y + deep / 2, r: rand(14, 24) });
+    }
+  }
+  // The ferry's two landings.
+  for (const x of [shore(LANE) - 20, W - shore(LANE) - 18]) {
+    c.fillStyle = '#0004';
+    c.fillRect(x + 3, LANE - 15, 38, 38);
+    c.fillStyle = '#8f8a80';
+    c.fillRect(x, LANE - 19, 38, 38);
+    c.fillStyle = '#ffcf45';
+    for (let k = 0; k < 4; k++) c.fillRect(x + 3 + k * 9, LANE - 2, 5, 4);
+    windows.push({ x: x + 19, y: LANE, r: 46, color: 'white' });
   }
   return layer;
 })();
@@ -297,39 +375,29 @@ function symbol(ctx, x, y, { sides, color }, r = 9, fill = color) {
   ctx.stroke();
 }
 
-function drawRock(ctx, rock, time) {
-  const trace = scale => {
-    ctx.beginPath();
-    rock.shape.forEach((k, i) => { const a = (i / rock.shape.length) * TAU; ctx.lineTo(rock.x + Math.cos(a) * rock.r * k * scale, rock.y + Math.sin(a) * rock.r * k * scale); });
-    ctx.closePath();
-  };
-  trace(1.42 + Math.sin(time * 1.4 + rock.x) * 0.05);
-  ctx.fillStyle = '#8ee7dc2e';
-  ctx.fill();
-  trace(1.12);
-  ctx.fillStyle = '#d9c48f';
-  ctx.fill();
-  trace(0.9);
-  ctx.fillStyle = '#5d8a5c';
-  ctx.fill();
-  trace(0.5);
-  ctx.fillStyle = '#7fae6b';
-  ctx.fill();
-}
-
 function drawDock(ctx, dock, time) {
   const { x, y, line } = dock, out = Math.cos(dock.face);
   ctx.fillStyle = `${line.color}33`;
   ctx.beginPath();
   ctx.arc(x + out * 26, y, 62 + (dock.ship ? 0 : Math.sin(time * 2.4) * 4), 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#7a5530';
+  ctx.fillStyle = '#0005';
+  ctx.fillRect(x - 31, y - 57, 70, 124);
+  ctx.fillStyle = '#8a6238';
   ctx.fillRect(x - 34, y - 62, 68, 124);
   ctx.strokeStyle = '#573a1d';
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let p = -50; p < 62; p += 12) { ctx.moveTo(x - 34, y + p); ctx.lineTo(x + 34, y + p); }
   ctx.stroke();
+  // Bollards along the edge, and the last ship's cargo stacked at each end.
+  ctx.fillStyle = '#2b3338';
+  for (const dy of [-52, -20, 20, 52]) { ctx.beginPath(); ctx.arc(x + out * 29, y + dy, 3.5, 0, TAU); ctx.fill(); }
+  for (const [dx, dy] of [[-14, -46], [2, -42], [-10, 45], [6, 48]]) {
+    ctx.fillStyle = '#d5a558';
+    ctx.fillRect(x + dx - 6, y + dy - 6, 12, 12);
+    ctx.strokeRect(x + dx - 6, y + dy - 6, 12, 12);
+  }
   symbol(ctx, x, y, line, 21);
   if (!dock.ship) return;
   ctx.strokeStyle = '#fff';
@@ -363,13 +431,72 @@ function drawCourse(ctx, ship) {
   ctx.stroke();
 }
 
+function drawFerry(ctx) {
+  if (day < 2 && game.state !== 'menu') return;
+  const { x, y, len, beam, way, wait } = ferry;
+  if (wait < 2) {
+    // Her lane shows from the horn until she lands.
+    ctx.strokeStyle = '#fff8';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath();
+    ctx.moveTo(x + way * len * 0.6, y);
+    ctx.lineTo(way > 0 ? W - shore(y) : shore(y), y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(way, 1);
+  ctx.fillStyle = '#0005';
+  ctx.translate(-3, 5);
+  hullPath(ctx, len, beam);
+  ctx.fill();
+  ctx.translate(3, -5);
+  hullPath(ctx, len, beam);
+  ctx.fillStyle = '#f2f0e6';
+  ctx.fill();
+  ctx.strokeStyle = '#c8402f';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#4b565c';
+  ctx.fillRect(-32, -10, 50, 20);
+  ['#c8402f', '#e8b13a', '#3f7fb5', '#e9e9e4'].forEach((color, i) => { ctx.fillStyle = color; ctx.fillRect(-29 + i * 12, i % 2 ? 1 : -8, 9, 6); });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(16, -11, 9, 22);
+  ctx.restore();
+}
+
+const text = (ctx, words, x, y) => {
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 14px "Avenir Next", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(words, x, y);
+};
+
+// Each day runs from morning to lamplight as its ships come in.
+const DAYLIGHT = [[255, 250, 238], [255, 244, 226], [255, 190, 150], [118, 134, 196]];
+function daylight() {
+  const hour = clamp(1 - (due + ships.length) / total) * (DAYLIGHT.length - 1);
+  draw.hour = lerp(draw.hour ?? hour, hour, 0.02);
+  const k = Math.min(Math.floor(draw.hour), DAYLIGHT.length - 2);
+  return `rgb(${DAYLIGHT[k].map((v, n) => Math.round(lerp(v, DAYLIGHT[k + 1][n], draw.hour - k)))})`;
+}
+
 function draw(ctx, time) {
-  ctx.drawImage(chart, 0, 0);
-  for (const rock of rocks) drawRock(ctx, rock, time);
+  water.draw(ctx, time, { islands: rocks, left: shore, right: y => W - shore(y) });
+  ctx.drawImage(town, 0, 0);
   for (const dock of docks) drawDock(ctx, dock, time);
+  drawFerry(ctx);
+  for (const ship of ships) drawShip(ctx, { ...ship, hull: '#4a3020', sail: ship.dock.line.color, trim: '#ffe9bd', fill: ship.anchored || ship.berthed ? 0 : 0.5 });
+
+  const tint = daylight(), dusk = ease(clamp(draw.hour - 1.6));
+  const lamps = ships.map(({ x, y, angle, len }) => ({ x: x + Math.cos(angle) * len * 0.4, y: y + Math.sin(angle) * len * 0.4, r: 52 }));
+  nightfall(ctx, W, H, tint, [...windows, ...docks.map(({ x, y, face }) => ({ x: x + Math.cos(face) * 30, y, r: 90 })), ...lamps, { x: ferry.x, y: LANE, r: 80, color: 'white' }], dusk);
+
+  // Orders and warnings stay at full brightness, whatever the hour.
   for (const ship of ships) drawCourse(ctx, ship);
   for (const ship of ships) {
-    drawWake(ctx, ship.wake, ship.beam * 0.6);
     if (ship === picked || ship.near) {
       ctx.strokeStyle = ship.near ? `rgba(255, 107, 94, ${0.55 + 0.4 * Math.sin(time * 14)})` : '#fff';
       ctx.lineWidth = 3;
@@ -377,13 +504,8 @@ function draw(ctx, time) {
       ctx.arc(ship.x, ship.y, ship.len * 0.68, 0, TAU);
       ctx.stroke();
     }
-    drawShip(ctx, { ...ship, hull: '#4a3020', sail: ship.dock.line.color, trim: '#ffe9bd', fill: ship.anchored || ship.berthed ? 0 : 0.5 });
-    symbol(ctx, ship.x, ship.y, ship.dock.line, ship.beam * 0.24, '#fff');
-    if (!ship.anchored) continue;
-    ctx.fillStyle = '#fff';
-    ctx.font = '700 14px "Avenir Next", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('At anchor', ship.x, ship.y + ship.len * 0.5 + 16);
+    symbol(ctx, ship.x, ship.y, ship.dock.line, ship.beam * 0.34, ship.dock.line.color);
+    if (ship.anchored) text(ctx, 'At anchor', ship.x, ship.y + ship.len * 0.5 + 16);
   }
   // Ships still outside the chart announce themselves at the edge.
   for (const ship of ships) if (ship.y < 0 || ship.y > H) symbol(ctx, ship.x, ship.y < 0 ? 16 : H - 16, ship.dock.line, 9);
@@ -391,4 +513,4 @@ function draw(ctx, time) {
 }
 
 // Read by the browser checks through ?debug.
-game.world = () => ({ ships, docks, rocks, day, strikes, score, pilot, clear });
+game.world = () => ({ ships, docks, rocks, ferry, day, strikes, score, pilot, clear, openDay });
