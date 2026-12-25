@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "slug": "cosmos-all-the-way-down",
+  "title": "Cosmos finally has something in it",
+  "appSlug": "cosmos",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A journey is a promise that there is somewhere to arrive.",
+  "summary": "Cosmos promised a journey from galaxies to planets, but most of the way was empty black. It is now one continuous universe: galaxies hold stars you can reach, stars hold planets, and zooming in from anywhere arrives at a world.",
+  "versions": {
+    "before": {
+      "label": "Mostly empty space",
+      "commit": "0bbb00c"
+    },
+    "after": {
+      "label": "One continuous universe",
+      "commit": "aee9a98"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "web",
+      "title": "A universe with structure",
+      "caption": "Galaxies used to be scattered at random. They now gather along threads with voids between, in four forms, and you can fly into any of them.",
+      "before": {
+        "src": "assets/cosmos-all-the-way-down/before-web.jpg",
+        "alt": "The earlier Cosmos: six small galaxies on a dark blue field."
+      },
+      "after": {
+        "src": "assets/cosmos-all-the-way-down/after-web.jpg",
+        "alt": "The new version: some twenty spiral, elliptical and irregular galaxies, with buttons for the nearest ones."
+      }
+    },
+    {
+      "id": "galaxy",
+      "title": "Zooming in finds a galaxy, not a gap",
+      "caption": "Zoom from the middle of the old map and the galaxies slid away, leaving a few dim dots. The new zoom settles on the nearest thing to your pointer.",
+      "before": {
+        "src": "assets/cosmos-all-the-way-down/before-galaxy.jpg",
+        "alt": "The earlier Cosmos at the scale it calls Galaxy Cluster: an almost empty dark field."
+      },
+      "after": {
+        "src": "assets/cosmos-all-the-way-down/after-galaxy.jpg",
+        "alt": "The new version: the spiral galaxy Haven, its arms dusted with stars and pink clouds."
+      }
+    },
+    {
+      "id": "system",
+      "title": "A real solar system at the end of it",
+      "caption": "Every star has its own planets, orbits and sometimes a belt of asteroids or a second sun.",
+      "before": {
+        "src": "assets/cosmos-all-the-way-down/before-system.jpg",
+        "alt": "The earlier Cosmos at the scale it calls Sector: an almost empty dark field."
+      },
+      "after": {
+        "src": "assets/cosmos-all-the-way-down/after-system.jpg",
+        "alt": "The new version: the star Tamara with eight planets on tilted orbits and an asteroid belt."
+      }
+    },
+    {
+      "id": "planet",
+      "title": "Down to the lights on the night side",
+      "caption": "The old journey ended at a flat star under the heading “Planet”. The new one ends at a turning world with weather, moons and, now and then, somebody home.",
+      "before": {
+        "src": "assets/cosmos-all-the-way-down/before-planet.jpg",
+        "alt": "The earlier Cosmos at its Planet scale: a flat yellow star."
+      },
+      "after": {
+        "src": "assets/cosmos-all-the-way-down/after-planet.jpg",
+        "alt": "The new version: a blue and green world with clouds, an ice cap and city lights on its dark side."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Zooming always arrives",
+      "body": "The zoom drifts toward the nearest galaxy, star or planet, and stays with a planet as it moves along its orbit."
+    },
+    {
+      "title": "Every place has an address",
+      "body": "A link opens the exact world you copied it from. Saved places work the same way."
+    },
+    {
+      "title": "A logbook of twelve finds",
+      "body": "Black holes, pulsars, paired suns, lava worlds and living ones. Stop at one and it is logged with the way back."
+    },
+    {
+      "title": "Works without a mouse wheel",
+      "body": "Nearby places are buttons, the trail at the top leads back out, and the arrow, plus, minus and Escape keys all work."
+    }
+  ],
+  "builderNote": {
+    "quote": "Test the promise, not the parts.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Arrival",
+      "value": "Zooming in from six spots on the screen reached a planet or black hole every time, with something in view at every step"
+    },
+    {
+      "label": "Speed",
+      "value": "Steady 60 frames a second at every scale, measured on the Mac it was built on"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None: one hand-written shader draws everything"
+    },
+    {
+      "label": "Known limits",
+      "value": "Space between stars is far smaller than in life. Bookmarks from the old Cosmos do not carry over, because those places no longer exist"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/cosmos/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/aee9a98/docs/cosmos",
+    "download": "assets/cosmos-all-the-way-down/social.jpg"
+  },
+  "share": {
+    "summary": "From the web of galaxies to city lights on a night side, in one zoom.",
+    "image": "assets/cosmos-all-the-way-down/social.jpg"
+  }
+}

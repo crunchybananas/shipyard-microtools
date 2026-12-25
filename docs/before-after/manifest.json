@@ -9,6 +9,18 @@
   },
   "stories": [
     {
+      "slug": "cosmos-all-the-way-down",
+      "title": "Cosmos finally has something in it",
+      "appSlug": "cosmos",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/cosmos-all-the-way-down.json",
+      "href": "./cosmos-all-the-way-down/",
+      "cover": "assets/cosmos-all-the-way-down/social.jpg"
+    },
+    {
       "slug": "small-tools-readable",
       "title": "Sixteen small tools you can actually read",
       "appSlug": null,
@@ -365,8 +377,8 @@
       "slug": "cosmos",
       "title": "Cosmos",
       "category": "Explore",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "cosmos-all-the-way-down"
     },
     {
       "slug": "cron-parser",
