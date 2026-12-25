@@ -1,58 +1,55 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cosmos - Procedural Universe Explorer</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cosmos</title>
+  <meta name="description" content="One continuous universe, from the cosmic web down to the weather on a planet. Every point of light can be reached.">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="../shared/microtools.css">
 </head>
 <body data-demo="cosmos">
-  <div id="app">
-    <canvas id="cosmos"></canvas>
-    
-    <header id="header">
-      <h1>🌌 COSMOS</h1>
-      <div class="header-actions">
-        <button id="bookmarkBtn" title="Bookmark this location">☆ Bookmark</button>
-        <button id="bookmarksBtn" title="View bookmarks">📚 Bookmarks</button>
-      </div>
-    </header>
-    
-    <div id="info-panel">
-      <div id="location-info">
-        <div class="info-title">Exploring the Universe</div>
-        <div class="info-subtitle">Scroll to zoom • Drag to pan • Click to focus</div>
-      </div>
-      <div id="object-info"></div>
-      <div id="coordinates">
-        <span id="coords-display">0, 0</span>
-        <span class="zoom-label">Zoom:</span>
-        <div class="zoom-bar">
-          <div id="zoom-fill"></div>
-        </div>
-        <button id="copyCoords" title="Copy coordinates">📋</button>
-      </div>
+  <canvas id="cosmos" tabindex="0" aria-label="The universe. Scroll or press plus to zoom in, minus to zoom out, arrow keys to move, Escape to step back out."></canvas>
+  <p id="label" hidden></p>
+
+  <header>
+    <h1>Cosmos</h1>
+    <nav aria-label="Where you are"><ol id="trail"></ol></nav>
+    <div class="actions">
+      <button id="surprise" type="button">Surprise me</button>
+      <button id="open-log" type="button">Logbook <span id="log-count"></span></button>
     </div>
-    
-    <div id="scale-indicator">
-      <span id="scale-name">Universe</span>
+  </header>
+
+  <section id="card" aria-label="This place">
+    <div aria-live="polite">
+      <p id="kind"></p>
+      <h2 id="name"></h2>
+      <p id="facts"></p>
     </div>
-    
-    <div id="bookmarks-modal" class="modal hidden">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2>📚 Bookmarks</h2>
-          <button class="close-btn">&times;</button>
-        </div>
-        <div id="bookmarks-list"></div>
-      </div>
-    </div>
-    
-    <div id="toast" class="hidden"></div>
+    <div class="row"><button id="save" type="button" hidden>Save</button><button id="share" type="button" hidden>Copy link</button></div>
+    <div id="nearby" role="group" aria-label="Places nearby"></div>
+  </section>
+
+  <div id="scale">
+    <p id="ruler"></p>
+    <div><button id="out" type="button" aria-label="Zoom out">−</button><button id="in" type="button" aria-label="Zoom in">+</button></div>
   </div>
-  
-  <script src="app.js"></script>
+
+  <dialog id="logbook" aria-labelledby="log-title">
+    <button id="close-log" type="button" aria-label="Close">×</button>
+    <h2 id="log-title">Logbook</h2>
+    <p>Twelve kinds of place to find. Visit one and it is logged with the way back.</p>
+    <ul id="finds"></ul>
+    <h3>Saved places</h3>
+    <p id="nothing-saved">Save a place and it waits here.</p>
+    <ul id="saved"></ul>
+  </dialog>
+
+  <p id="toast" role="status"></p>
+  <p id="unsupported" hidden>Cosmos needs WebGL 2, which this browser does not offer.</p>
+
+  <script type="module" src="app.js"></script>
   <script src="../shared/microtools.js"></script>
 </body>
 </html>

@@ -786,7 +786,6 @@ body[data-demo="text-diff"] {
 }
 
 @media (pointer: coarse) {
-  body[data-demo="cosmos"] #copyCoords,
   body[data-demo="gradient-generator"] .btn.small,
   body[data-demo="manifest"] #samples button,
   body[data-demo="maelstrom"] :is(.pill, .seg button, .act),
@@ -831,11 +830,6 @@ body[data-demo="dev-terminal"] {
 
 /* Existing immersive pieces: discreet integration and sharper landings. */
 body[data-demo="cosmos"] { --suite-theme: #0a1022; --suite-home-ink: #dfe8ff; --suite-selection: #96b7ff; --suite-focus: #8bb4ff; }
-body[data-demo="cosmos"] #header { padding: 22px 26px; }
-body[data-demo="cosmos"] #header h1 { font-family: var(--suite-display); font-size: 22px; font-weight: 750; letter-spacing: .22em; }
-body[data-demo="cosmos"] .header-actions button { border-radius: 2px; backdrop-filter: blur(12px); }
-body[data-demo="cosmos"] #info-panel { border-left: 2px solid rgba(132,166,255,.65); border-radius: 0; }
-body[data-demo="cosmos"] #scale-indicator { border-radius: 2px; }
 
 body[data-demo="fathom"] { --suite-theme: #06243b; --suite-home-ink: #e5f8ff; --suite-selection: #82fff0; --suite-focus: #82fff0; }
 body[data-demo="fathom"] .suite-home { mix-blend-mode: normal; }

@@ -1,995 +1,397 @@
-// ============================================
-// COSMOS - Procedural Universe Explorer
-// ============================================
+import { FORMS, STAR_LEVELS, WORLDS, cellSize, find, galaxiesIn, galaxyAt, heart, place, planetsOf, random, starAt, starsIn } from './universe.mjs';
+import { KIND, createView } from './view.mjs';
 
-// Seeded Random Number Generator
-class SeededRandom {
-  constructor(seed) {
-    this.seed = seed;
+const $ = selector => document.querySelector(selector);
+const canvas = $('#cosmos'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view = createView(canvas);
+
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+const smooth = (x, low, high) => { const t = low === high ? +(x >= high) : clamp((x - low) / (high - low), 0, 1); return t * t * (3 - 2 * t); };
+
+// ------------------------------------------------------------------ camera
+
+let width = 1, height = 1, least = 1, ratio = Math.min(devicePixelRatio || 1, 1.75), time = 0;
+const camera = { x: 0.8, y: 0.3, scale: 12, panX: 0, panY: 0 }; // scale is pixels per world unit
+let zoom = null, flight = null, glide = null; // at most one of these moves the camera
+let shown = [], here = { galaxy: null, star: null, planet: null };
+
+const current = () => here.planet ?? here.star ?? here.galaxy;
+const parent = body => body.star ?? body.galaxy ?? null;
+const toScreen = body => { const [x, y] = place(body, time); return [(x - camera.x) * camera.scale, (y - camera.y) * camera.scale]; };
+const widest = () => Math.sqrt(width * height / 90000);
+/** The scale at which a body fills a comfortable part of the screen. */
+const closeUp = body => least * (body.type === 'galaxy' ? 0.42 / body.r : body.hole ? 0.075 / body.r : body.type === 'star' ? 0.44 / body.reach : (body.ringed ? 0.16 : 0.25) / body.r);
+const closest = body => least * (body.type === 'planet' ? 0.46 : body.hole ? 0.12 : 0.3) / body.r;
+
+/** Fly to a body: pull back until both places fit on the screen, then drop in at a steady pace. */
+function flyTo(body, scale = body ? closeUp(body) : widest() * 3) {
+  const [x, y] = body ? place(body, time) : [camera.x, camera.y], dx = camera.x - x, dy = camera.y - y;
+  const from = Math.log(camera.scale), to = Math.log(scale), top = Math.min(from, to, Math.log(least / (Math.hypot(dx, dy) * 1.3 + 1e-12)));
+  const out = from - top, back = to - top, steps = 160, path = [];
+  const turn = out + back > 0 ? clamp(out / (out + back), 0, 1) : 0;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    path.push(t < turn ? from - out * smooth(t, 0, turn) : top + back * smooth(t, turn, 1));
   }
-  
-  next() {
-    this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
-    return this.seed / 0x7fffffff;
-  }
-  
-  range(min, max) {
-    return min + this.next() * (max - min);
-  }
-  
-  int(min, max) {
-    return Math.floor(this.range(min, max + 1));
-  }
-  
-  pick(arr) {
-    return arr[Math.floor(this.next() * arr.length)];
-  }
-  
-  weighted(arr, weightFn) {
-    const totalWeight = arr.reduce((sum, item) => sum + weightFn(item), 0);
-    let r = this.next() * totalWeight;
-    for (const item of arr) {
-      r -= weightFn(item);
-      if (r <= 0) return item;
-    }
-    return arr[arr.length - 1];
-  }
+  // Sideways movement is shared out so that it looks equally fast on the screen all the way.
+  const left = new Float64Array(steps + 2);
+  for (let i = steps; i >= 0; i--) left[i] = left[i + 1] + Math.exp(-path[i]) * Math.sin(Math.PI * clamp((i + 0.5) / (steps + 1), 0, 1));
+  zoom = glide = null;
+  flight = { body, x, y, dx, dy, path, left, steps, age: 0, length: still ? 0.001 : clamp(0.7 + 0.24 * (out + back), 0.9, 6.5) };
+}
+function fly(dt) {
+  flight.age += dt;
+  const t = Math.min(1, flight.age / flight.length), at = t * flight.steps, i = Math.min(flight.steps - 1, Math.floor(at)), part = at - i;
+  const { path, left, dx, dy, body } = flight, rest = t === 1 ? 0 : (left[i] + (left[i + 1] - left[i]) * part) / left[0];
+  const [x, y] = body ? place(body, time) : [flight.x, flight.y];
+  camera.scale = Math.exp(path[i] + (path[i + 1] - path[i]) * part);
+  camera.x = x + dx * rest;
+  camera.y = y + dy * rest;
+  if (t === 1) flight = null;
 }
 
-// Hash function for coordinates
-function hashCode(str) {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
+/** What zooming in should arrive at: the nearest thing one step further down. */
+function nextDown(x, y) {
+  if (here.planet) return here.planet;
+  const wanted = here.star ? ['planet', 'star'] : here.galaxy ? ['star'] : ['galaxy'];
+  let best = null, distance = Infinity;
+  for (const spot of shown) {
+    if (!wanted.includes(spot.body.type) || here.star && spot.body !== here.star && spot.body.star !== here.star) continue;
+    const d = Math.hypot(spot.x - x, spot.y - y) - Math.min(spot.size, 40);
+    if (d < distance) { distance = d; best = spot.body; }
   }
-  return Math.abs(hash);
+  return best;
 }
-
-function getSeed(x, y, scale = 0) {
-  return hashCode(`${Math.floor(x)},${Math.floor(y)},${scale}`);
+function zoomBy(amount, x = 0, y = 0) {
+  flight = glide = null;
+  const level = current(), kept = zoom && zoom.level === level && performance.now() - zoom.at < 700;
+  zoom = { left: clamp((kept ? zoom.left : 0) + amount, -4, 4), x, y, level, at: performance.now(), body: amount > 0 ? kept && zoom.body || nextDown(x, y) : null };
 }
-
-// ============================================
-// STAR DATA
-// ============================================
-
-const SPECTRAL_CLASSES = [
-  { class: 'O', temp: 30000, color: '#9bb0ff', rarity: 0.00003, radius: 10 },
-  { class: 'B', temp: 20000, color: '#aabfff', rarity: 0.001, radius: 6 },
-  { class: 'A', temp: 8500,  color: '#cad7ff', rarity: 0.006, radius: 2.5 },
-  { class: 'F', temp: 6500,  color: '#f8f7ff', rarity: 0.03, radius: 1.5 },
-  { class: 'G', temp: 5500,  color: '#fff4ea', rarity: 0.076, radius: 1.0 },
-  { class: 'K', temp: 4000,  color: '#ffd2a1', rarity: 0.121, radius: 0.8 },
-  { class: 'M', temp: 3000,  color: '#ffcc6f', rarity: 0.765, radius: 0.5 }
-];
-
-const PLANET_TYPES = [
-  { type: 'gas_giant', colors: ['#c4a77d', '#8b7355', '#d4a574', '#b8860b'], minSize: 8, maxSize: 14 },
-  { type: 'ice_giant', colors: ['#a8d8ea', '#87ceeb', '#b0e0e6', '#4682b4'], minSize: 5, maxSize: 9 },
-  { type: 'rocky', colors: ['#8b7355', '#a0522d', '#696969', '#808080'], minSize: 0.4, maxSize: 1.5 },
-  { type: 'ocean', colors: ['#1e90ff', '#4169e1', '#006994', '#0077be'], minSize: 0.6, maxSize: 1.8 },
-  { type: 'lava', colors: ['#ff4500', '#dc143c', '#8b0000', '#ff6347'], minSize: 0.3, maxSize: 1.0 },
-  { type: 'earth_like', colors: ['#228b22', '#4169e1', '#f4a460', '#90ee90'], minSize: 0.8, maxSize: 1.4 },
-  { type: 'ice', colors: ['#f0f8ff', '#e0ffff', '#b0c4de', '#add8e6'], minSize: 0.4, maxSize: 1.2 },
-  { type: 'desert', colors: ['#deb887', '#d2691e', '#f4a460', '#cd853f'], minSize: 0.5, maxSize: 1.3 }
-];
-
-const GALAXY_TYPES = ['spiral', 'elliptical', 'irregular', 'barred_spiral'];
-
-// Name generation
-const PREFIXES = ['Al', 'Be', 'Cy', 'De', 'El', 'Fa', 'Ga', 'He', 'Io', 'Ja', 'Ka', 'Lo', 'Ma', 'Ne', 'Or', 'Pa', 'Qu', 'Ra', 'Sa', 'Ta', 'Ul', 'Ve', 'Wa', 'Xe', 'Yo', 'Za'];
-const MIDDLES = ['pha', 'tar', 'rix', 'don', 'nar', 'ven', 'kor', 'mel', 'sar', 'thi', 'ron', 'dan', 'lex', 'mar', 'nis', 'por', 'qui', 'rel', 'sol', 'tel'];
-const SUFFIXES = ['is', 'us', 'a', 'on', 'ar', 'ix', 'or', 'ia', 'um', 'es', 'i', 'ae', 'os', 'an', 'en'];
-
-function generateName(seed) {
-  const rng = new SeededRandom(seed);
-  
-  if (rng.next() > 0.7) {
-    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const l1 = letters[Math.floor(rng.next() * letters.length)];
-    const l2 = letters[Math.floor(rng.next() * letters.length)];
-    const num = Math.floor(rng.range(100, 9999));
-    return `${l1}${l2}-${num}`;
-  }
-  
-  return rng.pick(PREFIXES) + rng.pick(MIDDLES) + rng.pick(SUFFIXES);
-}
-
-// ============================================
-// SCALE DEFINITIONS
-// ============================================
-
-const SCALES = {
-  UNIVERSE: { name: 'Universe', minZoom: 0.5, maxZoom: 5 },
-  CLUSTER: { name: 'Galaxy Cluster', minZoom: 5, maxZoom: 50 },
-  GALAXY: { name: 'Galaxy', minZoom: 50, maxZoom: 500 },
-  SECTOR: { name: 'Sector', minZoom: 500, maxZoom: 5000 },
-  SYSTEM: { name: 'Star System', minZoom: 5000, maxZoom: 50000 },
-  PLANET: { name: 'Planet', minZoom: 50000, maxZoom: 500000 }
-};
-
-function getCurrentScale(zoom) {
-  if (zoom < 5) return SCALES.UNIVERSE;
-  if (zoom < 50) return SCALES.CLUSTER;
-  if (zoom < 500) return SCALES.GALAXY;
-  if (zoom < 5000) return SCALES.SECTOR;
-  if (zoom < 50000) return SCALES.SYSTEM;
-  return SCALES.PLANET;
-}
-
-// ============================================
-// GENERATION FUNCTIONS
-// ============================================
-
-function generateGalaxy(seed) {
-  const rng = new SeededRandom(seed);
-  const type = rng.pick(GALAXY_TYPES);
-  
-  return {
-    seed,
-    name: generateName(seed),
-    type,
-    arms: type.includes('spiral') ? rng.int(2, 5) : 0,
-    size: rng.range(0.6, 1.5),
-    rotation: rng.range(0, Math.PI * 2),
-    tilt: rng.range(0.2, 0.8),
-    coreColor: `hsl(${rng.range(30, 60)}, ${rng.range(50, 80)}%, ${rng.range(70, 90)}%)`,
-    armColor: `hsl(${rng.range(200, 280)}, ${rng.range(30, 60)}%, ${rng.range(60, 80)}%)`,
-    starCount: Math.floor(rng.range(200, 800))
-  };
-}
-
-function generateStar(seed) {
-  const rng = new SeededRandom(seed);
-  const spectral = rng.weighted(SPECTRAL_CLASSES, s => s.rarity);
-  
-  return {
-    seed,
-    name: generateName(seed),
-    spectralClass: spectral.class,
-    temperature: spectral.temp + rng.range(-500, 500),
-    color: spectral.color,
-    radius: spectral.radius * rng.range(0.8, 1.3),
-    luminosity: spectral.radius * spectral.radius,
-    planets: rng.int(0, 8)
-  };
-}
-
-function generatePlanet(seed, orbitIndex, star) {
-  const rng = new SeededRandom(seed);
-  
-  // Inner planets more likely rocky, outer more likely gas giants
-  let typeOptions;
-  if (orbitIndex < 2) {
-    typeOptions = PLANET_TYPES.filter(t => ['rocky', 'lava', 'desert'].includes(t.type));
-  } else if (orbitIndex < 4) {
-    typeOptions = PLANET_TYPES.filter(t => ['rocky', 'ocean', 'earth_like', 'desert'].includes(t.type));
+function applyZoom(dt) {
+  const { body, x, y } = zoom, step = zoom.left * (still ? 1 : 1 - Math.exp(-dt * 9)), before = camera.scale;
+  if (body && current() !== zoom.level) zoom.level = current(), zoom.body = nextDown(x, y) ?? body;
+  const limit = Math.max(before, body && (body.type !== 'galaxy') ? closest(body) : 1e13);
+  camera.scale = clamp(before * Math.exp(step), widest(), limit);
+  zoom.left -= step;
+  const inside = body?.type === 'galaxy' && Math.hypot(...toScreen(body).map((v, i) => v - [x, y][i])) < body.r * before * 0.8;
+  if (body && !inside) {
+    // Zoom about the body itself, easing it toward the middle, so that you always arrive.
+    const [bx, by] = place(body, time), pull = Math.exp(-Math.abs(step) * 0.7) / camera.scale * before;
+    camera.x = bx + (camera.x - bx) * pull;
+    camera.y = by + (camera.y - by) * pull;
   } else {
-    typeOptions = PLANET_TYPES.filter(t => ['gas_giant', 'ice_giant', 'ice'].includes(t.type));
+    camera.x += x / before - x / camera.scale;
+    camera.y += y / before - y / camera.scale;
   }
-  
-  const planetType = rng.pick(typeOptions);
-  const baseColor = rng.pick(planetType.colors);
-  
-  return {
-    seed,
-    name: generateName(seed),
-    type: planetType.type,
-    radius: rng.range(planetType.minSize, planetType.maxSize),
-    orbitRadius: 80 + orbitIndex * 60 + rng.range(-10, 10),
-    orbitSpeed: 0.0002 / (orbitIndex + 1),
-    orbitOffset: rng.range(0, Math.PI * 2),
-    color: baseColor,
-    hasRings: planetType.type === 'gas_giant' && rng.next() > 0.6,
-    ringColor: `hsla(${rng.range(30, 60)}, 40%, 70%, 0.5)`,
-    moons: planetType.type === 'gas_giant' ? rng.int(1, 6) : rng.int(0, 2),
-    atmosphere: ['ocean', 'earth_like', 'gas_giant', 'ice_giant'].includes(planetType.type),
-    atmosphereColor: `hsla(${rng.range(180, 240)}, 50%, 70%, 0.2)`
-  };
+  if (Math.abs(zoom.left) < 0.002) zoom = null;
+}
+function panBy(x, y) {
+  camera.x -= x / camera.scale;
+  camera.y -= y / camera.scale;
+  camera.panX -= x * 0.2;
+  camera.panY -= y * 0.2;
 }
 
-// ============================================
-// CAMERA & STATE
-// ============================================
+// ------------------------------------------------------------------- scene
 
-const canvas = document.getElementById('cosmos');
-const ctx = canvas.getContext('2d');
+const WHITE = [1, 1, 1], ORBIT = [0.55, 0.68, 0.95], NONE = [0, 0, 0, 0];
 
-const camera = {
-  x: 0,
-  y: 0,
-  zoom: 1,
-  targetZoom: 1,
-  targetX: 0,
-  targetY: 0
-};
-
-let isDragging = false;
-let lastMouseX = 0;
-let lastMouseY = 0;
-let time = 0;
-
-// Cached objects
-let cachedGalaxies = [];
-let cachedStars = [];
-let cachedSystem = null;
-let hoveredObject = null;
-let selectedObject = null;
-
-// ============================================
-// RENDERING
-// ============================================
-
-function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-
-function screenToWorld(sx, sy) {
-  return {
-    x: (sx - canvas.width / 2) / camera.zoom + camera.x,
-    y: (sy - canvas.height / 2) / camera.zoom + camera.y
-  };
-}
-
-function worldToScreen(wx, wy) {
-  return {
-    x: (wx - camera.x) * camera.zoom + canvas.width / 2,
-    y: (wy - camera.y) * camera.zoom + canvas.height / 2
-  };
-}
-
-function drawBackground() {
-  // Deep space gradient
-  const gradient = ctx.createRadialGradient(
-    canvas.width / 2, canvas.height / 2, 0,
-    canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height)
-  );
-  gradient.addColorStop(0, '#0a0a1a');
-  gradient.addColorStop(0.5, '#050510');
-  gradient.addColorStop(1, '#000005');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  
-  // Background stars (fixed, not affected by camera)
-  const bgRng = new SeededRandom(12345);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-  for (let i = 0; i < 200; i++) {
-    const x = bgRng.next() * canvas.width;
-    const y = bgRng.next() * canvas.height;
-    const size = bgRng.range(0.5, 1.5);
-    ctx.beginPath();
-    ctx.arc(x, y, size, 0, Math.PI * 2);
-    ctx.fill();
+function drawStar(star, shine) {
+  const { scale } = camera, { kind } = star, x = (star.x - camera.x) * scale, y = (star.y - camera.y) * scale, reach = star.reach * scale, real = star.r * scale;
+  const glow = Math.max((4.5 + 7 * kind.light ** 0.4) * [1.9, 1.35, 1, 0.8][Math.max(0, star.level)] * shine, reach * 0.14);
+  shown.push({ body: star, x, y, size: Math.max(real, 4), shine });
+  if (star.hole) view.add(KIND.hole, x, y, Math.max(real, 1.1), WHITE, shine, NONE, [7, 0, 0, 0]);
+  else {
+    const pair = star.binary ? smooth(reach, 20, 90) : 0, swing = time * 0.5 + star.seed;
+    const paint = (px, py, size, color) => { const edge = Math.max(glow, size * 5); view.add(KIND.star, px, py, edge, color, shine, [star.seed, Math.max(size, 0.7) / edge, 0.55, star.pulsar ? pair + smooth(reach, 20, 90) : 0], [1, 0, 0, 0]); };
+    const away = reach * 0.075 * pair, sx = Math.cos(swing), sy = Math.sin(swing) * star.tilt;
+    paint(x - sx * away * 0.6, y - sy * away * 0.6, real, kind.color);
+    if (pair) paint(x + sx * away, y + sy * away, real * 0.6 * pair, [1, 0.6, 0.4]);
+  }
+  const near = smooth(reach, 26, 100);
+  if (!near || Math.abs(x) - reach > width / 2 || Math.abs(y) - reach > height / 2) return;
+  const planets = planetsOf(star), sun = kind.color.map(c => 0.55 + c * 0.45);
+  for (const { orbit, phase, speed } of planets) view.add(KIND.orbit, x, y, orbit * reach, ORBIT, near * 0.75, [0, phase + time * speed, 0, 0], [1.02, star.tilt, star.angle, 0]);
+  if (star.belt >= 0) view.add(KIND.orbit, x, y, star.beltAt * reach, [0.8, 0.7, 0.58], near * 0.8, [0, 0, 0, 1], [1.1, star.tilt, star.angle, 0]);
+  for (const planet of planets) {
+    const [wx, wy] = place(planet, time), px = (wx - camera.x) * scale, py = (wy - camera.y) * scale, truth = planet.r * scale;
+    const size = Math.hypot(truth, near * 2.4 * Math.sqrt(planet.r / (0.006 * star.reach)) * (1 - smooth(truth, 0, 60))); // small ones are drawn larger than life
+    const away = Math.hypot(x - px, y - py) || 1, light = [(x - px) / away, (y - py) / away];
+    const moon = side => { for (const m of truth > 5 ? planet.moons : []) {
+      const a = m.phase + time * m.speed, ex = Math.cos(a) * m.orbit, ey = Math.sin(a) * m.orbit * 0.35;
+      if (ey > 0 === side) view.add(KIND.planet, px + ex * size, py + ey * size, m.size * size, sun, smooth(truth, 5, 14), [m.seed, 0, 0, 0], [1.25, ...light, 0]);
+    } };
+    moon(false);
+    view.add(KIND.planet, px, py, size, sun, near, [planet.seed, planet.world, +planet.ringed, +planet.living], [planet.ringed ? 2.4 : 1.25, ...light, 0]);
+    moon(true);
+    shown.push({ body: planet, x: px, y: py, size: Math.max(size, 6), shine: near });
   }
 }
 
-// Renders a galaxy into the given context (the main canvas or an offscreen
-// sprite). The ctx parameter shadows the global so the body works for both.
-function drawGalaxy(ctx, galaxy, x, y, size) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(galaxy.rotation);
-  ctx.scale(1, galaxy.tilt);
-  
-  const rng = new SeededRandom(galaxy.seed);
-  
-  if (galaxy.type === 'spiral' || galaxy.type === 'barred_spiral') {
-    // Draw spiral arms
-    for (let arm = 0; arm < galaxy.arms; arm++) {
-      const armAngle = (arm / galaxy.arms) * Math.PI * 2;
-      
-      for (let i = 0; i < galaxy.starCount / galaxy.arms; i++) {
-        const t = i / (galaxy.starCount / galaxy.arms);
-        const distance = t * size;
-        const spread = rng.range(-size * 0.15, size * 0.15);
-        const angle = armAngle + t * 3 + spread * 0.01;
-        
-        const px = Math.cos(angle) * distance + rng.range(-5, 5);
-        const py = Math.sin(angle) * distance + rng.range(-5, 5);
-        
-        const brightness = (1 - t * 0.7) * rng.range(0.3, 1);
-        const starSize = rng.range(0.5, 2) * (1 - t * 0.5);
-        
-        ctx.fillStyle = `rgba(255, 255, 255, ${brightness * 0.6})`;
-        ctx.beginPath();
-        ctx.arc(px, py, starSize, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (galaxy.type === 'elliptical') {
-    // Elliptical galaxy - concentrated toward center
-    for (let i = 0; i < galaxy.starCount; i++) {
-      const angle = rng.range(0, Math.PI * 2);
-      const dist = rng.range(0, 1) * rng.range(0, 1) * size;
-      const px = Math.cos(angle) * dist * 1.5;
-      const py = Math.sin(angle) * dist;
-      
-      const brightness = (1 - dist / size) * rng.range(0.3, 1);
-      ctx.fillStyle = `rgba(255, 220, 180, ${brightness * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(px, py, rng.range(0.5, 1.5), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    // Irregular galaxy
-    for (let i = 0; i < galaxy.starCount; i++) {
-      const px = rng.range(-size, size) * rng.range(0.3, 1);
-      const py = rng.range(-size * 0.6, size * 0.6) * rng.range(0.3, 1);
-      
-      const brightness = rng.range(0.2, 0.8);
-      ctx.fillStyle = `rgba(200, 220, 255, ${brightness * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(px, py, rng.range(0.5, 1.5), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  
-  // Bright core
-  const coreGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.25);
-  coreGradient.addColorStop(0, 'rgba(255, 255, 220, 0.8)');
-  coreGradient.addColorStop(0.5, 'rgba(255, 240, 200, 0.3)');
-  coreGradient.addColorStop(1, 'rgba(255, 230, 180, 0)');
-  ctx.fillStyle = coreGradient;
-  ctx.beginPath();
-  ctx.arc(0, 0, size * 0.25, 0, Math.PI * 2);
-  ctx.fill();
-  
-  ctx.restore();
-}
-
-// Galaxy sprites are cached on offscreen canvases and blitted per frame
-// instead of redrawing hundreds of stars for every visible galaxy.
-const galaxySpriteCache = new Map();
-const GALAXY_SPRITE_MAX = 300;                       // above this, draw directly (only a couple visible)
-const GALAXY_SPRITE_AREA_BUDGET = 24 * 1024 * 1024;  // total cached pixels (~96MB RGBA)
-let galaxySpriteArea = 0;
-
-function getGalaxySprite(galaxy, size) {
-  const cached = galaxySpriteCache.get(galaxy.seed);
-
-  // Reuse until the on-screen size drifts too far from the cached render size
-  if (cached && size >= cached.size * 0.72 && size <= cached.size * 1.4) {
-    return cached;
-  }
-
-  // Bounding radius: elliptical galaxies reach 1.5x size, plus jitter + star radius
-  const half = Math.ceil(size * 1.7);
-  const sprite = document.createElement('canvas');
-  sprite.width = sprite.height = half * 2;
-  drawGalaxy(sprite.getContext('2d'), galaxy, half, half, size);
-
-  if (cached) galaxySpriteArea -= cached.canvas.width * cached.canvas.height;
-  const entry = { canvas: sprite, size, half };
-  galaxySpriteCache.set(galaxy.seed, entry);
-  galaxySpriteArea += sprite.width * sprite.height;
-
-  // Evict oldest sprites when over the pixel budget
-  for (const key of galaxySpriteCache.keys()) {
-    if (galaxySpriteArea <= GALAXY_SPRITE_AREA_BUDGET) break;
-    if (key === galaxy.seed) continue;
-    const old = galaxySpriteCache.get(key);
-    galaxySpriteArea -= old.canvas.width * old.canvas.height;
-    galaxySpriteCache.delete(key);
-  }
-
-  return entry;
-}
-
-function drawStar(star, x, y, size) {
-  // Glow
-  const glowGradient = ctx.createRadialGradient(x, y, 0, x, y, size * 3);
-  glowGradient.addColorStop(0, star.color);
-  glowGradient.addColorStop(0.3, star.color + '80');
-  glowGradient.addColorStop(1, star.color + '00');
-  ctx.fillStyle = glowGradient;
-  ctx.beginPath();
-  ctx.arc(x, y, size * 3, 0, Math.PI * 2);
-  ctx.fill();
-  
-  // Core
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
-  ctx.fill();
-  
-  // Main body
-  const bodyGradient = ctx.createRadialGradient(x - size * 0.2, y - size * 0.2, 0, x, y, size);
-  bodyGradient.addColorStop(0, '#fff');
-  bodyGradient.addColorStop(0.5, star.color);
-  bodyGradient.addColorStop(1, star.color + 'cc');
-  ctx.fillStyle = bodyGradient;
-  ctx.beginPath();
-  ctx.arc(x, y, size, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawPlanet(planet, x, y, size, showDetail = false) {
-  ctx.save();
-  
-  // Atmosphere glow
-  if (planet.atmosphere && showDetail) {
-    const atmosGradient = ctx.createRadialGradient(x, y, size * 0.9, x, y, size * 1.3);
-    atmosGradient.addColorStop(0, planet.atmosphereColor);
-    atmosGradient.addColorStop(1, 'transparent');
-    ctx.fillStyle = atmosGradient;
-    ctx.beginPath();
-    ctx.arc(x, y, size * 1.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  
-  // Rings (behind planet)
-  if (planet.hasRings) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1, 0.3);
-    ctx.strokeStyle = planet.ringColor;
-    ctx.lineWidth = size * 0.3;
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 1.8, Math.PI, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-  
-  // Planet body
-  const planetGradient = ctx.createRadialGradient(x - size * 0.3, y - size * 0.3, 0, x, y, size);
-  planetGradient.addColorStop(0, lightenColor(planet.color, 30));
-  planetGradient.addColorStop(0.7, planet.color);
-  planetGradient.addColorStop(1, darkenColor(planet.color, 30));
-  ctx.fillStyle = planetGradient;
-  ctx.beginPath();
-  ctx.arc(x, y, size, 0, Math.PI * 2);
-  ctx.fill();
-  
-  // Surface features for detailed view
-  if (showDetail && size > 20) {
-    const rng = new SeededRandom(planet.seed);
-    ctx.globalAlpha = 0.3;
-    
-    if (planet.type === 'gas_giant' || planet.type === 'ice_giant') {
-      // Bands
-      for (let i = 0; i < 5; i++) {
-        const bandY = y - size + (i + 0.5) * (size * 2 / 5);
-        ctx.fillStyle = i % 2 === 0 ? darkenColor(planet.color, 15) : lightenColor(planet.color, 10);
-        ctx.beginPath();
-        ctx.ellipse(x, bandY, size * Math.cos(Math.asin((bandY - y) / size)) || size * 0.1, size * 0.15, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (planet.type === 'earth_like' || planet.type === 'ocean') {
-      // Continents / clouds
-      for (let i = 0; i < 8; i++) {
-        const cx = x + rng.range(-size * 0.6, size * 0.6);
-        const cy = y + rng.range(-size * 0.6, size * 0.6);
-        const cr = rng.range(size * 0.1, size * 0.3);
-        
-        if (Math.sqrt((cx - x) ** 2 + (cy - y) ** 2) + cr < size) {
-          ctx.fillStyle = planet.type === 'ocean' ? '#fff' : '#228b22';
-          ctx.beginPath();
-          ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-    
-    ctx.globalAlpha = 1;
-  }
-  
-  // Rings (in front of planet)
-  if (planet.hasRings) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1, 0.3);
-    ctx.strokeStyle = planet.ringColor;
-    ctx.lineWidth = size * 0.3;
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 1.8, 0, Math.PI);
-    ctx.stroke();
-    ctx.restore();
-  }
-  
-  // Shadow
-  const shadowGradient = ctx.createLinearGradient(x - size, y, x + size, y);
-  shadowGradient.addColorStop(0, 'transparent');
-  shadowGradient.addColorStop(0.5, 'transparent');
-  shadowGradient.addColorStop(1, 'rgba(0, 0, 0, 0.6)');
-  ctx.fillStyle = shadowGradient;
-  ctx.beginPath();
-  ctx.arc(x, y, size, 0, Math.PI * 2);
-  ctx.fill();
-  
-  ctx.restore();
-}
-
-function lightenColor(color, percent) {
-  const num = parseInt(color.replace('#', ''), 16);
-  const amt = Math.round(2.55 * percent);
-  const R = Math.min(255, (num >> 16) + amt);
-  const G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
-  const B = Math.min(255, (num & 0x0000FF) + amt);
-  return `rgb(${R}, ${G}, ${B})`;
-}
-
-function darkenColor(color, percent) {
-  const num = parseInt(color.replace('#', ''), 16);
-  const amt = Math.round(2.55 * percent);
-  const R = Math.max(0, (num >> 16) - amt);
-  const G = Math.max(0, ((num >> 8) & 0x00FF) - amt);
-  const B = Math.max(0, (num & 0x0000FF) - amt);
-  return `rgb(${R}, ${G}, ${B})`;
-}
-
-// ============================================
-// MAIN RENDER LOOP
-// ============================================
-
-function render() {
-  // Smooth camera
-  camera.zoom += (camera.targetZoom - camera.zoom) * 0.1;
-  camera.x += (camera.targetX - camera.x) * 0.1;
-  camera.y += (camera.targetY - camera.y) * 0.1;
-  
-  time += 0.016;
-  
-  drawBackground();
-  
-  const scale = getCurrentScale(camera.zoom);
-  
-  // Calculate visible area
-  const viewWidth = canvas.width / camera.zoom;
-  const viewHeight = canvas.height / camera.zoom;
-  const left = camera.x - viewWidth / 2;
-  const right = camera.x + viewWidth / 2;
-  const top = camera.y - viewHeight / 2;
-  const bottom = camera.y + viewHeight / 2;
-  
-  if (camera.zoom < 50) {
-    // Universe/Cluster scale - draw galaxies
-    renderGalaxies(left, right, top, bottom);
-  } else if (camera.zoom < 5000) {
-    // Galaxy/Sector scale - draw stars
-    renderStars(left, right, top, bottom);
-  } else {
-    // System/Planet scale - draw solar system
-    renderSystem();
-  }
-  
-  // Update UI
-  updateUI(scale);
-  
-  requestAnimationFrame(render);
-}
-
-function renderGalaxies(left, right, top, bottom) {
-  const gridSize = 200;
-  const startX = Math.floor(left / gridSize) * gridSize;
-  const startY = Math.floor(top / gridSize) * gridSize;
-  
-  cachedGalaxies = [];
-  
-  for (let x = startX; x < right + gridSize; x += gridSize) {
-    for (let y = startY; y < bottom + gridSize; y += gridSize) {
-      const seed = getSeed(x, y, 0);
-      const rng = new SeededRandom(seed);
-      
-      // Not every cell has a galaxy
-      if (rng.next() > 0.4) continue;
-      
-      const galaxy = generateGalaxy(seed);
-      const gx = x + rng.range(20, gridSize - 20);
-      const gy = y + rng.range(20, gridSize - 20);
-      
-      const screen = worldToScreen(gx, gy);
-      const size = 30 * galaxy.size * camera.zoom;
-      
-      if (screen.x > -size && screen.x < canvas.width + size &&
-          screen.y > -size && screen.y < canvas.height + size) {
-
-        if (size > GALAXY_SPRITE_MAX) {
-          // Zoomed close: only a couple galaxies fit on screen, draw at full res
-          drawGalaxy(ctx, galaxy, screen.x, screen.y, size);
-        } else {
-          const sprite = getGalaxySprite(galaxy, size);
-          const spriteHalf = sprite.half * (size / sprite.size);
-          ctx.drawImage(sprite.canvas, screen.x - spriteHalf, screen.y - spriteHalf, spriteHalf * 2, spriteHalf * 2);
-        }
-        
-        // Store for hover detection
-        cachedGalaxies.push({
-          ...galaxy,
-          worldX: gx,
-          worldY: gy,
-          screenX: screen.x,
-          screenY: screen.y,
-          screenSize: size
-        });
-        
-        // Draw name at cluster level
-        if (camera.zoom > 10 && size > 40) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-          ctx.font = '12px SF Pro Display, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(galaxy.name, screen.x, screen.y + size + 20);
-        }
-      }
-    }
-  }
-}
-
-function renderStars(left, right, top, bottom) {
-  const gridSize = 50;
-  const startX = Math.floor(left / gridSize) * gridSize;
-  const startY = Math.floor(top / gridSize) * gridSize;
-  
-  cachedStars = [];
-  
-  for (let x = startX; x < right + gridSize; x += gridSize) {
-    for (let y = startY; y < bottom + gridSize; y += gridSize) {
-      const seed = getSeed(x, y, 1);
-      const rng = new SeededRandom(seed);
-      
-      if (rng.next() > 0.3) continue;
-      
-      const star = generateStar(seed);
-      const sx = x + rng.range(5, gridSize - 5);
-      const sy = y + rng.range(5, gridSize - 5);
-      
-      const screen = worldToScreen(sx, sy);
-      const baseSize = 2 + star.radius * 2;
-      const size = baseSize * (camera.zoom / 100);
-      
-      if (screen.x > -size * 3 && screen.x < canvas.width + size * 3 &&
-          screen.y > -size * 3 && screen.y < canvas.height + size * 3) {
-        
-        drawStar(star, screen.x, screen.y, Math.max(1, size));
-        
-        cachedStars.push({
-          ...star,
-          worldX: sx,
-          worldY: sy,
-          screenX: screen.x,
-          screenY: screen.y,
-          screenSize: size
-        });
-        
-        // Draw name at sector level
-        if (camera.zoom > 1000 && size > 3) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-          ctx.font = '11px SF Pro Display, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(star.name, screen.x, screen.y + size * 3 + 15);
-        }
-      }
-    }
-  }
-}
-
-function renderSystem() {
-  if (!cachedSystem) {
-    // Seed from the star-grid cell origin — the same value renderStars hashes —
-    // so the system star matches the one that was drawn and clicked. Target
-    // coords are used because the camera may still be gliding toward them.
-    const gridSize = 50;
-    const cellX = Math.floor(camera.targetX / gridSize) * gridSize;
-    const cellY = Math.floor(camera.targetY / gridSize) * gridSize;
-    const seed = getSeed(cellX, cellY, 1);
-    const star = generateStar(seed);
-
-    // Generate planets
-    const planets = [];
-    for (let i = 0; i < star.planets; i++) {
-      planets.push(generatePlanet(seed + i + 100, i, star));
-    }
-
-    cachedSystem = { star, planets };
-  }
-  
-  const { star, planets } = cachedSystem;
-  
-  // Draw star in center
-  const starScreen = worldToScreen(camera.x, camera.y);
-  const starSize = 40 * (camera.zoom / 10000);
-  
-  // Star glow
-  const glowGradient = ctx.createRadialGradient(
-    canvas.width / 2, canvas.height / 2, 0,
-    canvas.width / 2, canvas.height / 2, starSize * 5
-  );
-  glowGradient.addColorStop(0, star.color);
-  glowGradient.addColorStop(0.2, star.color + '60');
-  glowGradient.addColorStop(1, 'transparent');
-  ctx.fillStyle = glowGradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  
-  drawStar(star, canvas.width / 2, canvas.height / 2, starSize);
-  
-  // Draw planets
-  planets.forEach((planet, i) => {
-    const orbitScale = camera.zoom / 5000;
-    const orbitRadius = planet.orbitRadius * orbitScale;
-    
-    // Draw orbit path
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(canvas.width / 2, canvas.height / 2, orbitRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    
-    // Calculate planet position
-    const angle = planet.orbitOffset + time * planet.orbitSpeed * 100;
-    const px = canvas.width / 2 + Math.cos(angle) * orbitRadius;
-    const py = canvas.height / 2 + Math.sin(angle) * orbitRadius;
-    
-    const planetSize = Math.max(3, planet.radius * 3 * orbitScale);
-    
-    drawPlanet(planet, px, py, planetSize, camera.zoom > 20000);
-    
-    // Planet label
-    if (planetSize > 5) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-      ctx.font = '11px SF Pro Display, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(planet.name, px, py + planetSize + 15);
-    }
+function drawScene() {
+  const { x, y, scale } = camera, halfW = width / 2 / scale, halfH = height / 2 / scale, tint = here.galaxy?.tint ?? [0.35, 0.3, 0.6];
+  shown = [];
+  view.add(KIND.sky, 0, 0, 1, tint, here.galaxy ? 0.17 : 0.1, NONE, [width, 0, 0, 0]);
+  const large = [];
+  galaxiesIn(x - halfW - 1, y - halfH - 1, x + halfW + 1, y + halfH + 1, galaxy => {
+    const px = (galaxy.x - x) * scale, py = (galaxy.y - y) * scale, size = galaxy.r * scale;
+    if (Math.abs(px) - size > width / 2 || Math.abs(py) - size > height / 2) return;
+    const alpha = size < 700 ? 1 : Math.max(0.05, (700 / size) ** 0.4);
+    view.add(KIND.galaxy, px, py, size, galaxy.tint, alpha, [galaxy.seed, galaxy.twist, galaxy.arms, galaxy.form], [1, galaxy.tilt, galaxy.angle, 0]);
+    shown.push({ body: galaxy, x: px, y: py, size, shine: 1 });
+    if (size > 240) large.push(galaxy);
   });
-  
-  // Star label
-  ctx.fillStyle = '#fff';
-  ctx.font = '14px SF Pro Display, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(star.name, canvas.width / 2, canvas.height / 2 + starSize + 25);
-  ctx.font = '11px SF Pro Display, sans-serif';
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-  ctx.fillText(`${star.spectralClass}-type • ${star.temperature}K`, canvas.width / 2, canvas.height / 2 + starSize + 42);
+  for (const galaxy of large) for (let level = -1; level < STAR_LEVELS; level++) {
+    if (level < 0) { drawStar(heart(galaxy), smooth(galaxy.r * scale, 240, 700)); continue; }
+    const shine = smooth(cellSize(galaxy, level) * scale, 10, 34), margin = 0.35;
+    if (shine) starsIn(galaxy, level, x - halfW * (1 + margin), y - halfH * (1 + margin), x + halfW * (1 + margin), y + halfH * (1 + margin), star => drawStar(star, shine));
+  }
+  view.draw(time, Math.log2(scale) * 0.13, camera.panX, camera.panY);
 }
 
-function updateUI(scale) {
-  // Scale name
-  document.getElementById('scale-name').textContent = scale.name;
-  
-  // Coordinates
-  const coordsDisplay = document.getElementById('coords-display');
-  coordsDisplay.textContent = `${camera.x.toFixed(2)}, ${camera.y.toFixed(2)} @ ${camera.zoom.toFixed(1)}x`;
-  
-  // Zoom bar
-  const minZoom = Math.log10(0.5);
-  const maxZoom = Math.log10(500000);
-  const currentZoom = Math.log10(camera.zoom);
-  const zoomPercent = ((currentZoom - minZoom) / (maxZoom - minZoom)) * 100;
-  document.getElementById('zoom-fill').style.width = `${zoomPercent}%`;
-  
-  // Location info
-  const locationInfo = document.getElementById('location-info');
-  const objectInfo = document.getElementById('object-info');
-  
-  if (selectedObject) {
-    locationInfo.innerHTML = `
-      <div class="info-title">${selectedObject.name}</div>
-      <div class="info-subtitle">${getObjectDescription(selectedObject)}</div>
-    `;
-  } else {
-    locationInfo.innerHTML = `
-      <div class="info-title">Exploring the ${scale.name}</div>
-      <div class="info-subtitle">Scroll to zoom • Drag to pan • Click to focus</div>
-    `;
+/** Works out which galaxy, star and planet you are at. */
+function locate() {
+  const nearest = (type, fits) => {
+    let best = null, distance = Infinity;
+    for (const spot of shown) {
+      const d = Math.hypot(spot.x, spot.y);
+      if (spot.body.type === type && d < distance && fits(spot.body, d)) { best = spot.body; distance = d; }
+    }
+    return best;
+  };
+  const { scale } = camera, planet = nearest('planet', (p, d) => p.r * scale > least * 0.045 && d < p.r * scale * 7);
+  const star = planet?.star ?? nearest('star', (s, d) => s.reach * scale > least * 0.26 && d < s.reach * scale * 1.5);
+  const galaxy = star?.galaxy ?? nearest('galaxy', (g, d) => g.r * scale > least * 0.34 && d < g.r * scale * 1.1);
+  here = { galaxy, star, planet };
+}
+
+// ----------------------------------------------------------------- logbook
+
+const FINDS = [
+  { id: 'spiral', name: 'A spiral galaxy', hint: 'You start beside one.', is: b => b.type === 'galaxy' && b.form < 2 },
+  { id: 'elliptical', name: 'An elliptical galaxy', hint: 'Smooth, golden and without arms.', is: b => b.form === 2 },
+  { id: 'irregular', name: 'An irregular galaxy', hint: 'Torn cloud, no shape to speak of.', is: b => b.form === 3 },
+  { id: 'hole', name: 'A black hole', hint: 'Look where every arm begins.', is: b => b.hole },
+  { id: 'giant', name: 'A blue giant', hint: 'The brightest stars in the arms.', is: b => b.kind?.name === 'Blue giant' },
+  { id: 'binary', name: 'A pair of suns', hint: 'About one star in six has company.', is: b => b.binary },
+  { id: 'pulsar', name: 'A pulsar', hint: 'Small, pale and sweeping two beams.', is: b => b.pulsar },
+  { id: 'lava', name: 'A lava world', hint: 'Closest in, round a hot star.', is: b => b.world === 5 },
+  { id: 'ringed', name: 'A ringed giant', hint: 'Far out, where it is cold.', is: b => b.ringed },
+  { id: 'ice', name: 'An ice world', hint: 'The last orbit of a dim star.', is: b => b.world === 4 },
+  { id: 'ocean', name: 'An ocean world', hint: 'Not too near, not too far.', is: b => b.world === 2 },
+  { id: 'living', name: 'Somebody’s home', hint: 'Look for lights on the night side.', is: b => b.living },
+];
+const STORE = 'cosmos-logbook';
+const log = { found: {}, saved: [] };
+try {
+  const kept = JSON.parse(localStorage.getItem(STORE)) ?? {};
+  for (const { id } of FINDS) if (find(kept.found?.[id])) log.found[id] = kept.found[id];
+  if (Array.isArray(kept.saved)) log.saved = kept.saved.filter(find);
+} catch { /* a damaged or blocked store starts an empty logbook */ }
+function keep() {
+  try { localStorage.setItem(STORE, JSON.stringify(log)); } catch { /* the logbook still works until you leave */ }
+  $('#log-count').textContent = `${Object.keys(log.found).length}/${FINDS.length}`;
+}
+
+// --------------------------------------------------------------- interface
+
+const element = (tag, props = {}, ...children) => { const made = Object.assign(document.createElement(tag), props); made.append(...children); return made; };
+const visit = (body, ...label) => element('button', { type: 'button', onclick: () => { $('#logbook').close(); flyTo(body); } }, ...label);
+const typeOf = body => body.type === 'galaxy' ? FORMS[body.form] : body.type === 'star' ? body.binary ? `${body.kind.name} and companion` : body.kind.name : body.ringed ? 'Ringed gas giant' : body.living ? 'Living world' : WORLDS[body.world].name;
+const count = (n, thing) => `${n || 'no'} ${thing}${n === 1 ? '' : 's'}`;
+
+let toastTimer;
+function tell(message) {
+  $('#toast').textContent = message;
+  $('#toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3200);
+}
+
+function describe(body) {
+  if (!body) return 'Every speck is a galaxy, and every galaxy can be entered. Zoom toward one.';
+  if (body.type === 'galaxy') return `${body.billions} billion stars. Keep zooming: each point of light is a sun you can reach.`;
+  if (body.hole) return 'Everything in this galaxy circles this point. The bright ring is light that nearly escaped.';
+  if (body.type === 'star') return `${body.kind.heat.toLocaleString('en-US')} K, ${body.age} billion years old, ${count(planetsOf(body).length, 'planet')}${body.pulsar ? '. Two beams sweep round as it turns' : ''}.`;
+  return `${body.living ? 'There are lights on the night side.' : body.line} ${body.km.toLocaleString('en-US')} km in radius, ${body.degrees} °C, ${body.hours}-hour days, ${count(body.moons.length, 'moon')}.`;
+}
+
+/** Nearby places worth a button. This is also how you travel without a mouse. */
+function suggestions() {
+  if (here.star) return planetsOf(here.star).filter(p => p !== here.planet);
+  const type = here.galaxy ? 'star' : 'galaxy', bright = spot => Math.hypot(spot.x, spot.y) / (type === 'star' ? spot.body.kind.light ** 0.5 + 0.4 : 1);
+  const spots = shown.filter(s => s.body.type === type && !s.body.hole && s.shine > 0.5 && Math.abs(s.x) < width / 2 && Math.abs(s.y) < height / 2).sort((a, b) => bright(a) - bright(b)).slice(0, 3).map(s => s.body);
+  return here.galaxy ? [heart(here.galaxy), ...spots] : spots;
+}
+
+let cardFor, listed = '';
+function updateCard() {
+  const body = current(), next = suggestions(), key = next.map(b => b.address).join();
+  if (body !== cardFor) {
+    cardFor = body;
+    $('#kind').textContent = body ? typeOf(body) : 'Everything';
+    $('#name').textContent = body?.name ?? 'The cosmic web';
+    $('#facts').textContent = describe(body);
+    $('#save').hidden = $('#share').hidden = !body;
+    const trail = [];
+    for (let b = body; b; b = parent(b)) trail.unshift(b);
+    $('#trail').replaceChildren(...[null, ...trail].map((b, i, all) => element('li', {}, i === all.length - 1
+      ? element('span', { textContent: b?.name ?? 'Cosmic web', ariaCurrent: 'location' })
+      : element('button', { type: 'button', textContent: b?.name ?? 'Cosmic web', onclick: () => flyTo(b) }))));
+    history.replaceState(null, '', body ? `#${body.address}` : location.pathname + location.search);
+    if (body && !flight) for (const { id, name, is } of FINDS) if (!log.found[id] && is(body)) { log.found[id] = body.address; keep(); tell(`Logged: ${name.toLowerCase()}`); }
+    if (flight) cardFor = undefined; // look again on arrival, so that passing by does not count as a visit
+  }
+  if (key !== listed) {
+    listed = key;
+    $('#nearby').replaceChildren(...next.map(b => visit(b, element('b', { textContent: b.type === 'planet' ? b.name.slice(-1) : b.name }), ` ${typeOf(b)}`)));
+  }
+}
+/** What the ruler measures. Real space between stars is far emptier than this one. */
+function updateRuler() {
+  const span = 120 / camera.scale, { star, planet } = here;
+  const [size, unit] = planet ? [span / planet.r * planet.km, 'km'] : star ? [span / star.reach * 40, 'AU'] : [span * 50000, 'light-years'];
+  const round = size >= 1e6 ? `${+(size / 1e6).toPrecision(2)} million` : Number(size.toPrecision(2)).toLocaleString('en-US');
+  $('#ruler').textContent = `${round} ${unit}`;
+}
+
+function openLogbook() {
+  $('#finds').replaceChildren(...FINDS.map(({ id, name, hint }) => {
+    const body = find(log.found[id]);
+    return element('li', { className: body ? 'found' : '' }, body ? visit(body, element('b', { textContent: name }), ` ${body.name}`) : element('p', {}, element('b', { textContent: name }), ` ${hint}`));
+  }));
+  $('#saved').replaceChildren(...log.saved.map(address => {
+    const body = find(address);
+    return element('li', { className: 'found' }, visit(body, element('b', { textContent: body.name }), ` ${typeOf(body)}`),
+      element('button', { type: 'button', className: 'remove', textContent: '×', ariaLabel: `Remove ${body.name}`, onclick: () => { log.saved = log.saved.filter(a => a !== address); keep(); openLogbook(); } }));
+  }));
+  $('#nothing-saved').hidden = log.saved.length > 0;
+  if (!$('#logbook').open) $('#logbook').showModal();
+}
+function surprise() {
+  for (let tries = 0; tries < 500; tries++) {
+    const next = random(Math.random() * 2 ** 31), near = here.galaxy ?? galaxyAt(0, 0), spread = () => Math.round((next() - 0.5) * 12);
+    const galaxy = galaxyAt(near.i + spread(), near.j + spread());
+    const star = galaxy && starAt(galaxy, 3, ...[0, 0].map(() => Math.round((next() - 0.5) * 1600)));
+    const planets = star ? planetsOf(star).filter(p => p.world > 1) : [];
+    if (planets.length) return flyTo(planets[Math.floor(next() * planets.length)]);
   }
 }
 
-function getObjectDescription(obj) {
-  if (obj.type && GALAXY_TYPES.includes(obj.type)) {
-    const typeName = obj.type.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `${typeName} Galaxy • ${obj.arms ? obj.arms + ' arms' : 'Ancient structure'}`;
-  }
-  if (obj.spectralClass) {
-    return `${obj.spectralClass}-type Star • ${obj.temperature}K • ${obj.planets} planets`;
-  }
-  if (obj.orbitRadius) {
-    const typeName = obj.type.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `${typeName} • ${obj.moons} moon${obj.moons !== 1 ? 's' : ''}${obj.hasRings ? ' • Ringed' : ''}`;
-  }
-  return '';
+$('#surprise').onclick = surprise;
+$('#open-log').onclick = openLogbook;
+$('#logbook').onclick = event => { if (event.target === event.currentTarget) event.currentTarget.close(); };
+$('#close-log').onclick = () => $('#logbook').close();
+$('#save').onclick = () => {
+  const { address, name } = current();
+  if (log.saved.includes(address)) return tell(`${name} is already in your logbook`);
+  log.saved.unshift(address);
+  keep();
+  tell(`Saved ${name}`);
+};
+$('#share').onclick = async () => {
+  const link = location.href;
+  try { await navigator.clipboard.writeText(link); tell('Link copied. It opens this exact place.'); } catch { tell(link); }
+};
+$('#in').onclick = () => zoomBy(1.1);
+$('#out').onclick = () => zoomBy(-1.1);
+
+// ------------------------------------------------------------------- input
+
+const fingers = new Map();
+let moved = 0;
+const local = event => [event.clientX - width / 2, event.clientY - height / 2];
+function under(x, y) {
+  const order = { planet: 0, star: 1, galaxy: 2 };
+  return shown.filter(s => s.body !== current() && s.shine > 0.4 && Math.hypot(s.x - x, s.y - y) < (s.body.type === 'galaxy' ? s.size * 0.8 : s.size + 12) && !(s.body.type === 'galaxy' && here.galaxy))
+    .sort((a, b) => order[a.body.type] - order[b.body.type] || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]?.body;
 }
-
-// ============================================
-// INPUT HANDLING
-// ============================================
-
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-
-  const zoomFactor = e.deltaY > 0 ? 0.85 : 1.18;
-  const newZoom = Math.max(0.5, Math.min(500000, camera.targetZoom * zoomFactor));
-
-  // Zoom toward the pointer: keep the world point under the cursor fixed.
-  // Target values are used so successive wheel events compose correctly
-  // while the camera is still gliding.
-  const dx = e.clientX - canvas.width / 2;
-  const dy = e.clientY - canvas.height / 2;
-  camera.targetX += dx / camera.targetZoom - dx / newZoom;
-  camera.targetY += dy / camera.targetZoom - dy / newZoom;
-  camera.targetZoom = newZoom;
-
-  // Clear cached system when zooming out
-  if (camera.targetZoom < 5000) {
-    cachedSystem = null;
+canvas.addEventListener('pointerdown', event => {
+  canvas.setPointerCapture(event.pointerId);
+  fingers.set(event.pointerId, local(event));
+  if (fingers.size === 1) moved = 0;
+  glide = null;
+});
+canvas.addEventListener('pointermove', event => {
+  const [x, y] = local(event), last = fingers.get(event.pointerId);
+  if (!last) {
+    const body = under(x, y), label = $('#label');
+    canvas.style.cursor = body ? 'pointer' : '';
+    label.hidden = !body;
+    if (body) { label.textContent = body.name; label.style.translate = `${event.clientX + 14}px ${event.clientY + 12}px`; }
+    return;
   }
+  const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
+  moved += Math.hypot(x - last[0], y - last[1]);
+  if (moved > 6) {
+    flight = null;
+    if (other) zoomBy(Math.log(Math.hypot(x - other[0], y - other[1]) / Math.hypot(last[0] - other[0], last[1] - other[1])) * 1.4, (x + other[0]) / 2, (y + other[1]) / 2);
+    panBy((x - last[0]) / fingers.size, (y - last[1]) / fingers.size);
+    glide = { x: x - last[0], y: y - last[1], at: performance.now() };
+  }
+  fingers.set(event.pointerId, [x, y]);
+});
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, event => {
+  if (!fingers.delete(event.pointerId)) return;
+  if (type === 'pointerup' && moved <= 6 && !fingers.size) { const body = under(...local(event)); if (body) flyTo(body); }
+  if (still || glide && performance.now() - glide.at > 60) glide = null;
+});
+canvas.addEventListener('pointerleave', () => { $('#label').hidden = true; });
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  const amount = event.deltaY * (event.deltaMode ? 0.05 : event.ctrlKey ? 0.012 : 0.0022);
+  zoomBy(clamp(-amount, -0.6, 0.6), ...local(event));
 }, { passive: false });
-
-canvas.addEventListener('mousedown', (e) => {
-  isDragging = true;
-  lastMouseX = e.clientX;
-  lastMouseY = e.clientY;
-  canvas.style.cursor = 'grabbing';
+canvas.addEventListener('keydown', event => {
+  const step = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+  if (step) { flight = null; panBy(step[0] * 60, step[1] * 60); }
+  else if (event.key === '+' || event.key === '=') zoomBy(0.7);
+  else if (event.key === '-') zoomBy(-0.7);
+  else if (event.key === 'Escape' || event.key === 'Backspace') { if (current()) flyTo(parent(current())); }
+  else return;
+  event.preventDefault();
 });
 
-canvas.addEventListener('mousemove', (e) => {
-  if (isDragging) {
-    const dx = (e.clientX - lastMouseX) / camera.zoom;
-    const dy = (e.clientY - lastMouseY) / camera.zoom;
-    camera.targetX -= dx;
-    camera.targetY -= dy;
-    camera.x = camera.targetX;
-    camera.y = camera.targetY;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
+// -------------------------------------------------------------------- loop
+
+function resize() {
+  width = innerWidth;
+  height = innerHeight;
+  least = Math.min(width, height);
+  view.resize(width, height, ratio);
+}
+let previous = 0, slow = 0, checked = 0;
+function frame(now) {
+  const dt = Math.min((now - previous) / 1000, 0.05);
+  previous = now;
+  slow = dt > 0.026 ? slow + 1 : Math.max(0, slow - 1);
+  if (slow > 45 && ratio > 0.7) { ratio *= 0.8; slow = 0; resize(); }
+  // Stay with a planet as it moves along its orbit.
+  const riding = zoom?.body?.type === 'planet' ? zoom.body : here.planet, before = riding && place(riding, time);
+  if (!still) time += dt;
+  if (riding && !flight) { const [x, y] = place(riding, time); camera.x += x - before[0]; camera.y += y - before[1]; }
+  if (flight) fly(dt);
+  else if (zoom) applyZoom(dt);
+  else if (glide && !fingers.size) {
+    panBy(glide.x, glide.y);
+    glide.x *= Math.exp(-dt * 5); glide.y *= Math.exp(-dt * 5);
+    if (Math.hypot(glide.x, glide.y) < 0.2) glide = null;
   }
-});
-
-canvas.addEventListener('mouseup', () => {
-  isDragging = false;
-  canvas.style.cursor = 'grab';
-});
-
-canvas.addEventListener('mouseleave', () => {
-  isDragging = false;
-  canvas.style.cursor = 'grab';
-});
-
-canvas.addEventListener('click', (e) => {
-  if (isDragging) return;
-  
-  const mx = e.clientX;
-  const my = e.clientY;
-  
-  // Check galaxies
-  for (const galaxy of cachedGalaxies) {
-    const dist = Math.sqrt((mx - galaxy.screenX) ** 2 + (my - galaxy.screenY) ** 2);
-    if (dist < galaxy.screenSize) {
-      focusOn(galaxy.worldX, galaxy.worldY, camera.zoom * 3);
-      selectedObject = galaxy;
-      return;
-    }
-  }
-  
-  // Check stars
-  for (const star of cachedStars) {
-    const dist = Math.sqrt((mx - star.screenX) ** 2 + (my - star.screenY) ** 2);
-    if (dist < Math.max(star.screenSize * 3, 20)) {
-      focusOn(star.worldX, star.worldY, camera.zoom * 3);
-      selectedObject = star;
-      return;
-    }
-  }
-});
-
-function focusOn(x, y, zoom) {
-  camera.targetX = x;
-  camera.targetY = y;
-  camera.targetZoom = Math.min(500000, zoom);
-  cachedSystem = null;
+  drawScene();
+  locate();
+  if (now - checked > 160) { checked = now; updateCard(); updateRuler(); }
+  requestAnimationFrame(frame);
 }
 
-// ============================================
-// BOOKMARKS
-// ============================================
+if (view) {
+  addEventListener('resize', resize);
+  addEventListener('hashchange', () => { const body = find(location.hash.slice(1)); if (body && body !== current()) flyTo(body); });
+  resize();
+  keep();
+  camera.scale = widest() * 2.2;
+  flyTo(find(location.hash.slice(1)) ?? galaxyAt(0, 0), location.hash ? undefined : least * 0.085);
+  requestAnimationFrame(frame);
+} else $('#unsupported').hidden = false;
 
-function getBookmarks() {
-  try {
-    return JSON.parse(localStorage.getItem('cosmos_bookmarks') || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveBookmark() {
-  const bookmarks = getBookmarks();
-  const name = selectedObject?.name || `Location ${bookmarks.length + 1}`;
-  
-  bookmarks.push({
-    id: Date.now(),
-    name,
-    x: camera.x,
-    y: camera.y,
-    zoom: camera.zoom,
-    timestamp: new Date().toISOString()
-  });
-  
-  localStorage.setItem('cosmos_bookmarks', JSON.stringify(bookmarks));
-  showToast(`Bookmarked: ${name}`);
-}
-
-function showBookmarks() {
-  const modal = document.getElementById('bookmarks-modal');
-  const list = document.getElementById('bookmarks-list');
-  const bookmarks = getBookmarks();
-  
-  if (bookmarks.length === 0) {
-    list.innerHTML = '<div class="empty-bookmarks">No bookmarks yet. Click ☆ to save a location.</div>';
-  } else {
-    list.innerHTML = bookmarks.map(b => `
-      <div class="bookmark-item" data-id="${b.id}">
-        <div>
-          <div class="bookmark-name">${b.name}</div>
-          <div class="bookmark-coords">${b.x.toFixed(2)}, ${b.y.toFixed(2)} @ ${b.zoom.toFixed(1)}x</div>
-        </div>
-        <button class="bookmark-delete" data-id="${b.id}">×</button>
-      </div>
-    `).join('');
-    
-    list.querySelectorAll('.bookmark-item').forEach(item => {
-      item.addEventListener('click', (e) => {
-        if (e.target.classList.contains('bookmark-delete')) {
-          e.stopPropagation();
-          deleteBookmark(parseInt(e.target.dataset.id));
-          return;
-        }
-        
-        const id = parseInt(item.dataset.id);
-        const bookmark = bookmarks.find(b => b.id === id);
-        if (bookmark) {
-          camera.targetX = bookmark.x;
-          camera.targetY = bookmark.y;
-          camera.targetZoom = bookmark.zoom;
-          cachedSystem = null;
-          modal.classList.add('hidden');
-        }
-      });
-    });
-  }
-  
-  modal.classList.remove('hidden');
-}
-
-function deleteBookmark(id) {
-  const bookmarks = getBookmarks().filter(b => b.id !== id);
-  localStorage.setItem('cosmos_bookmarks', JSON.stringify(bookmarks));
-  showBookmarks();
-}
-
-function showToast(message) {
-  const toast = document.getElementById('toast');
-  toast.textContent = message;
-  toast.classList.remove('hidden');
-  setTimeout(() => toast.classList.add('hidden'), 2000);
-}
-
-// ============================================
-// INITIALIZATION
-// ============================================
-
-document.getElementById('bookmarkBtn').addEventListener('click', saveBookmark);
-document.getElementById('bookmarksBtn').addEventListener('click', showBookmarks);
-document.getElementById('bookmarks-modal').querySelector('.close-btn').addEventListener('click', () => {
-  document.getElementById('bookmarks-modal').classList.add('hidden');
-});
-document.getElementById('copyCoords').addEventListener('click', () => {
-  const coords = `${camera.x.toFixed(4)},${camera.y.toFixed(4)},${camera.zoom.toFixed(2)}`;
-  navigator.clipboard.writeText(coords);
-  showToast('Coordinates copied!');
-});
-
-// Check for shared coordinates in URL
-const params = new URLSearchParams(window.location.search);
-if (params.has('coords')) {
-  const [x, y, z] = params.get('coords').split(',').map(Number);
-  if (!isNaN(x) && !isNaN(y)) {
-    camera.x = camera.targetX = x;
-    camera.y = camera.targetY = y;
-    if (!isNaN(z)) camera.zoom = camera.targetZoom = z;
-  }
-}
-
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-render();
+// For the tests: where the camera is and what it can see.
+globalThis.COSMOS = { get here() { return current()?.address ?? null; }, get scale() { return camera.scale; }, get flying() { return !!flight; }, get shown() { return shown.map(({ body, x, y, size, shine }) => ({ address: body.address, type: body.type, x: x + width / 2, y: y + height / 2, size, shine })); }, flyTo: address => flyTo(find(address)) };
