@@ -70,9 +70,9 @@ Classic falling blocks with a nautical twist.
 - **Heartwood Island** - Recover three lost melodies and bring the morning back to a tiny 3D island
 - **Realm** - Found an island town and keep it through seasons, trade and trouble
 - **Beacon** - Keep a lighthouse: find ships by lamp, know them by shape, signal in time
-- **Kraken Attack** - A boss fight in a whirlpool; cut an arm to open the eye
-- **Ship Wreckers** - A cargo run where every crate slows you down and pays more
-- **Harbor Master** - Draw courses to busy docks
+- **Kraken Attack** - A boss fight in a whirlpool; cut an arm to open the eye, and use the powder kegs
+- **Ship Wreckers** - A cargo run between cliffs and guns, where every crate slows you down and pays more
+- **Harbor Master** - Draw courses to busy docks, around a ferry that never gives way
 - **Lockstep** - A two-player console with its own NES core and an original game, WAKE
 - **The Developer's Journey** - A text adventure about one workday, with six endings
 

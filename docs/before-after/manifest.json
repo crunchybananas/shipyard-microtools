@@ -9,6 +9,42 @@
   },
   "stories": [
     {
+      "slug": "kraken-attack-whirlpool",
+      "title": "The whirlpool started pulling its weight",
+      "appSlug": "kraken-attack",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/kraken-attack-whirlpool.json",
+      "href": "./kraken-attack-whirlpool/",
+      "cover": "assets/kraken-attack-whirlpool/social.jpg"
+    },
+    {
+      "slug": "ship-wreckers-hostile-coast",
+      "title": "The hostile coast finally has a coast",
+      "appSlug": "ship-wreckers",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/ship-wreckers-hostile-coast.json",
+      "href": "./ship-wreckers-hostile-coast/",
+      "cover": "assets/ship-wreckers-hostile-coast/social.jpg"
+    },
+    {
+      "slug": "harbor-master-ferry",
+      "title": "A harbor town, and a ferry that never gives way",
+      "appSlug": "harbor-master",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-24",
+      "data": "stories/harbor-master-ferry.json",
+      "href": "./harbor-master-ferry/",
+      "cover": "assets/harbor-master-ferry/social.jpg"
+    },
+    {
       "slug": "kraken-attack",
       "title": "The kraken grew arms worth cutting",
       "appSlug": "kraken-attack",
@@ -343,7 +379,7 @@
       "title": "Harbor Master",
       "category": "Games",
       "status": "published",
-      "story": "harbor-master"
+      "story": "harbor-master-ferry"
     },
     {
       "slug": "heartwood-island",
@@ -371,7 +407,7 @@
       "title": "Kraken Attack",
       "category": "Games",
       "status": "published",
-      "story": "kraken-attack"
+      "story": "kraken-attack-whirlpool"
     },
     {
       "slug": "lockstep",
@@ -448,7 +484,7 @@
       "title": "Ship Wreckers",
       "category": "Games",
       "status": "published",
-      "story": "ship-wreckers"
+      "story": "ship-wreckers-hostile-coast"
     },
     {
       "slug": "synth-studio",

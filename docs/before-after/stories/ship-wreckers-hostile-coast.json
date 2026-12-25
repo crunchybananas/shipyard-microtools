@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "slug": "ship-wreckers-hostile-coast",
+  "title": "The hostile coast finally has a coast",
+  "appSlug": "ship-wreckers",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "A game about running a hostile coast should have one: something to hit, hide behind and be shot at from.",
+  "summary": "Ship Wreckers promised a hostile coast and showed open water. Cliffs now line both sides, close in as you go north, block cannon fire and carry gun towers. Later legs run through dusk into lamplit night.",
+  "versions": {
+    "before": {
+      "label": "Open water",
+      "commit": "aa40659"
+    },
+    "after": {
+      "label": "Cliffs and guns",
+      "commit": "fc5db5a"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "coast",
+      "title": "Somewhere to be wrecked",
+      "caption": "Headlands narrow the channel, and rocks break the surf around them.",
+      "before": {
+        "src": "assets/ship-wreckers-hostile-coast/before-coast.jpg",
+        "alt": "The earlier game: gray faceted rocks and ships on a flat teal sea."
+      },
+      "after": {
+        "src": "assets/ship-wreckers-hostile-coast/after-coast.jpg",
+        "alt": "The new version: rocky cliffs on both sides, breaking surf, dark rocks and a gun tower on the left shore."
+      }
+    },
+    {
+      "id": "harbor",
+      "title": "A harbor in a cove",
+      "caption": "The coast opens where a harbor sits. Berth names are now inside the berths, clear of the message above.",
+      "before": {
+        "src": "assets/ship-wreckers-hostile-coast/before-harbor.jpg",
+        "alt": "The earlier harbor: three colored berths across open water with their names above them."
+      },
+      "after": {
+        "src": "assets/ship-wreckers-hostile-coast/after-harbor.jpg",
+        "alt": "The new harbor: three named berths between green cliffs, lit by dock lamps."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Cliffs cut both ways",
+      "body": "Touching one costs hull. Staying behind one stops enemy fire."
+    },
+    {
+      "title": "Shore batteries",
+      "body": "Gun towers stand only on headlands and lead their shots. There are never more of them than the leg number, up to three."
+    },
+    {
+      "title": "Night legs",
+      "body": "Every fourth leg is dark. Ships, mines and docks show by their lamps."
+    },
+    {
+      "title": "A label nobody could read",
+      "body": "The harbor message used to print over the middle berth’s name."
+    }
+  ],
+  "builderNote": {
+    "quote": "If the description says there is a coast, draw the coast.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-arcade.mjs steers into the cliffs, checks the ship stays in the water, and draws fire from a gun tower"
+    },
+    {
+      "label": "Difficulty",
+      "value": "The same scripted player ran five games of each version, up to 88 seconds: it was sunk twice before and once after"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/ship-wreckers/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/fc5db5a/docs/ship-wreckers",
+    "download": "assets/ship-wreckers-hostile-coast/social.jpg"
+  },
+  "share": {
+    "summary": "Cliffs to hide behind, guns on top of them, and a hold full of cargo.",
+    "image": "assets/ship-wreckers-hostile-coast/social.jpg"
+  }
+}

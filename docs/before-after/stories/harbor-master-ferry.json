@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "harbor-master-ferry",
+  "title": "A harbor town, and a ferry that never gives way",
+  "appSlug": "harbor-master",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "The route drawing was good. It needed a place worth steering through and one ship that does not listen.",
+  "summary": "Harbor Master was four docks in an empty teal field. It now has a town on both shores, shallows around the islands and a working day that ends in lamplight. From day two a ferry crosses the middle on her own clock.",
+  "versions": {
+    "before": {
+      "label": "Working port",
+      "commit": "aa40659"
+    },
+    "after": {
+      "label": "Harbor town",
+      "commit": "fc5db5a"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "morning",
+      "title": "The same docks, with a town around them",
+      "caption": "A ferry crosses from day two, and her lane is marked from the horn until she lands.",
+      "before": {
+        "src": "assets/harbor-master-ferry/before-morning.jpg",
+        "alt": "The earlier game: four docks and two islands in an empty teal field."
+      },
+      "after": {
+        "src": "assets/harbor-master-ferry/after-morning.jpg",
+        "alt": "The new version: red-roofed towns on both shores, surf around the islands and a white ferry crossing."
+      }
+    },
+    {
+      "id": "evening",
+      "title": "The day runs out as ships come in",
+      "caption": "Light follows the ships still due, so late in the day looks late.",
+      "before": {
+        "src": "assets/harbor-master-ferry/before-evening.jpg",
+        "alt": "The earlier game near the end of a day, lit exactly as it was at the start."
+      },
+      "after": {
+        "src": "assets/harbor-master-ferry/after-evening.jpg",
+        "alt": "The new version near the end of a day: warm dusk light with lamps at the docks, windows and ships."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "The ferry",
+      "body": "She never turns or stops. Anchor or steer around her: a ship in her lane is an accident."
+    },
+    {
+      "title": "Shores you cannot sail over",
+      "body": "A course drawn across land is moved back to the water, and ships slide along the shore."
+    },
+    {
+      "title": "Pilots know the timetable",
+      "body": "A piloted ship waits short of the lane until the ferry has gone by."
+    }
+  ],
+  "builderNote": {
+    "quote": "One ship that ignores you makes every other ship more interesting.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-arcade.mjs draws a course, docks ships for points and checks that the ferry sinks a ship left in her lane"
+    },
+    {
+      "label": "Without WebGL 2",
+      "value": "The game falls back to a plain sea and stays playable"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/harbor-master/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/fc5db5a/docs/harbor-master",
+    "download": "assets/harbor-master-ferry/social.jpg"
+  },
+  "share": {
+    "summary": "A town, a working day and one ferry that will not move for you.",
+    "image": "assets/harbor-master-ferry/social.jpg"
+  }
+}

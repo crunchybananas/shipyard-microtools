@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "kraken-attack-whirlpool",
+  "title": "The whirlpool started pulling its weight",
+  "appSlug": "kraken-attack",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-24",
+  "thesis": "The kraken lives in a whirlpool, so the water should move, glow and carry things you can use.",
+  "summary": "The boss fight worked, but it happened on a flat blue disc. The sea now spirals into the beast, lamps and ink light it up, and powder kegs ride the current in. Shoot one beside an arm to tear at it.",
+  "versions": {
+    "before": {
+      "label": "Boss fight",
+      "commit": "aa40659"
+    },
+    "after": {
+      "label": "Living whirlpool",
+      "commit": "fc5db5a"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "eye",
+      "title": "The eye opens on moving water",
+      "caption": "The same moment in both versions. The water now turns, and the light comes from the lantern, the ink and the eye.",
+      "before": {
+        "src": "assets/kraken-attack-whirlpool/before-eye.jpg",
+        "alt": "The earlier Kraken Attack: the open-eyed kraken on a flat blue disc with thin curved lines."
+      },
+      "after": {
+        "src": "assets/kraken-attack-whirlpool/after-eye.jpg",
+        "alt": "The new version: the same kraken in a spiraling whirlpool lit by glowing ink, with a powder keg drifting in."
+      }
+    },
+    {
+      "id": "strike",
+      "title": "A warning you can see coming",
+      "caption": "Red wedges still mark where the arms will land. Ink now lights the water it crosses.",
+      "before": {
+        "src": "assets/kraken-attack-whirlpool/before-strike.jpg",
+        "alt": "The earlier game: three red wedges and small green ink drops on a dark flat sea."
+      },
+      "after": {
+        "src": "assets/kraken-attack-whirlpool/after-strike.jpg",
+        "alt": "The new version: red wedges over churning foam with teal ink lighting the whirlpool."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Powder kegs",
+      "body": "The current carries kegs from the rim towards the beast. A blast hurts every arm in reach, burns off ink and sets off other kegs. It hurts you too if you are close."
+    },
+    {
+      "title": "Water that means something",
+      "body": "The spiral speeds up while the whirlpool attack is pulling at your ship."
+    },
+    {
+      "title": "Each depth has its own light",
+      "body": "Moonlight first, then sick green, then red."
+    }
+  ],
+  "builderNote": {
+    "quote": "If a thing is floating in front of the target, the shot should hit it first.",
+    "context": "Implementation principle from this pass, not an owner endorsement. The browser test caught arms swallowing shots meant for a keg."
+  },
+  "proof": [
+    {
+      "label": "Browser play",
+      "value": "scripts/verify-arcade.mjs fires on a keg and checks that the near arm is hurt and the far arm is not"
+    },
+    {
+      "label": "Speed",
+      "value": "A steady 60 frames a second at 960 by 720 on the development Mac"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/kraken-attack/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/fc5db5a/docs/kraken-attack",
+    "download": "assets/kraken-attack-whirlpool/social.jpg"
+  },
+  "share": {
+    "summary": "A real whirlpool, glowing ink and powder kegs. Mind the blast.",
+    "image": "assets/kraken-attack-whirlpool/social.jpg"
+  }
+}
