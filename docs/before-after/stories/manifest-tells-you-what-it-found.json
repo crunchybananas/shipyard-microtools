@@ -63,7 +63,7 @@
     },
     {
       "label": "Safety fix",
-      "value": "A name stored inside a gzip file could have run a script on the page. It is now only ever shown as text"
+      "value": "A gzip file’s stored name could run a script here. No longer"
     },
     {
       "label": "Private",
@@ -71,7 +71,7 @@
     },
     {
       "label": "Known limits",
-      "value": "Hidden details can be removed from JPEG and PNG pictures only. Comparing is byte by byte, so an inserted byte makes everything after it differ"
+      "value": "Cleans JPEG and PNG only. One added byte makes the rest of a file differ"
     }
   ],
   "links": {
