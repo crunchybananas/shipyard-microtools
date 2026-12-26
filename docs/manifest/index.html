@@ -44,7 +44,7 @@ header {
 header h1 { font-family: var(--mono); font-size: 19px; letter-spacing: 0.34em; font-weight: 600; }
 header h1 .pin { color: var(--cyan); }
 header .tag { color: var(--muted); font-size: 13px; }
-header .privacy { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+header .privacy { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--faint); }
 header .privacy b { color: var(--green); font-weight: 600; }
 header a.back { color: var(--faint); text-decoration: none; font-size: 12px; }
 header a.back:hover { color: var(--cyan); }
@@ -87,17 +87,18 @@ body.loaded #report { display: flex; }
 #overview .id .name { font-family: var(--mono); font-size: 15px; font-weight: 600; word-break: break-all; }
 #overview .id .sub { color: var(--muted); font-size: 12px; margin-top: 3px; font-family: var(--mono); }
 #overview .id .sub b { color: var(--cyan); font-weight: 600; }
-.kv { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; }
+.kv { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; }
 .kv > div { min-width: 0; }
-.kv .k { color: var(--faint); text-transform: uppercase; letter-spacing: 0.12em; font-size: 9.5px; }
+.kv .k { color: var(--faint); text-transform: uppercase; letter-spacing: 0.12em; font-size: 11px; }
 .kv .v { margin-top: 3px; color: var(--text); word-break: break-all; }
 .kv .v.ok { color: var(--green); }
 #histo { image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; }
-#newfile {
-  margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+#actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+#actions button {
+  font-family: var(--mono); font-size: 12px; color: var(--muted);
   border: 1px solid var(--line); padding: 7px 14px; border-radius: 999px;
 }
-#newfile:hover { color: var(--cyan); border-color: rgba(34, 211, 238, 0.4); }
+#actions button:hover { color: var(--cyan); border-color: rgba(34, 211, 238, 0.4); }
 
 /* customs stamp */
 #stamp {
@@ -108,14 +109,14 @@ body.loaded #report { display: flex; }
   animation: stamppop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
 @keyframes stamppop { from { opacity: 0; scale: 1.7; rotate: 4deg; } }
-#stamp .why { display: block; font-size: 8.5px; letter-spacing: 0.1em; font-weight: 400; opacity: 0.85; }
+#stamp .why { display: block; font-size: 11px; letter-spacing: 0.1em; font-weight: 400; opacity: 0.85; }
 #stamp.cleared { color: var(--green); border-color: var(--green); box-shadow: 0 0 22px rgba(52, 211, 153, 0.15); }
 #stamp.flagged { color: var(--amber); border-color: var(--amber); box-shadow: 0 0 22px rgba(251, 191, 36, 0.15); }
 #stamp.undeclared { color: var(--red); border-color: var(--red); box-shadow: 0 0 22px rgba(247, 109, 109, 0.15); }
 
 /* entropy strip */
 #entropy-row { padding: 10px 22px 12px; border-bottom: 1px solid var(--line); }
-#entropy-row .lbl { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--faint); letter-spacing: 0.12em; margin-bottom: 6px; }
+#entropy-row .lbl { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0.12em; margin-bottom: 6px; }
 #entropy-wrap { position: relative; }
 #entropy { display: block; width: 100%; height: 30px; border-radius: 5px; cursor: crosshair; }
 #viewport-marker {
@@ -125,7 +126,7 @@ body.loaded #report { display: flex; }
 }
 #entropy-tip {
   position: absolute; top: -26px; translate: -50% 0; padding: 2px 8px; border-radius: 4px;
-  background: #1b2240; font-family: var(--mono); font-size: 10.5px; white-space: nowrap;
+  background: #1b2240; font-family: var(--mono); font-size: 11px; white-space: nowrap;
   pointer-events: none; display: none; border: 1px solid var(--line);
 }
 
@@ -142,7 +143,7 @@ body.loaded #report { display: flex; }
 
 #left { border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 30px; background: var(--panel-2); }
 .sect-h {
-  font-family: var(--mono); font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
   color: var(--faint); margin: 18px 0 8px; display: flex; align-items: center; gap: 8px;
 }
 .sect-h:first-child { margin-top: 0; }
@@ -160,25 +161,25 @@ body.loaded #report { display: flex; }
 .row-line:hover { background: rgba(34, 211, 238, 0.07); }
 .row-line .dot { width: 8px; height: 8px; border-radius: 2.5px; flex: 0 0 8px; }
 .row-line .nm { font-weight: 600; white-space: nowrap; }
-.row-line .meta { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-line .rng { margin-left: auto; color: var(--faint); font-size: 9.5px; white-space: nowrap; }
-.node .note { color: var(--muted); font-size: 11px; padding: 1px 6px 4px 22px; line-height: 1.5; }
+.row-line .meta { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-line .rng { margin-left: auto; color: var(--faint); font-size: 11px; white-space: nowrap; }
+.node .note { color: var(--muted); font-size: 12px; padding: 1px 6px 4px 22px; line-height: 1.5; }
 .node .note b { color: var(--text); font-weight: 600; }
 .node .err { color: var(--amber); }
 .node .act {
-  font-size: 10px; color: var(--violet); border: 1px solid rgba(139, 124, 246, 0.35);
+  font-size: 11px; color: var(--violet); border: 1px solid rgba(139, 124, 246, 0.35);
   border-radius: 999px; padding: 1px 8px; margin-left: 6px;
 }
 .node .act:hover { background: rgba(139, 124, 246, 0.15); }
 details > .kids { padding-top: 1px; }
 
 /* strings */
-#strings { font-family: var(--mono); font-size: 11px; }
+#strings { font-family: var(--mono); font-size: 12px; }
 #strings .s { display: flex; gap: 10px; padding: 2.5px 6px; border-radius: 5px; cursor: pointer; }
 #strings .s:hover { background: rgba(34, 211, 238, 0.07); }
 #strings .off { color: var(--faint); flex: 0 0 76px; }
 #strings .txt { color: #c7d6ef; word-break: break-all; }
-#more-strings { font-family: var(--mono); font-size: 11px; color: var(--violet); padding: 5px 6px; }
+#more-strings { font-family: var(--mono); font-size: 12px; color: var(--violet); padding: 5px 6px; }
 
 /* ---------- hex pane ---------- */
 #right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -193,8 +194,14 @@ details > .kids { padding-top: 1px; }
 #hex-toolbar input:focus { outline: none; border-color: rgba(34, 211, 238, 0.5); }
 #search { width: 220px; }
 #goto { width: 110px; }
-#search-info { color: var(--faint); font-size: 11px; }
-#hex-toolbar .nav { color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; font-size: 11px; }
+#changes { display: flex; gap: 8px; align-items: center; color: var(--green); }
+[hidden] { display: none !important; }
+#hidden-details { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--amber); border-radius: 8px; font: 13px/1.5 var(--sans); }
+#hidden-details ul { margin: 6px 0 10px 18px; }
+#hidden-details button, #hex-toolbar .do { padding: 5px 12px; border: 1px solid var(--cyan); border-radius: 6px; color: var(--cyan); font-size: 12px; }
+#new-byte { width: 52px; margin-left: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.05); color: var(--text); font: inherit; }
+#search-info { color: var(--faint); font-size: 12px; }
+#hex-toolbar .nav { color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; font-size: 12px; }
 #hex-toolbar .nav:hover { color: var(--cyan); }
 
 #hexwrap { flex: 1; overflow-y: auto; position: relative; font-family: var(--mono); font-size: 12.5px; }
@@ -210,13 +217,15 @@ details > .kids { padding-top: 1px; }
 .hrow .asc span { border-radius: 2px; }
 .hrow span.cur { outline: 1.5px solid var(--cyan); background: rgba(34, 211, 238, 0.22) !important; }
 .hrow span.hit { background: rgba(251, 191, 36, 0.3) !important; }
-.hrow .b-zero { color: #4a5872; }
+.hrow .b-zero { color: #71819f; }
+.hrow .b-new { background: rgba(52, 211, 153, 0.35) !important; color: #fff; }
+#hexwrap:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 .hrow .b-print { color: #cfe0f6; }
 .hrow .b-other { color: #8ba3c7; }
 
 #inspector {
   border-top: 1px solid var(--line); padding: 10px 16px 12px;
-  font-family: var(--mono); font-size: 11.5px; background: var(--panel-2);
+  font-family: var(--mono); font-size: 12px; background: var(--panel-2);
 }
 #inspector .ins-grid { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 6px; }
 #inspector .ins-grid div { color: var(--muted); }
@@ -236,9 +245,10 @@ dialog .d-body { padding: 16px 18px; overflow: auto; max-height: calc(80vh - 56p
 dialog pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; color: #c7d6ef; line-height: 1.55; }
 dialog img { max-width: 100%; border-radius: 8px; }
 
-footer { padding: 10px 22px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; font-family: var(--mono); display: flex; gap: 18px; flex-wrap: wrap; }
+footer { padding: 10px 22px 10px 140px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; font-family: var(--mono); display: flex; gap: 18px; flex-wrap: wrap; }
 footer span b { color: var(--muted); font-weight: 600; }
 
+@media (max-width: 700px) { .hrow { gap: 9px; padding: 0 10px; } .hrow .off { flex-basis: 62px; } footer { padding-left: 22px; padding-bottom: 80px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <link rel="stylesheet" href="../shared/microtools.css" />
@@ -267,6 +277,7 @@ footer span b { color: var(--muted); font-weight: 600; }
       <button data-s="zip">ZIP archive</button>
       <button data-s="wav">WAV audio</button>
       <button data-s="wasm">WASM module</button>
+      <button data-s="photo">a photo that gives away where it was taken</button>
       <button data-s="liar">a file that lies about itself</button>
       <button data-s="noise">encrypted-looking noise</button>
     </div>
@@ -287,7 +298,11 @@ footer span b { color: var(--muted); font-weight: 600; }
       <div><div class="k">byte spread</div><canvas id="histo" width="128" height="36"></canvas></div>
     </div>
     <div id="stamp" hidden></div>
-    <button id="newfile">⟲ inspect another</button>
+    <div id="actions">
+      <button id="back" hidden></button>
+      <button id="compare">⇄ compare with…</button>
+      <button id="newfile">⟲ inspect another</button>
+    </div>
   </div>
 
   <div id="entropy-row">
@@ -313,10 +328,11 @@ footer span b { color: var(--muted); font-weight: 600; }
         <input id="search" placeholder="search text or hex (de ad be ef)" />
         <button class="nav" id="prev-hit" title="previous match">↑</button>
         <button class="nav" id="next-hit" title="next match">↓</button>
-        <span id="search-info"></span>
+        <span id="search-info" role="status"></span>
+        <span id="changes" hidden><span id="changed"></span><button class="nav" id="undo">undo</button><button class="do" id="save">save a copy</button></span>
         <input id="goto" placeholder="goto 0x…" style="margin-left:auto" />
       </div>
-      <div id="hexwrap">
+      <div id="hexwrap" tabindex="0" role="application" aria-label="Bytes. Arrow keys move. Type two hex digits to change a byte.">
         <div id="hex-spacer"><div id="hex-rows"></div></div>
       </div>
       <div id="inspector">
@@ -327,7 +343,8 @@ footer span b { color: var(--muted); font-weight: 600; }
   </div>
 
   <footer>
-    <span><b>click</b> a byte to inspect it</span>
+    <span><b>click</b> a byte, then type two hex digits to change it</span>
+    <span><b>arrows</b> move byte by byte</span>
     <span><b>click</b> a structure row to jump there</span>
     <span><b>g</b> focus goto</span>
     <span><b>/</b> focus search</span>
@@ -341,6 +358,7 @@ footer span b { color: var(--muted); font-weight: 600; }
 </dialog>
 
 <input type="file" id="file-input" hidden />
+<input type="file" id="other-input" hidden />
 
 <script>
 /* ============================================================
@@ -350,12 +368,15 @@ footer span b { color: var(--muted); font-weight: 600; }
 "use strict";
 const $ = (s) => document.querySelector(s);
 const MAXBYTES = 256 * 1024 * 1024;     /* hard cap on full load */
-const ROWH = 22, PERROW = 16;
+const ROWH = 22;
+let PERROW = 16;                        /* 8 on a narrow screen */
 
 const st = {
   u8: null, dv: null, name: "", size: 0,
   regions: [], leaves: [], cursor: -1, hits: [], hitIx: -1,
   truncated: false,
+  undo: [], half: null,                 /* edits as [offset, old byte]; first digit typed */
+  other: null, trail: [],               /* file compared with; archives we came from */
 };
 
 const fmtSize = (n) => n < 1024 ? n + " B"
@@ -397,6 +418,7 @@ const MAGICS = [
   { id: "gzip",   glyph: "🗜", name: "GZIP archive",      exts: ["gz", "tgz", "svgz"], test: (u) => u[0] === 0x1f && u[1] === 0x8b },
   { id: "wav",    glyph: "🔊", name: "WAV audio (RIFF)",  exts: ["wav"],          test: (u) => ascii(u, 0, 4) === "RIFF" && ascii(u, 8, 12) === "WAVE" },
   { id: "webp",   glyph: "🖼", name: "WebP image (RIFF)", exts: ["webp"],         test: (u) => ascii(u, 0, 4) === "RIFF" && ascii(u, 8, 12) === "WEBP" },
+  { id: "text",   glyph: "📃", name: "UTF-16 text",       exts: ["txt", "csv", "log", "reg"], test: (u) => (u[0] === 0xff && u[1] === 0xfe) || (u[0] === 0xfe && u[1] === 0xff) },
   { id: "mp3",    glyph: "🔊", name: "MP3 audio",         exts: ["mp3"],          test: (u) => ascii(u, 0, 3) === "ID3" || (u[0] === 0xff && (u[1] & 0xe0) === 0xe0) },
   { id: "mp4",    glyph: "🎬", name: "MP4 / ISO media",   exts: ["mp4", "m4a", "m4v", "mov", "heic", "avif"], test: (u) => u.length > 11 && ascii(u, 4, 8) === "ftyp" },
   { id: "pdf",    glyph: "📕", name: "PDF document",      exts: ["pdf"],          test: (u) => ascii(u, 0, 5) === "%PDF-" },
@@ -404,7 +426,7 @@ const MAGICS = [
   { id: "sqlite", glyph: "🗄", name: "SQLite database",   exts: ["db", "sqlite", "sqlite3"], test: (u) => ascii(u, 0, 15) === "SQLite format 3" },
   { id: "tar",    glyph: "🗜", name: "TAR archive",       exts: ["tar"],          test: (u) => u.length > 262 && ascii(u, 257, 262) === "ustar" },
   { id: "elf",    glyph: "⚙️", name: "ELF executable",    exts: ["", "so", "o", "elf"], test: (u) => u[0] === 0x7f && ascii(u, 1, 4) === "ELF" },
-  { id: "macho",  glyph: "⚙️", name: "Mach-O executable", exts: ["", "dylib", "o"], test: (u) => { const m = (u[0]<<24|u[1]<<16|u[2]<<8|u[3])>>>0; return [0xfeedface,0xfeedfacf,0xcefaedfe,0xcffaedfe,0xcafebabe].includes(m); } },
+  { id: "macho",  glyph: "⚙️", name: "Mach-O executable", exts: ["", "dylib", "o"], test: (u) => { const m = (u[0]<<24|u[1]<<16|u[2]<<8|u[3])>>>0; return [0xfeedface,0xfeedfacf,0xcefaedfe,0xcffaedfe,0xcafebabe].includes(m) && !(m === 0xcafebabe && u[7] > 30); } },
   { id: "pe",     glyph: "⚙️", name: "Windows PE executable", exts: ["exe", "dll"], test: (u) => u[0] === 0x4d && u[1] === 0x5a },
   { id: "class",  glyph: "⚙️", name: "Java class file",   exts: ["class"],        test: (u) => (u[0]<<24|u[1]<<16|u[2]<<8|u[3])>>>0 === 0xcafebabe && u[7] > 30 },
   { id: "flac",   glyph: "🔊", name: "FLAC audio",        exts: ["flac"],         test: (u) => ascii(u, 0, 4) === "fLaC" },
@@ -434,8 +456,54 @@ const looksTexty = (u) => {
    ============================================================ */
 const P = {};
 
+/* EXIF: the notes a camera leaves inside a photo. Damaged ones simply say less. */
+const EXIF = { 0x010f: "make", 0x0110: "model", 0x0112: "orientation", 0x0131: "software", 0x013b: "artist", 0x8298: "copyright", 0x9003: "taken", 0xa430: "owner", 0xa431: "serial" };
+const GPS = { 1: "ns", 2: "lat", 3: "ew", 4: "lon" };
+function readExif(u8, start, end) {
+  const out = {};
+  try {
+    const dv = new DataView(u8.buffer, u8.byteOffset + start, end - start), le = dv.getUint16(0) === 0x4949;
+    const u16 = (p) => dv.getUint16(p, le), u32 = (p) => dv.getUint32(p, le);
+    const read = (p) => {
+      const type = u16(p + 2), n = Math.min(u32(p + 4), 256), wide = { 2: 1, 3: 2, 4: 4, 5: 8 }[type] ?? 1, at = wide * n > 4 ? u32(p + 8) : p + 8;
+      if (type === 2) return ascii(u8, start + at, Math.min(end, start + at + n)).replace(/\0.*/s, "").trim();
+      const all = Array.from({ length: Math.min(n, 3) }, (_, k) => type === 3 ? u16(at + k * 2) : type === 5 ? u32(at + k * 8) / (u32(at + k * 8 + 4) || 1) : u32(at + k * 4));
+      return all.length > 1 ? all : all[0];
+    };
+    const walk = (p, names, deep) => {
+      for (let n = u16(p), e = p + 2; n-- > 0; e += 12) {
+        const tag = u16(e);
+        if (names[tag]) out[names[tag]] = read(e);
+        else if (deep && tag === 0x8769) walk(u32(e + 8), EXIF, false);
+        else if (deep && tag === 0x8825) walk(u32(e + 8), GPS, false);
+      }
+    };
+    walk(u32(4), EXIF, true);
+  } catch { /* what was read so far still counts */ }
+  const angle = (v, back) => Array.isArray(v) ? ((v[0] + v[1] / 60 + (v[2] || 0) / 3600) * (back ? -1 : 1)).toFixed(4) : null;
+  if (out.lat && out.lon) out.place = `${angle(out.lat, out.ns === "S")}, ${angle(out.lon, out.ew === "W")}`;
+  return out;
+}
+/** What a file's EXIF gives away, in words. */
+const exifWords = (x) => [
+  x.place && `where it was taken: ${x.place}`, x.taken && `when it was taken: ${x.taken}`, (x.make || x.model) && `the camera: ${[x.make, x.model].filter(Boolean).join(" ")}`,
+  x.serial && `the camera's serial number: ${x.serial}`, x.owner && `the owner: ${x.owner}`, x.artist && `the author: ${x.artist}`, x.software && `the software: ${x.software}`,
+].filter(Boolean).map(String);
+/** The bytes with `hidden` ranges cut out. A photo that must be turned to look right keeps that one note. */
+function cleaned(u8, { hidden, orientation }) {
+  const parts = [];
+  let at = 0;
+  for (const { a, b } of hidden) { parts.push(u8.subarray(at, a)); at = b; }
+  parts.push(u8.subarray(at));
+  if (orientation > 1) {
+    const note = new Uint8Array([0xff, 0xe1, 0, 34, 69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0]);
+    parts.splice(0, 1, u8.subarray(0, 2), note, u8.subarray(2, hidden[0].a));
+  }
+  return new Blob(parts);
+}
+
 P.png = (u8, dv) => {
-  const root = R(0, u8.length, "PNG"), kv = [], errors = [];
+  const root = R(0, u8.length, "PNG"), kv = [], errors = [], hidden = [];
   root.kids.push(R(0, 8, "signature", "89 50 4E 47 0D 0A 1A 0A"));
   let p = 8, crcOK = 0, crcBad = 0, idatTotal = 0, idatGroup = null, idatParts = [];
   while (p + 8 <= u8.length) {
@@ -454,6 +522,7 @@ P.png = (u8, dv) => {
       const z = u8.indexOf(0, p + 8);
       if (z > 0 && z < p + 8 + len) node.notes.push(`<b>${esc(ascii(u8, p + 8, z))}</b>: ${esc(ascii(u8, type === "iTXt" ? z + 5 : z + 1, Math.min(p + 8 + len, z + 220)))}`);
     }
+    if (["tEXt", "iTXt", "zTXt", "eXIf", "tIME"].includes(type)) hidden.push({ a: p, b: end, what: type === "eXIf" ? exifWords(readExif(u8, p + 8, p + 8 + len)) : type === "tIME" ? ["when it was last changed"] : [`a note named "${ascii(u8, p + 8, Math.min(p + 40, u8.indexOf(0, p + 8)))}"`] });
     if (type === "pHYs") node.notes.push(`${dv.getUint32(p+8)} × ${dv.getUint32(p+12)} px/${u8[p+16] === 1 ? "meter" : "unit"}`);
     if (type === "IDAT") {
       idatTotal += len; idatParts.push([p + 8, p + 8 + len]);
@@ -475,11 +544,12 @@ P.png = (u8, dv) => {
       return { title: "IDAT inflated", html: `<pre>compressed   ${fmtSize(idatTotal)}\ndecompressed ${fmtSize(raw.length)}  (${(raw.length / idatTotal).toFixed(1)}× expansion)\n\nThis is the raw filtered scanline data the PNG stores —\nevery row prefixed by a filter byte, then pixel deltas.</pre>` };
     }});
   }
-  return { root, kv, errors };
+  return { root, kv, errors, hidden };
 };
 
 P.jpeg = (u8, dv) => {
-  const root = R(0, u8.length, "JPEG"), kv = [], errors = [];
+  const root = R(0, u8.length, "JPEG"), kv = [], errors = [], hidden = [];
+  let orientation = 1;
   let p = 2, dims = null, exif = false, progressive = false;
   root.kids.push(R(0, 2, "SOI", "start of image"));
   while (p + 4 <= u8.length) {
@@ -502,14 +572,20 @@ P.jpeg = (u8, dv) => {
       progressive = m === 0xc2;
       node.notes.push(`<b>${dims[0]} × ${dims[1]}</b> px · ${u8[p + 4]}-bit · ${u8[p + 9]} component${u8[p+9] > 1 ? "s" : ""}`);
     }
-    if (m === 0xe1 && ascii(u8, p + 4, p + 8) === "Exif") { exif = true; node.meta = "EXIF metadata · " + fmtSize(len); }
+    if (m === 0xe1 && ascii(u8, p + 4, p + 8) === "Exif") { 
+      exif = true; node.meta = "EXIF metadata · " + fmtSize(len);
+      const x = readExif(u8, p + 10, end), what = exifWords(x);
+      orientation = x.orientation || 1;
+      what.forEach((w) => node.notes.push(esc(w)));
+      if (what.length) hidden.push({ a: p, b: end, what });
+    } else if (m === 0xe1 || m === 0xed || m === 0xfe) hidden.push({ a: p, b: end, what: [m === 0xfe ? "a written comment" : m === 0xed ? "editing notes (IPTC)" : "editing notes (XMP)"] });
     if (m === 0xfe) node.notes.push(esc(ascii(u8, p + 4, Math.min(end, p + 4 + 160))));
     root.kids.push(node); p = end;
   }
   if (dims) kv.push(["dimensions", `${dims[0]} × ${dims[1]}`]);
   kv.push(["encoding", progressive ? "progressive" : "baseline"]);
   kv.push(["EXIF", exif ? "present" : "none"]);
-  return { root, kv, errors };
+  return { root, kv, errors, hidden, orientation };
 };
 
 P.gif = (u8, dv) => {
@@ -561,7 +637,7 @@ P.zip = (u8, dv) => {
     if (dv.getUint32(p, true) !== 0x02014b50) { errors.push("central directory corrupt at 0x" + hex(p, 8)); break; }
     const method = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), usz = dv.getUint32(p + 24, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
-    const lho = dv.getUint32(p + 42, true), name = ascii(u8, p + 46, p + 46 + nlen);
+    const lho = dv.getUint32(p + 42, true), name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
     const enc = dv.getUint16(p + 8, true) & 1; if (enc) encrypted++;
     totalUnc += usz; totalCmp += csz;
     if (shown < 60 && !name.endsWith("/")) {
@@ -569,13 +645,12 @@ P.zip = (u8, dv) => {
         `${fmtSize(usz)}${method === 8 ? " · deflated " + (usz ? Math.round(100 - csz / usz * 100) + "%" : "") : method === 0 ? " · stored" : " · method " + method}${enc ? " · 🔒" : ""}`);
       if (name.includes("/")) node.notes.push(esc(name));
       if (!enc && (method === 0 || (method === 8 && "DecompressionStream" in window)) && usz < 32 * 1048576) {
-        node.acts.push({ label: "extract", run: async () => {
+        opens(node, name, async () => {
           /* local header gives the actual data offset */
           const ln = dv.getUint16(lho + 26, true), le = dv.getUint16(lho + 28, true);
           const a = lho + 30 + ln + le;
-          const raw = method === 0 ? u8.slice(a, a + csz) : await inflate(u8.subarray(a, a + csz), "deflate-raw");
-          return previewBytes(name, raw);
-        }});
+          return method === 0 ? u8.slice(a, a + csz) : await inflate(u8.subarray(a, a + csz), "deflate-raw");
+        });
       }
       entries.kids.push(node); shown++;
     }
@@ -606,7 +681,7 @@ P.gzip = (u8, dv) => {
   kv.push(["declared size", fmtSize(isize)], ["ratio", isize ? (isize / u8.length).toFixed(1) + "× expansion" : "—"]);
   if (fname) kv.push(["original name", fname]);
   if ("DecompressionStream" in window && isize < 64 * 1048576) {
-    root.acts.push({ label: "decompress", run: async () => previewBytes(fname || "decompressed", await inflate(u8, "gzip")) });
+    opens(root, fname || "decompressed", () => inflate(u8, "gzip"));
   }
   return { root, kv, errors };
 };
@@ -720,7 +795,7 @@ P.wasm = (u8, dv) => {
     const node = R(p, q + size, (NAMES[id] ?? "section " + id) + " section", fmtSize(size));
     if (id === 0) { /* custom: name */
       let n = 0, sh = 0, r = q; while (r < u8.length) { const b = u8[r++]; n |= (b & 0x7f) << sh; sh += 7; if (!(b & 0x80)) break; }
-      node.meta = `"${esc(ascii(u8, r, r + Math.min(n, 32)))}" · ` + fmtSize(size);
+      node.meta = `"${ascii(u8, r, r + Math.min(n, 32))}" · ` + fmtSize(size);
     }
     if (id === 10) { let n = 0, sh = 0, r = q; while (r < u8.length) { const b = u8[r++]; n |= (b & 0x7f) << sh; sh += 7; if (!(b & 0x80)) break; } fns = n; node.notes.push(`<b>${n}</b> function bodies`); }
     root.kids.push(node);
@@ -767,7 +842,11 @@ P.tar = (u8) => {
     const name = ascii(u8, p, p + 100).replace(/\0.*/, "");
     const size = parseInt(ascii(u8, p + 124, p + 136).replace(/\0.*/, "").trim(), 8) || 0;
     const blocks = Math.ceil(size / 512);
-    if (n < 50 && name) root.kids.push(R(p, p + 512 + blocks * 512, name.split("/").pop() || name, fmtSize(size)));
+    if (n < 50 && name) {
+      const node = R(p, p + 512 + blocks * 512, name.split("/").pop() || name, fmtSize(size)), at = p + 512;
+      if (size) opens(node, name, async () => u8.slice(at, at + size));
+      root.kids.push(node);
+    }
     p += 512 + blocks * 512; n++;
   }
   if (n >= 50) root.kids.push(R(0, 0, `… ${n - 50} more entries`, ""));
@@ -813,16 +892,25 @@ P.webp = (u8, dv) => {
 /* generic texty fallback */
 P.text = (u8) => {
   const root = R(0, u8.length, "Text"), kv = [], errors = [];
-  const sample = new TextDecoder().decode(u8.subarray(0, 4096));
+  const kind = u8[0] === 0xff && u8[1] === 0xfe ? "utf-16le" : u8[0] === 0xfe && u8[1] === 0xff ? "utf-16be" : "utf-8";
+  const sample = new TextDecoder(kind).decode(u8.subarray(0, 4096));
   const lines = sample.split("\n").length;
   kv.push(["looks like", "plain text"], ["lines (first 4KB)", String(lines)]);
-  root.acts.push({ label: "view as text", run: async () => previewBytes(st.name, u8.subarray(0, 256 * 1024)) });
+  root.acts.push({ label: "view as text", run: async () => ({ title: st.name, html: `<pre>${esc(new TextDecoder(kind).decode(u8.subarray(0, 256 * 1024)))}</pre>` }) });
   return { root, kv, errors };
 };
 
 /* ============================================================
    SHARED HELPERS
    ============================================================ */
+/** Lets a packed file be looked at, or opened here with a way back. */
+function opens(node, name, get) {
+  node.acts.push({ label: "look", run: async () => previewBytes(name, await get()) }, { label: "inspect", run: async () => {
+    const raw = await get();
+    st.trail.push({ u8: st.u8, name: st.name });
+    loadBytes(raw, name.split("/").pop(), null, st.trail);
+  }});
+}
 async function inflate(u8, format) {
   const ds = new DecompressionStream(format);
   const stream = new Blob([u8]).stream().pipeThrough(ds);
@@ -858,14 +946,28 @@ async function loadFile(file) {
   loadBytes(new Uint8Array(buf), file.name, full ? null : file.size);
 }
 
-async function loadBytes(u8, name, realSize = null) {
+function loadBytes(u8, name, realSize = null, trail = []) {
   st.u8 = u8; st.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   st.name = name; st.size = realSize ?? u8.length; st.truncated = realSize !== null;
   st.cursor = -1; st.hits = []; st.hitIx = -1;
+  st.undo = []; st.half = st.other = null; st.trail = trail;
+  $("#back").hidden = !trail.length;
+  if (trail.length) $("#back").textContent = "← back to " + trail.at(-1).name;
   document.body.classList.add("loaded");
   $("#left").scrollTop = 0;
   $("#search").value = ""; $("#search-info").textContent = "";
+  $("#stamp").classList.remove("cleared", "flagged", "undeclared");
+  showChanges();
+  const done = examine();
+  buildHex();
+  seek(0, false);
+  return done;
+}
 
+/** Works out what the bytes are. Runs on opening and again after an edit. */
+let exam = 0;
+async function examine() {
+  const mine = ++exam, { u8, name } = st;
   /* --- detect --- */
   let magic = MAGICS.find((m) => { try { return m.test(u8); } catch { return false; } });
   if (!magic && looksTexty(u8)) magic = { id: "text", glyph: "📃", name: "Plain text", exts: ["txt", "md", "csv", "log", "js", "ts", "css", "html", "py", "sh", "yml", "yaml", "toml", "ini"] };
@@ -877,6 +979,7 @@ async function loadBytes(u8, name, realSize = null) {
     catch (e) { parsed.errors.push("parser ran aground: " + e.message); }
   }
   st.regions = [parsed.root];
+  st.parsed = parsed;
 
   /* flatten leaves for hex coloring */
   st.leaves = [];
@@ -907,17 +1010,14 @@ async function loadBytes(u8, name, realSize = null) {
   if (parsed.errors.length) { if (verdict === "cleared") verdict = "flagged"; reasons.push(parsed.errors[0]); }
   const stamp = $("#stamp");
   stamp.hidden = false;
+  const again = stamp.className === verdict;
   stamp.className = verdict;
   stamp.innerHTML = (verdict === "cleared" ? "CARGO CLEARED ✓" : verdict === "flagged" ? "⚠ FLAGGED FOR INSPECTION" : "✗ UNDECLARED CARGO")
     + (reasons.length ? `<span class="why">${esc(reasons.slice(0, 2).join(" · "))}</span>` : `<span class="why">contents match declaration</span>`);
-  stamp.style.animation = "none"; void stamp.offsetWidth; stamp.style.animation = ""; /* replay the slam */
+  if (!again) { stamp.style.animation = "none"; void stamp.offsetWidth; stamp.style.animation = ""; } /* replay the slam */
 
   /* --- kv extras from parser --- */
   renderTree(parsed);
-
-  /* --- hex view --- */
-  buildHex();
-  seek(0, false);
 
   /* --- async lab work: hash, entropy, histogram, strings --- */
   $("#f-hash").textContent = "…";
@@ -927,6 +1027,7 @@ async function loadBytes(u8, name, realSize = null) {
   if (u8.length) {
     try {
       const d = await crypto.subtle.digest("SHA-256", u8);
+      if (mine !== exam) return;
       $("#f-hash").textContent = [...new Uint8Array(d)].map((b) => hex(b).toLowerCase()).join("").slice(0, 32) + "…";
       $("#f-hash").title = [...new Uint8Array(d)].map((b) => hex(b).toLowerCase()).join("");
     } catch { $("#f-hash").textContent = "unavailable"; }
@@ -937,6 +1038,13 @@ async function loadBytes(u8, name, realSize = null) {
 function renderTree(parsed) {
   const box = $("#tree");
   box.innerHTML = "";
+  if (parsed.hidden?.length) {
+    const d = document.createElement("div");
+    d.id = "hidden-details";
+    d.innerHTML = `This picture also carries:<ul>${[...new Set(parsed.hidden.flatMap((h) => h.what))].map((w) => `<li>${esc(w)}</li>`).join("")}</ul><button>Save a copy without them</button>`;
+    d.querySelector("button").addEventListener("click", () => save(cleaned(st.u8, parsed), "clean"));
+    box.appendChild(d);
+  }
   if (parsed.kv.length) {
     const kvDiv = document.createElement("div");
     kvDiv.className = "kv"; kvDiv.style.cssText = "margin-bottom:12px; gap:14px;";
@@ -953,7 +1061,7 @@ function renderTree(parsed) {
     const head = `
       <span class="dot" style="background:${n.color ?? "#334"}"></span>
       <span class="nm">${esc(n.nm)}</span>
-      <span class="meta">${n.meta}</span>
+      <span class="meta">${esc(n.meta)}</span>
       ${n.b > n.a ? `<span class="rng">0x${hex(n.a, 6)}</span>` : ""}`;
     let el;
     if (hasBody) {
@@ -968,7 +1076,7 @@ function renderTree(parsed) {
         b.addEventListener("click", async (e) => {
           e.stopPropagation();
           b.textContent = "…";
-          try { openPreview(await act.run()); } catch (err) { openPreview({ title: "extraction failed", html: `<pre>${esc(err.message)}</pre>` }); }
+          try { const seen = await act.run(); if (seen) openPreview(seen); } catch (err) { openPreview({ title: "extraction failed", html: `<pre>${esc(err.message)}</pre>` }); }
           b.textContent = "▸ " + act.label;
         });
         kids.appendChild(b);
@@ -1080,6 +1188,7 @@ function leafAt(i) {
   return L && i >= L.a && i < L.b ? L : null;
 }
 function buildHex() {
+  PERROW = innerWidth < 700 ? 8 : 16;
   const rows = Math.ceil(st.u8.length / PERROW);
   spacer.style.height = rows * ROWH + "px";
   wrap.scrollTop = 0;
@@ -1099,13 +1208,14 @@ function renderHex() {
     const a = first * PERROW, b = last * PERROW;
     for (const h of st.hits) { if (h.a < b && h.b > a) for (let i = Math.max(h.a, a); i < Math.min(h.b, b); i++) hitSet.add(i); }
   }
+  const edited = new Set(st.undo.map(([at]) => at));
   for (let r = first; r < last; r++) {
     const a = r * PERROW, b = Math.min(u8.length, a + PERROW);
     let bytes = "", asc = "";
     for (let i = a; i < b; i++) {
       const v = u8[i], L = leafAt(i);
       const cls = (v === 0 ? "b-zero" : v >= 32 && v < 127 ? "b-print" : "b-other")
-        + (i === st.cursor ? " cur" : "") + (hitSet.has(i) ? " hit" : "");
+        + (i === st.cursor ? " cur" : "") + (hitSet.has(i) ? " hit" : "") + (edited.has(i) ? " b-new" : "");
       const bg = L ? `style="background:${L.color}24"` : "";
       bytes += `<span class="${cls}" ${bg} data-i="${i}">${hex(v)}</span>`;
       asc += `<span class="${cls}" data-i="${i}">${v >= 32 && v < 127 ? esc(String.fromCharCode(v)) : "·"}</span>`;
@@ -1117,11 +1227,75 @@ function renderHex() {
   updateViewportMarker();
 }
 wrap.addEventListener("scroll", () => requestAnimationFrame(renderHex), { passive: true });
-addEventListener("resize", () => { if (st.u8) { computeEntropy(); renderHex(); } });
+addEventListener("resize", () => { if (st.u8) { computeEntropy(); buildHex(); seek(Math.max(0, st.cursor)); } });
 rowsEl.addEventListener("click", (e) => {
   const t = e.target.closest("[data-i]");
-  if (t) { st.cursor = +t.dataset.i; renderHex(); inspect(st.cursor); }
+  if (t) { st.cursor = +t.dataset.i; st.half = null; renderHex(); inspect(st.cursor); }
 });
+
+/* ---------- editing: type over a byte, take it back, save a copy ---------- */
+let examTimer;
+function setByte(i, value, keep = true) {
+  if (st.truncated) { $("#search-info").textContent = "this file is too big to change here"; return; }
+  if (keep) st.undo.push([i, st.u8[i]]);
+  st.u8[i] = value;
+  clearTimeout(examTimer);
+  examTimer = setTimeout(() => { examine(); inspect(st.cursor); renderHex(); }, 350);
+  showChanges(); renderHex(); inspect(st.cursor);
+}
+function undoByte() { const last = st.undo.pop(); if (last) { st.cursor = last[0]; setByte(...last, false); reveal(); } }
+function showChanges() {
+  const n = new Set(st.undo.map(([at]) => at)).size;
+  $("#changes").hidden = !n;
+  $("#changed").textContent = `${n} byte${n === 1 ? "" : "s"} changed`;
+}
+function save(blob, word) {
+  const [, stem, ext] = st.name.match(/^(.*?)(\.[^.]*)?$/), link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${stem}-${word}${ext ?? ""}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$("#undo").addEventListener("click", undoByte);
+$("#save").addEventListener("click", () => save(new Blob([st.u8]), "changed"));
+/** Moves only as far as it takes to see the cursor. */
+function reveal() {
+  const top = Math.floor(st.cursor / PERROW) * ROWH;
+  if (top < wrap.scrollTop) wrap.scrollTop = top;
+  else if (top + ROWH > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = top + ROWH - wrap.clientHeight;
+  renderHex(); inspect(st.cursor);
+}
+wrap.addEventListener("keydown", (e) => {
+  const page = Math.floor(wrap.clientHeight / ROWH) * PERROW, last = st.u8.length - 1;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return undoByte(); }
+  if (e.metaKey || e.ctrlKey || e.altKey || last < 0) return;
+  const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -PERROW, ArrowDown: PERROW, PageUp: -page, PageDown: page, Home: -Infinity, End: Infinity }[e.key];
+  if (by) { st.half = null; st.cursor = Math.max(0, Math.min(last, st.cursor + by)); reveal(); }
+  else if (/^[0-9a-f]$/i.test(e.key)) {
+    if (st.half === null) { st.half = e.key; $("#ins-where").textContent = `typing ${e.key.toUpperCase()}_`; }
+    else { const value = parseInt(st.half + e.key, 16); st.half = null; setByte(st.cursor, value); st.cursor = Math.min(last, st.cursor + 1); reveal(); }
+  } else return;
+  e.preventDefault(); e.stopPropagation();
+});
+$("#ins-grid").addEventListener("change", (e) => { if (/^[0-9a-f]{1,2}$/i.test(e.target.value)) setByte(st.cursor, parseInt(e.target.value, 16)); });
+
+/* ---------- comparing: every run of bytes that differs becomes a match to step through ---------- */
+function compareWith(other, name) {
+  const { u8 } = st, end = Math.max(u8.length, other.length), runs = [];
+  let bytes = 0;
+  for (let i = 0; i < end; i++) if (u8[i] !== other[i]) {
+    const a = i;
+    while (i < end && u8[i] !== other[i]) i++;
+    bytes += i - a;
+    if (runs.length < 500) runs.push({ a, b: i });
+  }
+  st.other = { u8: other, name }; st.hits = runs; st.hitIx = runs.length ? 0 : -1;
+  $("#search").value = "";
+  if (runs.length) seek(runs[0].a, true); else renderHex();
+  $("#search-info").textContent = runs.length ? `${runs.length === 500 ? "500+" : runs.length} place${runs.length === 1 ? "" : "s"} differ from ${name} (${bytes.toLocaleString()} bytes)` : `identical to ${name}`;
+}
+$("#compare").addEventListener("click", () => { $("#other-input").value = ""; $("#other-input").click(); });
+$("#other-input").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) compareWith(new Uint8Array(await f.slice(0, MAXBYTES).arrayBuffer()), f.name); });
 
 function seek(offset, flash) {
   offset = Math.max(0, Math.min(st.u8.length - 1, offset));
@@ -1138,6 +1312,9 @@ function inspect(i) {
   $("#region-path").textContent = L ? "· " + L.path : "";
   const g = $("#ins-grid"), parts = [];
   const can = (n) => i + n <= u8.length;
+  if (!u8.length) { g.innerHTML = "this file is empty"; return; }
+  parts.push(`<label>change to<input id="new-byte" maxlength="2" value="${hex(u8[i])}" aria-label="New value for this byte, in hex" /></label>`);
+  if (st.other) parts.push(`<div>other file<b>${i < st.other.u8.length ? hex(st.other.u8[i]) : "ended"}</b></div>`);
   parts.push(`<div>u8<b>${u8[i]}</b></div>`);
   parts.push(`<div>i8<b>${dv.getInt8(i)}</b></div>`);
   parts.push(`<div>bin<b>${u8[i].toString(2).padStart(8, "0")}</b></div>`);
@@ -1156,7 +1333,7 @@ function updateViewportMarker() {
   const m = $("#viewport-marker"), total = st.u8.length || 1;
   const a = wrap.scrollTop / ROWH * PERROW, b = a + wrap.clientHeight / ROWH * PERROW;
   m.style.left = Math.min(100, a / total * 100) + "%";
-  m.style.width = Math.max(0.4, (b - a) / total * 100) + "%";
+  m.style.width = Math.max(0.4, (Math.min(b, total) - a) / total * 100) + "%";
 }
 $("#entropy").addEventListener("click", (e) => {
   const r = e.target.getBoundingClientRect();
@@ -1228,6 +1405,7 @@ $("#preview").addEventListener("click", (e) => { if (e.target === e.currentTarge
 const fi = $("#file-input");
 $("#pick").addEventListener("click", () => fi.click());
 fi.addEventListener("change", () => fi.files[0] && loadFile(fi.files[0]));
+$("#back").addEventListener("click", () => { const { u8, name } = st.trail.pop(); loadBytes(u8, name, null, st.trail); });
 $("#newfile").addEventListener("click", () => { document.body.classList.remove("loaded"); fi.value = ""; });
 let dragDepth = 0;
 addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
@@ -1260,6 +1438,29 @@ const SAMPLES = {
   png: () => drawSample(async (b) => loadBytes(new Uint8Array(await b.arrayBuffer()), "forged-sample.png"), "image/png"),
   jpeg: () => drawSample(async (b) => loadBytes(new Uint8Array(await b.arrayBuffer()), "forged-sample.jpg"), "image/jpeg", 0.82),
   liar: () => drawSample(async (b) => loadBytes(new Uint8Array(await b.arrayBuffer()), "vacation-photo.jpg"), "image/png"),
+  photo: () => drawSample(async (b) => {
+    /* a camera's note, big-endian: make, model, date, and the Statue of Liberty */
+    const bytes = [], tail = [], put = (n, size) => { for (let k = size - 1; k >= 0; k--) bytes.push((n >>> (k * 8)) & 255); };
+    const text = (t) => ({ type: 2, n: t.length + 1, data: [...t, "\0"].map((c) => c.charCodeAt(0)) });
+    const angle = (...v) => ({ type: 5, n: 3, data: v.flatMap((x) => [x * 100, 100]).flatMap((x) => [x >>> 24, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]) });
+    const main = [[0x010f, text("Harbor")], [0x0110, text("Pocket 2")], [0x8769, { link: "exif" }], [0x8825, { link: "gps" }]];
+    const exif = [[0x9003, text("2026:07:04 21:14:09")]], gps = [[1, text("N")], [2, angle(40, 41, 21.12)], [3, text("W")], [4, angle(74, 2, 40.2)]];
+    const long = (list) => 2 + list.length * 12 + 4, at = { exif: 8 + long(main), gps: 8 + long(main) + long(exif) };
+    const data = at.gps + long(gps);
+    put(0x4d4d002a, 4); put(8, 4);
+    for (const list of [main, exif, gps]) {
+      put(list.length, 2);
+      for (const [tag, v] of list) {
+        put(tag, 2); put(v.type ?? 4, 2); put(v.n ?? 1, 4);
+        if (v.link) put(at[v.link], 4);
+        else if (v.data.length <= 4) bytes.push(...v.data, ...Array(4 - v.data.length).fill(0));
+        else { put(data + tail.length, 4); tail.push(...v.data); }
+      }
+      put(0, 4);
+    }
+    const note = [69, 120, 105, 102, 0, 0, ...bytes, ...tail], size = note.length + 2, u8 = new Uint8Array(await b.arrayBuffer());
+    loadBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, size >> 8, size & 255, ...note, ...u8.subarray(2)]), "evening-by-the-water.jpg");
+  }, "image/jpeg", 0.85),
   noise: () => {
     const u8 = new Uint8Array(96 * 1024);
     for (let o = 0; o < u8.length; o += 65536) crypto.getRandomValues(u8.subarray(o, Math.min(o + 65536, u8.length)));

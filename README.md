@@ -87,6 +87,10 @@ node scripts/verify-tools.mjs             # The sixteen small tools: live result
 node scripts/verify-cosmos.mjs            # Zooming in from anywhere reaches a world
 node scripts/verify-flowforge.mjs         # Live results, undo, links and touch
 node scripts/verify-synth-studio.mjs      # Sound levels, writing, recording, export and links
+node scripts/verify-atelier.mjs           # Snapping, turning, layers, exports, links and touch
+node scripts/verify-manifest.mjs          # Editing, comparing, clean photo copies and hostile file names
+node scripts/verify-fathom.mjs            # The lamp, the trench walls and no empty stretches
+node scripts/verify-maelstrom.mjs         # The tour, exposure and the textbook physics
 node scripts/verify-lockstep.mjs
 node scripts/verify-dev-terminal.mjs
 node scripts/verify-heartwood-island-browser.mjs
@@ -109,7 +113,7 @@ An instrument for your past selves. Record a gesture, leave it playing, then joi
 **Tech:** Canvas 2D, Web Audio synthesis, Pointer Events, localStorage — no dependencies or network requests. Verify with `node scripts/verify-elsewhen.mjs`.
 
 ### Fathom 🆕
-Scroll 10,935 meters down a lost anchor chain to the floor of the Challenger Deep. A single HTML file with zero dependencies — the descent is told entirely by the browser: scroll-driven CSS animations (`animation-timeline: scroll()`/`view()`), oklch color interpolation, CSS motion paths, the Popover API with `@starting-style`, a fully synthesized Web Audio soundscape (no audio files), a sonar ping that reveals what hides in the dark, and pointer-reactive bioluminescence. Two dozen hand-drawn SVG inhabitants at their true depths.
+Scroll 10,935 meters down a lost anchor chain to the floor of the Challenger Deep. A single HTML file with zero dependencies — the descent is told entirely by the browser: scroll-driven CSS animations (`animation-timeline: scroll()`/`view()`), oklch color interpolation, CSS motion paths, the Popover API with `@starting-style`, a fully synthesized Web Audio soundscape (no audio files), a sonar ping that reveals what hides in the dark, and pointer-reactive bioluminescence. Below the last sunlight a lamp follows your pointer, and trench walls close in past 6,000 meters. Twenty-eight hand-drawn SVG sights at their true depths.
 
 | | Vanilla |
 |---|---|
@@ -181,7 +185,7 @@ Health check your ship's configuration.
 ## 🛠️ Developer Tools
 
 ### Manifest 📋 🆕
-Customs inspection for files — every byte, declared. Drop any file and the browser identifies it by its magic bytes (flagging files whose extension lies), parses its structure (PNG chunks with CRC verification, ZIP central directories, ID3 tags, MP4 box trees, WASM sections, and ~30 more formats), maps its Shannon entropy to expose compressed or encrypted regions, computes SHA-256, extracts strings, and lays it open in a virtualized hex viewer with a live data inspector. ZIP entries and gzip streams extract **in the browser** via `DecompressionStream` — no libraries, no upload, one HTML file.
+Customs inspection for files — every byte, declared. Drop any file and the browser identifies it by its magic bytes (flagging files whose extension lies), parses its structure (PNG chunks with CRC verification, ZIP central directories, ID3 tags, MP4 box trees, WASM sections, and ~30 more formats), maps its Shannon entropy to expose compressed or encrypted regions, computes SHA-256, extracts strings, and lays it open in a virtualized hex viewer with a live data inspector. ZIP entries and gzip streams extract **in the browser** via `DecompressionStream`, or open in place with a way back. Type over any byte and save a copy, compare two files, and see what a photo gives away (place, time, camera) before saving a copy without it. No libraries, no upload, one HTML file.
 
 | | Vanilla |
 |---|---|
@@ -251,7 +255,7 @@ One continuous universe, from the cosmic web down to the weather on a planet. Zo
 | **Demo** | [Open](https://crunchybananas.github.io/shipyard-microtools/cosmos/) |
 
 ### FlowForge ⚡
-Visual node-based workflow builder.
+Join parts into a flow and watch every value change as you build it.
 
 | | Vanilla |
 |---|---|
