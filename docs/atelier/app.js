@@ -56,6 +56,7 @@ const slide = (label, key, low, high, step, value) => `<label>${label}<input typ
 const list = (label, key, choices, value) => `<label>${label}<select data-set="${key}">${choices.map(([id, words]) => `<option value="${id}"${String(id) === String(value) ? ' selected' : ''}>${words}</option>`).join('')}</select></label>`;
 const row = buttons => `<div class="row">${buttons.map(([act, words, on]) => `<button data-act="${act}"${on === undefined ? '' : ` aria-pressed="${on}"`}>${words}</button>`).join('')}</div>`;
 function panel() {
+  palette = Object.keys(PALETTES).find(name => PALETTES[name][0] === sheet.paper) ?? palette;
   const items = picked(), one = only(), first = items[0];
   let html = '';
   if (!first) {
