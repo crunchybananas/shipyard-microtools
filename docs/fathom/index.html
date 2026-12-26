@@ -16,7 +16,7 @@
   --m: 2.2px;                 /* pixels per meter */
   --total-m: 10935;           /* Challenger Deep */
   --ink: #eaf4ff;
-  --ink-dim: rgba(214, 234, 255, 0.62);
+  --ink-dim: rgba(214, 234, 255, 0.82);
   --hud-bg: rgba(4, 14, 26, 0.55);
   --hud-line: rgba(140, 200, 255, 0.22);
   --sonar: #7df9e9;
@@ -90,11 +90,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 }
 @keyframes snowdrift { to { background-position: 14px -640px; } }
 
-/* headlamp vignette — after sunlight dies, you see by your own beam (JS sets --dark) */
+/* the lamp — past the last sunlight you see what you point it at (JS moves --lx, --ly and sets --dark) */
+#walls { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+#beam {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: var(--dark, 0);
+  background: radial-gradient(circle max(42vmin, 300px) at var(--lx, 50%) var(--ly, 46%), rgba(116, 178, 205, 0.24), rgba(60, 120, 160, 0.1) 45%, transparent);
+}
 #vignette {
-  position: fixed; inset: 0; z-index: 4; pointer-events: none;
-  background: radial-gradient(ellipse 72% 56% at 50% 46%, transparent 30%, rgba(1, 3, 9, 0.93) 82%);
-  opacity: var(--dark, 0);
+  position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: var(--dark, 0);
+  background: radial-gradient(circle max(88vmin, 560px) at var(--lx, 50%) var(--ly, 46%), transparent 34%, rgba(1, 3, 9, 0.62) 68%, rgba(1, 3, 9, 0.84));
 }
 #biolume { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 
@@ -162,7 +166,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 @keyframes waveslide { to { translate: -50% 0; } }
 
 /* ---------- the ocean ---------- */
-#ocean { position: relative; z-index: 2; height: calc(var(--total-m) * var(--m)); }
+#ocean { position: relative; z-index: 2; overflow-x: clip; height: calc(var(--total-m) * var(--m)); }
 
 /* anything pinned to a depth: <div class="at" style="--d: 332"> */
 .at { position: absolute; left: var(--x, 50%); top: calc(var(--d) * var(--m)); translate: -50% 0; }
@@ -214,8 +218,8 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .marker .tick { flex: 0 0 36px; height: 1px; background: linear-gradient(90deg, var(--hud-line), transparent); }
 .marker.left { flex-direction: row-reverse; text-align: right; left: auto; right: calc(50% + 30px); }
 .marker.left .tick { background: linear-gradient(270deg, var(--hud-line), transparent); }
-.marker .depth { font-family: var(--mono); font-size: 13px; color: var(--accent); white-space: nowrap; }
-.marker .note { font-size: 13px; color: var(--ink-dim); max-width: 32ch; line-height: 1.5; }
+.marker .depth { font-family: var(--mono); font-size: 14px; color: var(--accent); white-space: nowrap; }
+.marker .note { font-size: 14.5px; color: var(--ink-dim); max-width: 32ch; line-height: 1.5; }
 .sda .reveal { animation: surface-in linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
 @keyframes surface-in { from { opacity: 0; translate: 0 46px; } }
 .no-sda .reveal { opacity: 0; translate: 0 46px; transition: opacity 0.9s ease, translate 0.9s ease; }
@@ -239,10 +243,13 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .whisper {
   width: min(560px, 86vw); text-align: center; pointer-events: none;
   font-family: var(--serif); font-style: italic; font-size: clamp(16px, 2.4vw, 20px);
-  color: rgba(190, 215, 240, 0.55); line-height: 1.7;
+  color: rgba(205, 226, 246, 0.86); line-height: 1.7;
   padding: 36px 30px;
   background: radial-gradient(closest-side, rgba(2, 8, 18, 0.7), rgba(2, 8, 18, 0.35) 58%, transparent);
 }
+
+/* words and wrecks keep their own light, so the lamp's shadow never hides them */
+.marker, .whisper, .zone-card { text-shadow: 0 0 14px rgba(0, 6, 14, 0.9); }
 
 /* ---------- creatures ---------- */
 .creature { filter: drop-shadow(0 0 0 transparent); }
@@ -273,7 +280,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 [popover].fact h3 { font-family: var(--serif); font-weight: 500; font-size: 21px; letter-spacing: 0.04em; }
 [popover].fact .range { margin-top: 5px; font-family: var(--mono); font-size: 12px; color: var(--sonar); letter-spacing: 0.1em; }
 [popover].fact p { margin-top: 12px; font-size: 14.5px; line-height: 1.65; color: var(--ink-dim); }
-[popover].fact .close-hint { margin-top: 14px; font-size: 11.5px; color: rgba(160, 190, 220, 0.45); font-family: var(--mono); }
+[popover].fact .close-hint { margin-top: 14px; font-size: 12px; color: rgba(180, 206, 232, 0.72); font-family: var(--mono); }
 [popover].fact { opacity: 0; translate: 0 14px; transition: opacity 0.3s ease, translate 0.3s ease, overlay 0.3s allow-discrete, display 0.3s allow-discrete; }
 [popover].fact:popover-open { opacity: 1; translate: 0 0; }
 @starting-style { [popover].fact:popover-open { opacity: 0; translate: 0 14px; } }
@@ -328,7 +335,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 #hud .d-big .unit { font-size: 13px; color: var(--ink-dim); }
 #hud .row { display: flex; justify-content: space-between; gap: 18px; margin-top: 7px; color: var(--ink-dim); }
 #hud .row b { color: var(--ink); font-weight: 500; }
-#hud .zone-line { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--hud-line); color: var(--sonar); letter-spacing: 0.16em; font-size: 10.5px; text-transform: uppercase; }
+#hud .zone-line { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--hud-line); color: var(--sonar); letter-spacing: 0.1em; font-size: 11.5px; text-transform: uppercase; }
 #lightbar { height: 3px; border-radius: 2px; background: rgba(140, 200, 255, 0.15); margin-top: 8px; overflow: hidden; }
 #lightbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #bfe9ff, #57b8ff); transform-origin: left; scale: var(--light, 1) 1; transition: scale 0.2s linear; }
 
@@ -384,6 +391,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 #outro p { color: var(--ink-dim); font-size: 14.5px; line-height: 1.7; margin-top: 16px; }
 #outro .visitors { margin-top: 18px; display: grid; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
 #outro .visitors span { color: var(--ink); }
+#dive-met { margin-top: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-dim); }
 #dive-stats { margin-top: 18px; font-family: var(--mono); font-size: 12.5px; color: var(--sonar); min-height: 1em; }
 #outro .actions { margin-top: 26px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .btn {
@@ -393,7 +401,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .btn:hover { background: rgba(87, 184, 255, 0.22); transform: translateY(-1px); }
 .btn.primary { background: rgba(125, 249, 233, 0.14); border-color: rgba(125, 249, 233, 0.4); }
 .btn.primary:hover { background: rgba(125, 249, 233, 0.26); }
-#outro .back-link { display: inline-block; margin-top: 22px; font-size: 12.5px; color: rgba(160, 195, 230, 0.55); text-decoration: none; }
+#outro .back-link { display: inline-block; margin-top: 22px; font-size: 13px; color: rgba(180, 210, 240, 0.8); text-decoration: none; }
 #outro .back-link:hover { color: var(--sonar); }
 
 [popover]#made-of { width: min(520px, calc(100vw - 40px)); }
@@ -412,6 +420,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   #hud { min-width: 0; padding: 10px 12px; }
   #hud .row { gap: 10px; }
   #rail { right: 8px; }
+  .creature { left: calc(50% + (var(--x) - 50%) * 0.45); } /* keep every sight on a narrow screen */
   /* narrow screens: markers become centered scrim cards, like the whispers */
   .marker, .marker.left {
     left: 50%; right: auto; translate: -50% -50%;
@@ -420,7 +429,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     background: radial-gradient(closest-side, rgba(2, 8, 18, 0.72), rgba(2, 8, 18, 0.32) 60%, transparent);
   }
   .marker .tick { display: none; }
-  .marker .note, .marker.left .note { font-size: 12.5px; max-width: 44ch; text-align: center; }
+  .marker .note, .marker.left .note { font-size: 14px; max-width: 44ch; text-align: center; }
 }
 </style>
 <link rel="stylesheet" href="../shared/microtools.css" />
@@ -429,14 +438,16 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
 <div id="backdrop"></div>
 <div id="skylight"></div>
+<canvas id="walls" aria-hidden="true"></canvas>
+<div id="beam"></div>
 <div class="snow snow-a"></div>
 <div class="snow snow-b"></div>
 
 <!-- ======================= SKY ======================= -->
 <header id="sky">
   <div id="sun"></div>
-  <div class="cloud" style="top: 26%; left: 10%; width: 180px; animation-delay: -30s;"></div>
-  <div class="cloud" style="top: 36%; left: 55%; width: 260px; animation-delay: -62s;"></div>
+  <div class="cloud" style="top: 9%; left: 10%; width: 180px; animation-delay: -30s;"></div>
+  <div class="cloud" style="top: 60%; left: 55%; width: 260px; animation-delay: -62s;"></div>
   <div class="cloud" style="top: 16%; left: 70%; width: 140px; animation-delay: -10s;"></div>
   <svg class="gull" style="top: 9%;" width="34" height="14" viewBox="0 0 34 14"><path d="M1 9 Q9 1 17 8 Q25 1 33 9" /></svg>
   <svg class="gull" style="top: 13%; animation-delay: -12s;" width="26" height="12" viewBox="0 0 34 14"><path d="M1 9 Q9 1 17 8 Q25 1 33 9" /></svg>
@@ -833,22 +844,48 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
   <div class="at marker left" style="--d: 2992;"><span class="depth">2,992 m</span><span class="tick"></span><span class="note">The deepest mammal dive ever recorded — a Cuvier's beaked whale, on one breath.</span></div>
 
+  <div class="at creature reveal" style="--d: 3170; --x: 66%;">
+    <button class="body drift-l" popovertarget="pop-cuke" aria-label="Swimming Sea Cucumber — tap for facts">
+      <svg width="170" height="150" viewBox="0 0 170 150">
+        <path d="M40 66 C36 34 62 14 92 18 C126 22 142 52 134 86 C128 114 104 128 80 122 C54 116 42 96 40 66 Z" fill="#c4485c" opacity=".82"/>
+        <path d="M44 48 C20 34 12 14 26 6 C34 18 48 12 58 20 C66 8 84 4 96 18 C80 26 58 34 44 48 Z" fill="#dc6c7c" opacity=".7" class="sway"/>
+        <path d="M72 40 C58 58 96 62 84 80 C74 96 102 98 96 112" stroke="#6b1626" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/>
+        <path d="M64 122 l-5 16 M78 126 l-2 18 M92 124 l4 17 M106 118 l9 14" stroke="#dc6c7c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M50 70 C48 46 66 28 90 28" stroke="#ffb5bd" stroke-width="3" fill="none" opacity=".5"/>
+      </svg>
+    </button>
+    <span class="name-chip">swimming sea cucumber</span>
+    <div class="fact" id="pop-cuke" popover><h3>Swimming Sea Cucumber</h3><div class="range">500 – 5,000 m</div><p>A sea cucumber that gave up crawling. Enypniastes flaps a webbed veil to lift off the mud, feeds, and flies on. Its skin is so clear you can watch its last meal go round. Grab one and the glowing skin comes off in your hands, marking you for whatever is hunting nearby.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
+
+  <div class="at creature reveal" style="--d: 3430; --x: 33%;">
+    <button class="body drift-r" popovertarget="pop-atolla" aria-label="Atolla Jellyfish — tap for facts">
+      <svg width="200" height="190" viewBox="0 0 200 190">
+        <g stroke="#a4242f" stroke-width="3" fill="none" stroke-linecap="round"><path d="M152 76 q18 26 30 58"/><path d="M147 85 q16 30 27 63"/><path d="M132 92 q11 34 19 67"/><path d="M112 95 q4 36 7 70"/><path d="M88 95 q-4 36 -7 70"/><path d="M68 92 q-11 34 -19 67"/><path d="M53 85 q-16 30 -27 63"/><path d="M48 76 q-18 26 -30 58"/><path d="M104 90 q18 40 -8 92"/></g>
+        <g class="pulse"><path d="M36 72 C36 34 66 18 100 18 C134 18 164 34 164 72 C150 92 50 92 36 72 Z" fill="#8f1c2a"/><ellipse cx="100" cy="46" rx="38" ry="18" fill="#c03a44"/>
+        <g fill="#7fe6ff" class="flicker"><circle cx="158" cy="72" r="4"/><circle cx="152" cy="79" r="4"/><circle cx="136" cy="85" r="4"/><circle cx="113" cy="89" r="4"/><circle cx="87" cy="89" r="4"/><circle cx="64" cy="85" r="4"/><circle cx="48" cy="79" r="4"/><circle cx="42" cy="72" r="4"/><circle cx="48" cy="65" r="4"/><circle cx="64" cy="59" r="4"/><circle cx="87" cy="55" r="4"/><circle cx="113" cy="55" r="4"/><circle cx="136" cy="59" r="4"/><circle cx="152" cy="65" r="4"/></g></g>
+      </svg>
+    </button>
+    <span class="name-chip">atolla jellyfish</span>
+    <div class="fact" id="pop-atolla" popover><h3>Atolla Jellyfish</h3><div class="range">500 – 5,000 m</div><p>When something bites, it screams in light. A ring of blue flashes chases around its bell, bright enough to be seen a long way off. The hope is that something bigger comes to see, and eats whatever is eating the jelly.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
+
   <div class="at marker" style="--d: 3688;"><span class="depth">3,688 m</span><span class="tick"></span><span class="note">The average depth of the entire ocean. Half the planet's water is below this line. You are just getting started.</span></div>
 
   <!-- titanic -->
   <div class="at creature reveal" style="--d: 3850; --x: 55%;">
     <button class="body" popovertarget="pop-titanic" aria-label="The wreck of the Titanic — tap for facts">
       <svg width="480" height="240" viewBox="0 0 480 240">
-        <path d="M60 200 L88 96 L100 92 L112 100 L400 124 L420 136 L416 168 C380 192 220 212 140 210 C100 209 70 206 60 200 Z" fill="#10141b"/>
-        <path d="M88 96 L100 92 L112 100 L110 120 L86 116 Z" fill="#161b24"/>
-        <g stroke="#1d242f" stroke-width="2.4" fill="none">
+        <path d="M60 200 L88 96 L100 92 L112 100 L400 124 L420 136 L416 168 C380 192 220 212 140 210 C100 209 70 206 60 200 Z" fill="#2c3642"/>
+        <path d="M88 96 L100 92 L112 100 L110 120 L86 116 Z" fill="#3a4653"/>
+        <g stroke="#6d8092" stroke-width="2.4" fill="none">
           <path d="M96 116 L404 142"/>
           <path d="M120 104 v-26 M150 108 v-22 M180 111 v-20"/>
         </g>
-        <path d="M118 76 q-3 -16 6 -24" stroke="#161b24" stroke-width="8" fill="none" stroke-linecap="round"/>
-        <g fill="#0c1018"><circle cx="140" cy="134" r="3"/><circle cx="160" cy="136" r="3"/><circle cx="180" cy="138" r="3"/><circle cx="200" cy="140" r="3"/><circle cx="220" cy="142" r="3"/><circle cx="240" cy="144" r="3"/></g>
-        <path d="M60 222 Q240 206 440 226" stroke="#171c24" stroke-width="10" fill="none"/>
-        <circle cx="320" cy="216" r="2.4" fill="#39424d"/><circle cx="352" cy="220" r="2" fill="#39424d"/><circle cx="288" cy="214" r="1.8" fill="#39424d"/>
+        <path d="M118 76 q-3 -16 6 -24" stroke="#3a4653" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <g fill="#0b1017"><circle cx="140" cy="134" r="3"/><circle cx="160" cy="136" r="3"/><circle cx="180" cy="138" r="3"/><circle cx="200" cy="140" r="3"/><circle cx="220" cy="142" r="3"/><circle cx="240" cy="144" r="3"/></g>
+        <path d="M60 222 Q240 206 440 226" stroke="#27313a" stroke-width="10" fill="none"/>
+        <circle cx="320" cy="216" r="2.4" fill="#6a7683"/><circle cx="352" cy="220" r="2" fill="#6a7683"/><circle cx="288" cy="214" r="1.8" fill="#6a7683"/>
       </svg>
     </button>
     <span class="name-chip">r.m.s. titanic · 1912</span>
@@ -879,6 +916,20 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     <div class="fact" id="pop-dumbo" popover><h3>Dumbo Octopus</h3><div class="range">3,000 – 4,800 m · deepest octopus known</div><p>It flies through the abyss by flapping its ear-fins. In 2020 one was filmed at 6,957 m — an octopus, calmly existing under pressure that would compress a car. The deep's gentlest resident.</p><div class="close-hint">esc or click away to release</div></div>
   </div>
 
+  <div class="at creature reveal" style="--d: 4760; --x: 34%;">
+    <button class="body drift-l" popovertarget="pop-faceless" aria-label="Faceless Cusk-Eel — tap for facts">
+      <svg width="230" height="90" viewBox="0 0 230 90">
+        <path d="M14 48 C12 26 40 14 66 20 C120 28 176 44 218 52 C176 60 128 68 78 70 C38 74 16 66 14 48 Z" fill="#a98f8a"/>
+        <path d="M62 20 C104 12 164 34 216 51 C166 44 112 34 62 34 Z" fill="#7d6662"/>
+        <circle cx="26" cy="42" r="2.6" fill="#5b4643"/><circle cx="34" cy="40" r="2.6" fill="#5b4643"/>
+        <path d="M22 58 q10 6 20 1" stroke="#5b4643" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M70 50 q14 12 30 8" stroke="#c4aca6" stroke-width="3" fill="none"/>
+      </svg>
+    </button>
+    <span class="name-chip">faceless cusk-eel</span>
+    <div class="fact" id="pop-faceless" popover><h3>Faceless Cusk-Eel</h3><div class="range">4,000 – 5,000 m</div><p>No face that you would notice: two nostrils, a mouth tucked underneath, and eyes buried so deep under the skin that they hardly count. A survey ship first hauled one up in the 1870s. Australian scientists were astonished to meet another in 2017.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
+
   <!-- rattail -->
   <div class="at creature reveal" style="--d: 5150; --x: 35%;">
     <button class="body drift-l" popovertarget="pop-rattail" aria-label="Rattail fish — tap for facts">
@@ -895,6 +946,19 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
   <div class="at whisper reveal" style="--d: 5600;">It has been dark for four and a half kilometers.<br/>Every animal you've passed since made its own light.</div>
 
+  <div class="at creature reveal" style="--d: 5830; --x: 65%;">
+    <button class="body drift-r" popovertarget="pop-alicella" aria-label="Supergiant Amphipod — tap for facts">
+      <svg width="230" height="120" viewBox="0 0 230 120">
+        <path d="M24 62 C26 30 78 14 124 22 C168 30 200 56 212 84 C186 78 170 84 140 84 C96 88 40 88 24 62 Z" fill="#e6dccb"/>
+        <g stroke="#b3a48d" stroke-width="2.5" fill="none"><path d="M46 29 q10 24 2 40"/><path d="M64 27 q10 24 2 42"/><path d="M82 25 q10 24 2 44"/><path d="M100 23 q10 24 2 46"/><path d="M118 23 q10 24 2 44"/><path d="M136 25 q10 24 2 42"/><path d="M154 27 q10 24 2 40"/></g>
+        <g stroke="#cfc2ac" stroke-width="4" fill="none" stroke-linecap="round"><path d="M52 70 q-6 14 -12 24"/><path d="M65 73 q-6 14 -10 24"/><path d="M78 76 q-6 14 -8 24"/><path d="M91 79 q-6 14 -6 24"/><path d="M104 76 q-6 14 -4 24"/><path d="M117 73 q-6 14 -2 24"/><path d="M130 70 q-6 14 0 24"/><path d="M28 52 q-18 -20 -10 -40 M32 48 q-8 -20 8 -34"/><path d="M200 78 q18 2 24 16 M196 82 q10 8 8 22"/></g>
+        <circle cx="38" cy="54" r="4" fill="#6d3b34"/>
+      </svg>
+    </button>
+    <span class="name-chip">supergiant amphipod</span>
+    <div class="fact" id="pop-alicella" popover><h3>Supergiant Amphipod</h3><div class="range">4,800 – 7,000 m</div><p>A relative of the sandhopper you can flick off a beach towel, grown to the length of a shoebox. Alicella reaches 34 centimeters. Down here, big bodies waste less energy and can go longer between meals.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
+
   <!-- ============ HADAL 6000m+ ============ -->
   <div class="at zone-card reveal" style="--d: 6080;">
     <div class="zone-name">THE HADAL ZONE</div>
@@ -902,7 +966,25 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     <p class="zone-fact">Only ocean trenches reach this deep. Almost half of the ocean's depth range lies below this line — holding less life than a handful of garden soil.</p>
   </div>
 
-  <div class="at marker" style="--d: 6500;"><span class="depth">6,500 m</span><span class="tick"></span><span class="note">Maximum depth of DSV Alvin, the sub that found the Titanic. Below this line, humanity has three working vehicles.</span></div>
+  <div class="at marker" style="--d: 6500;"><span class="depth">6,500 m</span><span class="tick"></span><span class="note">Maximum depth of DSV Alvin, the sub that first carried people to the Titanic. Only a handful of vehicles can go on below this line.</span></div>
+
+  <div class="at creature reveal" style="--d: 6800; --x: 37%;">
+    <button class="body " popovertarget="pop-sammyb" aria-label="USS Samuel B. Roberts — tap for facts">
+      <svg width="430" height="130" viewBox="0 0 430 130" style="max-width: 78vw; height: auto">
+        <path d="M20 92 L34 58 L196 54 L214 72 L202 78 L212 92 L198 104 L46 108 Z" fill="#3d4a55"/>
+        <path d="M34 58 L196 54 L214 72" stroke="#74889a" stroke-width="3" fill="none"/>
+        <path d="M92 56 V34 H132 V55 M104 34 V20 H122 V34 M113 20 V2" stroke="#74889a" stroke-width="3" fill="#33404b"/>
+        <path d="M54 56 h22 v-12 h-14 z M50 48 L30 40" stroke="#74889a" stroke-width="3" fill="#33404b"/>
+        <path d="M252 96 L246 82 L262 74 L254 62 L386 72 L410 104 L300 112 Z" fill="#364350"/>
+        <path d="M254 62 L386 72" stroke="#6a7d8e" stroke-width="3"/>
+        <path d="M300 65 v-16 h24 v18 M342 68 h20 v-11 h-13 z M364 60 l20 -5" stroke="#6a7d8e" stroke-width="3" fill="#33404b"/>
+        <path d="M8 108 C90 98 160 118 230 108 S 370 120 424 110 L424 126 H8 Z" fill="#232c34"/>
+        <path d="M60 78 h118 M284 88 h90" stroke="#2c3741" stroke-width="3" stroke-dasharray="14 10"/>
+      </svg>
+    </button>
+    <span class="name-chip">uss samuel b. roberts</span>
+    <div class="fact" id="pop-sammyb" popover><h3>USS Samuel B. Roberts</h3><div class="range">6,865 m · found June 2022</div><p>A small destroyer escort that charged a fleet of battleships and cruisers off Samar on 25 October 1944, and sank after two hours. She lies in two pieces. When she was found, no deeper shipwreck had ever been identified.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
 
   <!-- cusk-eel -->
   <div class="at creature reveal" style="--d: 7050; --x: 63%;">
@@ -917,7 +999,21 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     <div class="fact" id="pop-cusk" popover><h3>Hadal Cusk-Eel</h3><div class="range">one was hauled from 8,370 m — the deepest fish ever recovered</div><p>Pale, soft, and patient. At these pressures, ordinary proteins stop folding — hadal fish survive on a molecule called TMAO that shores their cells against the squeeze. Below ~8,400 m, even that chemistry fails: a hard ceiling for fish, written in physics.</p><div class="close-hint">esc or click away to release</div></div>
   </div>
 
+  <div class="at creature reveal" style="--d: 7217; --x: 33%;">
+    <button class="body " popovertarget="pop-comb2" aria-label="Tethered Comb Jelly — tap for facts">
+      <svg width="110" height="300" viewBox="0 0 110 300">
+        <path d="M42 96 C30 150 46 210 28 296 M68 96 C82 150 62 220 84 296" stroke="#9fc7d6" stroke-width="1.6" fill="none" opacity=".75"/>
+        <g class="sway"><ellipse cx="55" cy="58" rx="30" ry="46" fill="#a9d8e6" opacity=".34"/><ellipse cx="55" cy="58" rx="30" ry="46" fill="none" stroke="#c9f0fb" stroke-width="2"/>
+        <g fill="none" stroke-width="3.5" stroke-dasharray="3 5" class="glowpulse"><path d="M38 24 Q26 58 38 92" stroke="#ff9fb0"/><path d="M50 14 Q44 58 50 102" stroke="#ffe39f"/><path d="M60 14 Q66 58 60 102" stroke="#9fffc4"/><path d="M72 24 Q84 58 72 92" stroke="#9fc4ff"/></g></g>
+      </svg>
+    </button>
+    <span class="name-chip">tethered comb jelly</span>
+    <div class="fact" id="pop-comb2" popover><h3>Tethered Comb Jelly</h3><div class="range">7,217 m · Ryukyu Trench</div><p>Seen once, by a robot camera, in 2002. It flew like a kite, holding itself above the bottom on two long threads. Nobody had expected a comb jelly this deep, because nobody could say what it would find to eat.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
+
   <div class="at whisper reveal" style="--d: 7600;">No sunlight has ever touched this water.<br/>Not once, in four billion years.</div>
+
+  <div class="at marker" style="--d: 8022;"><span class="depth">8,022 m</span><span class="tick"></span><span class="note">The deepest fish ever brought to the surface came from here: two snailfish, caught in a baited trap in the Japan Trench in 2022.</span></div>
 
   <!-- snailfish -->
   <div class="at creature reveal" style="--d: 8336; --x: 38%;">
@@ -936,6 +1032,18 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   <div class="at marker left" style="--d: 8849;"><span class="depth">8,849 m</span><span class="tick"></span><span class="note">Mount Everest, inverted, ends here — its summit would still be 2 km above the bottom of this trench.</span></div>
 
   <div class="at whisper reveal" style="--d: 9300;">Until 2019, more people had walked on the Moon<br/>than had ever been below this line.</div>
+
+  <div class="at creature reveal" style="--d: 9533; --x: 71%;">
+    <button class="body " popovertarget="pop-worms" aria-label="Tubeworm Forest — tap for facts">
+      <svg width="380" height="210" viewBox="0 0 380 210" style="max-width: 80vw; height: auto">
+        <g fill="none" stroke-linecap="round" class="sway" style="transform-origin: 50% 100%"><path d="M217 196 Q219 128 219 60" stroke="#d9d3c4" stroke-width="6"/><path d="M219 60 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M61 196 Q63 131 63 66" stroke="#d9d3c4" stroke-width="6"/><path d="M63 66 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M152 196 Q151 134 151 72" stroke="#d9d3c4" stroke-width="6"/><path d="M151 72 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M35 196 Q28 136 28 75" stroke="#d9d3c4" stroke-width="6"/><path d="M28 75 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M230 196 Q224 138 224 79" stroke="#d9d3c4" stroke-width="6"/><path d="M224 79 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M320 196 Q324 139 324 81" stroke="#d9d3c4" stroke-width="6"/><path d="M324 81 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M290 196 Q286 140 286 84" stroke="#d9d3c4" stroke-width="6"/><path d="M286 84 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M240 196 Q240 147 240 97" stroke="#d9d3c4" stroke-width="6"/><path d="M240 97 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M122 196 Q124 147 124 97" stroke="#d9d3c4" stroke-width="6"/><path d="M124 97 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M19 196 Q9 147 9 98" stroke="#d9d3c4" stroke-width="6"/><path d="M9 98 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M185 196 Q188 148 188 99" stroke="#d9d3c4" stroke-width="6"/><path d="M188 99 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M309 196 Q304 149 304 101" stroke="#d9d3c4" stroke-width="6"/><path d="M304 101 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M270 196 Q284 149 284 101" stroke="#d9d3c4" stroke-width="6"/><path d="M284 101 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M111 196 Q107 149 107 102" stroke="#d9d3c4" stroke-width="6"/><path d="M107 102 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M161 196 Q175 151 175 105" stroke="#d9d3c4" stroke-width="6"/><path d="M175 105 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M68 196 Q75 152 75 108" stroke="#d9d3c4" stroke-width="6"/><path d="M75 108 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M98 196 Q83 153 83 109" stroke="#d9d3c4" stroke-width="6"/><path d="M83 109 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M336 196 Q340 154 340 111" stroke="#d9d3c4" stroke-width="6"/><path d="M340 111 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M206 196 Q216 154 216 112" stroke="#d9d3c4" stroke-width="6"/><path d="M216 112 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M85 196 Q75 155 75 114" stroke="#d9d3c4" stroke-width="6"/><path d="M75 114 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M281 196 Q277 157 277 118" stroke="#d9d3c4" stroke-width="6"/><path d="M277 118 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M176 196 Q179 161 179 125" stroke="#d9d3c4" stroke-width="6"/><path d="M179 125 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M138 196 Q143 161 143 125" stroke="#d9d3c4" stroke-width="6"/><path d="M143 125 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M250 196 Q236 161 236 126" stroke="#d9d3c4" stroke-width="6"/><path d="M236 126 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M43 196 Q28 162 28 128" stroke="#d9d3c4" stroke-width="6"/><path d="M28 128 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/><path d="M342 196 Q340 163 340 129" stroke="#d9d3c4" stroke-width="6"/><path d="M340 129 q-4 -12 0 -20 q5 9 0 20" stroke="#d2404c" stroke-width="6"/></g>
+        <path d="M0 198 C60 178 130 196 200 188 S 330 182 380 196 V210 H0 Z" fill="#3a434c"/>
+        <g fill="#efe9dc"><ellipse cx="70" cy="194" rx="11" ry="6"/><ellipse cx="150" cy="192" rx="12" ry="6"/><ellipse cx="166" cy="198" rx="10" ry="5"/><ellipse cx="292" cy="190" rx="11" ry="6"/></g>
+      </svg>
+    </button>
+    <span class="name-chip">tubeworm forest</span>
+    <div class="fact" id="pop-worms" popover><h3>Tubeworm Forest</h3><div class="range">9,533 m · Kuril–Kamchatka Trench</div><p>Until 2024 almost nobody looked for gardens this deep. Then a Chinese submersible found tubeworms and clams living in their thousands on gas that seeps out of the seabed. No sunlight is involved anywhere in the chain. These are the deepest known of their kind.</p><div class="close-hint">esc or click away to release</div></div>
+  </div>
 
   <!-- amphipods -->
   <div class="at creature reveal" style="--d: 9800; --x: 60%;">
@@ -1019,13 +1127,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     <h2>CHALLENGER DEEP</h2>
     <div class="big-depth">10,935 m · 1,095 atmospheres · 1.8°C</div>
     <p>The deepest known point in Earth's ocean. The anchor rests here now, in sediment fine as flour, where the water pressure is eight tons per square inch and the nearest sunlight is a seven-mile swim straight up.</p>
-    <p>Three crewed expeditions have touched this floor:</p>
+    <p>Very few crews have touched this floor:</p>
     <div class="visitors">
       <div><span>1960</span> · Trieste — Jacques Piccard &amp; Don Walsh</div>
       <div><span>2012</span> · Deepsea Challenger — James Cameron, alone</div>
       <div><span>2019—</span> · DSV Limiting Factor — Victor Vescovo &amp; crews</div>
+      <div><span>2020</span> · Fendouzhe — a crew of three, live on Chinese television</div>
     </div>
     <div id="dive-stats"></div>
+    <div id="dive-met"></div>
     <div class="actions">
       <button class="btn primary" id="btn-surface" type="button">↑&ensp;Return to the surface</button>
       <button class="btn" popovertarget="made-of" type="button">How this was made</button>
@@ -1041,7 +1151,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
         <li>Popover API + <code>@starting-style</code> — these fact cards, with native top-layer rendering and entry transitions.</li>
         <li>Web Audio API — the drone, whale call, sonar ping, and hull creaks are synthesized live from oscillators and noise. There are no audio files.</li>
         <li>Canvas 2D — the bioluminescent plankton that follow your pointer in the dark.</li>
-        <li>SVG — all 24 inhabitants, hand-drawn.</li>
+        <li>SVG — every inhabitant, hand-drawn. Canvas 2D also draws the trench walls, lit by wherever you point the lamp.</li>
       </ul>
       <p class="close-hint" style="margin-top:14px">view source — it's all right there · esc to close</p>
     </div>
@@ -1187,6 +1297,12 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
   /* ---- dive log ---- */
   let diveStart = null, diveEnd = null, maxDepth = 0;
+  const met = new Set(), sights = document.querySelectorAll(".creature .fact");
+  const tally = () => `you stopped to meet ${met.size} of ${sights.length} sights on the way down`;
+  for (const fact of sights) fact.addEventListener("toggle", (e) => {
+    if (e.newState === "open") { met.add(fact.id); $("#dive-met").textContent = tally(); }
+  });
+  $("#dive-met").textContent = tally();
 
   /* ---- main scroll loop (rAF-throttled) ---- */
   let ticking = false;
@@ -1216,6 +1332,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     let dark = Math.min(1, Math.max(0, (d - 700) / 550));
     if (d > 10400) dark *= Math.max(0.52, 1 - (d - 10400) / 1100); /* floodlights at the floor */
     root.style.setProperty("--dark", dark.toFixed(3));
+    lamp.set(d, dark);
     root.style.setProperty("--chain-b", Math.max(0.3, 1 - d / 4500).toFixed(3));
     if (!SDA) $("#backdrop").style.backgroundColor = bgAt(d);
 
@@ -1479,6 +1596,72 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
     });
 
     return { setDepth(d) { depth = d; if (d > 950) wake(); }, burst: spawn, wake };
+  })();
+
+  /* ============================================================
+     THE LAMP — follows your pointer, or sweeps by itself — and the
+     trench walls it lights, which close in below 6,000 m
+     ============================================================ */
+  const lamp = (() => {
+    const cv = $("#walls"), cx = cv.getContext("2d");
+    const at = { x: 0.5, y: 0.46 }, to = { x: 0.5, y: 0.46 };
+    let W = 0, H = 0, depth = 0, dark = 0, running = false, led = 0, drawn = "";
+    const fit = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; drawn = ""; };
+    fit(); addEventListener("resize", () => { fit(); wake(); });
+
+    const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+    const noise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
+    const rough = (x) => noise(x) * 0.55 + noise(x * 2.7 + 9) * 0.28 + noise(x * 7.3 + 31) * 0.17;
+    /* how far a wall reaches in from its side at a height on the screen */
+    const reach = (side, layer, y) => {
+      const m = depth + (y - H / 2) / PX_PER_M * (1 - layer * 0.28), close = Math.min(1, Math.max(0, (m - 6000) / 4300));
+      return close <= 0 ? -20 : W * (Math.sqrt(close) * (0.13 + layer * 0.075) + (rough(m / 62 + side * 50 + layer * 400) - 0.42) * 0.2 * Math.min(1, close * 5));
+    };
+    const draw = () => {
+      cx.clearRect(0, 0, W, H);
+      if (depth < 5700) return;
+      const lx = at.x * W, ly = at.y * H, r = Math.max(W, H) * 0.62;
+      for (const layer of [2, 1, 0]) for (const side of [0, 1]) {
+        const x = (inset) => (side ? W - inset : inset), k = 1 - layer * 0.3;
+        const rock = cx.createRadialGradient(lx, ly, 0, lx, ly, r);
+        rock.addColorStop(0, `rgb(${96 * k}, ${112 * k}, ${122 * k})`);
+        rock.addColorStop(0.4, `rgb(${44 * k}, ${55 * k}, ${66 * k})`);
+        rock.addColorStop(1, `rgb(${9 * k}, ${13 * k}, ${20 * k})`);
+        cx.fillStyle = rock;
+        cx.beginPath();
+        cx.moveTo(x(-30), -10);
+        for (let y = -10; y <= H + 10; y += 7) cx.lineTo(x(reach(side, layer, y)), y);
+        cx.lineTo(x(-30), H + 10);
+        cx.fill();
+        /* ledges: the same outline, further in and rougher */
+        for (let n = 1; n < 7; n++) {
+          cx.strokeStyle = n % 2 ? "rgba(2, 5, 10, 0.42)" : "rgba(190, 215, 230, 0.07)";
+          cx.lineWidth = n % 2 ? 5 : 2;
+          cx.beginPath();
+          for (let y = -10; y <= H + 10; y += 11) cx.lineTo(x(reach(side, layer, y) * (1 - n * 0.14) - rough((depth * PX_PER_M + y) / 40 + n * 70) * 34), y);
+          cx.stroke();
+        }
+      }
+    };
+    const loop = (now) => {
+      if (dark <= 0 || document.hidden) { running = false; draw(); return; }
+      if (!reduceMotion && now - led > 4000) { to.x = 0.5 + 0.27 * Math.sin(now / 3400); to.y = 0.46 + 0.1 * Math.sin(now / 2300); }
+      at.x += (to.x - at.x) * 0.09; at.y += (to.y - at.y) * 0.09;
+      const key = `${at.x.toFixed(3)} ${at.y.toFixed(3)} ${depth.toFixed(1)}`;
+      if (key !== drawn) {
+        drawn = key;
+        root.style.setProperty("--lx", (at.x * 100).toFixed(1) + "%");
+        root.style.setProperty("--ly", (at.y * 100).toFixed(1) + "%");
+        draw();
+      }
+      requestAnimationFrame(loop);
+    };
+    const wake = () => { if (!running && dark > 0) { running = true; requestAnimationFrame(loop); } };
+    const point = (e) => { to.x = e.clientX / innerWidth; to.y = e.clientY / innerHeight; led = performance.now(); };
+    addEventListener("pointermove", point, { passive: true });
+    addEventListener("pointerdown", point, { passive: true });
+    document.addEventListener("visibilitychange", wake);
+    return { set(d, k) { depth = d; dark = k; if (k > 0) wake(); else if (drawn) { drawn = ""; draw(); } } };
   })();
 
   /* ============================================================

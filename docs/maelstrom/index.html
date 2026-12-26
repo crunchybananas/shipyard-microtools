@@ -20,13 +20,13 @@
    ============================================================ */
 :root {
   --ink: #f2ece2;
-  --ink-dim: rgba(235, 222, 200, 0.55);
-  --ink-faint: rgba(235, 222, 200, 0.28);
+  --ink-dim: rgba(235, 222, 200, 0.84);
+  --ink-faint: rgba(235, 222, 200, 0.68);
   --amber: #ffc66b;
   --amber-hot: #ffe3ae;
   --teal: #7adfe0;
   --red: #ff7a6b;
-  --panel: rgba(12, 9, 6, 0.58);
+  --panel: rgba(12, 9, 6, 0.78);
   --panel-line: rgba(255, 198, 107, 0.14);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -70,14 +70,14 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   color: var(--ink);
   text-shadow: 0 0 24px rgba(255, 198, 107, 0.25);
 }
-#brand p { margin-top: 5px; color: var(--ink-dim); font-size: 10.5px; letter-spacing: 0.08em; }
+#brand p { white-space: nowrap; margin-top: 5px; color: var(--ink-dim); font-size: 12px; letter-spacing: 0.08em; }
 #brand p em { color: var(--amber); font-style: normal; }
 
 /* ---------- telemetry ---------- */
 #telemetry {
   position: fixed; top: 18px; right: 18px; z-index: 10;
   padding: 12px 14px; min-width: 230px;
-  font-size: 10.5px; line-height: 1.9;
+  font-size: 12px; line-height: 1.9;
   user-select: none;
   transition: opacity 0.6s;
 }
@@ -92,17 +92,17 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
   z-index: 10; padding: 12px 16px 10px;
   display: flex; gap: 22px; align-items: flex-start;
-  max-width: min(96vw, 1060px);
+  width: max-content; max-width: min(96vw, 1060px);
   transition: opacity 0.6s, transform 0.4s;
 }
 #dock.stowed { transform: translateX(-50%) translateY(calc(100% + 24px)); }
 .ctl-group { display: flex; flex-direction: column; gap: 7px; min-width: 118px; }
 .ctl-group > .ctl-title {
-  color: rgba(235, 222, 200, 0.52); font-size: 9px; letter-spacing: 0.22em;
+  color: var(--ink-faint); font-size: 11px; letter-spacing: 0.22em;
   text-transform: uppercase; margin-bottom: 1px; user-select: none;
 }
 .ctl { display: flex; flex-direction: column; gap: 3px; }
-.ctl label { display: flex; justify-content: space-between; color: var(--ink-dim); font-size: 10px; user-select: none; }
+.ctl label { display: flex; justify-content: space-between; color: var(--ink-dim); font-size: 12px; user-select: none; }
 .ctl label output { color: var(--amber); }
 
 input[type="range"] {
@@ -133,7 +133,7 @@ input[type="range"]::-moz-range-thumb {
 .pill {
   padding: 5px 9px; border-radius: 999px;
   border: 1px solid var(--panel-line);
-  color: var(--ink-dim); font-size: 10px; letter-spacing: 0.04em;
+  color: var(--ink-dim); font-size: 12px; letter-spacing: 0.04em;
   transition: all 0.18s; white-space: nowrap; text-align: center;
   user-select: none;
 }
@@ -149,7 +149,7 @@ input[type="range"]::-moz-range-thumb {
 /* segmented quality */
 .seg { display: flex; border: 1px solid var(--panel-line); border-radius: 8px; overflow: hidden; }
 .seg button {
-  flex: 1; padding: 5px 0; font-size: 9.5px; color: var(--ink-dim);
+  flex: 1; padding: 5px 0; font-size: 11px; color: var(--ink-dim);
   letter-spacing: 0.05em; transition: all 0.18s;
 }
 .seg button + button { border-left: 1px solid var(--panel-line); }
@@ -159,7 +159,7 @@ input[type="range"]::-moz-range-thumb {
 .act {
   padding: 6px 10px; border-radius: 8px;
   border: 1px solid var(--panel-line);
-  color: var(--ink); font-size: 10.5px; letter-spacing: 0.04em;
+  color: var(--ink); font-size: 12px; letter-spacing: 0.04em;
   transition: all 0.18s; white-space: nowrap;
 }
 .act:hover { border-color: rgba(255, 198, 107, 0.5); background: rgba(255, 198, 107, 0.08); }
@@ -169,22 +169,22 @@ input[type="range"]::-moz-range-thumb {
 #stow {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
   z-index: 9; padding: 5px 16px; border-radius: 999px;
-  color: var(--ink-faint); font-size: 10px; letter-spacing: 0.14em;
+  color: var(--ink); font-size: 13px; padding: 11px 18px;
   opacity: 0; pointer-events: none; transition: opacity 0.4s;
 }
-#stow.shown { opacity: 1; pointer-events: auto; }
+body.zen:not(.arriving, .touring) #stow { opacity: 1; pointer-events: auto; }
 
 /* ---------- probe panel ---------- */
 #probe {
-  position: fixed; right: 18px; bottom: 16px; z-index: 10;
-  width: 252px; padding: 13px 15px;
-  font-size: 10.5px; line-height: 1.8;
+  position: fixed; right: 18px; top: 330px; z-index: 10;
+  width: 270px; padding: 13px 15px;
+  font-size: 12px; line-height: 1.8;
   opacity: 0; pointer-events: none; transform: translateY(8px);
   transition: opacity 0.5s, transform 0.5s;
 }
 #probe.live { opacity: 1; pointer-events: auto; transform: none; }
 #probe h3 {
-  font-size: 9.5px; letter-spacing: 0.22em; color: var(--ink-faint);
+  font-size: 11px; letter-spacing: 0.22em; color: var(--ink-faint);
   text-transform: uppercase; font-weight: 400; margin-bottom: 7px;
 }
 #probe .clock { display: flex; justify-content: space-between; }
@@ -194,24 +194,40 @@ input[type="range"]::-moz-range-thumb {
 #probe #pgauge { height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, var(--teal), var(--amber), var(--red)); transition: width 0.1s linear; }
 #probe .sig { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--ink-dim); }
 #probe #pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); }
-#probe .fate { margin-top: 7px; color: var(--ink-dim); font-style: italic; font-size: 10px; min-height: 14px; }
+#probe .fate { margin-top: 7px; color: var(--ink-dim); font-style: italic; font-size: 12px; min-height: 14px; }
 
-/* ---------- intro ---------- */
+/* ---------- intro: the words keep clear of the light ---------- */
 #intro {
-  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
-  background: radial-gradient(ellipse at center, rgba(3,2,2,0.1), rgba(3,2,2,0.82));
-  transition: opacity 1.4s; pointer-events: none; user-select: none;
+  position: fixed; inset: auto 0 0; z-index: 30; padding: 130px 24px calc(34px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, rgba(3, 2, 2, 0.9) 45%);
+  text-align: center; pointer-events: none; transition: opacity 0.8s;
 }
 #intro.gone { opacity: 0; }
-#intro .card { text-align: center; max-width: 560px; padding: 0 24px; }
 #intro h2 {
   font-family: var(--sans); font-weight: 200;
-  font-size: clamp(30px, 6vw, 52px); letter-spacing: 0.5em; padding-left: 0.5em;
-  color: var(--ink); text-shadow: 0 0 40px rgba(255, 198, 107, 0.4);
+  font-size: clamp(28px, 7vw, 50px); letter-spacing: 0.4em; padding-left: 0.4em;
 }
-#intro p { margin-top: 18px; color: var(--ink-dim); font-size: 13px; line-height: 2; letter-spacing: 0.05em; }
+#intro p { max-width: 58ch; margin: 12px auto 0; color: var(--ink-dim); font-size: 14px; line-height: 1.7; }
 #intro p em { color: var(--amber); font-style: normal; }
-#intro .hint { margin-top: 26px; font-size: 11px; color: var(--ink-faint); letter-spacing: 0.18em; }
+#intro .go { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+#intro .act { pointer-events: auto; }
+#intro .act, #tour .act { padding: 11px 18px; font-size: 13px; background: var(--panel); }
+.act.main, #intro .act.main, #tour .act.main { color: #1b1206; background: var(--amber); border-color: var(--amber); }
+.act.main:hover { background: var(--amber-hot); }
+
+/* ---------- the guided tour ---------- */
+#tour {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 12;
+  width: min(620px, calc(100vw - 24px)); padding: 16px 20px; visibility: hidden; opacity: 0; transition: opacity 0.4s, visibility 0.4s;
+}
+#tour small { color: var(--ink-faint); font-size: 12px; }
+#tour h2 { margin: 2px 0 6px; font: 400 20px/1.3 var(--sans); color: var(--amber-hot); }
+#tour p { min-height: 4.8em; font: 14.5px/1.6 var(--sans); color: var(--ink); }
+#tour .go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#tour #tour-try { margin-right: auto; border-color: var(--amber); }
+body.touring #tour { visibility: visible; opacity: 1; }
+body.touring .suite-home { visibility: hidden; }
+body.touring #toast { top: 18px; bottom: auto; }
 
 /* ---------- info modal ---------- */
 #info {
@@ -231,7 +247,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink); font-size: 19px; margin-bottom: 4px;
 }
 #info h3 {
-  margin: 22px 0 6px; font-size: 10px; letter-spacing: 0.24em;
+  margin: 22px 0 6px; font-size: 12px; letter-spacing: 0.24em;
   text-transform: uppercase; color: var(--amber); font-weight: 400;
 }
 #info p { margin: 8px 0; }
@@ -246,18 +262,18 @@ input[type="range"]::-moz-range-thumb {
 #info td:first-child { color: var(--ink); white-space: nowrap; padding-right: 22px; }
 #info kbd {
   padding: 1px 6px; border: 1px solid var(--panel-line); border-bottom-width: 2px;
-  border-radius: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--ink);
+  border-radius: 5px; font-family: var(--mono); font-size: 12px; color: var(--ink);
 }
 #info .selftest { color: var(--teal); }
 #info .close { float: right; color: var(--ink-faint); font-size: 18px; padding: 2px 8px; }
 #info .close:hover { color: var(--ink); }
-#info .sig-line { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--panel-line); font-size: 10.5px; color: var(--ink-faint); }
+#info .sig-line { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--panel-line); font-size: 12px; color: var(--ink-faint); }
 
 /* ---------- toast & misc ---------- */
 #toast {
   position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%) translateY(6px);
   z-index: 20; padding: 8px 16px; border-radius: 999px;
-  font-size: 11px; letter-spacing: 0.05em; color: var(--ink);
+  font-size: 12px; letter-spacing: 0.05em; color: var(--ink);
   opacity: 0; transition: opacity 0.35s, transform 0.35s; pointer-events: none;
   max-width: 86vw; text-align: center;
 }
@@ -271,7 +287,7 @@ input[type="range"]::-moz-range-thumb {
 #nogl h2 { font-family: var(--sans); font-weight: 200; letter-spacing: 0.3em; margin-bottom: 14px; }
 #nogl p { color: var(--ink-dim); line-height: 2; }
 
-body.zen #brand, body.zen #telemetry, body.zen #dock {
+body:is(.zen, .arriving, .touring) :is(#brand, #telemetry, #dock) {
   opacity: 0; pointer-events: none; visibility: hidden;
   transition: opacity 0.6s, visibility 0.6s;   /* visibility flips after the fade — and exits the tab order */
 }
@@ -285,7 +301,9 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
   }
   #telemetry { display: none; }
   #brand h1 { font-size: 16px; }
-  #probe { right: 10px; bottom: auto; top: 64px; width: 210px; }
+  #brand p { white-space: normal; }
+  #probe { right: 10px; top: 92px; width: 250px; }
+  #intro { padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (pointer: coarse) {
   .pill { padding: 10px 12px; }
@@ -296,12 +314,12 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
   input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #intro, #dock, #probe { transition: none; }
+  #intro, #dock, #probe, #tour { transition: none; }
 }
 </style>
 <link rel="stylesheet" href="../shared/microtools.css" />
 </head>
-<body data-demo="maelstrom">
+<body data-demo="maelstrom" class="arriving">
 
 <canvas id="gl" aria-label="Black hole renderer. Drag to orbit, scroll to approach."></canvas>
 
@@ -338,11 +356,11 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
     <span class="ctl-title">Spacetime</span>
     <div class="ctl">
       <label>spin a/M <output id="o-spin">0.70</output></label>
-      <input id="c-spin" type="range" min="0" max="0.998" step="0.002" value="0.70" />
+      <input id="c-spin" aria-label="Spin" type="range" min="0" max="0.998" step="0.002" value="0.70" />
     </div>
     <div class="ctl">
       <label>mass <output id="o-mass">Sgr A*</output></label>
-      <input id="c-mass" type="range" min="0" max="2" step="1" value="1" list="masses" />
+      <input id="c-mass" aria-label="Mass" type="range" min="0" max="2" step="1" value="1" list="masses" />
     </div>
   </div>
 
@@ -350,11 +368,15 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
     <span class="ctl-title">The Disk</span>
     <div class="ctl">
       <label>temperature <output id="o-temp">5800 K</output></label>
-      <input id="c-temp" type="range" min="3200" max="20000" step="100" value="5800" />
+      <input id="c-temp" aria-label="Disk temperature" type="range" min="3200" max="20000" step="100" value="5800" />
     </div>
     <div class="ctl">
       <label>flow <output id="o-flow">1.0×</output></label>
-      <input id="c-flow" type="range" min="0" max="4" step="0.1" value="1" />
+      <input id="c-flow" aria-label="Disk flow" type="range" min="0" max="4" step="0.1" value="1" />
+    </div>
+    <div class="ctl">
+      <label>exposure <output id="o-expo">1.0×</output></label>
+      <input id="c-expo" aria-label="Exposure" type="range" min="0.2" max="4" step="0.1" value="1" />
     </div>
   </div>
 
@@ -384,6 +406,10 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
       <button class="act" id="b-sound" title="ambient sound (S)" aria-pressed="false">🔇 sound</button>
       <button class="act" id="b-info"  title="the physics (I)">? physics</button>
     </div>
+    <div style="display:flex; gap:6px">
+      <button class="act" id="b-again">▷ tour</button>
+      <button class="act" id="b-hide" title="hide the instruments (H)">⌄ hide</button>
+    </div>
   </div>
 </nav>
 <button id="stow" class="panel">⌃ controls</button>
@@ -398,16 +424,27 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
   <div class="fate" id="p-fate" role="status"></div>
 </aside>
 
-<div id="intro">
-  <div class="card">
-    <h2>MAELSTROM</h2>
-    <p>sailors told of whirlpools that swallowed ships.<br />
-    this one swallows <em>light</em>.</p>
-    <p style="font-size:11.5px">every pixel is a ray, traced backwards through the curved<br />
-    spacetime of a spinning black hole. nothing here is painted on.</p>
-    <p class="hint">drag to sail &nbsp;·&nbsp; scroll to approach</p>
+<section id="intro">
+  <h2>MAELSTROM</h2>
+  <p>Sailors told of whirlpools that swallowed ships. This one swallows <em>light</em>. Every pixel is a ray traced backwards through the curved space around a spinning black hole.</p>
+  <div class="go">
+    <button class="act main" id="b-tour">Show me around</button>
+    <button class="act" id="b-explore">Explore on my own</button>
   </div>
-</div>
+  <p class="hint">Drag to orbit, scroll to approach</p>
+</section>
+
+<section id="tour" class="panel" aria-label="Guided tour">
+  <small id="tour-n"></small>
+  <h2 id="tour-title"></h2>
+  <p id="tour-text" aria-live="polite"></p>
+  <div class="go">
+    <button class="act" id="tour-try"></button>
+    <button class="act" id="tour-end">End tour</button>
+    <button class="act" id="tour-back">Back</button>
+    <button class="act main" id="tour-next"></button>
+  </div>
+</section>
 
 <div id="toast" class="panel" role="status"></div>
 
@@ -504,15 +541,18 @@ body.zen #brand, body.zen #telemetry, body.zen #dock {
    ============================================================ */
 const $ = (id) => document.getElementById(id);
 
+// a narrow window has to stand further back to see the whole disk
+const fit = (r) => Math.min(r*Math.max(1, 0.95*innerHeight/innerWidth), 72);
 const S = {
   a: 0.70,                      // spin a/M
   massIdx: 1,                   // 0 stellar · 1 Sgr A* · 2 M87*
   Tpeak: 5800,                  // disk peak temperature, K (as rendered)
   flow: 1.0,                    // disk pattern speed
+  expo: 1.0,                    // camera exposure
   lensing: true, beaming: true, redshift: true, disk: true,
   quality: 1,                   // 0 low · 1 auto · 2 high · 3 ultra
   resScale: 0.62, maxSteps: 220, hScale: 1.0,
-  cam: { r: 26.0, th: 1.37, ph: 0.0 },
+  cam: { r: fit(26), th: 1.37, ph: 0.0 },
   camVel: { th: 0, ph: 0, zoom: 0 },
   autoSail: true,               // gentle drift until first touch
   diskTime: 0, paused: false,
@@ -998,11 +1038,8 @@ out vec4 frag;
 uniform sampler2D uScene, uBloom;
 uniform vec2 uRes;       // canvas size
 uniform float uTime;
-uniform float uBloomAmt;
+uniform float uBloomAmt, uExpo;
 uniform int uLdr;
-vec3 aces(vec3 x){
-  return clamp((x*(2.51*x + 0.03))/(x*(2.43*x + 0.59) + 0.14), 0.0, 1.0);
-}
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
   vec2 cc = uv - 0.5;
@@ -1017,7 +1054,11 @@ void main(){
   if (uLdr == 1){ col = col/max(1.0 - col, 1e-3); }   // undo poor-man's HDR
   col += bloom*uBloomAmt;
   col *= 1.0 - 0.42*r2;                                // vignette
-  col = aces(col*1.18);
+  // bright light is dimmed as a whole, not channel by channel, so the hot side keeps its color and its streaks
+  col *= uExpo;
+  float peak = max(max(col.r, max(col.g, col.b)), 1e-4), shown = 1.0 - exp(-1.05*pow(peak, 0.72));
+  col = mix(col*(shown/peak), vec3(shown), 0.32*smoothstep(0.8, 1.0, shown));
+  col = col*col*(1.6 - 0.6*col);
   col = pow(col, vec3(1.0/2.2));
   // grain so the darkness breathes
   float g = fract(sin(dot(gl_FragCoord.xy + uTime*61.7, vec2(12.9898, 78.233)))*43758.5453);
@@ -1169,7 +1210,8 @@ function renderFrame(now){
   bindTex(1, rt.bloomA.tex, progFinal.uni.uBloom);
   gl.uniform2f(progFinal.uni.uRes, canvas.width, canvas.height);
   gl.uniform1f(progFinal.uni.uTime, now*0.001);
-  gl.uniform1f(progFinal.uni.uBloomAmt, 0.55);
+  gl.uniform1f(progFinal.uni.uBloomAmt, 0.4);
+  gl.uniform1f(progFinal.uni.uExpo, S.expo);
   gl.uniform1i(progFinal.uni.uLdr, S.ldr ? 1 : 0);
   quad();
 }
@@ -1418,6 +1460,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (k === ' ' && e.target.tagName === 'BUTTON') return;  // let space press the button
+  if (k === 'escape' && stop >= 0) return endTour();
   if (k === 'arrowleft'){ S.cam.ph -= 0.05; bump(); }
   else if (k === 'arrowright'){ S.cam.ph += 0.05; bump(); }
   else if (k === 'arrowup'){ S.cam.th = clampTh(S.cam.th - 0.03); bump(); }
@@ -1465,6 +1508,7 @@ bindSlider('c-mass', 'o-mass', (v) => MASSES[v|0].label.split(' (')[0], (v) => {
 });
 bindSlider('c-temp', 'o-temp', (v) => `${v|0} K`, (v) => { S.Tpeak = v; });
 bindSlider('c-flow', 'o-flow', (v) => `${v.toFixed(1)}×`, (v) => { S.flow = v; });
+bindSlider('c-expo', 'o-expo', (v) => `${v.toFixed(1)}×`, (v) => { S.expo = v; });
 
 function bindPill(id, key){
   const el = $(id);
@@ -1503,13 +1547,11 @@ $('quality').addEventListener('click', (e) => {
 });
 
 /* ---------- zen, info, toast ---------- */
-const dock = $('dock'), stow = $('stow');
 function toggleZen(){
   S.zen = !S.zen;
   document.body.classList.toggle('zen', S.zen);
-  stow.classList.toggle('shown', S.zen);
 }
-stow.addEventListener('click', toggleZen);
+for (const id of ['stow', 'b-hide']) $(id).addEventListener('click', toggleZen);
 let infoReturnFocus = null;
 function toggleInfo(){
   const opening = !$('info').classList.contains('open');
@@ -1534,10 +1576,96 @@ let introGone = false;
 function dismissIntro(){
   if (introGone) return;
   introGone = true;
+  document.body.classList.remove('arriving');
+  if (innerWidth <= 880) toggleZen();            // small screens start with the picture, not the panels
   $('intro').classList.add('gone');
-  setTimeout(() => $('intro').remove(), 1600);
+  setTimeout(() => $('intro').remove(), 900);
 }
-setTimeout(dismissIntro, 8000);
+$('b-explore').addEventListener('click', dismissIntro);
+
+/* ---------- the tour: seven stops, each with one thing to try ---------- */
+const flip = (key, off, on) => ({ label: () => S[key] ? off : on, act(){ S[key] = !S[key]; } });
+const STOPS = [
+  { title: 'The shadow', r: 26, th: 1.37, a: 0.7,
+    text: 'Light that came too close to the black hole never reached you, and this is the gap it left. The gap looks more than twice as wide as the hole itself, because bent light misses you from further out.' },
+  { title: 'You can see behind it', r: 22, th: 1.46, a: 0.7,
+    text: 'The disk is flat. The arch over the top is its far side: light from back there climbs over the hole and bends down to you. Turn bending off and the arch drops flat.',
+    try: flip('lensing', 'Turn bending off', 'Turn bending on') },
+  { title: 'One side is brighter', r: 20, th: 1.32, a: 0.7,
+    text: 'The gas orbits at up to half the speed of light. On one side it races toward you and throws its light forward, like a headlamp. On the other it races away and dims.',
+    try: flip('beaming', 'Turn beaming off', 'Turn beaming on') },
+  { title: 'Color gives the speed away', r: 20, th: 1.32, a: 0.7,
+    text: 'Light from gas coming at you is squeezed toward blue. Light from gas going away, or climbing out from deep near the hole, is stretched toward red.',
+    try: flip('redshift', 'Turn the color shift off', 'Turn the color shift on') },
+  { title: 'The ring of trapped light', r: 11, th: 0.75, a: 0.7,
+    text: 'The thin bright line around the shadow is light that circled the hole before it escaped. It holds another, thinner picture of the whole disk, and inside that another.',
+    try: flip('disk', 'Put the disk out', 'Light the disk') },
+  { title: 'Spin drags space along', r: 15, th: 1.15, a: 0.998,
+    text: 'This hole now spins almost as fast as nature allows. Space turns with it, so gas can orbit much closer in without falling. Stop the spin and the inner edge backs away.',
+    try: { label: () => S.a > 0.5 ? 'Stop the spin' : 'Spin it up', act(){ glide({ a: S.a > 0.5 ? 0 : 0.998 }); } } },
+  { title: 'Drop something in', r: 20, th: 1.3, a: 0.7,
+    text: 'A probe falls straight through and its own clock never pauses. By your clock it slows down, turns red and never quite arrives. Both clocks are right.',
+    try: { label: () => 'Drop a probe', act: dropProbe } },
+];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let stop = -1, before = null, glideTo = null;
+function glide(to){ glideTo = { from: { r: S.cam.r, th: S.cam.th, a: S.a }, to, t: calm ? 1 : 0 }; }
+function glideStep(dt){
+  if (!glideTo) return;
+  const g = glideTo;
+  g.t = Math.min(1, g.t + dt/2.4);
+  const k = g.t*g.t*(3 - 2*g.t), at = (key) => g.from[key] + ((g.to[key] ?? g.from[key]) - g.from[key])*k;
+  S.a = at('a');
+  if (!S.interacting){ S.cam.r = Math.max(at('r'), 4.2, PHY.horizon(S.a)*2.4); S.cam.th = at('th'); }
+  resetAccum();
+  if (g.t === 1){ glideTo = null; showControls(); }
+}
+/** The panel's controls say what the picture is doing. */
+function showControls(){
+  $('c-spin').value = S.a; $('o-spin').textContent = S.a.toFixed(2);
+  for (const [id, key] of [['p-lens', 'lensing'], ['p-beam', 'beaming'], ['p-shift', 'redshift'], ['p-disk', 'disk']]){
+    $(id).classList.toggle('on', S[key]); $(id).setAttribute('aria-pressed', S[key]);
+  }
+}
+const plain = () => Object.assign(S, { lensing: true, beaming: true, redshift: true, disk: true });
+function goTo(n){
+  if (n < 0 || shooting) return;
+  if (n >= STOPS.length) return endTour();
+  if (stop < 0){
+    before = { a: S.a, r: S.cam.r, th: S.cam.th, keys: { lensing: S.lensing, beaming: S.beaming, redshift: S.redshift, disk: S.disk } };
+    dismissIntro();
+    document.body.classList.add('touring');
+  }
+  const at = STOPS[stop = n];
+  plain();
+  S.autoSail = false;
+  if (PR.live && !PR.done && at.a !== S.a) PR.done = true;
+  $('probe').classList.remove('live');
+  glide({ r: fit(at.r), th: at.th, a: at.a });
+  $('tour-n').textContent = `Stop ${n + 1} of ${STOPS.length}`;
+  $('tour-title').textContent = at.title;
+  $('tour-text').textContent = at.text;
+  $('tour-back').disabled = n === 0;
+  $('tour-next').textContent = n === STOPS.length - 1 ? 'Explore' : 'Next';
+  $('tour-try').style.visibility = at.try ? 'visible' : 'hidden';
+  $('tour-try').textContent = at.try?.label() ?? '';
+}
+function endTour(){
+  if (stop < 0) return;
+  stop = -1;
+  Object.assign(S, before.keys);
+  glide(before);
+  document.body.classList.remove('touring');
+}
+$('tour-try').addEventListener('click', () => {
+  const { try: it } = STOPS[stop], spinning = stop === 5 && S.a > 0.5;
+  it.act(); resetAccum(); showControls();
+  $('tour-try').textContent = stop === 5 ? (spinning ? 'Spin it up' : 'Stop the spin') : it.label();
+});
+for (const id of ['b-tour', 'b-again']) $(id).addEventListener('click', () => { goTo(0); $('tour-next').focus(); });
+$('tour-next').addEventListener('click', () => goTo(stop + 1));
+$('tour-back').addEventListener('click', () => goTo(stop - 1));
+$('tour-end').addEventListener('click', endTour);
 
 /* ---------- sound: the hull groans, the deep hums ---------- */
 const AU = { ctx: null, master: null, whoosh: null, on: false };
@@ -1780,6 +1908,7 @@ function loop(now){
     else if (frameMsEma < 17.4 && S.resScale < 0.92){ S.resScale *= 1.06; }
   }
 
+  glideStep(dt);
   // gentle drift until the first hand takes the wheel
   if (S.autoSail){
     S.cam.ph += dt*0.028;
@@ -1831,8 +1960,7 @@ try {
 
 // touch devices pinch; only mice scroll
 if (matchMedia('(pointer: coarse)').matches){
-  const hint = document.querySelector('#intro .hint');
-  if (hint) hint.textContent = 'drag to sail · pinch to approach';
+  document.querySelector('#intro .hint').textContent = 'Drag to orbit, pinch to approach';
   canvas.setAttribute('aria-label', 'Black hole renderer. Drag to orbit, pinch to approach.');
 }
 
