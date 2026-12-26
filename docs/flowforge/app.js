@@ -1,4 +1,5 @@
 // The board: parts you can move and join, wires, undo, saving and links. flow.mjs does the working out.
+import { Steps, copy, linkTo, onLink, saveFile, say, store } from '../shared/work.mjs';
 import { EXAMPLES, NOTHING, PARTS, brief, canJoin, evaluate, inOrder, join, readFlow, requestKey } from './flow.mjs';
 
 const $ = id => document.getElementById(id);
@@ -11,42 +12,19 @@ const view = { x: 0, y: 0, k: 1 }, drawn = new Map(), paths = new Map(), fetched
 const nodeOf = id => flow.nodes.find(node => node.id === id);
 const wireKey = ({ from, to }) => `${from.nodeId}.${from.portName}>${to.nodeId}.${to.portName}`;
 
-const store = {
-  read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
-  write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } },
-};
-let toastTimer;
-function say(words) {
-  $('toast').textContent = words;
-  $('toast').classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3200);
-}
+// ---- History
 
-// ---- History. Each step is the whole flow as text; typing in one field counts as one step.
-
-let past = [], future = [], present = JSON.stringify(flow), lastTag = null;
-function commit(tag = null) {
-  const next = JSON.stringify(flow);
-  if (next !== present) {
-    if (!tag || tag !== lastTag) past = [...past.slice(-99), present];
-    future = [];
-    present = next;
-    store.write(NOW, flow);
-  }
-  lastTag = tag;
+const steps = new Steps(flow);
+function commit(tag) {
+  if (steps.add(flow, tag)) store.write(NOW, flow);
   update();
 }
-function travel(from, to) {
-  if (!from.length) return;
-  to.push(present);
-  present = from.pop();
-  lastTag = null;
-  flow = readFlow(JSON.parse(present));
+function travel(state) {
+  if (!state) return;
+  flow = readFlow(state);
   store.write(NOW, flow);
   rebuild();
 }
-const undo = () => travel(past, future), redo = () => travel(future, past);
 
 function open(next, fitted = true) {
   flow = next;
@@ -150,8 +128,8 @@ function update() {
     if (node.type === 'console' && state === 'ok' && plain(values[0]) !== plain(before.get(node.id)?.values[0])) console.log(node.fields.label, values[0]);
   }
   $('empty').hidden = flow.nodes.length > 0;
-  $('undo').disabled = !past.length;
-  $('redo').disabled = !future.length;
+  $('undo').disabled = !steps.past.length;
+  $('redo').disabled = !steps.future.length;
   drawWires(before);
   drawPanel();
 }
@@ -159,7 +137,7 @@ function update() {
 function choose(id) {
   if (chosen === id) return;
   chosen = id;
-  lastTag = null;
+  steps.tag = null;
   drawWires();
   drawPanel();
 }
@@ -231,9 +209,6 @@ function drawPanel() {
     );
   } else if (wire) panel.replaceChildren(make('h2', { textContent: 'Wire' }), make('p', { textContent: `${PARTS[nodeOf(wire.from.nodeId).type].title} to ${PARTS[nodeOf(wire.to.nodeId).type].title}` }), make('div', { className: 'row' }, make('button', { type: 'button', textContent: 'Remove wire', onclick: remove })));
   else panel.replaceChildren(make('h2', { textContent: 'Data' }), make('p', { textContent: 'Choose a part or a wire to see what is passing through it.' }));
-}
-async function copy(words, done) {
-  try { await navigator.clipboard.writeText(words); say(done); } catch { say('This browser would not allow copying'); }
 }
 
 // ---- Changing the flow
@@ -317,11 +292,6 @@ const ACTIONS = {
     if (state === 'ok') saveFile(node.fields.filename || 'output.json', plain(values[0])); else say('There is nothing to save yet');
   },
 };
-function saveFile(name, words) {
-  const link = make('a', { href: URL.createObjectURL(new Blob([words])), download: name });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
 
 // ---- Moving around
 
@@ -548,37 +518,12 @@ $('file').onchange = async ({ target }) => {
   } catch { say('That file does not hold a flow'); }
 };
 
-const LIMIT = 2e6; // characters a link may unpack to
-const through = (stream, bytes) => new Blob([bytes]).stream().pipeThrough(stream);
-async function pack(value) {
-  const bytes = new Uint8Array(await new Response(through(new CompressionStream('deflate-raw'), JSON.stringify(value))).arrayBuffer());
-  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-async function unpack(words) {
-  const reader = through(new DecompressionStream('deflate-raw'), Uint8Array.from(atob(words.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt())).pipeThrough(new TextDecoderStream()).getReader();
-  let text = '';
-  for (let part; !(part = await reader.read()).done;) if ((text += part.value).length > LIMIT) throw new Error('too long');
-  return JSON.parse(text);
-}
-$('share').onclick = async () => copy(`${location.origin}${location.pathname}#f=${await pack(flow)}`, 'Link copied. It holds the whole flow, data included.');
-async function openLink() {
-  if (!location.hash.startsWith('#f=')) return false;
-  const words = location.hash.slice(3);
-  history.replaceState(null, '', location.pathname + location.search);
-  try {
-    const next = readFlow(await unpack(words));
-    if (!next.nodes.length) throw new Error('empty');
-    open(next);
-    say(past.length > 1 ? 'Opened a shared flow. Undo brings yours back.' : 'Opened a shared flow');
-    return true;
-  } catch { say('That link is damaged or incomplete'); return false; }
-}
-addEventListener('hashchange', openLink);
+$('share').onclick = async () => copy(await linkTo(flow), 'Link copied. It holds the whole flow, data included.');
 
 // ---- Buttons and keys
 
-$('undo').onclick = undo;
-$('redo').onclick = redo;
+$('undo').onclick = () => travel(steps.undo());
+$('redo').onclick = () => travel(steps.redo());
 $('new').onclick = () => { open(readFlow()); say('Started afresh. Undo brings the last flow back.'); };
 $('tidy').onclick = tidy;
 $('add').onclick = () => pick();
@@ -589,7 +534,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 addEventListener('keydown', event => {
   if (document.querySelector('dialog[open]') || event.target.matches('input, textarea, select')) return;
   const command = event.metaKey || event.ctrlKey, key = event.key.toLowerCase(), arrow = ARROWS[event.key], node = nodeOf(chosen);
-  if (command && key === 'z') { event.shiftKey ? redo() : undo(); } else if (command && key === 'y') redo();
+  if (command && key === 'z') $(event.shiftKey ? 'redo' : 'undo').click(); else if (command && key === 'y') $('redo').click();
   else if (command && key === 'd') duplicate();
   else if (command && key === 's') $('flows').click();
   else if (event.key === 'Delete' || event.key === 'Backspace') remove();
@@ -602,7 +547,12 @@ new ResizeObserver(() => look()).observe(board);
 
 const kept = readFlow(store.read(NOW));
 open(kept.nodes.length ? kept : EXAMPLES[0].flow());
-past = [];
-await openLink();
+steps.past = [];
+await onLink(data => {
+  const next = readFlow(data);
+  if (!next.nodes.length) return false;
+  open(next);
+  say('Opened a shared flow. Undo brings back what was here.');
+});
 update();
 document.fonts.ready.then(() => flow.connections.forEach(route));

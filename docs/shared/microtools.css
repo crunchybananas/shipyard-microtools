@@ -788,8 +788,7 @@ body[data-demo="text-diff"] {
 @media (pointer: coarse) {
   body[data-demo="gradient-generator"] .btn.small,
   body[data-demo="manifest"] #samples button,
-  body[data-demo="maelstrom"] :is(.pill, .seg button, .act),
-  body[data-demo="synth-studio"] :is(.wave-btn, .viz-btn, .lfo-target-btn) {
+  body[data-demo="maelstrom"] :is(.pill, .seg button, .act) {
     min-width: 44px;
     min-height: 44px;
   }

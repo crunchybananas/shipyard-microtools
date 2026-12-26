@@ -86,6 +86,7 @@ node scripts/verify-orbital-strike.mjs
 node scripts/verify-tools.mjs             # The sixteen small tools: live results, and readable text everywhere
 node scripts/verify-cosmos.mjs            # Zooming in from anywhere reaches a world
 node scripts/verify-flowforge.mjs         # Live results, undo, links and touch
+node scripts/verify-synth-studio.mjs      # Sound levels, writing, recording, export and links
 node scripts/verify-lockstep.mjs
 node scripts/verify-dev-terminal.mjs
 node scripts/verify-heartwood-island-browser.mjs
@@ -236,7 +237,7 @@ JWT decoder + HS256 signature verifier.
 ## 🎨 Creative Tools
 
 ### Synth Studio 🎹
-Web Audio API synthesizer with MIDI support.
+Write a tune, shape its sound and share it as a link or a WAV. Every note you can reach fits the key.
 
 | | Vanilla |
 |---|---|
