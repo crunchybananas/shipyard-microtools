@@ -9,6 +9,78 @@
   },
   "stories": [
     {
+      "slug": "maelstrom-shows-you-around",
+      "title": "Maelstrom shows you around",
+      "appSlug": "maelstrom",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/maelstrom-shows-you-around.json",
+      "href": "./maelstrom-shows-you-around/",
+      "cover": "assets/maelstrom-shows-you-around/social.jpg"
+    },
+    {
+      "slug": "fathom-brings-a-lamp",
+      "title": "Fathom brings a lamp",
+      "appSlug": "fathom",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/fathom-brings-a-lamp.json",
+      "href": "./fathom-brings-a-lamp/",
+      "cover": "assets/fathom-brings-a-lamp/social.jpg"
+    },
+    {
+      "slug": "manifest-tells-you-what-it-found",
+      "title": "Manifest tells you what your photo gives away",
+      "appSlug": "manifest",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/manifest-tells-you-what-it-found.json",
+      "href": "./manifest-tells-you-what-it-found/",
+      "cover": "assets/manifest-tells-you-what-it-found/social.jpg"
+    },
+    {
+      "slug": "atelier-makes-posters",
+      "title": "Atelier can make a poster worth printing",
+      "appSlug": "atelier",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/atelier-makes-posters.json",
+      "href": "./atelier-makes-posters/",
+      "cover": "assets/atelier-makes-posters/social.jpg"
+    },
+    {
+      "slug": "synth-studio-plays-a-tune",
+      "title": "Synth Studio can finally play a tune",
+      "appSlug": "synth-studio",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/synth-studio-plays-a-tune.json",
+      "href": "./synth-studio-plays-a-tune/",
+      "cover": "assets/synth-studio-plays-a-tune/social.jpg"
+    },
+    {
+      "slug": "flowforge-live-results",
+      "title": "FlowForge shows its work while you build",
+      "appSlug": "flowforge",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-25",
+      "data": "stories/flowforge-live-results.json",
+      "href": "./flowforge-live-results/",
+      "cover": "assets/flowforge-live-results/social.jpg"
+    },
+    {
       "slug": "cosmos-all-the-way-down",
       "title": "Cosmos finally has something in it",
       "appSlug": "cosmos",
@@ -342,8 +414,8 @@
       "slug": "atelier",
       "title": "Atelier",
       "category": "Creative",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "atelier-makes-posters"
     },
     {
       "slug": "base64-tools",
@@ -412,15 +484,15 @@
       "slug": "fathom",
       "title": "Fathom",
       "category": "Explore",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "fathom-brings-a-lamp"
     },
     {
       "slug": "flowforge",
       "title": "Flowforge",
       "category": "Build tools",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "flowforge-live-results"
     },
     {
       "slug": "gradient-generator",
@@ -475,15 +547,15 @@
       "slug": "maelstrom",
       "title": "Maelstrom",
       "category": "Explore",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "maelstrom-shows-you-around"
     },
     {
       "slug": "manifest",
       "title": "Manifest",
       "category": "Build tools",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "manifest-tells-you-what-it-found"
     },
     {
       "slug": "markdown-preview",
@@ -545,8 +617,8 @@
       "slug": "synth-studio",
       "title": "Synth Studio",
       "category": "Creative",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "synth-studio-plays-a-tune"
     },
     {
       "slug": "text-diff",

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "slug": "maelstrom-shows-you-around",
+  "title": "Maelstrom shows you around",
+  "appSlug": "maelstrom",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "A true picture still needs someone to say what you are looking at.",
+  "summary": "Maelstrom traces light around a spinning black hole, but its opening words sat on the brightest part of the picture and nothing explained the view. A seven-stop tour now does, with something to try at almost every stop.",
+  "versions": {
+    "before": {
+      "label": "Beautiful, unexplained",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "A tour of what you see",
+      "commit": "1c1e2e1"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "opening",
+      "title": "Words clear of the light",
+      "caption": "The introduction was laid over the glowing disk and the controls. It now has its own space and asks how you want to begin.",
+      "before": {
+        "src": "assets/maelstrom-shows-you-around/before-opening.jpg",
+        "alt": "The earlier Maelstrom opening: pale text lost over a bright disk and a panel of controls."
+      },
+      "after": {
+        "src": "assets/maelstrom-shows-you-around/after-opening.jpg",
+        "alt": "The new opening: the black hole in full, with the title, one paragraph and two buttons below it."
+      }
+    },
+    {
+      "id": "side",
+      "title": "Why is one side brighter?",
+      "caption": "The bright side was burnt to plain white. It now keeps its color and streaks, and the tour says why it is bright.",
+      "before": {
+        "src": "assets/maelstrom-shows-you-around/before-side.jpg",
+        "alt": "The earlier Maelstrom: the right side of the disk is solid white, with small faint controls."
+      },
+      "after": {
+        "src": "assets/maelstrom-shows-you-around/after-side.jpg",
+        "alt": "The new version, closer in: streaks run through the bright side, beside a card titled One side is brighter."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "A guided tour",
+      "body": "Turn off the bending of light and watch the arch fall flat. Stop the spin. Drop a probe and read two clocks."
+    },
+    {
+      "title": "Detail in the light",
+      "body": "Bright light is dimmed as a whole, not color by color, and there is an exposure control."
+    },
+    {
+      "title": "Room on a phone",
+      "body": "The picture comes first, and the controls open from a button."
+    },
+    {
+      "title": "Readable labels",
+      "body": "Small text went from 9 pixels to at least 11, and from faint to clear."
+    }
+  ],
+  "builderNote": {
+    "quote": "Teach with a switch the visitor can flip.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Physics",
+      "value": "The page still checks itself against textbook black hole results when it opens"
+    },
+    {
+      "label": "Checks",
+      "value": "5 browser checks cover the tour, exposure, controls and phones"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None: still one HTML file"
+    },
+    {
+      "label": "Known limits",
+      "value": "It needs a browser with WebGL 2, and a slow graphics chip gets a softer picture"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/maelstrom/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/1c1e2e1/docs/maelstrom",
+    "download": "assets/maelstrom-shows-you-around/social.jpg"
+  },
+  "share": {
+    "summary": "A seven-stop tour of a black hole you can switch parts of off.",
+    "image": "assets/maelstrom-shows-you-around/social.jpg"
+  }
+}

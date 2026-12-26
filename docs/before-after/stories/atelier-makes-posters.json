@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "slug": "atelier-makes-posters",
+  "title": "Atelier can make a poster worth printing",
+  "appSlug": "atelier",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "A design tool earns its name when the first result looks designed.",
+  "summary": "Atelier could place rectangles, circles and text. It now turns, snaps, layers and recolors seven shapes, type and pictures, makes posters up on request and saves them as PNG.",
+  "versions": {
+    "before": {
+      "label": "Three shapes",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "A whole print shop",
+      "commit": "e37de36"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "sheet",
+      "title": "The whole sheet, and what it is made of",
+      "caption": "The old sheet ran off the bottom of the window. The new one always fits, with palettes and a list of layers beside it.",
+      "before": {
+        "src": "assets/atelier-makes-posters/before-sheet.jpg",
+        "alt": "The earlier Atelier: a poster cut off at the bottom, with three tools at the left and a form at the right."
+      },
+      "after": {
+        "src": "assets/atelier-makes-posters/after-sheet.jpg",
+        "alt": "The new version: the same poster in full, with nine tools, color palettes and a list of layers."
+      }
+    },
+    {
+      "id": "poster",
+      "title": "A few seconds of work in each",
+      "caption": "Adding one of everything used to leave a small pile in the middle. “Make one up” composes a finished poster you can take apart.",
+      "before": {
+        "src": "assets/atelier-makes-posters/before-poster.jpg",
+        "alt": "The earlier Atelier after adding a rectangle, a circle and text: they overlap in the middle of the sheet."
+      },
+      "after": {
+        "src": "assets/atelier-makes-posters/after-poster.jpg",
+        "alt": "A made-up poster in the new version: a grid of quarter circles and rings over the words Small Hours."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Things line up",
+      "body": "Items snap to the sheet and to each other, and several can be lined up or spaced out together."
+    },
+    {
+      "title": "Turn, layer, fade",
+      "body": "Turn an item by its handle, reorder it in the list, lock it, hide it, outline it or make it see-through."
+    },
+    {
+      "title": "Change every color at once",
+      "body": "Five palettes recolor the whole sheet and keep the relationships between its colors."
+    },
+    {
+      "title": "Real files",
+      "body": "Save a PNG at three times the size, an SVG for printing, or a link that holds the sheet."
+    }
+  ],
+  "builderNote": {
+    "quote": "Make the good result the easy one.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Checks",
+      "value": "11 browser checks cover snapping, turning, layers, exports, links, old sheets and touch"
+    },
+    {
+      "label": "Old work",
+      "value": "Sheets made in the first Atelier still open"
+    },
+    {
+      "label": "Code",
+      "value": "1,565 lines became about 600, with no libraries"
+    },
+    {
+      "label": "Known limits",
+      "value": "Type uses the fonts on your device, so a saved SVG can look different elsewhere. Links cannot carry pictures"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/atelier/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/e37de36/docs/atelier",
+    "download": "assets/atelier-makes-posters/social.jpg"
+  },
+  "share": {
+    "summary": "From three loose shapes to finished posters.",
+    "image": "assets/atelier-makes-posters/social.jpg"
+  }
+}

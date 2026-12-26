@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "slug": "manifest-tells-you-what-it-found",
+  "title": "Manifest tells you what your photo gives away",
+  "appSlug": "manifest",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "Finding something is only useful if you can do something about it.",
+  "summary": "Manifest could tell you a photo had hidden details, but not what they said. It now reads them out, including where the photo was taken, and saves a copy without them. You can also edit any file and compare two.",
+  "versions": {
+    "before": {
+      "label": "A list of bytes",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "What they mean, and a way to act",
+      "commit": "19c0454"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "photo",
+      "title": "“EXIF: present” becomes a place, a time and a camera",
+      "caption": "Both versions are looking at the same photo. The new one says where and when it was taken and with what, and offers a clean copy.",
+      "before": {
+        "src": "assets/manifest-tells-you-what-it-found/before-photo.jpg",
+        "alt": "The earlier Manifest on a photo: its parts are listed, with EXIF marked only as present."
+      },
+      "after": {
+        "src": "assets/manifest-tells-you-what-it-found/after-photo.jpg",
+        "alt": "The new version on the same photo: a box lists its coordinates, date and camera, with a button to save a copy without them."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Change a byte",
+      "body": "Click one and type over it. The checks run again, undo works, and you can save a copy."
+    },
+    {
+      "title": "Compare two files",
+      "body": "Step through every place where they differ."
+    },
+    {
+      "title": "Look inside archives",
+      "body": "Open a file from a ZIP, TAR or gzip in place, inspect it, then go back."
+    },
+    {
+      "title": "Honest names",
+      "body": "Java classes were reported as Mac programs and some text as MP3 audio. Both are fixed."
+    }
+  ],
+  "builderNote": {
+    "quote": "Say what it means, then offer the next step.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Checks",
+      "value": "10 browser checks, including damaged, disguised and hostile files"
+    },
+    {
+      "label": "Safety fix",
+      "value": "A name stored inside a gzip file could have run a script on the page. It is now only ever shown as text"
+    },
+    {
+      "label": "Private",
+      "value": "Files are read in your browser and never uploaded"
+    },
+    {
+      "label": "Known limits",
+      "value": "Hidden details can be removed from JPEG and PNG pictures only. Comparing is byte by byte, so an inserted byte makes everything after it differ"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/manifest/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/19c0454/docs/manifest",
+    "download": "assets/manifest-tells-you-what-it-found/social.jpg"
+  },
+  "share": {
+    "summary": "It reads out where the photo was taken, then saves a copy that does not say.",
+    "image": "assets/manifest-tells-you-what-it-found/social.jpg"
+  }
+}

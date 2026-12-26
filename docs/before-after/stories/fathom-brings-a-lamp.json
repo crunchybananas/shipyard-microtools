@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "slug": "fathom-brings-a-lamp",
+  "title": "Fathom brings a lamp",
+  "appSlug": "fathom",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "Darkness works when you are the one holding the light.",
+  "summary": "Fathom was at its best near the surface. Below 2,700 meters it was nearly all black for most of the scroll. You now carry a lamp, the trench has walls, and seven new sights wait in the empty stretches.",
+  "versions": {
+    "before": {
+      "label": "Two thirds in the dark",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "Something to find",
+      "commit": "1c1e2e1"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "deep",
+      "title": "4,768 meters",
+      "caption": "This stretch had nothing but a chain. A faceless cusk-eel now drifts through it.",
+      "before": {
+        "src": "assets/fathom-brings-a-lamp/before-deep.jpg",
+        "alt": "The earlier Fathom at 4,768 meters: a dark chain on black."
+      },
+      "after": {
+        "src": "assets/fathom-brings-a-lamp/after-deep.jpg",
+        "alt": "The new version at the same depth: a pale fish with no visible face beside a pool of lamplight."
+      }
+    },
+    {
+      "id": "trench",
+      "title": "9,575 meters",
+      "caption": "Past 6,000 meters the trench walls close in, lit by your lamp. The deepest tubeworms known grow here.",
+      "before": {
+        "src": "assets/fathom-brings-a-lamp/before-trench.jpg",
+        "alt": "The earlier Fathom at 9,575 meters: a dark chain on black."
+      },
+      "after": {
+        "src": "assets/fathom-brings-a-lamp/after-trench.jpg",
+        "alt": "The new version at the same depth: red-tipped tubeworms against a lit rock wall."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "A lamp that follows you",
+      "body": "Point it with a mouse or a finger. Left alone, it sweeps by itself."
+    },
+    {
+      "title": "Seven more sights",
+      "body": "Among them the wreck of USS Samuel B. Roberts, a supergiant amphipod and a comb jelly seen only once."
+    },
+    {
+      "title": "Words you can read",
+      "body": "Captions are larger and brighter, and the clouds no longer cross the title."
+    },
+    {
+      "title": "Facts put right",
+      "body": "The Titanic was found by a towed camera, not by the submersible Alvin, and more than three crews have reached the bottom."
+    }
+  ],
+  "builderNote": {
+    "quote": "Give the visitor the light and let them do the finding.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "No empty stretches",
+      "value": "A check fails if any 560 meters of the dive has nothing in it"
+    },
+    {
+      "label": "Checks",
+      "value": "5 browser checks cover the lamp, the walls, every fact card and phones"
+    },
+    {
+      "label": "Dependencies",
+      "value": "None: still one HTML file"
+    },
+    {
+      "label": "Known limits",
+      "value": "Creatures are drawn far larger than life beside the wrecks"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/fathom/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/1c1e2e1/docs/fathom",
+    "download": "assets/fathom-brings-a-lamp/social.jpg"
+  },
+  "share": {
+    "summary": "Below the last sunlight, you now carry your own.",
+    "image": "assets/fathom-brings-a-lamp/social.jpg"
+  }
+}

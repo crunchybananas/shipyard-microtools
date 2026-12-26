@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "slug": "synth-studio-plays-a-tune",
+  "title": "Synth Studio can finally play a tune",
+  "appSlug": "synth-studio",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "An instrument should make music before it asks you to understand it.",
+  "summary": "Synth Studio had plenty of knobs, but each track could only repeat one note. It now has a grid for melody and bass, six drums and four patterns that chain into a song.",
+  "versions": {
+    "before": {
+      "label": "A panel of controls",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "A song you can write",
+      "commit": "7f56aae"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "song",
+      "title": "The music comes first",
+      "caption": "The first screen used to be oscillators, filters and meters. It is now the tune, with the drums under it and the sound controls to one side.",
+      "before": {
+        "src": "assets/synth-studio-plays-a-tune/before-song.jpg",
+        "alt": "The earlier Synth Studio: panels of sliders for oscillator, filter, envelope and effects above a keyboard."
+      },
+      "after": {
+        "src": "assets/synth-studio-plays-a-tune/after-song.jpg",
+        "alt": "The new version: a melody drawn on a grid of notes, drum rows below it, and sound controls at the right."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "Every note fits",
+      "body": "Pick from seven scales in any key, and the grid holds only notes that belong."
+    },
+    {
+      "title": "A song, not a loop",
+      "body": "Four patterns play in the order you set. “Make one up” writes a tune, a bass line and a beat to start from."
+    },
+    {
+      "title": "Play it in",
+      "body": "Press Record and play the keys. Notes land on the grid, where you can fix them."
+    },
+    {
+      "title": "Take it with you",
+      "body": "Save a WAV made by the same engine you hear, or copy a link that holds the song."
+    }
+  ],
+  "builderNote": {
+    "quote": "Put the tune on the first screen and the wiring behind it.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Checks",
+      "value": "11 browser checks cover sound levels, writing, recording, export, links and old projects"
+    },
+    {
+      "label": "Speed",
+      "value": "The example song renders to a WAV in about a quarter of a second on the Mac it was built on"
+    },
+    {
+      "label": "Code",
+      "value": "About 4,900 lines removed and 1,000 added, with no libraries"
+    },
+    {
+      "label": "Known limits",
+      "value": "Sound levels were measured, not judged by ear. Recording a performance to a video-style file and saving a project file are gone"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/synth-studio/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/7f56aae/docs/synth-studio",
+    "download": "assets/synth-studio-plays-a-tune/social.jpg"
+  },
+  "share": {
+    "summary": "From a panel of sliders to a song you can write and share.",
+    "image": "assets/synth-studio-plays-a-tune/social.jpg"
+  }
+}

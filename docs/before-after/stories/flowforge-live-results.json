@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "slug": "flowforge-live-results",
+  "title": "FlowForge shows its work while you build",
+  "appSlug": "flowforge",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-25",
+  "thesis": "You should not have to ask a diagram what it is doing.",
+  "summary": "FlowForge made you build a flow, press Run and read the answer in a side panel. Now every part shows its own result as you work, and flows can be undone, saved and shared as a link.",
+  "versions": {
+    "before": {
+      "label": "Build, then press Run",
+      "commit": "7e6bd40"
+    },
+    "after": {
+      "label": "Every value, all the time",
+      "commit": "232b03c"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "flow",
+      "title": "The answer sits where the work happens",
+      "caption": "A flow used to show one result, after Run, in a panel at the side. Each part now shows its own result, down to tables and bar charts.",
+      "before": {
+        "src": "assets/flowforge-live-results/before-flow.jpg",
+        "alt": "The earlier FlowForge: three joined parts, a Run route button and the result in a side panel."
+      },
+      "after": {
+        "src": "assets/flowforge-live-results/after-flow.jpg",
+        "alt": "The new version: a café sales table split two ways, ending in a bar chart and a sorted table, each part showing its values."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "No Run button",
+      "body": "Change a number and everything after it changes too. A web request or a download still waits for you to press it."
+    },
+    {
+      "title": "Parts for real questions",
+      "body": "Paste a table from a spreadsheet, then sort it, group it, total it and chart it."
+    },
+    {
+      "title": "Nothing is lost",
+      "body": "Undo and redo cover every change, the flow is kept as you work, and a link carries the whole thing."
+    },
+    {
+      "title": "Works by finger and keyboard",
+      "body": "Drag a wire, drop it on nothing to choose the next part, or tap one end and then the other."
+    }
+  ],
+  "builderNote": {
+    "quote": "Show the value beside the thing that made it.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Checks",
+      "value": "12 browser checks cover live results, undo, links, old saved flows and touch"
+    },
+    {
+      "label": "Safety",
+      "value": "Expressions run in a small reader written for FlowForge, never as page code, so a shared link cannot run scripts"
+    },
+    {
+      "label": "Code",
+      "value": "About 3,200 lines became about 1,140, with no libraries"
+    },
+    {
+      "label": "Known limits",
+      "value": "Expressions support a chosen set of functions, not all of JavaScript"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/flowforge/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/232b03c/docs/flowforge",
+    "download": "assets/flowforge-live-results/social.jpg"
+  },
+  "share": {
+    "summary": "Every part shows its result while you build.",
+    "image": "assets/flowforge-live-results/social.jpg"
+  }
+}
