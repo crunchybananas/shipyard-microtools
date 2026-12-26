@@ -789,17 +789,9 @@ body[data-demo="text-diff"] {
   body[data-demo="gradient-generator"] .btn.small,
   body[data-demo="manifest"] #samples button,
   body[data-demo="maelstrom"] :is(.pill, .seg button, .act),
-  body[data-demo="flowforge"] :is(.palette-node, .header-actions button),
   body[data-demo="synth-studio"] :is(.wave-btn, .viz-btn, .lfo-target-btn) {
     min-width: 44px;
     min-height: 44px;
-  }
-}
-
-@media (pointer: coarse) and (max-width: 760px) {
-  body[data-demo="flowforge"] #palette {
-    height: 164px;
-    flex-basis: 164px;
   }
 }
 

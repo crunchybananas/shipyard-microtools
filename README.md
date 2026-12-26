@@ -85,6 +85,7 @@ node scripts/verify-arcade.mjs            # Kraken Attack, Ship Wreckers, Harbor
 node scripts/verify-orbital-strike.mjs
 node scripts/verify-tools.mjs             # The sixteen small tools: live results, and readable text everywhere
 node scripts/verify-cosmos.mjs            # Zooming in from anywhere reaches a world
+node scripts/verify-flowforge.mjs         # Live results, undo, links and touch
 node scripts/verify-lockstep.mjs
 node scripts/verify-dev-terminal.mjs
 node scripts/verify-heartwood-island-browser.mjs
