@@ -11,7 +11,12 @@ async function sites(page) {
 const steps = page => page.$$eval('#stepList li', all => all.map(li => [li.querySelector('b').textContent, li.className]));
 const text = (page, id) => page.textContent(id);
 const shows = (page, id, words) => page.waitForFunction(([id, words]) => document.querySelector(id).textContent.includes(words), [id, words]);
-const settled = page => page.waitForTimeout(1100);
+/** Waits until the camera has stopped, seen by the plan's label staying put. */
+const settled = page => page.waitForFunction(() => {
+  const now = document.querySelector('#plotTag').getAttribute('style');
+  if (now !== window.tagAt) [window.tagAt, window.tagSince] = [now, performance.now()];
+  return performance.now() - window.tagSince > 400;
+});
 
 await run('realm-rebuild', {
   'choose a cottage, click the meadow, and it is being built': visit => visit({}, async page => {
@@ -65,6 +70,17 @@ await run('realm-rebuild', {
     await page.waitForTimeout(200);
     await page.keyboard.press('Escape');
     assert.deepEqual((await sites(page)).map(h => h.kind), ['home', 'farm', 'farm']);
+  }),
+  'no click is lost when buildings are placed quickly': visit => visit({}, async page => {
+    await ready(page);
+    await page.keyboard.press('2');
+    await settled(page);
+    await page.keyboard.down('Shift');
+    for (const [x, y] of [[560, 500], [720, 520], [640, 600]]) await page.mouse.click(x, y);
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    assert.deepEqual((await sites(page)).map(h => h.kind), ['farm', 'farm', 'farm']);
   }),
   'the first steps lead to a working village': visit => visit({}, async page => {
     await ready(page);

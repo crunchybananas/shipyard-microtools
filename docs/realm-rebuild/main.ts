@@ -831,6 +831,7 @@ $("laneView").onclick = () => {
   until = 0;
 };
 function clear() {
+  clicks = [];
   if (pursuing && pursuing === target) target = undefined;
   pursuing = undefined;
   bannerMarket = 0;
@@ -910,6 +911,8 @@ for (const kind of kinds)
 // finger the first tap moves it and a second tap, or the button, builds it.
 let hover: { x: number; y: number } | undefined,
   finger = matchMedia("(pointer: coarse)").matches;
+// The village takes one order a tick. Faster clicks wait here for their turn.
+let clicks: { at: typeof lot; another: boolean }[] = [];
 const placing = () =>
   !!mode && !layout && !trace && !district && !street && !lesson;
 const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
@@ -1196,7 +1199,9 @@ function tap(x: number, y: number, another = false) {
     const again = same(snap(lot, mode, vertical), snap(point, mode, vertical));
     touched = true;
     lot = point;
-    if (!finger || again) build(another);
+    if (finger && !again) return;
+    if (bus.pending) clicks.push({ at: point, another });
+    else build(another);
     return;
   }
   const result = sceneTarget(
@@ -4069,6 +4074,12 @@ function frame(now: number) {
     if (error) note(error);
     lesson?.observe(s);
     acc -= 1000 / hz;
+  }
+  if (clicks.length && !bus.pending) {
+    const next = clicks.shift()!;
+    hover = undefined;
+    lot = next.at;
+    build(next.another);
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
   deliveryFrame(now);
