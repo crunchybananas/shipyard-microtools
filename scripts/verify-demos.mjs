@@ -27,6 +27,7 @@ const SUPPORT_PAGES = [
   { name: 'before-after-beacon', path: '/before-after/beacon/index.html' },
   { name: 'before-after-kraken-attack-whirlpool', path: '/before-after/kraken-attack-whirlpool/index.html' },
   { name: 'before-after-ship-wreckers-hostile-coast', path: '/before-after/ship-wreckers-hostile-coast/index.html' },
+  { name: 'before-after-oakmoot-builds-where-you-click', path: '/before-after/oakmoot-builds-where-you-click/index.html' },
   { name: 'before-after-maelstrom-shows-you-around', path: '/before-after/maelstrom-shows-you-around/index.html' },
   { name: 'before-after-fathom-brings-a-lamp', path: '/before-after/fathom-brings-a-lamp/index.html' },
   { name: 'before-after-manifest-tells-you-what-it-found', path: '/before-after/manifest-tells-you-what-it-found/index.html' },

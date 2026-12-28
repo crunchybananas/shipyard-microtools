@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T00:00:00Z",
+  "updatedAt": "2026-12-27T00:00:00Z",
   "site": {
     "title": "Waggle Before / After",
     "description": "A public record of how the Waggle micro apps change, what we learned, and what still needs work.",
@@ -8,6 +8,18 @@
     "repository": "https://github.com/crunchybananas/shipyard-microtools"
   },
   "stories": [
+    {
+      "slug": "oakmoot-builds-where-you-click",
+      "title": "Oakmoot builds where you click",
+      "appSlug": "realm-rebuild",
+      "surfaceSlug": null,
+      "kind": "app",
+      "status": "published",
+      "publishedAt": "2026-12-27",
+      "data": "stories/oakmoot-builds-where-you-click.json",
+      "href": "./oakmoot-builds-where-you-click/",
+      "cover": "assets/oakmoot-builds-where-you-click/social.jpg"
+    },
     {
       "slug": "maelstrom-shows-you-around",
       "title": "Maelstrom shows you around",
@@ -589,8 +601,8 @@
       "slug": "realm-rebuild",
       "title": "Realm Rebuild",
       "category": "Games",
-      "status": "queued",
-      "story": null
+      "status": "published",
+      "story": "oakmoot-builds-where-you-click"
     },
     {
       "slug": "regex-tester",

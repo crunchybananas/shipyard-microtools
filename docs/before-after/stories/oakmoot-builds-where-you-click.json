@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "slug": "oakmoot-builds-where-you-click",
+  "title": "Oakmoot builds where you click",
+  "appSlug": "realm-rebuild",
+  "surfaceSlug": null,
+  "kind": "app",
+  "status": "published",
+  "publishedAt": "2026-12-27",
+  "thesis": "If someone cannot build the first cottage, nothing after it matters.",
+  "summary": "Oakmoot Vale had a beautiful valley and controls nobody explained. Buildings now follow your pointer and go up where you click, and a short list shows a new player what to do first.",
+  "versions": {
+    "before": {
+      "label": "Position, then find Build",
+      "commit": "e1646e4"
+    },
+    "after": {
+      "label": "Point, click, built",
+      "commit": "c92f166"
+    }
+  },
+  "comparisons": [
+    {
+      "id": "placing",
+      "title": "The cottage goes where you point",
+      "caption": "The pointer is in the same place in both pictures. Before, the plan stayed where the game had put it, and clicking only moved it. Now the plan follows you and a click builds.",
+      "before": {
+        "src": "assets/oakmoot-builds-where-you-click/before-placing.jpg",
+        "alt": "The earlier Oakmoot after choosing Cottage: a flat map, a green plan beside the first cottage and a row of buttons."
+      },
+      "after": {
+        "src": "assets/oakmoot-builds-where-you-click/after-placing.jpg",
+        "alt": "The new version: a tilted view with the green cottage plan under the pointer, labeled Click to build."
+      }
+    },
+    {
+      "id": "raid",
+      "title": "Raiders wait until you are ready",
+      "caption": "The first raid used to count down while you read the screen. The village now starts paused, with four things to do before the bridge is attacked.",
+      "before": {
+        "src": "assets/oakmoot-builds-where-you-click/before-raid.jpg",
+        "alt": "The earlier raid village: the clock is already running and the advice mentions walls and guards."
+      },
+      "after": {
+        "src": "assets/oakmoot-builds-where-you-click/after-raid.jpg",
+        "alt": "The new version: the clock is stopped, and a list says to plant a croft, close the gate, guard the mill and build cottages."
+      }
+    },
+    {
+      "id": "opening",
+      "title": "Somewhere to start",
+      "caption": "The opening offered eight buildings, three side trips and a scenario, with no order to them. It now suggests one thing at a time.",
+      "before": {
+        "src": "assets/oakmoot-builds-where-you-click/before-opening.jpg",
+        "alt": "The earlier opening: a mill, a cottage and three villagers above a row of eight buildings and three more buttons."
+      },
+      "after": {
+        "src": "assets/oakmoot-builds-where-you-click/after-opening.jpg",
+        "alt": "The new opening: the same valley with a First steps list and the Cottage button outlined."
+      }
+    }
+  ],
+  "changes": [
+    {
+      "title": "One click builds",
+      "body": "A label on the plan says “Click to build” or why it cannot go there. Shift-click keeps building."
+    },
+    {
+      "title": "Made for fingers too",
+      "body": "Tap to place, then tap again or press Build here. You can also drag the plan."
+    },
+    {
+      "title": "First steps",
+      "body": "Cottage, croft, settler, market. Each step starts the building for you and shows who is working on it."
+    },
+    {
+      "title": "Words that say what they do",
+      "body": "Plan is Map, Layout is Plan several, Rotate is Turn and Back is Cancel. Pointing at a building says what it is for."
+    },
+    {
+      "title": "Pause and help anywhere",
+      "body": "Space stops the clock, and ? lists every control. Arrow keys move the view or the plan."
+    }
+  ],
+  "builderNote": {
+    "quote": "Teach the next click, not the whole game.",
+    "context": "Implementation principle from this pass, not an owner endorsement."
+  },
+  "proof": [
+    {
+      "label": "Checks",
+      "value": "8 browser checks cover mouse, touch, keys, first steps, raids and four small screens"
+    },
+    {
+      "label": "Simulation",
+      "value": "The village’s own tests still pass"
+    },
+    {
+      "label": "Old saves",
+      "value": "The save format is unchanged, and the saved town still opens"
+    },
+    {
+      "label": "Known limits",
+      "value": "Drawing whole districts and walls around corners still takes practice"
+    }
+  ],
+  "links": {
+    "live": "https://crunchybananas.github.io/shipyard-microtools/realm-rebuild/",
+    "source": "https://github.com/crunchybananas/shipyard-microtools/tree/c92f166/docs/realm-rebuild",
+    "download": "assets/oakmoot-builds-where-you-click/social.jpg"
+  },
+  "share": {
+    "summary": "From a hidden Build button to point, click, built.",
+    "image": "assets/oakmoot-builds-where-you-click/social.jpg"
+  }
+}
