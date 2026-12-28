@@ -140,3 +140,10 @@ Its warped colour and normal samples stay aligned. A seeded fringe of small,
 partly buried stones extends beyond the bed with decreasing density, using one
 instanced draw and no collision. Run `tools/harness/one.sh pebble-transition.mjs`
 for the focused rendering and placement check.
+
+Shore gulls sample the rendered terrain and pebble apron beneath both feet at
+placement time, so their webbed toes remain above the visible surface. The water
+adds crossing close-range ripples and broken foam fronts advancing along depth
+contours; these additions fade out on the miniature. Run
+`tools/harness/one.sh shore-life.mjs` for surface-contact and shader checks, with
+`SHOT_DIR` set to capture two fixed-camera water phases.

@@ -181,6 +181,11 @@ export function makeWaterMaterial(heightTex, domain) {
         float r2 = texture2D(uFbm, (rp * 1.7 + 19.0 + vec2(-uTime * 0.06, uTime * 0.04)) * 0.25).g * 0.9375;
         vec3 N = normalize(vNorm + vec3(r1 - 0.5, 0.0, r2 - 0.5) * 0.45 * mix(1.0, 0.55, mini));
 
+        // Crossing capillary wave trains break up the broad swell at beach distance.
+        float rippleRange = (1.0-smoothstep(35.0,100.0,length(cameraPosition-vWorld))) * (1.0-mini);
+        vec2 chop = vec2(.8,.6)*cos(dot(vLocal.xz,vec2(2.8,2.1))-uTime*2.3)*.045
+          + vec2(-.6,.8)*cos(dot(vLocal.xz,vec2(-4.2,5.6))-uTime*3.1)*.025;
+        N = normalize(N + vec3(chop.x,0.0,chop.y)*rippleRange);
         vec3 V = normalize(cameraPosition - vWorld);
         float fresnel = pow(1.0 - max(dot(V, N), 0.0), 3.0);
 
@@ -236,7 +241,16 @@ export function makeWaterMaterial(heightTex, domain) {
         // the collar: a narrow, near-solid white lip where depth -> 0, its edge broken by the
         // second lace sample so it scallops along the beach like a real swash line
         float collar = 1.0 - smoothstep(0.02, 0.24, depth + (foamTex2 - 0.5) * 0.10);
-        foam = max(foam, collar * (0.78 + 0.22 * foamPulse));
+        foam = max(foam, collar * (0.60 + 0.26 * foamPulse));
+        // Depth contours bend each advancing front around the actual coast.
+        // Positive time moves the crest toward shallower water, then lace breaks
+        // into trailing patches. Shared tide/depth keeps this valid on every level.
+        float surfPhase = depth*4.8 + uTime*1.35 + (r1-.45)*1.4;
+        float crest = pow(max(0.0,sin(surfPhase)),10.0);
+        float wake = pow(max(0.0,sin(surfPhase-.65)),3.0)*.22;
+        float breakerZone = smoothstep(.12,.45,depth)*(1.0-smoothstep(1.6,3.2,depth));
+        float brokenLace = smoothstep(.22,.78,foamTex2);
+        foam = max(foam,(crest*.65+wake)*breakerZone*(.25+.75*brokenLace)*(1.0-mini));
         // lacy foam structure — a sampled froth breaks the flat white band into strands (smoothed
         // toward solid white on the 1:240 clone via mini so the tiny model stays clean)
         float foamTex = texture2D(uFoam, vLocal.xz * 0.25 + vec2(uTime * 0.02, -uTime * 0.015)).r;

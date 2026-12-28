@@ -571,6 +571,8 @@ const gullGeo = (() => {
     [new THREE.ConeGeometry(0.03, 0.14, 6), ochre, 0, 0.43, 0.39, Math.PI / 2],            // beak
     [new THREE.CylinderGeometry(0.011, 0.013, 0.17, 5), ochre, -0.06, 0.075, 0.02],       // legs
     [new THREE.CylinderGeometry(0.011, 0.013, 0.17, 5), ochre,  0.06, 0.075, 0.02],
+    [new THREE.SphereGeometry(1, 8, 5), ochre, -0.06, -0.006, 0.075, 0, .033, .011, .065],
+    [new THREE.SphereGeometry(1, 8, 5), ochre, 0.06, -0.006, 0.075, 0, .033, .011, .065],
     [toe(), ochre, -0.06, -0.008, 0.065], [toe(), ochre, 0.06, -0.008, 0.065],             // forward toes
   ]);
 })();
@@ -614,6 +616,22 @@ const perched = [];
     addWings(g, gullWingMat);
     return g;
   };
+  // The shingle is a separate draped mesh above the collision heightfield.
+  // Sample the visible support under both feet once, in the full-size island only.
+  core.updateWorldMatrix(true, true);
+  const shoreSurfaces = core.children.filter(o => o.name === 'terrain' || o.name === 'pebbleApron');
+  const footRay = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
+  const supportAt = (x,z,yaw) => {
+    let support = -Infinity;
+    for (const footX of [-.06,.06]) for (const footZ of [.02,.13]) {
+      const wx = x + footX*Math.cos(yaw) + footZ*Math.sin(yaw);
+      const wz = z - footX*Math.sin(yaw) + footZ*Math.cos(yaw);
+      footRay.ray.origin.set(wx,20,wz);
+      const hit = footRay.intersectObjects(shoreSurfaces,false)[0];
+      support = Math.max(support,hit?.point.y ?? heightAt(wx,wz));
+    }
+    return support;
+  };
   const rngP = mulberry32(SEED ^ 0x9c0f);   // own rng — world scatter byte-unchanged
   let placed = 0;
   for (let i = 0; i < 80 && placed < 5; i++) {
@@ -621,10 +639,11 @@ const perched = [];
     const z = -98 - rngP() * 22;
     const h = heightAt(x, z);
     if (h < 0.25 || h > 2.2) continue;       // dry shingle above the waterline only
-    const g = mk(), py = h + BIRD_SOLE.gull;
+    const g = mk(), yaw = (rngP() - 0.5) * 1.7;
+    const groundY = supportAt(x,z,yaw), py = groundY + BIRD_SOLE.gull;
     g.position.set(x, py, z);
-    g.rotation.y = (rngP() - 0.5) * 1.7;     // facing roughly seaward (yaw 0 = −z), spread
-    g.userData = { px: x, py, pz: z, groundY: h, yaw: g.rotation.y, ph: rngP() * TAU, flush: 0, cool: 0, species: 'gull' };
+    g.rotation.y = yaw;     // facing roughly seaward (yaw 0 = −z), spread
+    g.userData = { px: x, py, pz: z, groundY, yaw: g.rotation.y, ph: rngP() * TAU, flush: 0, cool: 0, species: 'gull' };
     scene.add(g);
     perched.push(g);
     placed++;
