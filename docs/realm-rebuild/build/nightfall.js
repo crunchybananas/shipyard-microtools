@@ -63,7 +63,7 @@ export class Nightfall {
         el("holdTime").setAttribute("aria-pressed", String(value));
         say("holdTime", value ? "Resume" : "Pause");
         if (value)
-            this.notice("Paused · Give orders, then resume");
+            this.notice("Paused · You can still give orders");
     }
     post = 1;
     fallback = "";
@@ -145,11 +145,11 @@ export class Nightfall {
         };
         el("provisions").onclick = () => {
             room.close();
-            this.load(foundingVale("grain", 935, this.winter));
+            this.begin("grain");
         };
         el("masons").onclick = () => {
             room.close();
-            this.load(foundingVale("stone", 935, this.winter));
+            this.begin("stone");
         };
         el("retry").onclick = () => this.brief();
         el("reviewRaid").onclick = () => {
@@ -188,6 +188,12 @@ export class Nightfall {
             if (this.world?.siege?.result)
                 e.preventDefault();
         };
+    }
+    // Raiders wait until the player has had a look around.
+    begin(levy) {
+        this.load(foundingVale(levy, 935, this.winter));
+        this.freeze(true);
+        this.notice("Paused · Plan your village, then press Resume");
     }
     brief(s) {
         const d = s?.siege, done = !!d?.result;
@@ -305,7 +311,7 @@ export class Nightfall {
                         (winter === 18
                             ? "Use 6 spare grain to mend one mill hit between raids."
                             : "Store 6 grain to restore one mill hit.")
-                    : "Try two crofts and two cottages. The bridge raid comes in 70 seconds. Close the west gate, then post guards on the marked route and at the mill. Pause to plan.");
+                    : "Try two crofts and two cottages. The bridge raid comes in 70 seconds. Close the west gate, then post guards on the marked route and at the mill. The clock waits until you press Resume.");
         el("cartCouncil").hidden = !s || !d?.convoy || done;
         if (s && d?.convoy && !done) {
             const r = this.road.read(s);
@@ -348,7 +354,7 @@ export class Nightfall {
                 : "Resume"
             : this.world?.siege
                 ? "Back"
-                : "Free build");
+                : "Build without raids");
         if (!room.open)
             room.showModal();
     }
@@ -504,8 +510,8 @@ export class Nightfall {
         const d = s.siege;
         el("scenario").hidden = !!d || !canStart;
         el("siegeBar").hidden = !d;
-        el("vista").hidden = !!d;
-        el("holdTime").hidden = !d;
+        el("vista").hidden =
+            !!d || (!s.freight.length && !s.sites.some((h) => h.kind === "market"));
         const station = el("station");
         const inPalette = !!d && !!selected && (edge(selected) || selected.id === 1);
         if (inPalette && station.parentElement !== el("toggle").parentElement)
@@ -651,21 +657,23 @@ export class Nightfall {
                             postingCost(d) +
                             " grain · Markets pay for volleys"
                         : "Post a watch or fire when raiders are in range"
-                    : !d.guards.length
-                        ? "Select a wall or guard the mill · Costs " +
-                            postingCost(d) +
-                            " grain"
-                        : housed < 7
-                            ? "Cottages add 2 beds · Arrivals eat 4 grain"
-                            : d.convoy
-                                ? driver && report?.action === "reserve"
-                                    ? "Tap " + driver.name + " to queue the next 6 grain"
+                    : !s.sites.some((h) => h.kind === "farm")
+                        ? "Choose Croft below, then click the meadow"
+                        : !d.guards.length
+                            ? "Select a wall or guard the mill · Costs " +
+                                postingCost(d) +
+                                " grain"
+                            : housed < 7
+                                ? "Cottages add 2 beds · Arrivals eat 4 grain"
+                                : d.convoy
+                                    ? driver && report?.action === "reserve"
+                                        ? "Tap " + driver.name + " to queue the next 6 grain"
+                                        : d.relief === 18
+                                            ? "All 3 deliveries made · Defend the mill"
+                                            : "Avoid the bridge during raids · 3 deliveries needed"
                                     : d.relief === 18
-                                        ? "All 3 deliveries made · Defend the mill"
-                                        : "Avoid the bridge during raids · 3 deliveries needed"
-                                : d.relief === 18
-                                    ? "Overlap guards on the marked approaches"
-                                    : "Store 6 grain to restore one mill hit");
+                                        ? "Overlap guards on the marked approaches"
+                                        : "Store 6 grain to restore one mill hit");
         }
         if (quiet && !wounded && !alert && wave) {
             const gate = s.sites.find((h) => h.kind === "gate" && h.id === 3);

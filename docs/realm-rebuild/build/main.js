@@ -1,5 +1,6 @@
 import { Nightfall } from "./nightfall.js";
 import { PassageMap } from "./passage.js";
+import { FirstSteps, about } from "./steps.js";
 import { heraldry, gateView } from "./banners.js";
 import { Squall } from "./squall.js";
 import { Hoists } from "./receiving.js";
@@ -31,7 +32,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -295,7 +296,13 @@ function overview() {
                 (layout ? 29 : 46) / cam.dist;
     }
 }
-$("map").onclick = overview;
+// From the map, the same button leads back to the valley.
+$("map").onclick = () => {
+    if (cam.pitch > 1.2 && !mode && !layout && !street)
+        reset();
+    else
+        overview();
+};
 let message = "", until = 0;
 function note(m) {
     message = m;
@@ -561,13 +568,13 @@ const plans = () => lesson && !lesson.placed
             : district
                 ? (ring()?.plans ?? [])
                 : mode === "home" || mode === "market"
-                    ? [{ ...snap(lot, mode), paint, facing }]
+                    ? [{ ...snap(spot(), mode), paint, facing }]
                     : mode === "farm" && crop
-                        ? [{ ...snap(lot, mode), crop }]
+                        ? [{ ...snap(spot(), mode), crop }]
                         : mode === "gate" && bellGate
-                            ? [{ ...snap(lot, mode, vertical), belfry: true }]
+                            ? [{ ...snap(spot(), mode, vertical), belfry: true }]
                             : mode
-                                ? line(snap(lot, mode, vertical), mode === "wall" ? length : 1)
+                                ? line(snap(spot(), mode, vertical), mode === "wall" ? length : 1)
                                 : [];
 $("inspect").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
@@ -710,8 +717,15 @@ for (const kind of kinds)
         facing = 0;
         paint = nextSeed(s.seed) >>> 30;
         vertical = false;
-        if (cam.pitch < 0.71)
-            overview();
+        // Lean over the meadow without losing sight of the village.
+        if (cam.pitch < 0.71 || cam.dist < 26)
+            target = {
+                x: 0,
+                z: innerWidth < innerHeight ? 5 : 7,
+                yaw: Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw)),
+                pitch: 0.95,
+                dist: innerWidth < innerHeight ? 50 : innerHeight < 480 ? 42 : 46,
+            };
         length = 1;
         lot = { x: 0, z: 0 };
         if (plans().some((p) => reason(s, p)))
@@ -722,6 +736,17 @@ for (const kind of kinds)
                         return;
                 }
     };
+// With a mouse the plan follows the pointer and a click builds it. With a
+// finger the first tap moves it and a second tap, or the button, builds it.
+let hover, finger = matchMedia("(pointer: coarse)").matches;
+const placing = () => !!mode && !layout && !trace && !district && !street && !lesson;
+const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
+let described;
+for (const kind of kinds) {
+    $(kind).title = labels[kind] + " · " + about[kind];
+    $(kind).onpointerenter = $(kind).onfocus = () => (described = kind);
+    $(kind).onpointerleave = $(kind).onblur = () => (described = undefined);
+}
 $("design").onclick = () => {
     if (mode === "farm") {
         crop = (crop + 1) % grains.length;
@@ -813,7 +838,8 @@ $("speed").onclick = () => {
         showing.previousSpeed = undefined;
     pace(speed === 1 ? 3 : speed === 3 ? 6 : 1);
 };
-$("place").onclick = () => {
+$("place").onclick = () => build();
+function build(another = false) {
     if (street) {
         if (!streetQuote ||
             bus.pending ||
@@ -840,6 +866,7 @@ $("place").onclick = () => {
         return;
     if (!list.length || list.some((p) => reason(s, p)) || bus.pending)
         return;
+    hover = undefined;
     const tour = founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
     const link = layout?.link(s), expansion = annex;
     if (link && linkError(s, link.id))
@@ -856,6 +883,8 @@ $("place").onclick = () => {
         selected = s.next;
         return;
     }
+    if (another && placing())
+        return note("Started · Click the next spot");
     clear();
     if (expansion) {
         const p = link ?? list[0];
@@ -880,7 +909,7 @@ $("place").onclick = () => {
         };
         note("Market quarter · construction started");
     }
-};
+}
 for (const type of [
     "square",
     "reserveGrain",
@@ -922,7 +951,7 @@ for (const type of [
         if (type === "remove")
             clear();
     };
-function tap(x, y) {
+function tap(x, y, another = false) {
     if (lesson || watchGame.replaying)
         return;
     until = 0;
@@ -986,8 +1015,11 @@ function tap(x, y) {
                 district.a = plot;
             return;
         }
+        const again = same(snap(lot, mode, vertical), snap(point, mode, vertical));
         touched = true;
         lot = point;
+        if (!finger || again)
+            build(another);
         return;
     }
     const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : [], screened);
@@ -1077,7 +1109,7 @@ let audio;
 const soundButton = $("sound"), musicButton = $("music");
 function showAudio() {
     const active = !!audio?.running;
-    soundButton.textContent = active ? "Sound on" : "Sound off";
+    soundButton.textContent = active ? "Sound: on" : "Sound: off";
     soundButton.setAttribute("aria-pressed", String(active));
     musicButton.hidden = !active;
     musicButton.setAttribute("aria-pressed", String(!!audio?.music));
@@ -1124,19 +1156,36 @@ canvas.onwheel = (e) => {
 };
 canvas.oncontextmenu = (e) => e.preventDefault();
 const points = new Map();
-let drag = false;
+let drag = false, carrying = false;
+function aim(e) {
+    finger = e.pointerType === "touch";
+    hover = finger ? undefined : { x: e.clientX, y: e.clientY };
+}
+canvas.onpointerleave = () => (hover = undefined);
 canvas.onpointerdown = (e) => {
+    aim(e);
     canvas.setPointerCapture(e.pointerId);
     points.set(e.pointerId, e);
     drag = points.size > 1;
+    carrying =
+        finger &&
+            !drag &&
+            placing() &&
+            same(snap(lot, mode, vertical), snap(pick(e.clientX, e.clientY), mode, vertical));
 };
 canvas.onpointermove = (e) => {
+    aim(e);
     const p = points.get(e.pointerId);
     if (!p)
         return;
     const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY;
-    if (!drag && Math.hypot(dx, dy) < 4)
+    if (!drag && Math.hypot(dx, dy) < (finger ? 9 : 5))
         return;
+    if (carrying && points.size === 1) {
+        drag = touched = true;
+        lot = pick(e.clientX, e.clientY);
+        return;
+    }
     stopShow();
     target = undefined;
     leaveRoute();
@@ -1153,29 +1202,90 @@ canvas.onpointermove = (e) => {
         cam.pitch = (dy > 0 ? cameraPitch() : cam.pitch) + dy * 0.005;
     }
     else {
-        tracking = false;
-        cargoTick = undefined;
-        bridgeView = false;
-        const tilt = Math.sin(cameraPitch()), k = cam.dist / (2.1 * innerHeight), c = Math.cos(cam.yaw), a = Math.sin(cam.yaw);
-        cam.x -= k * (dx * c + (dy * a) / tilt);
-        cam.z -= k * ((dy * c) / tilt - dx * a);
+        pan(dx, dy);
     }
+    limit();
+    points.set(e.pointerId, e);
+};
+function pan(dx, dy) {
+    tracking = false;
+    cargoTick = undefined;
+    bridgeView = false;
+    const tilt = Math.sin(cameraPitch()), k = cam.dist / (2.1 * innerHeight), c = Math.cos(cam.yaw), a = Math.sin(cam.yaw);
+    cam.x -= k * (dx * c + (dy * a) / tilt);
+    cam.z -= k * ((dy * c) / tilt - dx * a);
+}
+function limit() {
     cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
     cam.x = Math.max(-34, Math.min(96, cam.x));
     cam.z = Math.max(-44, Math.min(34, cam.z));
-    points.set(e.pointerId, e);
-};
+}
 canvas.onpointerup = (e) => {
-    if (!drag)
-        tap(e.clientX, e.clientY);
     points.delete(e.pointerId);
+    if (drag)
+        return;
+    if (e.button !== 2)
+        tap(e.clientX, e.clientY, e.shiftKey);
+    else if (mode)
+        back();
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
+// Held keys move the camera a little on every frame.
+const moves = {
+    KeyA: [1, 0, 0],
+    ArrowLeft: [1, 0, 0],
+    KeyD: [-1, 0, 0],
+    ArrowRight: [-1, 0, 0],
+    KeyW: [0, 1, 0],
+    ArrowUp: [0, 1, 0],
+    KeyS: [0, -1, 0],
+    ArrowDown: [0, -1, 0],
+    KeyQ: [0, 0, 1],
+    KeyE: [0, 0, -1],
+};
+const held = new Set();
+window.onkeyup = (e) => held.delete(e.code);
+window.onblur = () => held.clear();
+function steer(elapsed) {
+    if (!held.size)
+        return;
+    stopShow();
+    leaveRoute();
+    target = undefined;
+    for (const code of held) {
+        const [across, down, turn] = moves[code];
+        if (turn)
+            cam.yaw += turn * elapsed * 0.0014;
+        else
+            pan(across * elapsed * 0.7, down * elapsed * 0.7);
+    }
+    limit();
+}
+// Arrow keys carry a plan from plot to plot, whichever way the camera looks.
+function nudge(across, down) {
+    lot = spot();
+    hover = undefined;
+    touched = true;
+    const q = Math.round(cam.yaw / (Math.PI / 2)) * (Math.PI / 2), c = Math.round(Math.cos(q)), a = Math.round(Math.sin(q));
+    const next = {
+        x: lot.x - 6 * (across * c + down * a),
+        z: lot.z - 6 * (down * c - across * a),
+    };
+    if (Math.abs(next.x) <= 22 && next.z >= -10 && next.z <= 22)
+        lot = next;
+}
+const help = document.querySelector("#help");
+function showHelp() {
+    help.showModal();
+    help.scrollTop = 0;
+}
+$("helpOpen").onclick = showHelp;
+$("helpClose").onclick = () => help.close();
+$("moreWays").onclick = () => help.close();
 window.onkeydown = (e) => {
     if (watchGame.paused || watchGame.replaying)
         return;
-    if (s.siege &&
-        e.code === "Space" &&
+    if (e.code === "Space" &&
         !e.repeat &&
         !document.querySelector("dialog[open]") &&
         !(e.target instanceof HTMLButtonElement &&
@@ -1200,12 +1310,57 @@ window.onkeydown = (e) => {
         $("undo").click();
         return;
     }
-    if (e.key === "Escape")
+    if (help.open ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.target.matches("input, select"))
+        return;
+    const move = moves[e.code];
+    if (move) {
+        e.preventDefault();
+        if (!placing() || !e.code.startsWith("Arrow"))
+            held.add(e.code);
+        else
+            nudge(move[0], move[1]);
+        return;
+    }
+    const kind = kinds[Number(e.key) - 1];
+    if (kind && !$(kind).hidden)
+        $(kind).click();
+    else if (e.key === "Enter" && placing()) {
+        if (e.target.closest("button"))
+            return;
+        e.preventDefault();
+        build(e.shiftKey);
+    }
+    else if (e.key === "Escape")
         back();
-    if (e.key.toLowerCase() === "m")
-        overview();
-    if (e.key.toLowerCase() === "r")
+    else if (e.key === "m")
+        $("map").click();
+    else if (e.key === "r")
         rotate();
+    else if (e.key === "?")
+        showHelp();
+    else if (e.key === "+" || e.key === "=")
+        zoom(0.87);
+    else if (e.key === "-")
+        zoom(1.15);
+};
+const firstSteps = new FirstSteps((act) => {
+    if (typeof act === "string")
+        return $(act).click();
+    const h = s.sites.find((h) => h.id === act.select);
+    if (!h)
+        return;
+    clear();
+    selected = h.id;
+}, (siege) => note(siege
+    ? "Ready for the raid · Council shows the way in"
+    : "Your village is up and running"));
+$("stepsAgain").onclick = () => {
+    firstSteps.show(true);
+    help.close();
 };
 let wards;
 let lastQuote = "", gateChange, exits = [], passage = null, court = null, quote = null;
@@ -2180,7 +2335,13 @@ function ui(now) {
                 : "Watch sale";
     $("watch").setAttribute("aria-pressed", String(queuedDelivery !== undefined));
     $("cancel").textContent =
-        showing || raising ? "Return" : returnGate ? "Back to gate" : "Back";
+        showing || raising
+            ? "Return"
+            : returnGate
+                ? "Back to gate"
+                : mode || street
+                    ? "Cancel"
+                    : "Back";
     $("traffic").textContent = traffic ? "Close-up" : "Traffic";
     if (cue)
         for (const key of Object.keys(visible))
@@ -2239,7 +2400,8 @@ function ui(now) {
             !!bus.pending ||
             !!(district && !district.b);
     $("place").textContent =
-        "Build" + (count > 1 ? (layout ? " " : " × ") + count : "");
+        (placing() ? "Build here" : "Build") +
+            (count > 1 ? (layout ? " " : " × ") + count : "");
     if (street) {
         if (streetQuote?.revision !== s.revision || streetQuote.next !== s.next)
             streetQuote = streetPlan(s, street, wide);
@@ -2301,7 +2463,7 @@ function ui(now) {
         now < until
             ? message
             : mode
-                ? why || labels[mode] + " · tap to position"
+                ? why || labels[mode] + " · " + about[mode]
                 : h
                     ? (h.masonry ? "Stone " : "") +
                         (h.belfry && !h.masonry ? "Bell gate" : labels[h.kind]) +
@@ -2326,40 +2488,27 @@ function ui(now) {
                         ? blocked.length + " waiting for access"
                         : jobs.length
                             ? jobs.length +
-                                (jobs.length === 1 ? " project · " : " projects · ") +
-                                builders +
-                                " active" +
+                                (jobs.length === 1 ? " building" : " buildings") +
+                                (builders ? " underway" : " waiting for a worker") +
                                 (held ? " · " + held + " held" : "")
-                            : "Choose a building or tap a structure";
-    $("hint").textContent =
-        mode === "wall"
-            ? "Extend with + · Trace follows corners · Enclose surrounds plots"
-            : mode === "gate"
-                ? "Gates start open · Rotate to align"
-                : mode === "quarry"
-                    ? "Rotate the crane · Supply stone for walls and gates"
-                    : mode === "wood"
-                        ? "Crews cut 3 bundles here · place near future projects"
-                        : mode === "farm"
-                            ? grains[crop] + " · 10 seconds to ripen · 3 grain per harvest"
-                            : mode === "market"
-                                ? "Facing " +
-                                    ["south", "west", "north", "east"][facing] +
-                                    " · 2 grain for 3 crowns"
-                                : mode === "home"
-                                    ? "Tap Design to change the cottage · Rotate to face the road"
-                                    : blocked.length
-                                        ? "Open a gate or clear a route"
-                                        : barrier
-                                            ? "Storm damages this section"
-                                            : active.length
-                                                ? active
-                                                    .map((w) => w.name + " · " + activity(w))
-                                                    .slice(0, 3)
-                                                    .join(" / ")
-                                                : navigator.maxTouchPoints
-                                                    ? "Drag to pan · pinch to zoom · slide two fingers to turn"
-                                                    : "Drag to pan · right drag to turn · scroll to zoom";
+                            : "Choose something to build";
+    $("hint").textContent = mode
+        ? finger
+            ? "Tap the meadow to move it, then press Build here"
+            : "Click the meadow to build · Shift-click to keep building" +
+                (mode === "farm" ? "" : " · R to turn")
+        : blocked.length
+            ? "Open a gate or clear a route"
+            : barrier
+                ? "Storm damages this section"
+                : active.length
+                    ? active
+                        .map((w) => w.name + " · " + activity(w))
+                        .slice(0, 3)
+                        .join(" / ")
+                    : navigator.maxTouchPoints
+                        ? "Drag to pan · pinch to zoom · slide two fingers to turn"
+                        : "Drag to pan · right drag to turn · scroll to zoom";
     if (waitingStone && !mode && !h && !blocked.length && !follow && !builders)
         $("hint").textContent = s.sites.some((a) => a.kind === "quarry")
             ? "Waiting for stone · check quarry access"
@@ -2778,23 +2927,6 @@ function ui(now) {
     if (h?.kind === "hall" && guild(s))
         $("hint").textContent =
             "Crew sets job priorities · " + capacity(s) + " beds available";
-    if (s.siege && mode && !trace && !district && !layout && !why && !street) {
-        const benefits = {
-            farm: "3 grain per harvest",
-            home: "2 beds · 4 grain per arrival",
-            market: "Trade 2 grain for 3 crowns",
-            wall: "Slows raiders · Post guards when built",
-            gate: "Close to block the route",
-        };
-        const benefit = benefits[mode];
-        if (benefit)
-            $("hint").textContent =
-                (mode === "wall" && length > 1
-                    ? "1 builder per section"
-                    : "1 builder · No grain cost") +
-                    " · " +
-                    benefit;
-    }
     if (follow && now >= until) {
         const w = s.workers.find((w) => w.id === follow);
         const cutOff = isolated(s, w);
@@ -3008,6 +3140,52 @@ function ui(now) {
                                     : "3 m across · gold is new · mint is free"
                                 : "Tap the line to branch · gold is new · mint is free";
     }
+    // Hovering over a building explains it before you choose.
+    if (described && !mode && !$(described).hidden) {
+        $("status").textContent = labels[described];
+        $("hint").textContent = $(described).disabled
+            ? "One guildhall is enough for the valley"
+            : about[described];
+    }
+    const tag = $("plotTag");
+    tag.hidden = !placing() || !list.length;
+    if (!tag.hidden) {
+        const p = list[0];
+        const { x, y, scale } = groundProjector()(p.x, p.z, edge(p) ? 4 : 6);
+        const text = why ||
+            (finger || !hover
+                ? "Build here?"
+                : "Click to build" + (count > 1 ? " all " + count : ""));
+        if (tag.textContent !== text)
+            tag.textContent = text;
+        tag.toggleAttribute("data-blocked", !!why);
+        const side = tag.offsetWidth / 2 + 8;
+        const left = Math.max(side, Math.min(innerWidth - side, x));
+        tag.style.transform =
+            "translate(-50%,-100%) translate(" +
+                left +
+                "px," +
+                Math.max(44, y) +
+                "px)";
+        if (scale <= 0)
+            tag.hidden = true;
+    }
+    const wanted = firstSteps.draw(s, !lesson &&
+        !layout &&
+        !street &&
+        !trace &&
+        !district &&
+        !priorView &&
+        !follow &&
+        !bridgeView &&
+        !s.siege?.foes.length &&
+        !watchGame.replaying);
+    for (const k of kinds)
+        $(k).toggleAttribute("data-next", k === wanted);
+    $("moreWays").hidden = !visible.tour && !visible.found && !visible.visitTown;
+    const flat = cam.pitch > 1.2 && !mode && !street && !layout;
+    if ($("map").ariaPressed !== String(flat))
+        $("map").ariaPressed = String(flat);
     $("anchor").hidden = !corner;
     if (corner) {
         const { x, y, scale } = groundProjector()(corner.x, corner.z);
@@ -3168,7 +3346,7 @@ function ui(now) {
     else
         frameSection(innerHeight / 2);
     if (cue) {
-        $("cancel").textContent = cue.action === "found" ? "Done" : "Exit tour";
+        $("cancel").textContent = cue.action === "done" ? "Done" : "Exit tour";
         if (now >= until)
             $("status").textContent = cue.status;
         $("hint").textContent = cue.hint;
@@ -3484,6 +3662,7 @@ function frame(now) {
                 ? 0.25
                 : speed) * elapsed;
     last = now;
+    steer(elapsed);
     while (acc >= 1000 / hz && !s.siege?.result) {
         if (watchGame.replaying) {
             const next = watchGame.next(s);

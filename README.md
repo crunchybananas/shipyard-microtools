@@ -89,6 +89,7 @@ node scripts/verify-flowforge.mjs         # Live results, undo, links and touch
 node scripts/verify-synth-studio.mjs      # Sound levels, writing, recording, export and links
 node scripts/verify-atelier.mjs           # Snapping, turning, layers, exports, links and touch
 node scripts/verify-manifest.mjs          # Editing, comparing, clean photo copies and hostile file names
+node scripts/verify-oakmoot.mjs           # Building by mouse, touch and keys, first steps and raids
 node scripts/verify-fathom.mjs            # The lamp, the trench walls and no empty stretches
 node scripts/verify-maelstrom.mjs         # The tour, exposure and the textbook physics
 node scripts/verify-lockstep.mjs

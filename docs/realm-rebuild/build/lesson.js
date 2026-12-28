@@ -76,7 +76,7 @@ export class Lesson {
                 ? stage("toggle", "4 · Reopen the gate", this.walker + " walked " + detour + " m around the wall")
                 : stage("cross", "3 · Test the detour", "Closed gate · " + detour + " m around");
         if (this.through)
-            return stage("found", "Gate tour complete", this.walker + " crossed in 2 m · preview a town");
+            return stage("done", "That is how gates work", this.walker + " crossed in 2 m");
         return this.around
             ? stage("cross", "5 · Test the shortcut", "Open gate · only 2 m across")
             : stage("toggle", "2 · Close the gate", "Watch the route change on the ground");

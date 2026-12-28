@@ -206,11 +206,11 @@ export function reason(s, p) {
         !same(p, snap(p, p.kind, p.vertical)))
         return "Invalid plan";
     if (Math.abs(p.x) > 21 || p.z < -9 || p.z > 21)
-        return "Outside the meadow";
+        return "Too far out · Stay on the meadow";
     if (p.kind === "hall" && s.sites.some((h) => h.kind === "hall"))
         return "A guildhall is already planned";
     if (s.sites.some((h) => same(h, p)))
-        return "Plot already reserved";
+        return "Something is already here";
     return "";
 }
 export const key = (x, z) => x + 64 * z;
