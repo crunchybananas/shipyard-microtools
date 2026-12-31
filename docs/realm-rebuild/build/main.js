@@ -34,7 +34,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -498,6 +498,7 @@ $("boundary").onclick = () => {
 };
 let impact = { lots: 0, bridge: false };
 let forecastKey = "";
+let bedWarning = "";
 $("trace").onclick = () => {
     until = 0;
     if (trace) {
@@ -2945,11 +2946,19 @@ function ui(now) {
         if (key !== forecastKey) {
             forecastKey = key;
             impact = list.length ? accessLoss(s, list) : { lots: 0, bridge: false };
+            bedWarning = "";
+            if (impact.lots) {
+                const before = capacity(forecastTown(s));
+                const after = capacity(forecastTown(s, list));
+                if (after < before)
+                    bedWarning = "Connected beds " + before + " → " + after;
+            }
         }
+        const lostPlots = impact.lots
+            ? impact.lots + " " + (impact.lots === 1 ? "lot" : "lots") + " cut off"
+            : "";
         const warning = [
-            impact.lots
-                ? impact.lots + " " + (impact.lots === 1 ? "lot" : "lots") + " cut off"
-                : "",
+            bedWarning || lostPlots,
             impact.bridge ? "Bridge cut off" : "",
         ]
             .filter(Boolean)
@@ -2966,7 +2975,7 @@ function ui(now) {
             $("status").textContent = "All sections already exist";
         $("hint").textContent = trace.gates
             ? warning
-                ? summary + " · Tap a section to add a gate"
+                ? (bedWarning ? lostPlots : summary) + " · Tap a section to add a gate"
                 : "Tap a section to switch wall and gate · Gold marks gates"
             : closed(trace.draft)
                 ? "Loop complete · Choose Gates to edit entrances"
@@ -3846,12 +3855,18 @@ function frame(now) {
         }
     }
     if (target && target === sailing && s.siege?.tide?.launched) {
-        const at = ferryPose((s.tick - s.siege.tide.launched) / 20);
-        target.x = at.x;
-        target.z = at.z;
-        target.yaw = 0.44 + at.speed * (0.28 - at.angle);
-        target.pitch = 0.51 + 0.06 * at.speed;
-        target.dist = Math.max(16, (innerHeight * 12) / innerWidth);
+        const age = (s.tick - s.siege.tide.launched + (acc * hz) / 1000) / 20;
+        const at = ferryPose(age);
+        // Swing out over the channel as the sail comes down. Looking back
+        // along the bridge keeps the newcomers clear of the gatehouse roof.
+        const mooring = approachEase(1 - at.speed);
+        target.x = at.x - 2.85 * mooring;
+        target.z = at.z + 1.34 * mooring;
+        const reveal = approachEase((age - 10) / 13);
+        const bow = 0.72 - 1.54 * reveal - at.angle;
+        target.yaw = bow + (1.3 - bow) * mooring;
+        target.pitch = 0.41 + (1 - reveal) * 0.12 + 0.18 * mooring;
+        target.dist = Math.max(13.2 + 3 * mooring, (innerHeight * 12) / innerWidth);
     }
     if (target && target === pursuing && s.siege) {
         const foe = s.siege.foes[0];

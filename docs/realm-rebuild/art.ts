@@ -1733,8 +1733,16 @@ export function animate(
     lastGuide = passage;
   }
   instances.length = 0;
-  const launch = s.siege?.tide?.launched;
-  if (launch) drawFerry((s.tick - launch + subtick) / 20, t, s.siege!.tide!.passengers.length);
+  const voyage = s.siege?.tide;
+  if (voyage?.launched)
+    drawFerry(
+      (s.tick - voyage.launched + subtick) / 20,
+      t,
+      voyage.passengers.length,
+      s.workers.length,
+      kit,
+      firstHead,
+    );
   if (cornerRevision !== s.revision) {
     corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
     cornerRevision = s.revision;

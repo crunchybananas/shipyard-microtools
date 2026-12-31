@@ -24,7 +24,6 @@ const tar = 0x35262a,
   indigo = 0x155466;
 const vertices: number[] = [];
 let hull: Mesh | undefined, rig: Mesh, wake: Mesh;
-let ashore = -1;
 
 function tri(a: V, b: V, c: V, color: number) {
   const n = unit(cross(sub(b, a), sub(c, a)));
@@ -69,74 +68,98 @@ function spar(a: V, b: V, r: number, colour: number, tip = r, sides = 6) {
     if (tip > 0.025) tri(c, d, b, colour);
   }
 }
-function rider(
-  x: number,
-  z: number,
-  coat: number,
-  skin: number,
-  standing = false,
+// The boat uses the town's articulated clothes and faces. Keep each hip
+// attached to the rolling bench, with feet down and eyes on the landing.
+type BoatPose = {
+  x: number;
+  z: number;
+  angle: number;
+  swing: number;
+  lift: number;
+  limit: number;
+};
+function crew(
+  boat: BoatPose,
+  time: number,
+  age: number,
+  settled: number,
+  next: number,
+  kit: ReadonlyMap<string, Mesh>,
+  firstHead: number[],
 ) {
-  const head = standing ? 1.76 : 1.43;
-  const ring = (
-    y: number,
-    h: number,
-    r: number,
-    tip: number,
-    tone: number,
-    dx = 0,
-  ) => spar([x + dx, y, z], [x + dx, y + h, z], r, tone, tip, 9);
-  ring(standing ? 0.49 : 0.7, standing ? 0.53 : 0.32, 0.225, 0.185, coat);
-  ring(1.02, head - 1.07, 0.21, 0.244, coat);
-  ring(head - 0.13, 0.11, 0.248, 0.218, cream);
-  ring(head - 0.04, 0.24, 0.16, 0.169, skin, -0.062);
-  ring(head + 0.042, 0.237, 0.19, 0.158, standing ? tar : coat, 0.01);
-  ring(head + 0.25, 0.108, 0.183, 0.016, standing ? tar : coat);
-  ring(
-    head + 0.159,
-    0.056,
-    0.194,
-    standing ? 0.253 : 0.2,
-    standing ? wine : brass,
-    -0.021,
-  );
-  for (const side of [-1, 1]) {
-    const elbow: V = [x - 0.066, head - 0.33, z + 0.244 * side];
-    spar([x, head - 0.11, z + 0.171 * side], elbow, 0.089, coat, 0.062);
-    spar(
-      elbow,
-      [x - 0.241, head - 0.366, z + 0.145 * side],
-      0.068,
-      coat,
-      0.064,
-    );
-    spar(
-      [x - 0.23, head - 0.365, z + 0.145 * side],
-      [x - 0.31, head - 0.38, z + 0.125 * side],
-      0.058,
-      skin,
-      0.043,
-    );
-    spar(
-      [x - 0.189, head + 0.105, z + 0.059 * side],
-      [x - 0.23, head + 0.105, z + 0.059 * side],
-      0.018,
-      tar,
-      0.018,
-      5,
-    );
-    const knee: V = [
-      x - (standing ? 0.03 : 0.258),
-      standing ? 0.76 : 0.82,
-      z + 0.097 * side,
-    ];
-    spar([x, 0.938, z + 0.081 * side], knee, 0.093, tar, 0.089);
-    spar(knee, [knee[0], 0.5, knee[2]], 0.083, tar, 0.072);
+  const roll = Math.sin(boat.swing),
+    c = Math.cos(boat.angle),
+    d = Math.sin(boat.angle);
+  for (let i = settled; i < 3; i++) {
+    const pilot = i === 2;
+    const u = pilot ? 2.24 : -1.48,
+      v = pilot ? 0 : i === 0 ? 0.52 : -0.52;
+    const beat = time * (1.64 + i * 0.21) + i * 3.42;
+    const reach = Math.min(1, Math.max(0, (age - 21 - i * 1.1) / 3));
+    const wave =
+      !pilot && i === 0
+        ? reach * Math.max(0, Math.min(1, (31.9 - age) / 0.8))
+        : 0;
+    const lean = 0.06 + 0.024 * Math.sin(beat) + wave * 0.08;
+    const yaw = boat.angle + Math.PI / 2 + (pilot ? 0.17 : -v * 0.46);
+    const lift = boat.lift + (pilot ? 0.45 : 0.308) - v * roll;
+    const x = boat.x + u * c - v * d,
+      z = boat.z + u * d + v * c;
+    const body = { x, z, lift, angle: yaw, limit: boat.limit };
+    const face = next + i - settled;
+    const gaze = 0.32 * Math.sin(beat * 0.81) + v * 0.55 * reach;
+    instances.push({
+      ...body,
+      mesh: kit.get(pilot ? "carrier" : "person" + face)!,
+      pivot: 0.648,
+      swing: lean,
+      coat: pilot
+        ? [0, 0, 1, 0, 0, 0]
+        : [
+            0.96,
+            0.96,
+            firstHead[face],
+            gaze,
+            0.07 * Math.sin(beat * 1.43) - 0.11 * reach,
+            -boat.swing,
+          ],
+    });
+    for (const sign of [-1, 1]) {
+      const offset = (width: number, forward = 0) => ({
+        x: x + sign * width * Math.cos(yaw) - forward * Math.sin(yaw),
+        z: z + sign * width * Math.sin(yaw) + forward * Math.cos(yaw),
+      });
+      const sway = 0.03 * Math.sin(beat + sign);
+      const raised = sign === 1 ? wave : 0;
+      const hip = pilot ? sign * 0.16 : -1.43 + sign * 0.06;
+      instances.push(
+        {
+          ...body,
+          ...offset(0.109),
+          mesh: kit.get("leg")!,
+          pivot: 0.59,
+          hinge: 0.324,
+          swing: hip,
+          bend: pilot ? 0.08 : -hip + 0.11 + sway,
+        },
+        {
+          ...body,
+          ...offset(0.251, 0.35 * lean),
+          mesh: kit.get(sign === 1 ? "mirror" : "arm")!,
+          pivot: 0.998,
+          hinge: 0.786,
+          swing: pilot ? -0.68 + sway : -0.49 - raised * 1.63 + sway,
+          bend: pilot ? -0.61 : -0.82 - raised * 0.26,
+          angle:
+            yaw + sign * (0.08 - raised * (0.54 + 0.36 * Math.sin(time * 7))),
+        },
+      );
+    }
   }
 }
-
-function hullMesh(settled: number) {
+function hullMesh() {
   // Each strake flares out over the plank below. Raise and rake the stems,
-  // with a wide waist for the two passenger benches and a narrow waterline.
+  // with a broad waist for the passengers and a narrow waterline.
   function edge(u: number, side: number, v: number, overlap = 0): V {
     const ends = Math.abs(u);
     const width = 1.28 * Math.pow(Math.max(0, 1 - ends ** 2.45), 0.82);
@@ -218,17 +241,22 @@ function hullMesh(settled: number) {
       spar([post, 2, side * 0.135], [post, 2.36, side * 0.177], 0.016, tar);
     spar([post, 0.96, 0], [0.075, 5.1, 0], 0.015, rope);
   }
-  // The forward seats empty individually as settlers reach the village.
-  for (const x of [-1.51, 1.22]) {
-    spar([x, 0.696, -1.05], [x, 0.696, 1.05], 0.123, 0x86502e, 0.123, 5);
-    for (const z of [-0.607, 0.604]) {
-      if (x < 0 && settled >= (z < 0 ? 2 : 1)) continue;
-      const coat =
-        x < 0 ? (z < 0 ? 0x317070 : wine) : z < 0 ? 0x66638a : 0xd79a31;
-      rider(x, z, coat, z < 0 ? 0xbb7245 : 0xf6b579);
-    }
+  spar([-1.51, 0.696, -1.05], [-1.51, 0.696, 1.05], 0.123, 0x86502e, 0.123, 5);
+  // Tarred bundles under crossed rope lashings, just ahead of the helm.
+  for (const side of [-1, 1]) {
+    const z = 0.414 * side;
+    spar(
+      [0.68, 0.747, z],
+      [1.536, 0.747, z],
+      0.301,
+      side > 0 ? wine : indigo,
+      0.32,
+      10,
+    );
+    for (const x of [0.81, 1.386])
+      spar([x, 0.747, z], [x + 0.045, 0.747, z], 0.332, rope, 0.332, 10);
+    spar([0.68, 0.85, z - 0.285], [1.536, 0.85, z + 0.285], 0.024, brass);
   }
-  rider(2.27, 0.038, indigo, 0xe3955b, true);
   spar([1.876, 1.37, 0.13], [3.858, 1.502, 0.13], 0.055, 0x995330);
   spar([3.849, -0.2, 0.13], [3.849, 1.52, 0.13], 0.088, tar);
   spar([0.075, 0.39, 0], [0.075, 5.674, 0], 0.117, 0x7a4229, 0.061);
@@ -401,15 +429,19 @@ function wash(speed: number, t: number) {
   }
 }
 
-export function drawFerry(elapsedSeconds: number, t: number, settled = 0) {
+export function drawFerry(
+  elapsedSeconds: number,
+  t: number,
+  settled: number,
+  next: number,
+  kit: ReadonlyMap<string, Mesh>,
+  firstHead: number[],
+) {
   if (!hull) {
     hull = new Mesh();
     rig = new Mesh();
     wake = new Mesh();
-  }
-  if (ashore !== settled) {
-    ashore = settled;
-    hullMesh(ashore);
+    hullMesh();
     flush(hull);
   }
   const { x, z, angle, speed } = ferryPose(elapsedSeconds);
@@ -422,6 +454,7 @@ export function drawFerry(elapsedSeconds: number, t: number, settled = 0) {
     swing: 0.027 * Math.sin(1.784 * t) + 0.014 * Math.sin(3.21 * t),
   };
   instances.push({ ...boat, mesh: hull });
+  crew(boat, t, elapsedSeconds, settled, next, kit, firstHead);
   sail(speed, t);
   flush(rig);
   instances.push({ ...boat, mesh: rig });
