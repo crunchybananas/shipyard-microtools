@@ -1,4 +1,4 @@
-import { capacity, complete, edge } from "./sim.js";
+import { capacity, bridgeOpen, complete, edge } from "./sim.js";
 import { crossing, wheelCoins, high, fare, ebb, rise, water, wetPlot, shelteredPlot, running, } from "./tide.js";
 import { night } from "./siege.js";
 const el = (name) => document.getElementById(name);
@@ -7,8 +7,8 @@ export function riverAlert(s) {
     const t = s.siege.tide;
     if (t.launched && s.tick < t.launched + crossing)
         return "Ferry · " + seconds(t.launched + crossing - s.tick);
-    if (t.launched && t.settled < 2)
-        return "Need beds";
+    if (t.launched && t.passengers.length < 2)
+        return bridgeOpen(s) ? "Need beds" : "Bridge cut";
     if (!t.launched && s.tick + crossing > night)
         return "Ferry missed";
     if (!t.launched && s.coins >= fare)
@@ -105,9 +105,14 @@ export function riverCouncil(s, select, launch, follow) {
     el("passageInfo").textContent = t.launched
         ? left > 0
             ? "Under sail · " + seconds(left) + " to landing"
-            : t.settled === 2
-                ? "Both passengers settled"
-                : "At the dock · Make room for " + (2 - t.settled)
+            : t.passengers.length === 2
+                ? t.passengers.map((id) => s.workers[id - 1].name).join(" & ") +
+                    " settled"
+                : !bridgeOpen(s)
+                    ? "At dock · Open a route to the bridge"
+                    : "At the dock · Make room for " + (2 - t.passengers.length)
         : s.coins + " / 18 crowns · 32s voyage";
-    el("passageInfo").textContent += " · " + capacity(s) + " beds";
+    const beds = capacity(s);
+    el("passageInfo").textContent +=
+        " · " + beds + (beds === 1 ? " connected bed" : " connected beds");
 }

@@ -77,6 +77,10 @@ uniform vec2 shower;
 uniform vec3 storm;
 uniform bool overflowBank;
 uniform float depths[14];
+float floodAt(ivec2 cell){
+ if(cell.x<0||cell.x>=7||cell.y<0||cell.y>=2)return 0.;
+ return depths[cell.x+7*cell.y]*.01;
+}
 uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
@@ -739,23 +743,27 @@ void main(){
  // The same fourteen pond depths that stop growth drive this broken
  // waterline. Break up the margins and let lamp pools shine through.
  if(overflowBank && mode==0 && !preview && C.r>=0. && P.y<.185
-    && abs(P.x)<21. && P.z>=-9. && P.z<3.) {
-   vec2 plot=(P.xz+vec2(21.,9.))/6.;
-   int bed=int(plot.x)+7*int(plot.y);
-   float level=depths[bed]*.01;
-   vec2 margin=abs(fract(plot)-.5);
-   float shore=max(margin.x,margin.y);
+    && abs(P.x)<24. && P.z>=-12. && P.z<6.) {
+   // Reconstruct the surface between plot centres. Drift the banks,
+   // leaving each plot's core faithful to the simulation depth.
+   vec2 drift=vec2(noise(P.xz*.62+4.),noise(P.zx*.81+8.))-.5;
+   vec2 grid=(P.xz+vec2(18.,6.)+drift*2.18)/6.;
+   ivec2 cell=ivec2(floor(grid));
+   vec2 weight=smoothstep(vec2(.18),vec2(.82),fract(grid));
+   float north=mix(floodAt(cell),floodAt(cell+ivec2(1,0)),weight.x);
+   float south=mix(floodAt(cell+ivec2(0,1)),floodAt(cell+ivec2(1,1)),weight.x);
+   float level=mix(north,south,weight.y);
    vec2 current=vec2(P.x*1.71,P.z*2.14-storm.y*1.24);
    float crest=noise(current+vec2(0.,noise(P.xz*.92)*1.3));
-   float island=noise(P.xz*1.27)*.37+.06*grain+.12*crest;
-   float fill=level*.72-island-smoothstep(.37,.54,shore)*.43-2.65*max(0.,P.y);
-   if(fill>-.05){
+   float island=noise(P.xz*.58)*.33+noise(P.xz*1.56)*.22+.055*grain+.056*crest;
+   float fill=level*.665-island-2.65*max(0.,P.y);
+   if(level>.01 && fill>-.05){
      float glint=noise(vec2(P.x*4.7,P.z*11.-storm.y*4.1)+crest*3.);
      float froth=1.-smoothstep(.0,.04,abs(fill-.014));
-     vec3 flooded=mix(vec3(.08,.33,.38),vec3(.40,.66,.71),.18+.41*crest+.21*glint);
+     vec3 flooded=mix(vec3(.075,.25,.28),vec3(.48,.69,.75),.12+.41*crest+.2*glint);
      flooded*=.62+.38*sh;
      flooded+=vec3(.56,.85,.9)*(.27*froth+.42*smoothstep(.71,.98,glint)*crest);
-     col=mix(col,flooded,smoothstep(-.045,.24,fill)*.81);
+     col=mix(col,flooded,smoothstep(-.045,.27,fill)*.79);
    }
  }
  if(floraKind!=0||growth.y>=0.){

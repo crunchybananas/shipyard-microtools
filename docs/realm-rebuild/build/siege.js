@@ -302,7 +302,7 @@ export function siegeOutcome(s, d) {
     const safe = d.foes.length === 0 && s.tick >= raids.at(-1).at;
     if (safe &&
         d.relief === 18 &&
-        (d.tide ? d.tide.settled === 2 && sheltered(s) >= 9 : sheltered(s) >= 7))
+        (d.tide ? d.tide.passengers.length === 2 && sheltered(s) >= 9 : sheltered(s) >= 7))
         return "won";
     return s.tick >= night ? "lost" : null;
 }

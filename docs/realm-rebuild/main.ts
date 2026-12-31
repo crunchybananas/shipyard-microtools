@@ -2937,7 +2937,7 @@ function ui(now: number) {
           ? "No free beds"
           : s.grain < arrivalGrain
             ? arrivalGrain - s.grain + " more grain needed"
-            : s.siege?.tide && s.siege.tide.settled < 2 && s.workers.length >= 7
+            : s.siege?.tide && s.siege.tide.passengers.length < 2 && s.workers.length >= 7
               ? "Two beds reserved for the ferry"
               : "Next arrival in " + wait + "s";
       $("status").textContent =
@@ -4124,14 +4124,16 @@ const watchGame = new Nightfall(
     sailing = target = { x: 0, z: -24, yaw: 0.5, pitch: 0.57, dist: 17 };
     note("Following the ferry · Drag to pan");
   },
-  (wall, count) => {
+  (draft) => {
     clear();
     mode = "wall";
-    vertical = wall.vertical;
-    length = count;
-    lot = { x: wall.x, z: wall.z };
+    trace = draft;
     overview();
-    note("Wall plan · Build, then resume time");
+    note(
+      trace.draft.sections.some((h) => h.kind === "gate")
+        ? "Open gate keeps the route clear · Tap to edit"
+        : "Wall plan · Build, then resume time",
+    );
   },
 );
 let last = performance.now(),

@@ -1,3 +1,4 @@
+import { councilLine, type Trace } from "./trace.js";
 import { sluice } from "./tide.js";
 import { groundProjector } from "./engine.js";
 import {
@@ -36,7 +37,7 @@ export function muster(
   s: State,
   entries: Point[],
   choose: (id: number) => void,
-  preview: (wall: Plan, count: number) => void,
+  preview: (wall: Trace) => void,
 ) {
   const d = s.siege!;
   const sections = s.sites
@@ -76,8 +77,18 @@ export function muster(
       gap.textContent = side + " · Exposed";
       if (start) {
         gap.dataset.plan = side;
-        label.textContent = "Plan " + (count === 3 ? "3 walls" : "wall");
-        gap.onclick = () => preview(start, count);
+        const draft = councilLine(s, start, count);
+        const gate = draft.draft.sections.some((h) => h.kind === "gate");
+        label.textContent =
+          "Plan " +
+          (gate
+            ? count === 3
+              ? "2 + gate"
+              : "gate"
+            : count === 3
+              ? "3 walls"
+              : "wall");
+        gap.onclick = () => preview(draft);
       } else {
         label.textContent = "Guard mill";
         gap.onclick = () => choose(1);

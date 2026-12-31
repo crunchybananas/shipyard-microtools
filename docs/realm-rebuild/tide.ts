@@ -12,14 +12,14 @@ export type Tide = {
   depth: number[];
   milling: number;
   launched: number;
-  settled: number;
+  passengers: number[];
 };
 export const newTide = (): Tide => ({
   version: 1,
   depth: Array(14).fill(0),
   milling: 0,
   launched: 0,
-  settled: 0,
+  passengers: [],
 });
 export const underway = (t: Tide, tick: number) =>
   !!t.launched && tick < t.launched + crossing;
@@ -102,10 +102,16 @@ export function validTide(s: State) {
     t.milling <= 2 * Math.max(0, Math.min(ebb, tick + 1) - rise) &&
     Number.isSafeInteger(t.launched) &&
     (t.launched === 0 || (t.launched >= noon && t.launched < tick)) &&
-    Number.isSafeInteger(t.settled) &&
-    t.settled >= 0 &&
-    t.settled <= 2 &&
-    (!t.settled || (docked(t, tick) && s.workers.length >= 3 + t.settled))
+    Array.isArray(t.passengers) &&
+    t.passengers.length <= 2 &&
+    (!t.passengers.length || docked(t, tick)) &&
+    t.passengers.every(
+      (id, i) =>
+        Number.isSafeInteger(id) &&
+        id >= 4 &&
+        id <= s.workers.length &&
+        (!i || id === t.passengers[0] + 1),
+    )
   );
 }
 function ramp(v: number) {

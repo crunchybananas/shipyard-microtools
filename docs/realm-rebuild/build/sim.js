@@ -2386,16 +2386,24 @@ export function step(s, c) {
         house(s);
     // Leave the last two places for the ferry family. They join on arrival
     // or when the village finally has beds, without eating an arrival ration.
-    if (tide &&
-        tide.settled < 2 &&
-        docked(tide, s.tick) &&
-        s.workers.length < capacity(s)) {
-        tide.settled++;
-        s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
-        house(s);
+    if (tide && tide.passengers.length < 2 && docked(tide, s.tick)) {
+        // The ferry ties up alongside the south span. A sealed town must
+        // reopen a route before either traveller can join the workforce.
+        if (bridgeOpen(s)) {
+            const beds = capacity(s);
+            while (tide.passengers.length < 2 && s.workers.length < beds) {
+                const id = s.workers.length + 1;
+                const traveller = worker(id, toll.x, -18 - tide.passengers.length);
+                s.workers.push(traveller);
+                tide.passengers.push(id);
+                house(s);
+                if (traveller.home)
+                    phase(traveller, "Going home");
+            }
+        }
     }
     else if (s.tick % arrivalTicks === 0) {
-        const limit = tide && tide.settled < 2 ? Math.min(7, capacity(s)) : capacity(s);
+        const limit = tide && tide.passengers.length < 2 ? Math.min(7, capacity(s)) : capacity(s);
         if (s.grain >= arrivalGrain && s.workers.length < limit) {
             s.grain -= arrivalGrain;
             s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));

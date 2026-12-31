@@ -5,7 +5,7 @@ import { WatchKitchen } from "./kitchen.js";
 import { nextMeal, mealNames, postingCost, bill } from "./provisions.js";
 import { RoadWatch } from "./road-watch.js";
 import { RaidReview } from "./after-action.js";
-import { complete, capacity, edge, mill, restore, strength, } from "./sim.js";
+import { complete, capacity, bridgeOpen, edge, mill, restore, strength, } from "./sim.js";
 import { foundingVale, highWater, raidReport, leaveWatch, night, noon, waves, waveAt, sheltered, range, } from "./siege.js";
 import { forecastApproach } from "./assault.js";
 import { PostPins, muster } from "./watch-posts.js";
@@ -54,6 +54,7 @@ export class Nightfall {
     frozen = false;
     winter = false;
     flood = false;
+    landed = 0;
     sacksLost = 0;
     returningGrain = false;
     queuedLoad = false;
@@ -253,9 +254,9 @@ export class Nightfall {
                             : "The last storehouse burned. Rebuild breached walls to restore their watch. Market sales pay for volleys when several raiders draw near."
                     : d.foes.length
                         ? "Raiders still surround the mill at dusk. Reinforce the final approach."
-                        : d.tide && d.tide.settled < 2
+                        : d.tide && d.tide.passengers.length < 2
                             ? d.tide.launched
-                                ? "The family needed two free beds and time to land. Build three more cottages and call the ferry before 17:13."
+                                ? "Keep the bridge connected to the mill. Build three more cottages and call the ferry by 17:13."
                                 : "The ferry never launched. Leave sluices open during high water or trade at a market to earn the 18 crowns."
                             : folk < goal
                                 ? "Too few families had shelter at dusk. A cottage has two beds. Each arrival eats four grain."
@@ -327,9 +328,9 @@ export class Nightfall {
                         ? "Each open sluice earns 1 crown per 8s of flood. Close gates or build upstream walls to keep crops growing. "
                         : "The flood has passed. Cover the copper routes with overlapping guards. ") +
                         (d.tide?.launched
-                            ? d.tide.settled === 2
+                            ? d.tide.passengers.length === 2
                                 ? "The family is safe."
-                                : "Keep two beds free for the passengers."
+                                : "Keep two beds free and a route open to the bridge."
                             : "Call the ferry by 17:13.")
                     : "From 14:00 to 15:20, open sluices power the mill but flood the two riverside rows. Farm uphill or shut gates and trade instead. Build three cottages. Call the ferry in Council and allow 32s to land."
                 : winterRoad
@@ -386,10 +387,10 @@ export class Nightfall {
                 room.close();
                 this.freeze(true);
                 this.select(id, true);
-            }, (h, n) => {
+            }, (wall) => {
                 room.close();
                 this.freeze(true);
-                this.preview(h, n);
+                this.preview(wall);
             });
         el("levies").hidden = !!d;
         el("resumeWatch").toggleAttribute("data-exit", !d);
@@ -436,6 +437,7 @@ export class Nightfall {
         this.review.start(s);
         this.controls(false);
         this.flood = !!s.siege?.tide;
+        this.landed = s.siege?.tide?.passengers.length ?? 0;
         this.winter = !!s.siege?.convoy;
         this.sacksLost = s.siege?.convoy?.lost ?? 0;
         this.returningGrain = s.siege?.convoy?.homeward === "recalled";
@@ -566,10 +568,17 @@ export class Nightfall {
             const t = d.tide;
             if (order?.type === "ferry" && t.launched === s.tick - 1)
                 this.notice("Ferry called · 32s to landing · Council to follow");
+            else if (t.passengers.length > this.landed) {
+                const names = t.passengers
+                    .slice(this.landed)
+                    .map((id) => s.workers[id - 1].name);
+                this.landed = t.passengers.length;
+                this.notice("Welcome " + names.join(" & ") + " · Arriving at the bridge");
+            }
             else if (t.launched && s.tick === t.launched + crossing)
-                this.notice(t.settled
-                    ? "Ferry at the bridge · The family is landing"
-                    : "Ferry at the bridge · Make room in the cottages");
+                this.notice(bridgeOpen(s)
+                    ? "Ferry at the bridge · Make room in the cottages"
+                    : "Family waiting · Reopen the bridge route");
             else if (s.tick === rise - 600)
                 this.notice("Flood in 30s · Check your sluices in Council");
             else if (s.tick === rise)
@@ -808,9 +817,13 @@ export class Nightfall {
             }
             else if (t.launched &&
                 s.tick >= t.launched + crossing &&
-                t.settled < 2) {
-                say("status", "Family waiting · Build a cottage");
-                say("hint", "They need two beds with a path to the mill");
+                t.passengers.length < 2) {
+                say("status", bridgeOpen(s)
+                    ? "Family waiting · Make room in the cottages"
+                    : "Family waiting · Bridge cut off");
+                say("hint", bridgeOpen(s)
+                    ? "They need free beds with a path to the mill"
+                    : "Open a gate between the bridge and the mill");
             }
             else if (high(s.tick) && n) {
                 say("status", n + " flooded · Croft growth paused");

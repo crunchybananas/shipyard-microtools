@@ -1,4 +1,4 @@
-import { same, complete, edge, center, } from "./sim.js";
+import { same, accessLoss, complete, edge, center, } from "./sim.js";
 // The grid is the set of actual endpoints of legal wall sections. A trace
 // is a local draft. Only the final list of vacant sites goes into the log.
 export const posts = Array.from({ length: 48 }, (_, i) => ({
@@ -112,6 +112,36 @@ export class Trace {
         this.history.push(draft);
         return "";
     }
+}
+// Use the same editable draft and route warnings as hand-drawn walls.
+// Prefer a central gate, but only if its actual opening keeps access.
+export function councilLine(s, start, count) {
+    const draft = new Trace();
+    const end = (d) => ({
+        x: start.x + (start.vertical ? 0 : d),
+        z: start.z + (start.vertical ? d : 0),
+    });
+    draft.tap(s, end(-3));
+    draft.tap(s, end(6 * count - 3));
+    draft.gates = true;
+    const pieces = commission(draft.draft);
+    const safe = (plans) => {
+        const loss = accessLoss(s, plans);
+        return !loss.bridge && !loss.lots;
+    };
+    if (!safe(pieces)) {
+        const centre = (count - 1) / 2;
+        const preference = pieces
+            .map((_, i) => i)
+            .sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre));
+        for (const index of preference) {
+            if (safe(pieces.map((p, i) => (i === index ? { ...p, kind: "gate" } : p)))) {
+                draft.tap(s, pieces[index]);
+                break;
+            }
+        }
+    }
+    return draft;
 }
 // Both ends of a breached section still stand. Only dismantling removes
 // its claim on the corner. Repairs retain the original profile until fitted.

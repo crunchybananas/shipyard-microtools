@@ -1,3 +1,4 @@
+import { councilLine } from "./trace.js";
 import { sluice } from "./tide.js";
 import { line, reason, edge, complete, strength, } from "./sim.js";
 import { forecastApproach } from "./assault.js";
@@ -58,8 +59,18 @@ export function muster(s, entries, choose, preview) {
             gap.textContent = side + " · Exposed";
             if (start) {
                 gap.dataset.plan = side;
-                label.textContent = "Plan " + (count === 3 ? "3 walls" : "wall");
-                gap.onclick = () => preview(start, count);
+                const draft = councilLine(s, start, count);
+                const gate = draft.draft.sections.some((h) => h.kind === "gate");
+                label.textContent =
+                    "Plan " +
+                        (gate
+                            ? count === 3
+                                ? "2 + gate"
+                                : "gate"
+                            : count === 3
+                                ? "3 walls"
+                                : "wall");
+                gap.onclick = () => preview(draft);
             }
             else {
                 label.textContent = "Guard mill";

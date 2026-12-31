@@ -1306,7 +1306,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     instances.length = 0;
     const launch = s.siege?.tide?.launched;
     if (launch)
-        drawFerry((s.tick - launch + subtick) / 20, t, s.siege.tide.settled);
+        drawFerry((s.tick - launch + subtick) / 20, t, s.siege.tide.passengers.length);
     if (cornerRevision !== s.revision) {
         corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
         cornerRevision = s.revision;
