@@ -1,3 +1,5 @@
+import { riverAlert, riverCouncil } from "./river-council.js";
+import { rise, ebb, crossing, high, wheelCoins, wetPlot } from "./tide.js";
 import { localTick } from "./lighting.js";
 import { WatchKitchen } from "./kitchen.js";
 import { nextMeal, mealNames, postingCost, bill } from "./provisions.js";
@@ -10,6 +12,7 @@ import {
   type Plan,
   type Site,
   complete,
+  capacity,
   edge,
   mill,
   restore,
@@ -18,6 +21,8 @@ import {
 import {
   type SiegeOrder,
   foundingVale,
+  highWater,
+  raidReport,
   leaveWatch,
   night,
   noon,
@@ -64,6 +69,7 @@ export class Nightfall {
   private pins: PostPins;
   private frozen = false;
   private winter = false;
+  private flood = false;
   private sacksLost = 0;
   private returningGrain = false;
   private queuedLoad = false;
@@ -95,6 +101,7 @@ export class Nightfall {
     private follow: (worker: number) => void,
     private pace: (value: number) => void,
     private trackingRaid: () => boolean,
+    private followFerry: () => void,
     private preview: (h: Plan, count: number) => void,
   ) {
     this.pins = new PostPins((id) => this.select(id, false));
@@ -102,11 +109,18 @@ export class Nightfall {
 
     el("scenario").onclick = () => this.brief();
     el("villageStory").onclick = () => {
+      this.flood = false;
       this.winter = false;
       this.brief();
     };
     el("convoyStory").onclick = () => {
+      this.flood = false;
       this.winter = true;
+      this.brief();
+    };
+    el("tideStory").onclick = () => {
+      this.flood = true;
+      this.winter = false;
       this.brief();
     };
     el("council").onclick = () => this.brief(this.world);
@@ -204,7 +218,9 @@ export class Nightfall {
   }
   // Raiders wait until the player has had a look around.
   private begin(levy: "grain" | "stone") {
-    this.load(foundingVale(levy, 935, this.winter));
+    this.load(
+      this.flood ? highWater(levy) : foundingVale(levy, 935, this.winter),
+    );
     this.freeze(true);
     this.notice("Paused · Plan your village, then press Resume");
   }
@@ -212,8 +228,14 @@ export class Nightfall {
     const d = s?.siege,
       done = !!d?.result;
     const winterRoad = d ? !!d.convoy : this.winter;
+    const flood = d ? !!d.tide : this.flood,
+      goal = flood ? 9 : 7;
     el("chapterChoice").hidden = !!d;
-    el("villageStory").setAttribute("aria-pressed", String(!winterRoad));
+    el("tideStory").setAttribute("aria-pressed", String(flood));
+    el("villageStory").setAttribute(
+      "aria-pressed",
+      String(!winterRoad && !flood),
+    );
     el("convoyStory").setAttribute("aria-pressed", String(winterRoad));
     const w = d && s ? waveAt(s) : 0;
     const wave = waves[w];
@@ -225,9 +247,11 @@ export class Nightfall {
         ? "Oakmoot Vale  /  After the raids"
         : d
           ? "War council  /  Paused"
-          : winterRoad
-            ? "Oakmoot Vale  /  Convoy challenge"
-            : "Oakmoot Vale  /  Founding scenario",
+          : flood
+            ? "Oakmoot Vale  /  River rescue"
+            : winterRoad
+              ? "Oakmoot Vale  /  Convoy challenge"
+              : "Oakmoot Vale  /  Founding scenario",
     );
     say(
       "chapter",
@@ -237,17 +261,21 @@ export class Nightfall {
           : !d!.millHP
             ? "The mill has fallen"
             : "Winter comes early"
-        : winterRoad
-          ? "The Winter Road"
-          : "Before Nightfall",
+        : flood
+          ? "High Water"
+          : winterRoad
+            ? "The Winter Road"
+            : "Before Nightfall",
     );
     say(
       "account",
       done
         ? d!.result === "won"
-          ? winterRoad
-            ? "Your final cart made the crossing. The valley can close the pass with every family fed."
-            : "The neighbours make it through the pass. Your mill has grain for every family."
+          ? flood
+            ? "Both passengers have a home. The valley kept its grain and the mill still turns."
+            : winterRoad
+              ? "Your final cart made the crossing. The valley can close the pass with every family fed."
+              : "The neighbours make it through the pass. Your mill has grain for every family."
           : !d!.millHP
             ? !d!.guards.length
               ? "The mill had no watch. Select the gate, close it and post a worker for 2 grain. Put a second watch at the mill."
@@ -256,16 +284,24 @@ export class Nightfall {
                 : "The last storehouse burned. Rebuild breached walls to restore their watch. Market sales pay for volleys when several raiders draw near."
             : d!.foes.length
               ? "Raiders still surround the mill at dusk. Reinforce the final approach."
-              : folk < 7
-                ? "Too few families had shelter at dusk. A cottage has two beds. Each arrival eats four grain."
-                : winterRoad
-                  ? "Too little grain reached the tollhouse. Allow time for each cart to return and send it while the road is clear."
-                  : "The store carts went away short. Grow more grain or hold back from trading."
-        : winterRoad
-          ? "The pass shelters families beyond the river. Hold the mill through three raids, house seven people and deliver three carts of 6 grain across the bridge before 17:45."
-          : d
-            ? "Hold the mill through three raids. House seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain."
-            : "Three settlers hold the old toll gate. Survive three raids, house seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain.",
+              : d!.tide && d!.tide.settled < 2
+                ? d!.tide.launched
+                  ? "The family needed two free beds and time to land. Build three more cottages and call the ferry before 17:13."
+                  : "The ferry never launched. Leave sluices open during high water or trade at a market to earn the 18 crowns."
+                : folk < goal
+                  ? "Too few families had shelter at dusk. A cottage has two beds. Each arrival eats four grain."
+                  : winterRoad
+                    ? "Too little grain reached the tollhouse. Allow time for each cart to return and send it while the road is clear."
+                    : "The store carts went away short. Grow more grain or hold back from trading."
+        : flood
+          ? d
+            ? "Hold the mill through three raids. Store 18 grain and house nine, including both ferry passengers. Stripes mark flood risk. Blue means growth has stopped."
+            : "Two neighbours are stranded upriver. Earn 18 crowns for their ferry, house nine and store 18 grain by 17:45. Three raids stand between you and dusk."
+          : winterRoad
+            ? "The pass shelters families beyond the river. Hold the mill through three raids, house seven people and deliver three carts of 6 grain across the bridge before 17:45."
+            : d
+              ? "Hold the mill through three raids. House seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain."
+              : "Three settlers hold the old toll gate. Survive three raids, house seven people and store 18 grain by 17:45. Each raider through costs one mill hit and up to three grain.",
     );
     const cells = done
       ? [
@@ -275,8 +311,8 @@ export class Nightfall {
         ]
       : [
           [
-            folk > 7 ? String(folk) : folk + " / 7",
-            folk > 7 ? "Housed · goal 7" : "Housed",
+            folk > goal ? String(folk) : folk + " / " + goal,
+            folk > goal ? "Housed · goal " + goal : "Housed",
           ],
           [winter + " / 18", winterRoad ? "Over the bridge" : "Grain stored"],
           [d ? clock(night - s!.tick) : "5:45", "Until dusk"],
@@ -297,10 +333,13 @@ export class Nightfall {
       done
         ? "Sheltered " +
             folk +
-            (folk > 7 ? " residents · " : " of 7 · ") +
+            (folk > goal ? " residents · " : " of " + goal + " · ") +
             (winterRoad ? "Delivered " : "Stored ") +
             winter +
             " of 18 grain. " +
+            (d!.tide
+              ? "The sluices earned " + wheelCoins(d!.tide) + " crowns. "
+              : "") +
             (d!.convoy?.lost
               ? d!.convoy.lost +
                 (d!.convoy.lost === 1 ? " cart raided. " : " carts raided. ")
@@ -320,29 +359,61 @@ export class Nightfall {
             (this.fallback
               ? "Retry keeps your village and pauses for new orders."
               : "")
-        : winterRoad
+        : flood
           ? d
-            ? winter === 18
-              ? "All three loads delivered. Once the driver returns, 6 spare grain restores one mill hit between raids."
-              : "A red cart warns of danger. Turn back early to recover the grain at the mill. Queue 6 reserves grain for departure on return. Each delivery heals one mill hit."
-            : "Send 6 assigns a worker. Tap their name to follow, turn back or queue another load on the return trip. Raiders can steal grain on the road. They reach the bridge in 70 seconds."
-          : d
-            ? (wave
-                ? wave.name +
-                  " · " +
-                  wave.count +
-                  " raiders · " +
-                  wave.hp +
-                  " hits each. "
-                : "") +
-              (w === 0
-                ? "Pick a highlighted post to plan. Close the west gate and cover the approach with overlapping guards. "
-                : "Overlap guards on the marked routes. Each arrow deals 1 hit. A market funds volleys for 3 crowns, hitting every raider within 14 m for 3 hits. ") +
-              (winter === 18
-                ? "Use 6 spare grain to mend one mill hit between raids."
-                : "Store 6 grain to restore one mill hit.")
-            : "Try two crofts and two cottages. The bridge raid comes in 70 seconds. Close the west gate, then post guards on the marked route and at the mill. The clock waits until you press Resume.",
+            ? (s!.tick < ebb
+                ? "Each open sluice earns 1 crown per 8s of flood. Close gates or build upstream walls to keep crops growing. "
+                : "The flood has passed. Cover the copper routes with overlapping guards. ") +
+              (d.tide?.launched
+                ? d.tide.settled === 2
+                  ? "The family is safe."
+                  : "Keep two beds free for the passengers."
+                : "Call the ferry by 17:13.")
+            : "From 14:00 to 15:20, open sluices power the mill but flood the two riverside rows. Farm uphill or shut gates and trade instead. Build three cottages. Call the ferry in Council and allow 32s to land."
+          : winterRoad
+            ? d
+              ? winter === 18
+                ? "All three loads delivered. Once the driver returns, 6 spare grain restores one mill hit between raids."
+                : "A red cart warns of danger. Turn back early to recover the grain at the mill. Queue 6 reserves grain for departure on return. Each delivery heals one mill hit."
+              : "Send 6 assigns a worker. Tap their name to follow, turn back or queue another load on the return trip. Raiders can steal grain on the road. They reach the bridge in 70 seconds."
+            : d
+              ? (wave
+                  ? wave.name +
+                    " · " +
+                    wave.count +
+                    " raiders · " +
+                    wave.hp +
+                    " hits each. "
+                  : "") +
+                (w === 0
+                  ? "Pick a highlighted post to plan. Close the west gate and cover the approach with overlapping guards. "
+                  : "Overlap guards on the marked routes. Each arrow deals 1 hit. A market funds volleys for 3 crowns, hitting every raider within 14 m for 3 hits. ") +
+                (winter === 18
+                  ? "Use 6 spare grain to mend one mill hit between raids."
+                  : "Store 6 grain to restore one mill hit.")
+              : "Try two crofts and two cottages. The bridge raid comes in 70 seconds. Close the west gate, then post guards on the marked route and at the mill. The clock waits until you press Resume.",
     );
+    el("river").hidden = !d?.tide || done;
+    if (s && d?.tide && !done)
+      riverCouncil(
+        s,
+        (id) => {
+          room.close();
+          this.freeze(true);
+          this.select(id, true);
+        },
+        () => {
+          room.close();
+          this.order({ type: "ferry" });
+        },
+        () => {
+          room.close();
+          this.followFerry();
+        },
+      );
+    const report = d ? raidReport(d) : "";
+    el("losses").hidden = !report;
+    say("losses", report);
     el("cartCouncil").hidden = !s || !d?.convoy || done;
     if (s && d?.convoy && !done) {
       const r = this.road.read(s);
@@ -402,6 +473,7 @@ export class Nightfall {
           : "Build without raids",
     );
     if (!room.open) room.showModal();
+    room.scrollTop = 0;
   }
   get paused() {
     return room.open;
@@ -423,6 +495,7 @@ export class Nightfall {
     this.review = new RaidReview();
     this.review.start(s);
     this.controls(false);
+    this.flood = !!s.siege?.tide;
     this.winter = !!s.siege?.convoy;
     this.sacksLost = s.siege?.convoy?.lost ?? 0;
     this.returningGrain = s.siege?.convoy?.homeward === "recalled";
@@ -556,6 +629,25 @@ export class Nightfall {
     if (d.convoy && d.convoy.lost !== this.sacksLost) {
       this.notice("Cart raided · Six grain lost");
       this.sacksLost = d.convoy.lost;
+    }
+    if (d.tide) {
+      const t = d.tide;
+      if (order?.type === "ferry" && t.launched === s.tick - 1)
+        this.notice("Ferry called · 32s to landing · Council to follow");
+      else if (t.launched && s.tick === t.launched + crossing)
+        this.notice(
+          t.settled
+            ? "Ferry at the bridge · The family is landing"
+            : "Ferry at the bridge · Make room in the cottages",
+        );
+      else if (s.tick === rise - 600)
+        this.notice("Flood in 30s · Check your sluices in Council");
+      else if (s.tick === rise)
+        this.notice("The river is rising · Open sluices earn crowns");
+      else if (s.tick === ebb)
+        this.notice(
+          "Flood receding · Mill earned " + wheelCoins(t) + " crowns",
+        );
     }
     this.lastChange = change;
   }
@@ -705,10 +797,15 @@ export class Nightfall {
     );
     el("salvo").disabled = d.volley > s.tick || s.coins < 3 || !targets;
     say("health", "Mill " + d.millHP + "/4  ·  Council");
-    const housed = sheltered(s);
+    const housed = sheltered(s),
+      goal = d.tide ? 9 : 7;
+    el("riverAlert").hidden = !d.tide;
+    if (d.tide) say("riverAlert", riverAlert(s));
     say(
       "targets",
-      (housed >= 7 ? housed + " housed ✓ · " : housed + "/7 housed · ") +
+      (housed >= goal
+        ? housed + " housed ✓ · "
+        : housed + "/" + goal + " housed · ") +
         (d.convoy ? d.relief / 6 + "/3 carts" : d.relief + "/18 grain"),
     );
     say(
@@ -733,8 +830,10 @@ export class Nightfall {
             ? "Plant a croft for grain"
             : d.guards.length < 2
               ? "Post a watch on the copper route"
-              : housed < 7
-                ? "Make room for seven settlers"
+              : housed < goal
+                ? d.tide
+                  ? "Build three cottages for nine"
+                  : "Make room for seven settlers"
                 : d.relief < 18
                   ? d.convoy
                     ? driver
@@ -759,7 +858,7 @@ export class Nightfall {
                 ? "Select a wall or guard the mill · Costs " +
                   postingCost(d) +
                   " grain"
-                : housed < 7
+                : housed < goal
                   ? "Cottages add 2 beds · Arrivals eat 4 grain"
                   : d.convoy
                     ? driver && report?.action === "reserve"
@@ -787,9 +886,16 @@ export class Nightfall {
       } else if (!w && gate?.open && (farms || near)) {
         say(
           "status",
-          "West gate open · Bridge raid in " + clock(wave.at - s.tick),
+          (d.tide
+            ? "Bell gate #3 open · "
+            : "West gate open · Bridge raid in ") + clock(wave.at - s.tick),
         );
-        say("hint", "Tap Gate open or Council to close it and post guards");
+        say(
+          "hint",
+          d.tide
+            ? "Council → Bell gate #3 · Check the marked approach"
+            : "Tap Gate open or Council to close it and post guards",
+        );
       } else if (!w && d.guards.length < 2 && (farms || near)) {
         say("status", "Post two guards before the bridge raid");
         say("hint", "Council marks the route · Guard the mill too");
@@ -809,6 +915,49 @@ export class Nightfall {
       } else if (farms === 1 && d.guards.length) {
         say("hint", "A second croft helps feed the watch and fill stores");
       }
+    }
+    if (d.tide && quiet && !alert && !wounded) {
+      const t = d.tide,
+        n = s.sites.filter((h) => h.kind === "farm" && wetPlot(t, h)).length;
+      if (t.launched && s.tick < t.launched + crossing) {
+        say(
+          "status",
+          "Ferry approaching · " + clock(t.launched + crossing - s.tick),
+        );
+        say(
+          "hint",
+          capacity(s) < 9
+            ? "Make room for nine · Build cottages"
+            : "Council → View ferry · Two beds reserved",
+        );
+      } else if (!t.launched && s.coins >= 18) {
+        say("status", "Ferry ready · Council to call");
+        say("hint", "18 crowns · Reserve two beds for the family");
+      } else if (
+        t.launched &&
+        s.tick >= t.launched + crossing &&
+        t.settled < 2
+      ) {
+        say("status", "Family waiting · Build a cottage");
+        say("hint", "They need two beds with a path to the mill");
+      } else if (high(s.tick) && n) {
+        say("status", n + " flooded · Croft growth paused");
+        say("hint", "Council → Close sluices or farm uphill");
+      } else if (!t.launched && capacity(s) >= 9 && housed < 9) {
+        say(
+          "status",
+          housed < 7
+            ? "Nine beds ready · Arrivals need 4 grain"
+            : "Two beds reserved · Earn " + (18 - s.coins) + " more crowns",
+        );
+        say(
+          "hint",
+          s.tick >= ebb
+            ? "Trade at a market · Call the ferry by 17:13"
+            : "Trade or power the mill · Council to call the ferry",
+        );
+      } else if (!t.launched && s.tick >= ebb)
+        say("hint", "Trade at a market · Call the ferry by 17:13");
     }
     const lines = wave?.entries ?? [];
     const key = s.revision + "/" + w + "/" + lines.length;

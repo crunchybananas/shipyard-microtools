@@ -1,3 +1,4 @@
+import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
@@ -1303,6 +1304,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         lastGuide = passage;
     }
     instances.length = 0;
+    const launch = s.siege?.tide?.launched;
+    if (launch)
+        drawFerry((s.tick - launch + subtick) / 20, t, s.siege.tide.settled);
     if (cornerRevision !== s.revision) {
         corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
         cornerRevision = s.revision;

@@ -1593,7 +1593,7 @@
   </button>
   <div id="defencePins"></div>
   <div id="siegeBar" hidden>
-    <button id="council" aria-haspopup="dialog" title="Pause and view objectives"><span id="health"></span><span id="targets"></span></button>
+    <button id="council" aria-haspopup="dialog" title="Pause and view objectives"><span id="health"></span><span id="targets"></span><small id="riverAlert" hidden></small></button>
     <button id="frontView" title="Show the approach to the mill"><span id="frontTitle"></span><span id="frontClock"></span></button>
     <button id="station"><span id="watchLabel"></span><span id="watchCost"></span></button>
     <button id="supply" title="Send 6 grain to winter stores and repair one mill hit"><span id="loadLabel"></span><span id="loadCost"></span></button>
@@ -1604,10 +1604,18 @@
     <div id="chapterChoice" role="group" aria-label="Scenario">
       <button id="villageStory">Before Nightfall</button>
       <button id="convoyStory">The Winter Road</button>
+      <button id="tideStory">High Water</button>
     </div>
     <h1 id="chapter"></h1>
     <p id="account"></p>
     <section id="tally"></section>
+    <section id="river" hidden>
+      <div class="riverStat"><b id="tideClock"></b><span id="wheelEarned"></span></div>
+      <div id="basin" role="img" aria-label="North and middle crofts"></div>
+      <div class="sluices"><button id="sluiceWest"></button><button id="sluiceEast"></button></div>
+      <div id="passageCost"><span id="passageInfo"></span><button id="hireFerry"></button></div>
+    </section>
+    <p id="losses" hidden></p>
     <div id="muster" hidden></div>
     <div id="cartCouncil" hidden><span><b id="cartTrip"></b><span id="cartAdvice"></span></span><button id="councilOrder" hidden></button></div>
     <p id="advice"></p>

@@ -1,0 +1,433 @@
+import { Mesh, cross, instances, sub, unit, type V } from "./engine.js";
+import { waterLevel } from "./terrain.js";
+
+// The channel centre and its tangent match terrain.ts. Ease into the
+// landing over the last 6 seconds without drifting into the bridge piers.
+export function ferryPose(elapsedSeconds: number) {
+  const time = Math.max(0, Math.min(32, elapsedSeconds));
+  const remaining = 32 - time;
+  const distance = time < 26 ? time : 29 - (remaining * remaining) / 12;
+  const x = 40 - (51 * distance) / 29;
+  return {
+    x,
+    z: -24 - 5 * Math.sin(0.12 * x),
+    angle: Math.atan(-0.6 * Math.cos(0.12 * x)),
+    speed: Math.min(1, remaining / 6),
+  };
+}
+
+const tar = 0x35262a,
+  rope = 0xbc935e,
+  brass = 0xebb04d,
+  cream = 0xffeac6,
+  wine = 0xb03331,
+  indigo = 0x155466;
+const vertices: number[] = [];
+let hull: Mesh | undefined, rig: Mesh, wake: Mesh;
+let ashore = -1;
+
+function tri(a: V, b: V, c: V, color: number) {
+  const n = unit(cross(sub(b, a), sub(c, a)));
+  for (const p of [a, b, c])
+    vertices.push(
+      ...p,
+      ...n,
+      (color >>> 16) / 255,
+      ((color >>> 8) & 255) / 255,
+      (color & 255) / 255,
+    );
+}
+function panel(a: V, b: V, c: V, d: V, color: number) {
+  tri(a, b, c, color);
+  tri(c, d, a, color);
+}
+function flush(mesh: Mesh) {
+  mesh.upload(vertices);
+  vertices.length = 0;
+}
+// Turn a profile along the spar or upright. Successive rings share an axis.
+function spar(a: V, b: V, r: number, colour: number, tip = r, sides = 6) {
+  const axis = unit(sub(b, a));
+  const right = unit(
+    cross(axis, Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]),
+  );
+  const up = cross(axis, right);
+  function point(p: V, i: number, k: number): V {
+    const t = (i * 2 * Math.PI) / sides;
+    const u = k * Math.cos(t),
+      v = k * Math.sin(t);
+    return [
+      p[0] + right[0] * u + up[0] * v,
+      p[1] + right[1] * u + up[1] * v,
+      p[2] + right[2] * u + up[2] * v,
+    ];
+  }
+  for (let i = 0; i < sides; i++) {
+    const c = point(b, i, tip),
+      d = point(b, i + 1, tip);
+    panel(point(a, i, r), point(a, i + 1, r), d, c, colour);
+    if (tip > 0.025) tri(c, d, b, colour);
+  }
+}
+function rider(
+  x: number,
+  z: number,
+  coat: number,
+  skin: number,
+  standing = false,
+) {
+  const head = standing ? 1.76 : 1.43;
+  const ring = (
+    y: number,
+    h: number,
+    r: number,
+    tip: number,
+    tone: number,
+    dx = 0,
+  ) => spar([x + dx, y, z], [x + dx, y + h, z], r, tone, tip, 9);
+  ring(standing ? 0.49 : 0.7, standing ? 0.53 : 0.32, 0.225, 0.185, coat);
+  ring(1.02, head - 1.07, 0.21, 0.244, coat);
+  ring(head - 0.13, 0.11, 0.248, 0.218, cream);
+  ring(head - 0.04, 0.24, 0.16, 0.169, skin, -0.062);
+  ring(head + 0.042, 0.237, 0.19, 0.158, standing ? tar : coat, 0.01);
+  ring(head + 0.25, 0.108, 0.183, 0.016, standing ? tar : coat);
+  ring(
+    head + 0.159,
+    0.056,
+    0.194,
+    standing ? 0.253 : 0.2,
+    standing ? wine : brass,
+    -0.021,
+  );
+  for (const side of [-1, 1]) {
+    const elbow: V = [x - 0.066, head - 0.33, z + 0.244 * side];
+    spar([x, head - 0.11, z + 0.171 * side], elbow, 0.089, coat, 0.062);
+    spar(
+      elbow,
+      [x - 0.241, head - 0.366, z + 0.145 * side],
+      0.068,
+      coat,
+      0.064,
+    );
+    spar(
+      [x - 0.23, head - 0.365, z + 0.145 * side],
+      [x - 0.31, head - 0.38, z + 0.125 * side],
+      0.058,
+      skin,
+      0.043,
+    );
+    spar(
+      [x - 0.189, head + 0.105, z + 0.059 * side],
+      [x - 0.23, head + 0.105, z + 0.059 * side],
+      0.018,
+      tar,
+      0.018,
+      5,
+    );
+    const knee: V = [
+      x - (standing ? 0.03 : 0.258),
+      standing ? 0.76 : 0.82,
+      z + 0.097 * side,
+    ];
+    spar([x, 0.938, z + 0.081 * side], knee, 0.093, tar, 0.089);
+    spar(knee, [knee[0], 0.5, knee[2]], 0.083, tar, 0.072);
+  }
+}
+
+function hullMesh(settled: number) {
+  // Each strake flares out over the plank below. Raise and rake the stems,
+  // with a wide waist for the two passenger benches and a narrow waterline.
+  function edge(u: number, side: number, v: number, overlap = 0): V {
+    const ends = Math.abs(u);
+    const width = 1.28 * Math.pow(Math.max(0, 1 - ends ** 2.45), 0.82);
+    return [
+      0.225 + (3.24 + 0.35 * v) * u,
+      -0.32 + 1.25 * v + 0.51 * ends ** 4,
+      side *
+        (width * (0.49 + 0.56 * v + 0.089 * Math.sin(v * Math.PI)) + overlap),
+    ];
+  }
+  const boards = [tar, 0x583933, 0x905231, 0xad6b38, 0x91512e, indigo];
+  for (let i = -16; i < 16; i++) {
+    const u = i / 16,
+      j = (i + 1) / 16;
+    for (const side of [-1, 1]) {
+      const a = side > 0 ? u : j,
+        b = side > 0 ? j : u;
+      for (let k = 0; k < boards.length; k++) {
+        const low = k / 6,
+          high = (k + 1) / 6;
+        panel(
+          edge(a, side, low, 0.036),
+          edge(b, side, low, 0.036),
+          edge(b, side, high),
+          edge(a, side, high),
+          boards[k],
+        );
+        panel(
+          edge(a, side, low),
+          edge(b, side, low),
+          edge(b, side, low, 0.036),
+          edge(a, side, low, 0.036),
+          tar,
+        );
+      }
+      panel(
+        edge(a, side, 1),
+        edge(b, side, 1),
+        edge(b, side, 1, -0.092),
+        edge(a, side, 1, -0.092),
+        0xeeb252,
+      );
+      panel(
+        edge(a, side, 1, -0.092),
+        edge(b, side, 1, -0.092),
+        edge(b, side, 0.61, -0.055),
+        edge(a, side, 0.61, -0.055),
+        0x693e2f,
+      );
+      panel(
+        edge(a, side, 0.848, 0.038),
+        edge(b, side, 0.848, 0.038),
+        edge(b, side, 0.895, 0.033),
+        edge(a, side, 0.895, 0.033),
+        cream,
+      );
+    }
+    const plank = [0xb07b4d, 0xbf8854, 0xa36e45][(i + 16) % 3];
+    panel(
+      edge(u, 1, 0.61),
+      edge(j, 1, 0.61),
+      edge(j, -1, 0.61),
+      edge(u, -1, 0.61),
+      plank,
+    );
+  }
+  for (const sign of [-1, 1]) {
+    const x = 0.225 + 3.56 * sign;
+    spar(edge(sign, 0, 0), [x, 1.65, 0], 0.071, tar, 0.115);
+    spar([x, 1.59, 0], [x, 1.74, 0], 0.132, brass, 0.051);
+    // Lamps stand clear of the bow and stern fittings.
+    const post = 0.225 + 2.87 * sign;
+    spar([post, 0.56, 0], [post, 2.04, 0], 0.055, tar);
+    spar([post, 1.94, 0], [post, 2.04, 0], 0.184, brass, 0.142);
+    spar([post, 2.04, 0], [post, 2.34, 0], 0.14, 0x1ffc666, 0.177);
+    spar([post, 2.34, 0], [post, 2.55, 0], 0.219, indigo, 0.049);
+    spar([post, 2.53, 0], [post, 2.649, 0], 0.06, brass, 0.016);
+    for (const side of [-1, 1])
+      spar([post, 2, side * 0.135], [post, 2.36, side * 0.177], 0.016, tar);
+    spar([post, 0.96, 0], [0.075, 5.1, 0], 0.015, rope);
+  }
+  // The forward seats empty individually as settlers reach the village.
+  for (const x of [-1.51, 1.22]) {
+    spar([x, 0.696, -1.05], [x, 0.696, 1.05], 0.123, 0x86502e, 0.123, 5);
+    for (const z of [-0.607, 0.604]) {
+      if (x < 0 && settled >= (z < 0 ? 2 : 1)) continue;
+      const coat =
+        x < 0 ? (z < 0 ? 0x317070 : wine) : z < 0 ? 0x66638a : 0xd79a31;
+      rider(x, z, coat, z < 0 ? 0xbb7245 : 0xf6b579);
+    }
+  }
+  rider(2.27, 0.038, indigo, 0xe3955b, true);
+  spar([1.876, 1.37, 0.13], [3.858, 1.502, 0.13], 0.055, 0x995330);
+  spar([3.849, -0.2, 0.13], [3.849, 1.52, 0.13], 0.088, tar);
+  spar([0.075, 0.39, 0], [0.075, 5.674, 0], 0.117, 0x7a4229, 0.061);
+  for (const level of [0.67, 1.1, 2.06, 4.55, 5.28, 5.61])
+    spar([0.075, level, 0], [0.075, level + 0.073, 0], 0.125, brass);
+  for (const side of [-1, 1]) {
+    spar([0.075, 5.17, 0], [0.65, 0.91, side * 1.29], 0.014, rope);
+    spar([0.075, 4.9, 0], [1.42, 0.88, side * 1.172], 0.014, rope);
+    // Extra cargo tucked under the shrouds.
+    const lading = side * 0.73;
+    const barrel = (
+      low: number,
+      high: number,
+      r: number,
+      u: number,
+      c: number,
+    ) => spar([-0.57, low, lading], [-0.57, high, lading], r, c, u, 10);
+    barrel(0.45, 0.76, 0.211, 0.248, 0x945332);
+    barrel(0.76, 1.046, 0.248, 0.211, 0xb27441);
+    barrel(0.53, 0.576, 0.24, 0.24, tar);
+    barrel(0.936, 0.982, 0.24, 0.24, tar);
+  }
+}
+
+// Lower the yard over the last several metres. The broad canvas gathers
+// into folds along its foot, while the streaming swallowtail stays aloft.
+function sail(speed: number, t: number) {
+  const deployed = speed * speed * (3 - 2 * speed);
+  const cloth = (u: number, v: number, off = 0): V => {
+    const swell =
+      (0.83 + 0.108 * Math.sin(2.8 * t + u * 4)) *
+      (1 - u * u) *
+      Math.sin(Math.PI * v) *
+      deployed;
+    const fold =
+      0.067 *
+      Math.sin(8 * Math.PI * u + 0.142 * Math.sin(3 * t)) *
+      (1 - 0.64 * deployed);
+    const across = u * (1.128 - 0.171 * v);
+    return [
+      -0.117 + across - 0.77 * swell + fold + off,
+      2.198 +
+        0.224 * u +
+        (0.21 + 2.563 * deployed) * v -
+        0.13 * (1 - v) * (1 - u * u) * deployed,
+      -1.52 * across - 0.431 * swell + fold + off,
+    ];
+  };
+  const colours = [
+    wine,
+    cream,
+    wine,
+    cream,
+    indigo,
+    indigo,
+    indigo,
+    indigo,
+    cream,
+    wine,
+    cream,
+    wine,
+  ];
+  const flying = deployed > 0.04;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 6 - 1,
+      b = (i + 1) / 6 - 1;
+    for (let j = 0; j < 8; j++) {
+      if (flying && i >= 4 && i < 8 && j >= 1 && j < 7) continue;
+      const c = j / 8,
+        d = (j + 1) / 8;
+      panel(cloth(a, c), cloth(b, c), cloth(b, d), cloth(a, d), colours[i]);
+    }
+    panel(
+      cloth(a, 0, -0.006),
+      cloth(b, 0, -0.006),
+      cloth(b, 0.039, -0.006),
+      cloth(a, 0.039, -0.006),
+      brass,
+    );
+    tri(
+      cloth(a, 0),
+      cloth((a + b) / 2, -0.072),
+      cloth(b, 0),
+      i % 2 ? brass : wine,
+    );
+  }
+  // Piece the sun into the silk. The outside vertices coincide with
+  // the stripes, so the emblem folds on both faces without a decal.
+  if (flying)
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1]) {
+        const at = (x: number, y: number) =>
+          cloth((sx * x) / 6, 0.5 + (sy * y) / 8);
+        const stitch = (a: V, b: V, c: V, colour = indigo) =>
+          sx === sy ? tri(a, b, c, colour) : tri(a, c, b, colour);
+        const centre = at(0, 0),
+          left = at(0.69, 0.56),
+          right = at(0.35, 1.02);
+        const ray = at(1.37, 1.77);
+        const gold = sx === sy ? 0xf5ae34 : 0xffda71;
+        for (let i = 0; i < 2; i++) stitch(at(i, 0), at(i + 1, 0), left, gold);
+        stitch(centre, left, ray, cream);
+        stitch(centre, ray, right, brass);
+        for (let i = 0; i < 3; i++) stitch(at(0, i), right, at(0, i + 1), gold);
+        stitch(at(2, 0), at(2, 1), left);
+        stitch(left, at(2, 1), ray);
+        stitch(at(2, 1), at(2, 2), ray);
+        stitch(at(2, 2), at(2, 3), ray);
+        stitch(at(2, 3), at(1, 3), ray);
+        stitch(at(1, 3), at(0, 3), right);
+        stitch(at(1, 3), right, ray);
+      }
+  for (const v of [0, 1])
+    spar(cloth(-1.08, v), cloth(1.08, v), 0.052, 0x693829);
+  for (const sign of [-1, 1]) {
+    spar([0.075, 5.56, 0], cloth(sign, 1), 0.016, rope);
+    spar(cloth(sign, 0), [1.75, 0.942, -sign * 1.1], 0.016, rope);
+  }
+  const flag = (u: number, v: number): V => [
+    0.075 + 1.62 * u,
+    5.323 + v * 0.28 + 0.139 * u * Math.sin(6 * u - t * 4),
+    0.255 * u * Math.sin(8 * u - 5 * t),
+  ];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 10,
+      b = (i + 1) / 10;
+    panel(
+      flag(a, -1),
+      flag(b, -1),
+      flag(b, 1),
+      flag(a, 1),
+      i < 2 ? brass : wine,
+    );
+  }
+  tri(flag(0.9, -1), flag(1.29, -1), flag(0.9, 0), wine);
+  tri(flag(0.9, 0), flag(1.17, 1), flag(0.9, 1), wine);
+}
+
+function wash(speed: number, t: number) {
+  // Discontinuous bow waves and two feathered trails peeling off astern.
+  for (const side of [-1, 1]) {
+    const crest = (distance: number, offset: number): V => {
+      const wobble = Math.sin(4.5 * distance - 5 * t);
+      const reach =
+        distance < 3.7
+          ? 0.27 + 1.1 * Math.sin(distance * 0.4246)
+          : 1.37 + 0.198 * (distance - 3.7);
+      return [
+        -3.16 + distance,
+        0.026 + 0.012 * wobble,
+        side * (reach + 0.076 * wobble + offset),
+      ];
+    };
+    for (let j = 0; j < 38; j++) {
+      const u = j * 0.26;
+      const strength =
+        (1 - j / 39) * speed * (0.079 + 0.051 * Math.sin(j * 0.84 - t * 3.14));
+      if (strength < 0.008) continue;
+      const d = u + 0.239;
+      panel(
+        crest(u, 0),
+        crest(u, strength),
+        crest(d, strength * 0.78),
+        crest(d, 0),
+        j % 3 === 1 ? 0x86d0d3 : 0x1ffddec,
+      );
+      if (j % 3 === 2)
+        tri(crest(u, 0.2), crest(d, 0.23), crest(u, 0.2 + strength), 0x1f3ffef);
+    }
+  }
+}
+
+export function drawFerry(elapsedSeconds: number, t: number, settled = 0) {
+  if (!hull) {
+    hull = new Mesh();
+    rig = new Mesh();
+    wake = new Mesh();
+  }
+  if (ashore !== settled) {
+    ashore = settled;
+    hullMesh(ashore);
+    flush(hull);
+  }
+  const { x, z, angle, speed } = ferryPose(elapsedSeconds);
+  const boat = {
+    x,
+    z,
+    angle,
+    limit: 500,
+    lift: waterLevel + 0.039 * Math.sin(2.12 * t),
+    swing: 0.027 * Math.sin(1.784 * t) + 0.014 * Math.sin(3.21 * t),
+  };
+  instances.push({ ...boat, mesh: hull });
+  sail(speed, t);
+  flush(rig);
+  instances.push({ ...boat, mesh: rig });
+  if (speed > 0.01) {
+    wash(speed, t);
+    flush(wake);
+    instances.push({ x, z, angle, mesh: wake, lift: waterLevel, limit: 500 });
+  }
+}

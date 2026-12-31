@@ -1,3 +1,4 @@
+import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
 import {
@@ -1052,6 +1053,7 @@ export function linkError(s: State, id: number) {
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
+    c.type === "ferry" ||
     c.type === "rations" ||
     c.type === "buyGrain" ||
     c.type === "watch" ||
@@ -2553,6 +2555,8 @@ export function step(s: State, c?: Order) {
       delete h.premium;
     }
   advanceDoors(s);
+  const tide = s.siege?.tide;
+  if (tide) riverStep(s, tide);
   if (s.siege?.convoy) callDriver(s);
   if (s.siege)
     for (const g of s.siege.guards) {
@@ -2590,8 +2594,21 @@ export function step(s: State, c?: Order) {
   if (s.siege) advanceSiege(s, s.siege);
   settleGates(s);
   if (revision !== s.revision) house(s);
-  if (s.tick % arrivalTicks === 0) {
-    if (s.grain >= arrivalGrain && s.workers.length < capacity(s)) {
+  // Leave the last two places for the ferry family. They join on arrival
+  // or when the village finally has beds, without eating an arrival ration.
+  if (
+    tide &&
+    tide.settled < 2 &&
+    docked(tide, s.tick) &&
+    s.workers.length < capacity(s)
+  ) {
+    tide.settled++;
+    s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
+    house(s);
+  } else if (s.tick % arrivalTicks === 0) {
+    const limit =
+      tide && tide.settled < 2 ? Math.min(7, capacity(s)) : capacity(s);
+    if (s.grain >= arrivalGrain && s.workers.length < limit) {
       s.grain -= arrivalGrain;
       s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
       house(s);

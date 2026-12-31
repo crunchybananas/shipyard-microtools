@@ -1,3 +1,4 @@
+import { cloudBank, cloudLight, gust, rainMist, squallRiver } from "./atmosphere.js";
 import { drops, damp } from "./squall.js";
 import { survey, clearance } from "./survey.js";
 import { foundations } from "./mesh.js";
@@ -50,6 +51,9 @@ vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform vec2 shower;
+uniform vec3 storm;
+uniform bool overflowBank;
+uniform float depths[14];
 uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
@@ -81,6 +85,7 @@ flat out float canopy;
 uniform ivec2 sprigs;
 out vec2 twigUV;
 const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),vec2(1.,0.),vec2(0.,0.));
+${gust}
 void main(){
  ${drops}
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
@@ -149,6 +154,7 @@ void main(){
    C=min(vec3(.998),c*style.z*vec3(1.+style.w,1.,1.-style.w*.76));
    // Wind propagates across the valley in overlapping bands. Roots stay fixed.
    float wave=sin(dot(root.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
+   wave=stormWind(root.xz,wave);
    if(floraKind==1){
      vec3 soil=surface(root.xz).rgb;
      float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
@@ -184,7 +190,7 @@ void main(){
    float h=max(0.,p.y-.105)*size;
    P.y=.105+h;
    float wave=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
-   P.xz+=vec2(.101,.048)*wave*h*h;
+   P.xz+=vec2(.101,.048)*stormWind(P.xz,wave)*h*h;
    vec3 leaves=vec3(.36,.57,.14)*(.58+.59*C.g);
    float ripe=smoothstep(.54,.994,age+.042*sin(P.z*3.+P.x*2.));
    C=mix(leaves,C,ripe);
@@ -196,7 +202,7 @@ void main(){
   P.y=.372+h;
   P.xz=placement.xy+(P.xz-placement.xy)*sqrt(age);
   float breeze=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
-  P.xz+=vec2(.87,.36)*breeze*h*h*.006;
+  P.xz+=vec2(.87,.36)*stormWind(placement.xy,breeze)*h*h*.006;
   if(c.g>c.r*.96){
     C=mix(vec3(.64,.721,.155),C,smoothstep(.03,.84,age));
     C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
@@ -216,7 +222,7 @@ void main(){
    float gust=born*1.3-dot(p.xz,vec2(.27,.153));
    float h=age*(2.74+age*1.31);
    float spread=age*age;
-   float drift=spread*(2.27+.55*sin(gust));
+   float drift=spread*(2.27+.55*sin(gust)+storm.x*2.43);
    P=p+vec3(drift+.33*age*sin(gust*2.7+h),h,drift*.43+.4*age*cos(gust*2.1));
    float size=.155+age*(.61+age*.76);
    P+=size*(R*n.x+U*n.y);
@@ -250,6 +256,7 @@ float noise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
+${cloudBank}
 void main(){
  if(mode==8){
    float taper=(1.-abs(2.*N.x-1.))*(1.-N.y*.87);
@@ -281,7 +288,8 @@ void main(){
   sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
   sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
   vec3 overcast=mix(vec3(.124,.174,.292),vec3(.473,.574,.69),day)*(.68+.51*cloud);
-  sky=mix(sky,overcast,shower.x*.89);
+  sky=mix(sky,overcast,shower.x*.89*(1.-storm.x));
+  if(storm.x>0.)sky=stormSky(sky,d,day,glow,starDot);
   frag=vec4(sky,1);return;
  }
  if(mode==9){
@@ -691,16 +699,40 @@ void main(){
  // Soft bounce in the shade keeps the tracked villager's dyes readable.
  if(mode==0&&subject==1)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
  if(mode!=4){
-   ambient=mix(ambient,mix(vec3(.22,.292,.44),vec3(.568,.662,.768),day),shower.x*.74);
-   direct*=1.-.82*shower.x;
+   float showerShade=shower.x*(1.-storm.x);
+   ambient=mix(ambient,mix(vec3(.22,.292,.44),vec3(.568,.662,.768),day),showerShade*.74);
+   direct*=1.-.82*showerShade;
  }
+ ${cloudLight}
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
  ${damp}
+ // The same fourteen pond depths that stop growth drive this broken
+ // waterline. Break up the margins and let lamp pools shine through.
+ if(overflowBank && mode==0 && !preview && C.r>=0. && P.y<.185
+    && abs(P.x)<21. && P.z>=-9. && P.z<3.) {
+   vec2 plot=(P.xz+vec2(21.,9.))/6.;
+   int bed=int(plot.x)+7*int(plot.y);
+   float level=depths[bed]*.01;
+   vec2 margin=abs(fract(plot)-.5);
+   float shore=max(margin.x,margin.y);
+   vec2 current=vec2(P.x*1.71,P.z*2.14-storm.y*1.24);
+   float crest=noise(current+vec2(0.,noise(P.xz*.92)*1.3));
+   float island=noise(P.xz*1.27)*.37+.06*grain+.12*crest;
+   float fill=level*.72-island-smoothstep(.37,.54,shore)*.43-2.65*max(0.,P.y);
+   if(fill>-.05){
+     float glint=noise(vec2(P.x*4.7,P.z*11.-storm.y*4.1)+crest*3.);
+     float froth=1.-smoothstep(.0,.04,abs(fill-.014));
+     vec3 flooded=mix(vec3(.08,.33,.38),vec3(.40,.66,.71),.18+.41*crest+.21*glint);
+     flooded*=.62+.38*sh;
+     flooded+=vec3(.56,.85,.9)*(.27*froth+.42*smoothstep(.71,.98,glint)*crest);
+     col=mix(col,flooded,smoothstep(-.045,.24,fill)*.81);
+   }
+ }
  if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
-    col+=albedo*day*sh*(.065+.25*through);
+    col+=albedo*day*sh*(.065+.25*through)*(1.-.65*shade);
  }
  if(C.r<0.){
  // The current bends with the same river bed as terrain.ts.
@@ -735,8 +767,8 @@ void main(){
  vec3 normal=normalize(vec3(wave.x*.46,1.,wave.y*.53));
  float spec=max(0.,dot(reflect(d,normal),L));
  col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+mix(1.1,.17,farWave)*pow(spec,280.));
+ ${squallRiver}
  }
- float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
  if(lampsOn>0.){
    vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
    if(P.x>78.){
@@ -772,8 +804,9 @@ void main(){
  vec3 haze=mix(mist,vec3(.52,.686,.81),day*(1.-dusk)*.43*smoothstep(27.,82.,length(P-eye))*(1.-smoothstep(.4,.8,d.y)));
  if(mode!=4){
    haze=mix(haze,mix(vec3(.163,.212,.334),vec3(.549,.664,.748),day),shower.x);
-   fog=mix(fog,1.,shower.x*.47*smoothstep(7.,71.,length(P-eye)-overhead));
+   fog=mix(fog,1.,shower.x*(1.-storm.x)*.47*smoothstep(7.,71.,length(P-eye)-overhead));
  }
+ ${rainMist}
  frag=vec4(mix(col,haze,fog),1);
 }`);
 gl.linkProgram(program);
@@ -1425,7 +1458,21 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
 }
 const rainArray = gl.createVertexArray();
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+let front = 0;
+// Time comes from the scene's fixed clock so cloud shadows resume at the
+// same place on load, including while planning. The trailing edge alone
+// gets the warm late-afternoon backlight.
+export function setStorm(intensity, timeSeconds) {
+    front = Math.max(0, Math.min(1, intensity));
+    const clearing = Math.max(0, Math.min(1, (timeSeconds - 176) / 14));
+    gl.uniform3f(loc("storm"), front, still.matches ? 140 : timeSeconds, clearing * 4 * front * (1 - front));
+}
 export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false, preview, shower) {
+    const pond = state.siege?.tide?.depth;
+    const flooded = pond && pond.some((n) => n > 0);
+    gl.uniform1i(loc("overflowBank"), flooded ? 1 : 0);
+    if (flooded)
+        gl.uniform1fv(loc("depths[0]"), pond);
     const rain = shower?.rain ?? 0;
     gl.uniform2f(loc("shower"), rain, shower?.wet ?? 0);
     if (watch)
@@ -1448,7 +1495,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     const snapLight = (axis) => Math.round((axis[0] * offset[0] + axis[2] * offset[2]) * 32) / 32;
     gl.uniform3f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)), -snapLight(sun));
     gl.uniform3f(loc("weather"), day, dusk, night);
-    updateLights(state, day < 1, people, hidden);
+    updateLights(state, day < 1 || front > 0.30, people, hidden);
     uploadPaths(state, preview);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);

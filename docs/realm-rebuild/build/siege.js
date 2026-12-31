@@ -1,3 +1,4 @@
+import { newTide, fare, crossing, validTide } from "./tide.js";
 import { noon, kitchenOrder, postingCost, feedWatch, shotDelay, validKitchen, } from "./provisions.js";
 import { cartOrder, releaseDriver, sendCart, checkConvoy, } from "./convoy.js";
 import { initial, settleGates, site, mill, edge, complete, available, reachable, phase, onMap, approach, same, } from "./sim.js";
@@ -94,6 +95,31 @@ export function foundingVale(levy = "grain", seed = 935, convoy = false) {
     };
     return s;
 }
+export function highWater(levy = "grain", seed = 935) {
+    const s = foundingVale(levy, seed);
+    s.siege.tide = newTide();
+    for (const h of s.sites)
+        if (h.z === -9) {
+            h.kind = "gate";
+            h.open = true;
+        }
+    return s;
+}
+export function raidReport(d) {
+    const last = d.incursions;
+    if (!last?.length)
+        return "";
+    const tally = [0, 0, 0];
+    for (const id of last) {
+        const p = raids[id - 1].entry;
+        tally[p.z < -10 ? 0 : p.z > 10 ? 1 : 2]++;
+    }
+    return ("Mill hits by approach · " +
+        tally
+            .map((n, i) => (n ? ["Bridge", "South", "East"][i] + " " + n : ""))
+            .filter(Boolean)
+            .join(" · "));
+}
 export function leaveWatch(s) {
     releaseDriver(s);
     for (const w of s.workers)
@@ -129,6 +155,18 @@ export function actSiege(s, c) {
     const d = s.siege;
     if (!d || d.result)
         return "No active watch";
+    if (c.type === "ferry") {
+        const t = d.tide;
+        if (!t || t.launched)
+            return "No ferry waiting";
+        if (s.tick + crossing > night)
+            return "Too late to cross before dusk";
+        if (s.coins < fare)
+            return "Earn 18 crowns to bring the ferry home";
+        t.launched = s.tick;
+        s.coins -= fare;
+        return "";
+    }
     if (c.type === "rations" || c.type === "buyGrain")
         return kitchenOrder(s, d, c);
     if (c.type === "convoy")
@@ -210,6 +248,8 @@ export function advanceSiege(s, d) {
     d.shots = d.shots.filter((a) => tick - a.tick < 20);
     for (const [i, r] of raids.entries())
         if (r.at === tick) {
+            if (d.wave !== r.wave)
+                d.incursions = [];
             d.wave = r.wave;
             d.foes.push(spawn(i + 1, r.entry, r.hp));
         }
@@ -245,6 +285,7 @@ export function advanceSiege(s, d) {
             d.foes.splice(d.foes.indexOf(f), 1);
             d.millHP = Math.max(0, d.millHP - 1);
             d.leaks++;
+            d.incursions?.push(f.id);
             s.grain = Math.max(0, s.grain - 3);
         }
         else if (action === "strike" || action === "breach") {
@@ -259,7 +300,9 @@ export function siegeOutcome(s, d) {
     if (!d.millHP)
         return "lost";
     const safe = d.foes.length === 0 && s.tick >= raids.at(-1).at;
-    if (safe && d.relief === 18 && sheltered(s) >= 7)
+    if (safe &&
+        d.relief === 18 &&
+        (d.tide ? d.tide.settled === 2 && sheltered(s) >= 9 : sheltered(s) >= 7))
         return "won";
     return s.tick >= night ? "lost" : null;
 }
@@ -280,6 +323,12 @@ export function checkSiege(s) {
     if (!d ||
         d.version !== 1 ||
         !validKitchen(s, d) ||
+        !validTide(s) ||
+        (d.incursions !== undefined &&
+            (!Array.isArray(d.incursions) ||
+                d.incursions.length > d.leaks ||
+                new Set(d.incursions).size !== d.incursions.length ||
+                d.incursions.some((id) => !count(id, fired.length) || !id || raids[id - 1].wave !== d.wave))) ||
         !["grain", "stone"].includes(d.levy) ||
         s.tick < noon ||
         s.tick > night ||

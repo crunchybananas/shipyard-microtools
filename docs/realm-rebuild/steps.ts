@@ -50,6 +50,7 @@ export function steps(s: State): Step[] {
     act: "farm",
   };
   if (s.siege) {
+    const cottages = s.siege.tide ? 3 : 2;
     const gate = s.sites.find(
       (h) =>
         h.x === -9 &&
@@ -66,7 +67,9 @@ export function steps(s: State): Step[] {
             ? "Repair the west breach"
             : gate.kind === "wall"
               ? "Seal the west wall"
-              : "Close the west gate",
+              : s.siege.tide
+                ? "Close bell gate #3"
+                : "Close the west gate",
         detail:
           gate && !gate.hp
             ? "Send a repair crew to block the route"
@@ -84,14 +87,19 @@ export function steps(s: State): Step[] {
         act: { select: 1 },
       },
       {
-        title: "Build two cottages",
+        title: s.siege.tide ? "Build three cottages" : "Build two cottages",
         detail: progress(
           s,
           homes,
-          Math.max(0, built - 1) + " of 2 · seven people need beds",
+          Math.max(0, built - 1) +
+            " of " +
+            cottages +
+            (s.siege.tide
+              ? " · nine people need beds"
+              : " · seven people need beds"),
         ),
-        done: built > 2,
-        busy: homes.length > 2,
+        done: built > cottages,
+        busy: homes.length > cottages,
         act: "home",
       },
     ];
@@ -133,7 +141,7 @@ export class FirstSteps {
   private panels = document.querySelectorAll(
     "header, nav, #scenario, #siegeBar",
   );
-  private last = "";
+  private current: Step[] = [];
   private off = false;
   private underway = false;
   constructor(
@@ -176,35 +184,50 @@ export class FirstSteps {
       next = left.find((a) => a.act && !a.busy) ?? left[0];
     if (!next && this.underway && !this.off) this.finished(!!s.siege);
     this.underway = !!next;
-    this.box.hidden = this.off || !room || !next;
-    if (this.box.hidden) return;
+    const hidden = this.off || !room || !next;
+    if (this.box.hidden !== hidden) this.box.hidden = hidden;
+    if (hidden) return;
     this.settle();
-    const key = JSON.stringify(plan);
-    if (key !== this.last) {
-      this.last = key;
-      this.list.replaceChildren(
-        ...plan.map((a) => {
-          const item = document.createElement("li");
-          item.className = a.done
-            ? "done"
-            : a === next
-              ? "next"
-              : a.busy
-                ? "busy"
-                : "";
-          const row = document.createElement(
-            a.act && !a.done && !a.busy ? "button" : "div",
-          );
-          const title = document.createElement("b"),
-            detail = document.createElement("span");
-          title.textContent = a.title;
-          detail.textContent = a.done ? "Done" : a.detail;
-          row.append(title, detail);
-          if (a.act && !a.done && !a.busy) row.onclick = () => this.act(a.act!);
-          item.append(row);
-          return item;
-        }),
-      );
+    // Construction updates every tick. A press on another row must
+    // keep its original button and text nodes through pointer release.
+    this.current = plan;
+    while (this.list.childElementCount > plan.length)
+      this.list.lastElementChild!.remove();
+    for (const [i, step] of plan.entries()) {
+      let item = this.list.children[i];
+      if (!item) {
+        item = document.createElement("li");
+        this.list.append(item);
+      }
+      const state = step.done
+        ? "done"
+        : step === next
+          ? "next"
+          : step.busy
+            ? "busy"
+            : "";
+      if (item.className !== state) item.className = state;
+      const tag = step.act && !step.done && !step.busy ? "button" : "div";
+      let row = item.firstElementChild;
+      if (row?.localName !== tag) {
+        const control = document.createElement(tag);
+        control.append(
+          document.createElement("b"),
+          document.createElement("span"),
+        );
+        if (tag === "button")
+          control.onclick = () => {
+            const action = this.current[i].act;
+            if (action) this.act(action);
+          };
+        item.replaceChildren(control);
+        row = control;
+      }
+      const title = row.children[0],
+        detail = row.children[1];
+      const label = step.done ? "Done" : step.detail;
+      if (title.textContent !== step.title) title.textContent = step.title;
+      if (detail.textContent !== label) detail.textContent = label;
     }
     return typeof next!.act === "string" && !next!.busy ? next!.act : undefined;
   }
