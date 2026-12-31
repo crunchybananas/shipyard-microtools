@@ -831,7 +831,6 @@ $("laneView").onclick = () => {
   until = 0;
 };
 function clear() {
-  clicks = [];
   if (pursuing && pursuing === target) target = undefined;
   pursuing = undefined;
   bannerMarket = 0;
@@ -911,8 +910,6 @@ for (const kind of kinds)
 // finger the first tap moves it and a second tap, or the button, builds it.
 let hover: { x: number; y: number } | undefined,
   finger = matchMedia("(pointer: coarse)").matches;
-// The village takes one order a tick. Faster clicks wait here for their turn.
-let clicks: { at: typeof lot; another: boolean }[] = [];
 const placing = () =>
   !!mode && !layout && !trace && !district && !street && !lesson;
 const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
@@ -1032,7 +1029,14 @@ function build(another = false) {
   }
   const list = plans();
   if (filling || (district && !district.b)) return;
-  if (!list.length || list.some((p) => reason(s, p)) || bus.pending) return;
+  // LocalTransport snapshots the plans now. Later pointer, tool and
+  // rotation changes must not discard or redirect a burst of orders.
+  if (
+    !list.length ||
+    list.some((p) => reason(s, p)) ||
+    (bus.pending && !placing())
+  )
+    return;
   hover = undefined;
   const tour =
     founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
@@ -1200,8 +1204,7 @@ function tap(x: number, y: number, another = false) {
     touched = true;
     lot = point;
     if (finger && !again) return;
-    if (bus.pending) clicks.push({ at: point, another });
-    else build(another);
+    build(another);
     return;
   }
   const result = sceneTarget(
@@ -1253,6 +1256,7 @@ function openWorld(next: typeof s) {
   beforeLoad = s;
   s = next;
   watchGame.reset(s);
+  accepted = undefined;
   squall = new Squall();
   hoists.observe(s, performance.now());
   if (roster.open) roster.close();
@@ -2307,7 +2311,40 @@ $("light").onclick = () => {
       : "Lighting follows the village clock",
   );
 };
+let accepted: { lot: import("./sim.js").Plan; end: number } | undefined;
+function orderMarker(now: number) {
+  const box = $("orderMark");
+  if (!accepted || now >= accepted.end || mode || selected || follow) {
+    box.hidden = true;
+    return;
+  }
+  const p = accepted.lot;
+  const project = groundProjector();
+  const { x, y, scale } = project(p.x, p.z);
+  box.hidden =
+    scale <= 0 || x < 0 || x > innerWidth || y < 0 || y > innerHeight;
+  if (box.hidden) return;
+  // Show the actual footprint even through foreground roofs and towers.
+  const w = edge(p) && p.vertical ? 0.7 : 2.65;
+  const d = edge(p) && !p.vertical ? 0.7 : 2.65;
+  const points = [
+    [-w, -d],
+    [w, -d],
+    [w, d],
+    [-w, d],
+  ].map(([u, v]) => {
+    const a = project(p.x + u, p.z + v);
+    return Math.round(a.x - x) + "," + Math.round(a.y - y);
+  });
+  $("orderFootprint").setAttribute("points", points.join(" "));
+  box.style.transform =
+    "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  const label = $("orderLabel");
+  label.style.left = Math.min(innerWidth - x - 76, Math.max(76 - x, 0)) + "px";
+  box.style.opacity = String(Math.min(1, (accepted.end - now) / 300));
+}
 function ui(now: number) {
+  orderMarker(now);
   const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
   if ($("vista").textContent !== vista) $("vista").textContent = vista;
   const minutes = Math.floor(localTick(s.tick) / 20);
@@ -2728,7 +2765,7 @@ function ui(now: number) {
               : "Choose something to build";
   $("hint").textContent = mode
     ? finger
-      ? "Tap the meadow to move it, then press Build here"
+      ? "Tap another lot to move · Tap the plan to build"
       : "Click the meadow to build · Shift-click to keep building" +
         (mode === "farm" ? "" : " · R to turn")
     : blocked.length
@@ -3406,7 +3443,9 @@ function ui(now: number) {
     const text =
       why ||
       (finger || !hover
-        ? "Build here?"
+        ? finger
+          ? "Tap to build"
+          : "Build here?"
         : "Click to build" + (count > 1 ? " all " + count : ""));
     if (tag.textContent !== text) tag.textContent = text;
     tag.toggleAttribute("data-blocked", !!why);
@@ -4035,15 +4074,15 @@ let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const elapsed = Math.min(250, now - last);
-  if (watchGame.planning && bus.pending) acc = 1000 / hz;
-  if (
-    !watchGame.planning &&
-    !forecasts.dialog.open &&
-    !projectBook.dialog.open &&
-    !watchGame.paused &&
-    !s.siege?.result &&
-    !(s.siege && document.querySelector("dialog[open]"))
-  )
+  const held =
+    watchGame.planning ||
+    forecasts.dialog.open ||
+    projectBook.dialog.open ||
+    watchGame.paused ||
+    (s.siege && document.querySelector("dialog[open]"));
+  // A paused orders panel still owes one simulation tick per command.
+  if (held && bus.pending) acc = 1000 / hz;
+  if (!held && !s.siege?.result)
     acc +=
       (slowChoice &&
       ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
@@ -4066,6 +4105,19 @@ function frame(now: number) {
         acc = 1000 / hz;
       }
     }
+    if (
+      command?.type === "build" &&
+      !error &&
+      !watchGame.replaying &&
+      !lesson
+    ) {
+      const group = command.plans;
+      const name =
+        group.length > 1 ? group.length + " sites" : labels[group[0].kind];
+      accepted = { lot: group[Math.floor(group.length / 2)], end: now + 2600 };
+      $("orderLabel").textContent = "✓ " + name + " queued";
+      if (watchGame.planning && !mode) note(name + " queued · Resume to build");
+    }
     if (storm && !error) squall.strike(now / 1000);
     hoists.observe(s, now);
     if (showing?.trip instanceof Harvest && !showing.finished)
@@ -4074,12 +4126,6 @@ function frame(now: number) {
     if (error) note(error);
     lesson?.observe(s);
     acc -= 1000 / hz;
-  }
-  if (clicks.length && !bus.pending) {
-    const next = clicks.shift()!;
-    hover = undefined;
-    lot = next.at;
-    build(next.another);
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
   deliveryFrame(now);

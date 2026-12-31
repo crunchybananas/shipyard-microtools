@@ -31,20 +31,32 @@ export function steps(s) {
         act: "farm",
     };
     if (s.siege) {
-        const gate = s.sites.find((h) => h.id === 3 && h.kind === "gate");
+        const gate = s.sites.find((h) => h.x === -9 &&
+            h.z === 0 &&
+            h.vertical &&
+            (h.kind === "gate" || h.kind === "wall"));
         return [
             farm,
             {
-                title: "Close the west gate",
-                detail: "Raiders come over the bridge",
-                done: !gate?.open || !gate.hp,
-                busy: !!gate?.closing || gate?.swing !== undefined,
-                act: { select: 3 },
+                title: !gate
+                    ? "Replace the west gate"
+                    : !gate.hp
+                        ? "Repair the west breach"
+                        : gate.kind === "wall"
+                            ? "Seal the west wall"
+                            : "Close the west gate",
+                detail: gate && !gate.hp
+                    ? "Send a repair crew to block the route"
+                    : "Raiders come over the bridge",
+                done: !!gate && complete(gate) && !!gate.hp && !gate.open,
+                busy: !!gate &&
+                    (!complete(gate) || !!gate.closing || gate.swing !== undefined),
+                act: gate ? { select: gate.id } : "gate",
             },
             {
                 title: "Guard the mill",
                 detail: "One worker and a little grain",
-                done: !!s.siege.guards.length,
+                done: s.siege.guards.some((guard) => guard.site === 1),
                 act: { select: 1 },
             },
             {

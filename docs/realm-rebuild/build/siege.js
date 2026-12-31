@@ -1,6 +1,6 @@
 import { noon, kitchenOrder, postingCost, feedWatch, shotDelay, validKitchen, } from "./provisions.js";
 import { cartOrder, releaseDriver, sendCart, checkConvoy, } from "./convoy.js";
-import { initial, site, mill, edge, complete, available, reachable, phase, onMap, approach, same, } from "./sim.js";
+import { initial, settleGates, site, mill, edge, complete, available, reachable, phase, onMap, approach, same, } from "./sim.js";
 import { spawn, march, validateFoe } from "./assault.js";
 export { noon };
 export const night = noon + 345 * 20;
@@ -100,6 +100,7 @@ export function leaveWatch(s) {
         if (w.phase === "On watch" || w.phase === "To the watch")
             phase(w, "Returning");
     delete s.siege;
+    settleGates(s);
 }
 export const range = (post) => !post.hp
     ? 0

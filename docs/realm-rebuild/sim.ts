@@ -1411,7 +1411,7 @@ export function gateCrew(s: State, h: Site) {
 function hostileCrossing(s: State, h: Site) {
   return s.siege?.foes.some((f) => inLane(h, f.x / 5, f.z / 5));
 }
-function settleGates(s: State) {
+export function settleGates(s: State) {
   for (const h of s.sites) {
     if (!h.closing) continue;
     const crew = gateCrew(s, h);
@@ -2585,8 +2585,10 @@ export function step(s: State, c?: Order) {
     )
       w.cart.trail.shift();
   }
-  settleGates(s);
+  // Raiders can leave a doorway or fall to a shot on this tick. Resolve
+  // closures against final occupancy before exposing a saveable state.
   if (s.siege) advanceSiege(s, s.siege);
+  settleGates(s);
   if (revision !== s.revision) house(s);
   if (s.tick % arrivalTicks === 0) {
     if (s.grain >= arrivalGrain && s.workers.length < capacity(s)) {

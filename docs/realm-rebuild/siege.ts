@@ -18,6 +18,7 @@ import {
 } from "./convoy.js";
 import {
   initial,
+  settleGates,
   site,
   mill,
   edge,
@@ -163,6 +164,7 @@ export function leaveWatch(s: State) {
     if (w.phase === "On watch" || w.phase === "To the watch")
       phase(w, "Returning");
   delete s.siege;
+  settleGates(s);
 }
 export const range = (post: Site) =>
   !post.hp
