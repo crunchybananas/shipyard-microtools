@@ -7984,3 +7984,72 @@ await import("./soak.mjs");
     "First Frost passed both food strategies, two losses, restart, worker cargo, gate closure and command replay with reloads",
   );
 }
+
+{
+  const F = await import("./build/frost.js");
+  const S = await import("./build/sim.js");
+  const { TownSounds } = await import("./build/audio.js");
+  const { snowfall } = await import("./build/snow.js");
+  let s = F.frostTown();
+  const fx = new TownSounds();
+  assert.deepEqual(fx.read(s), []);
+  assert.deepEqual(snowfall(s), [0, 0]);
+  assert.equal(S.step(s, { type: "porters", hands: 0, tick: s.tick }), "");
+  const advanceTo = (n) => {
+    while (s.tick < n) assert.equal(S.step(s), "");
+    const cues = fx.read(s).map((e) => e.cue);
+    assert.deepEqual(fx.read(s), []);
+    return cues;
+  };
+  assert(advanceTo(424).includes("bell"));
+  advanceTo(1590);
+  assert(advanceTo(1611).includes("alarm"));
+  assert.deepEqual(fx.read(S.restore(JSON.stringify(s))), []);
+  const farmRun = F.frostTown();
+  s = farmRun;
+  assert.deepEqual(fx.read(s), []);
+  advanceTo(F.firstSnow - 1);
+  const h = F.winterFields(s).find((a) => !F.windbreak(s, a));
+  h.ready = s.tick + 120;
+  advanceTo(F.firstSnow + 135);
+  assert.equal(h.ready - s.tick, 120);
+  assert(!F.canReap(s, h));
+  assert(snowfall(s)[0] > 0);
+  assert.deepEqual(snowfall(S.restore(JSON.stringify(s))), snowfall(s));
+  const raw = JSON.stringify(s);
+  const thawCrop = () => {
+    const crop = s.sites.find((a) => a.id === h.id);
+    assert.equal(
+      S.step(s, { type: "build", plans: [F.wallCell(crop)], tick: s.tick }),
+      "",
+    );
+    let limit = 1400;
+    while (!F.canReap(s, crop) && --limit) S.step(s);
+    assert(limit);
+    assert(crop.ready - s.tick >= 118);
+    const remaining = crop.ready - s.tick;
+    for (let i = 0; i < 40; i++) S.step(s);
+    assert.equal(crop.ready - s.tick, remaining - 40);
+    return JSON.stringify(s);
+  };
+  const restored = thawCrop();
+  s = S.restore(raw);
+  assert.equal(thawCrop(), restored);
+  advanceTo(F.whiteout + 110);
+  assert(snowfall(s)[1] > 0.68);
+  let ending = false;
+  while (!s.frost.outcome) {
+    S.step(s);
+    if (s.frost.outcome)
+      ending = fx
+        .read(s)
+        .some(
+          (e) => e.cue === (s.frost.outcome === "lost" ? "defeat" : "victory"),
+        );
+  }
+  assert(ending);
+  assert.deepEqual(fx.read(S.restore(JSON.stringify(s))), []);
+  console.log(
+    "First Frost held and restored ripening, replayed shelter work, sounded meal and outcome cues once and suppressed them on load",
+  );
+}

@@ -1,3 +1,5 @@
+import { age, bellEvery, villageDoor, winterNeeds } from "./frost.js";
+import { snowfall } from "./snow.js";
 import { crossing, rise } from "./tide.js";
 import { roostAt } from "./birds.js";
 import { strike } from "./clocktower.js";
@@ -111,10 +113,35 @@ export class TownSounds {
         if (kill) events.push({ cue: "shield", x: to.x, z: to.z });
       }
     }
+    const winter = s.frost;
+    if (winter && !fresh) {
+      const elapsed = age(s);
+      const bell = elapsed - (elapsed % bellEvery);
+      // A frame can advance across the bell without ever landing on it.
+      // Use the actual portions eaten and keep loaded saves quiet.
+      if (winter.outcome && !this.over)
+        events.push({
+          cue: winter.outcome === "spring" ? "victory" : "defeat",
+          x: 0,
+          z: 6,
+        });
+      else if (bell > 0 && previous < winter.start + bell) {
+        const needs = winterNeeds(s, bell);
+        const short = winter.homes.findIndex((h, i) => h.last < needs[i]);
+        if (short < 0) events.push({ cue: "bell", x: 0, z: 6 });
+        else {
+          const p = villageDoor(s, short as 0 | 1 | 2) ?? {
+            x: short === 2 ? 18 : 0,
+            z: -48,
+          };
+          events.push({ cue: "alarm", x: p.x, z: p.z });
+        }
+      }
+    }
     this.wave = raid?.wave ?? 0;
     this.strikes = raid?.strikes ?? 0;
     this.leaks = raid?.leaks ?? 0;
-    this.over = !!raid?.result;
+    this.over = !!(raid?.result || winter?.outcome);
     this.delivered = raid?.relief ?? 0;
     this.cartsLost = raid?.convoy?.lost ?? 0;
     let index = 0;
@@ -597,6 +624,7 @@ export class Soundscape {
   private score: GainNode;
   private river: GainNode;
   private shower: GainNode;
+  private wind: GainNode;
   private course: StereoPannerNode;
   private echo: DelayNode;
   private events = new TownSounds();
@@ -627,6 +655,8 @@ export class Soundscape {
     reflected.gain.value = 0.183;
     this.echo.connect(filter).connect(reflected).connect(this.master);
     reflected.connect(this.echo);
+    this.wind = c.createGain();
+    this.wind.connect(this.master);
     this.shower = c.createGain();
     this.shower.gain.value = 0;
     this.shower.connect(this.master);
@@ -650,7 +680,7 @@ export class Soundscape {
         side * 0.77,
         side === 1 ? 1 : 0.844,
         0,
-        this.master,
+        this.wind,
         true,
       );
       this.play(
@@ -809,17 +839,27 @@ export class Soundscape {
     }
     if (now - this.updated < 0.048) return;
     this.updated = now;
-    this.shower.gain.setTargetAtTime(0.135 * rain, now, 0.108);
+    const [snow, gale] = snowfall(s);
+    this.wind.gain.setTargetAtTime(
+      1 + gale * (1.28 + 0.21 * Math.sin(t * 1.7)),
+      now,
+      0.29,
+    );
+    this.shower.gain.setTargetAtTime(gale ? 0 : 0.135 * rain, now, 0.108);
     const water = riverSource(cam);
     this.course.pan.setTargetAtTime(water.pan, now, 0.162);
-    this.river.gain.setTargetAtTime(0.147 * water.gain, now, 0.19);
+    this.river.gain.setTargetAtTime(
+      0.147 * water.gain * (1 - 0.45 * snow),
+      now,
+      0.19,
+    );
     const turn = Math.floor((t * shaft.speed * 4) / tau);
     if (this.wheel !== turn && s.siege?.millHP !== 0) {
       const at = spatial(cam, s.sites[0], 9);
       this.play("sails", at.gain * 0.142, at.pan, 1 + 0.038 * Math.sin(turn));
       this.wheel = turn;
     }
-    if (now >= this.birdAt) {
+    if (!gale && now >= this.birdAt) {
       const evening = daylight(s.tick, look).day < 0.5;
       const side = Math.sin(now * 1.817);
       this.play(

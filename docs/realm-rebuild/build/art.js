@@ -3,6 +3,7 @@ import { drawWildwood } from "./wildwood.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
 import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, } from "./crossings.js";
 import { stormAt } from "./tide.js";
+import { cold, canReap } from "./frost.js";
 import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -2155,7 +2156,12 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 if (h.output)
                     model(corner.load, x, z, yaw);
             }
-            const age = Math.min(1, 1 - (h.ready - s.tick - subtick) / ripenTicks);
+            // Winter crops take two ripening cycles. Keep their bases above
+            // soil and turn the exposed plots to short frozen stubble.
+            const ripening = cold(s) ? 2 * ripenTicks : ripenTicks;
+            const age = canReap(s, h)
+                ? Math.max(0, Math.min(1, 1 - (h.ready - s.tick - subtick) / ripening))
+                : -1;
             const worker = s.workers.find((w) => w.job === h.id && w.phase === "Harvesting");
             const cutting = worker && reaping(s, worker, subtick);
             if (roost)

@@ -2,6 +2,7 @@ import { frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout,
 import { complete, reason, reachable, restore, phase, strength, } from "./sim.js";
 import { bankAt, banks } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
+const pages = ["food", "fields", "roads", "trade"];
 const el = (id) => document.getElementById(id);
 function say(id, msg) {
     const node = el(id);
@@ -85,8 +86,13 @@ export class FrostView {
         strip.hidden = true;
         strip.innerHTML = `<button id="winterPlan">${icon}<span><b id="winterClock"></b><em id="winterBell"></em></span></button>
  ${villageNames.map((name, i) => `<button class="hearth" id="hearth${i}"><b>${name}</b><span><i></i><em></em></span></button>`).join("")}
- <button id="openWinter">Plan</button>`;
+ <button id="openWinter">Plan</button><button id="winterBuild" aria-expanded="false">Build</button>`;
         el("controls").prepend(strip);
+        el("winterBuild").onclick = () => {
+            const open = strip.classList.toggle("building");
+            el("winterBuild").setAttribute("aria-expanded", String(open));
+            say("winterBuild", open ? "Close" : "Build");
+        };
         const room = (this.plan = document.createElement("dialog"));
         room.id = "winterPlanner";
         room.setAttribute("aria-labelledby", "winterTitle");
@@ -103,7 +109,7 @@ export class FrostView {
  <p class="muted">Meals every 20s · Snow at 2 minutes · Thaw at 5 minutes. You start paused. This story has its own saves.</p>
  </div>
  <div id="snowAdvice"><div id="snowSummary"></div>
- <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button></div>
+ <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button><button id="showtrade">Trade</button></div>
  <section id="winterBody"></section>
  </div>
  <section id="winterEnd"></section>
@@ -120,9 +126,10 @@ export class FrostView {
             el("hearth" + i).onclick = () => {
                 this.council("food");
             };
-        for (const k of ["food", "fields", "roads"])
+        for (const k of pages)
             el("show" + k).onclick = () => {
                 this.tab = k;
+                el("snowDeck").scrollTop = 0;
                 this.message = "";
                 this.dirty = true;
                 this.draw();
@@ -183,6 +190,19 @@ export class FrostView {
         this.ui.open(start);
         this.council("food");
     }
+    trade() {
+        this.council("trade");
+    }
+    palette(idle) {
+        if (!this.ui.world().frost && !this.strip.classList.contains("idle"))
+            return;
+        this.strip.classList.toggle("idle", idle);
+        if (!idle && this.strip.classList.contains("building")) {
+            this.strip.classList.remove("building");
+            el("winterBuild").setAttribute("aria-expanded", "false");
+            say("winterBuild", "Build");
+        }
+    }
     council(page) {
         const s = this.ui.world();
         if (!s.frost || s.frost.outcome)
@@ -235,7 +255,7 @@ export class FrostView {
         this.mode = "result";
         this.display(ok ? "Spring in the vale" : "A hearth went dark", "Year " + f.year + "  /  " + clock(age(s)) + " elapsed");
         el("winterEnd").innerHTML =
-            `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + (f.homes[0].fire && s.grain ? "Food was still at the mill. Check the road and assign more porters." : "Protect more crofts or keep grain back from the markets.")}</p>
+            `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span></div>`).join("")}</div>
  <p class="muted">${f.delivered} grain carried north · ${f.landed} rye brought home · ${s.coins} crowns left.</p>`;
         this.action("snowLoad", this.rolling.length && !ok ? "Rewind 40s" : "", () => this.retry(this.rolling[0]));
@@ -274,6 +294,7 @@ export class FrostView {
         this.rolling = [];
         this.beginning = s.frost ? JSON.stringify(s) : "";
         this.strip.hidden = !s.frost;
+        this.palette(false);
         if (s.frost?.outcome)
             this.beginning = JSON.stringify(frostTown());
     }
@@ -420,8 +441,9 @@ export class FrostView {
             this.ui.pause(false);
             this.plan.close();
         });
-        for (const k of ["food", "fields", "roads"])
+        for (const k of pages)
             el("show" + k).setAttribute("aria-pressed", String(k === this.tab));
+        el("winterBody").dataset.page = this.tab;
         let markup = "";
         const bind = {};
         const control = (id, caption, click, disabled = false, pressed) => {
@@ -480,6 +502,22 @@ export class FrostView {
                 }), !home || !pop[i] || store < need[i]);
             })
                 .join("");
+            const running = protectedFields(s);
+            markup +=
+                '<p class="tip">' +
+                    (first
+                        ? "Only sheltered fields grow in frost. "
+                        : "Dirt roads are slow in snow. ") +
+                    running +
+                    (running === 1
+                        ? " croft ready for winter · "
+                        : " crofts ready for winter · ") +
+                    f.hands +
+                    " porters. Use Trade for market sales and rye.</p>";
+        }
+        else if (this.tab === "trade") {
+            markup =
+                '<p class="tip">Sell grain to earn crowns for rye. Keeping 12 limits market sales. Porters can still take grain north.</p>';
             const choices = [
                 ["sell", "Sell freely"],
                 ["surplus", "Keep 12"],
@@ -495,29 +533,21 @@ export class FrostView {
             const error = ryeReason(s);
             markup += row("Toll bridge · " + winterLot + " rye for " + winterPrice + " crowns", (left ? left + " awaiting delivery. " : "") +
                 (error || "Your porters must fetch it."), control("orderRye", "Buy rye", () => this.order({ type: "barge" }, "Rye paid for · Check Porters for deliveries"), !!error));
-            const running = protectedFields(s);
-            markup +=
-                '<p class="tip">' +
-                    (first
-                        ? "Only sheltered fields grow in frost. "
-                        : "Dirt roads are slow in snow. ") +
-                    running +
-                    (running === 1
-                        ? " croft ready for winter · "
-                        : " crofts ready for winter · ") +
-                    f.hands +
-                    " porters.</p>";
+            markup += row("River traders · " + (3 - f.barges) + " loads left", f.landed + " rye brought home · " + f.hands + " porters", control("winterDock", "Visit bridge", () => {
+                this.plan.close();
+                this.ui.bridge();
+            }));
         }
         else if (this.tab === "fields") {
             markup =
-                '<p class="tip">A north wall keeps a croft growing in frost. Two gales hit these walls, once at frost and again in the blizzard. Repair cracks or upgrade to stone.</p>';
+                '<p class="tip">North walls shelter crofts. Frost and blizzard each deal one hit. Repair cracks or build in stone.</p>';
             const crops = winterFields(s);
             if (!crops.length)
                 markup += "<p>Build a croft to grow grain.</p>";
             for (const h of crops) {
                 const wall = windbreak(s, h);
                 const covered = sheltered(s, h);
-                const label = (bankAt(h)?.name ?? "Oakmoot") + " · Croft #" + h.id;
+                const label = (bankAt(h)?.name ?? "Oakmoot") + " · #" + h.id;
                 const why = !reachable(s, h)
                     ? "Route blocked"
                     : !wall
@@ -525,16 +555,22 @@ export class FrostView {
                             ? "Frozen · Needs a north wall"
                             : "Exposed to frost"
                         : !complete(wall)
-                            ? "Crew building the windbreak"
+                            ? wall.upgrade
+                                ? "Facing in stone"
+                                : wall.repair
+                                    ? "Under repair"
+                                    : "Building windbreak"
                             : !wall.hp
                                 ? "Breached · No protection"
                                 : !covered
                                     ? "Open gate lets in frost"
-                                    : wall.hp < strength(wall)
-                                        ? "Cracked · Still sheltered"
-                                        : wall.masonry
-                                            ? "Stone windbreak"
-                                            : "Sheltered by timber";
+                                    : (wall.masonry ? "Stone " : "Timber ") +
+                                        wall.hp +
+                                        "/" +
+                                        strength(wall) +
+                                        (wall.hp === 1 && t < whiteout
+                                            ? " · At risk"
+                                            : " · Sheltered");
                 const proposal = wallCell(h);
                 const busy = !!wall && (!!wall.request || !complete(wall));
                 const upgrade = wall?.hp === 2 && !wall.masonry;
@@ -548,7 +584,7 @@ export class FrostView {
                         ? control("protect" + h.id, cmd === "masonry" ? "Stone · 1" : "Repair", () => this.issue({ type: cmd, id: wall.id, tick: s.tick }, "Order sent · A builder will visit the wall"))
                         : ""
                     : control("protect" + h.id, "Build wall", () => this.issue({ type: "build", plans: [proposal], tick: s.tick }, "Windbreak queued north of croft #" + h.id), !!reason(s, proposal));
-                markup += row(label, why, act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)), !covered && !busy);
+                markup += row(label, why, act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)), !busy && (!covered || (!!wall && wall.hp === 1 && t < whiteout)));
             }
             markup +=
                 '<p class="tip">' +

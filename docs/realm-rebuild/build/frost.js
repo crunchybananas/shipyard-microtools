@@ -363,6 +363,13 @@ export function winterBell(s) {
             s.revision++;
         }
     }
+    // Frost holds the growth clock, even if a sheltered croft loses its
+    // wall just before ripening. Already cut grain stays with the farmer.
+    if (t >= firstSnow) {
+        for (const h of winterFields(s))
+            if (h.ready >= s.tick && !sheltered(s, h))
+                h.ready++;
+    }
     if (!t || t % bellEvery)
         return;
     const portions = winterNeeds(s, t);

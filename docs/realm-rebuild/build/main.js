@@ -489,6 +489,11 @@ function note(m, whilePaused = false) {
 }
 $("reset").onclick = reset;
 $("vista").onclick = () => {
+    if (s.frost && !(bridgeView && s.freight.length) && cargoTick === undefined)
+        return winter.trade();
+    showTradeBridge();
+};
+function showTradeBridge() {
     if (street || mode)
         return note("Finish or cancel this plan before changing views");
     const load = bridgeView ? s.freight.at(-1) : undefined;
@@ -511,9 +516,11 @@ $("vista").onclick = () => {
     note(bridgeOpen(s)
         ? s.freight.length
             ? "Choose Cargo to follow the latest export"
-            : "Toll bridge · Trade only"
+            : s.frost
+                ? "Toll bridge · Trade opens the rye market"
+                : "Toll bridge · Trade only"
         : "Toll bridge · no route from the mill");
-};
+}
 let bellGate = false;
 let crop = 0;
 let paint = 0, facing = 0, vertical = false, length = 1, selected = 0, speed = 1, remove = 0;
@@ -3023,6 +3030,7 @@ function ui(now) {
         orders: !!h && projectDue(h),
         crew: h?.kind === "hall" && complete(h),
         milestone: !s.siege &&
+            !s.frost &&
             availableStart &&
             queuedDelivery === undefined &&
             s.sites.some((a) => a.kind === "market" && a.output > 0 && complete(a)) &&
@@ -3477,12 +3485,12 @@ function ui(now) {
                     " · " +
                     (courier
                         ? courier.name + " · " + activity(courier)
-                        : remaining > 0
-                            ? s.siege?.tide && wetPlot(s.siege.tide, h)
-                                ? "Flooded · Growth paused"
-                                : "Ripe in " + remaining + "s"
-                            : !canReap(s, h)
-                                ? "Frozen · Needs a north wall"
+                        : !canReap(s, h)
+                            ? "Frozen · Needs a north wall"
+                            : remaining > 0
+                                ? s.siege?.tide && wetPlot(s.siege.tide, h)
+                                    ? "Flooded · Growth paused"
+                                    : "Ripe in " + remaining + "s"
                                 : s.grainTarget === 0
                                     ? "Harvest paused"
                                     : !harvestOpen(s)
@@ -4262,6 +4270,13 @@ function ui(now) {
         const bottom = $("controls").getBoundingClientRect().top;
         frameSection(top + (bottom - top) * (rearView ? 0.585 : 0.467));
     }
+    else if (s.frost && !flat && !priorView && !layout && !district && !trace) {
+        // Keep the point the player just visited in the visible window when
+        // the tool palette changes height, including after leaving inspection.
+        const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        frameSection(top + Math.max(48, bottom - top) * (bridgeView ? 0.61 : 0.53));
+    }
     else
         frameSection(innerHeight *
             (target && sailing === target ? (innerWidth < 600 ? 0.42 : 0.34) : 0.5));
@@ -4325,6 +4340,14 @@ function ui(now) {
             $("hint").textContent = report[1];
         }
     }
+    if (s.frost)
+        winter.palette(availableStart &&
+            !lesson &&
+            !crossings.bank &&
+            !bridgeView &&
+            !priorView &&
+            !raising &&
+            !flat);
     winter.draw();
     // Reserve the real control heights. In landscape the two plot rows
     // otherwise land under the palette when the enclosure editor opens.
@@ -4679,6 +4702,7 @@ const winter = new FrostView({
         }
     },
     send: (c) => bus.send(c),
+    bridge: showTradeBridge,
     focus: inspectSite,
     follow: track,
     home: () => {

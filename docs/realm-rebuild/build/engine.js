@@ -195,7 +195,8 @@ void main(){
  if(growth.y>=0.){
    // Four independent beds. Reaping travels out from the footpath and leaves
    // short ochre stubble. Shadow and colour passes share the same wind.
-   float age=growth.x;
+   bool frozen=growth.x<0.;
+   float age=frozen?.19:growth.x;
    float cut=smoothstep(0.,.62,growth.y*1.62-clamp((length(p.xz)-.44)*.52,0.,1.));
    float size=mix(.081+.919*age,.081,cut);
    float h=max(0.,p.y-.105)*size;
@@ -207,6 +208,7 @@ void main(){
    C=mix(leaves,C,ripe);
    C=mix(C,vec3(.73,.48,.19),max(cut,1.-smoothstep(.015,.17,age)));
    C*=mix(.62,1.11,smoothstep(.03,.64,h));
+   if(frozen) C=mix(vec3(.24,.39,.55),vec3(.865,.942,.984),smoothstep(.02,.14,h));
  }else if(growth.x<1.1){
   float age=growth.x;
   float h=(p.y-.372)*age;
