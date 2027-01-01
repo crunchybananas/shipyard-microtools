@@ -1033,8 +1033,8 @@ body:has(#winterPlanner[open][data-screen="tour"])
   order: 2;
 }
 #frostStrip button#openWinter {
-  flex-basis: 62px;
-  padding-inline: 4px;
+  flex-basis: 70px;
+  padding-inline: 3px;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 470px) {
@@ -1042,4 +1042,25 @@ body:has(#winterPlanner[open][data-screen="tour"])
     flex-basis: 38px;
     padding-inline: 2px;
   }
+}
+
+/* Tapping a village in the winter bar selects that village in Hearths. */
+#winterBody .snowRow[data-focus] {
+  box-shadow: inset 3px 0 var(--honey);
+  padding-left: 7px;
+  background: linear-gradient(100deg, #ffde9d14, transparent 90%);
+}
+
+#frostStrip button#openWinter.tight {
+  color: #ffdd9a;
+  background: #5f3024;
+  border-color: #ffb769;
+}
+#openWinter[data-score]::after {
+  font-size: 10.5px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+@media(max-width:470px) {
+  #openWinter[data-score]::after {content:attr(data-score)}
 }
