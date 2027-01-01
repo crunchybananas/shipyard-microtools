@@ -1,3 +1,13 @@
+import { ferryPose } from "./ferry.js";
+import {
+  sluice,
+  stormAt,
+  wetPlot,
+  shelteredPlot,
+  rise,
+  ebb,
+  high,
+} from "./tide.js";
 import { Nightfall } from "./nightfall.js";
 import { PassageMap } from "./passage.js";
 import { FirstSteps, about } from "./steps.js";
@@ -66,6 +76,7 @@ import {
   cameraPitch,
   canvas,
   groundProjector,
+  setStorm,
   frameSection,
   pick,
   pointerRay,
@@ -87,6 +98,7 @@ import {
   designs,
   canopies,
   accessPlan,
+  forecastTown,
   isolated,
   type Destination,
   linkedWalls,
@@ -254,6 +266,7 @@ function reset() {
   }
 }
 let target: typeof cam | undefined;
+let sailing: typeof cam | undefined;
 let pursuing: typeof cam | undefined;
 let raising: BuildWatch | undefined;
 const builderStrip = new Builders((worker, site) => {
@@ -659,6 +672,7 @@ $("boundary").onclick = () => {
 };
 let impact: { lots: number; bridge: boolean } = { lots: 0, bridge: false };
 let forecastKey = "";
+let bedWarning = "";
 $("trace").onclick = () => {
   until = 0;
   if (trace) {
@@ -831,7 +845,8 @@ $("laneView").onclick = () => {
   until = 0;
 };
 function clear() {
-  clicks = [];
+  if (sailing && target === sailing) target = undefined;
+  sailing = undefined;
   if (pursuing && pursuing === target) target = undefined;
   pursuing = undefined;
   bannerMarket = 0;
@@ -911,8 +926,6 @@ for (const kind of kinds)
 // finger the first tap moves it and a second tap, or the button, builds it.
 let hover: { x: number; y: number } | undefined,
   finger = matchMedia("(pointer: coarse)").matches;
-// The village takes one order a tick. Faster clicks wait here for their turn.
-let clicks: { at: typeof lot; another: boolean }[] = [];
 const placing = () =>
   !!mode && !layout && !trace && !district && !street && !lesson;
 const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
@@ -1032,7 +1045,14 @@ function build(another = false) {
   }
   const list = plans();
   if (filling || (district && !district.b)) return;
-  if (!list.length || list.some((p) => reason(s, p)) || bus.pending) return;
+  // LocalTransport snapshots the plans now. Later pointer, tool and
+  // rotation changes must not discard or redirect a burst of orders.
+  if (
+    !list.length ||
+    list.some((p) => reason(s, p)) ||
+    (bus.pending && !placing())
+  )
+    return;
   hover = undefined;
   const tour =
     founding && layout?.draft.lots === founding.lots && layout.draft.enclosed;
@@ -1200,8 +1220,7 @@ function tap(x: number, y: number, another = false) {
     touched = true;
     lot = point;
     if (finger && !again) return;
-    if (bus.pending) clicks.push({ at: point, another });
-    else build(another);
+    build(another);
     return;
   }
   const result = sceneTarget(
@@ -1253,6 +1272,7 @@ function openWorld(next: typeof s) {
   beforeLoad = s;
   s = next;
   watchGame.reset(s);
+  accepted = undefined;
   squall = new Squall();
   hoists.observe(s, performance.now());
   if (roster.open) roster.close();
@@ -2307,7 +2327,40 @@ $("light").onclick = () => {
       : "Lighting follows the village clock",
   );
 };
+let accepted: { lot: import("./sim.js").Plan; end: number } | undefined;
+function orderMarker(now: number) {
+  const box = $("orderMark");
+  if (!accepted || now >= accepted.end || mode || selected || follow) {
+    box.hidden = true;
+    return;
+  }
+  const p = accepted.lot;
+  const project = groundProjector();
+  const { x, y, scale } = project(p.x, p.z);
+  box.hidden =
+    scale <= 0 || x < 0 || x > innerWidth || y < 0 || y > innerHeight;
+  if (box.hidden) return;
+  // Show the actual footprint even through foreground roofs and towers.
+  const w = edge(p) && p.vertical ? 0.7 : 2.65;
+  const d = edge(p) && !p.vertical ? 0.7 : 2.65;
+  const points = [
+    [-w, -d],
+    [w, -d],
+    [w, d],
+    [-w, d],
+  ].map(([u, v]) => {
+    const a = project(p.x + u, p.z + v);
+    return Math.round(a.x - x) + "," + Math.round(a.y - y);
+  });
+  $("orderFootprint").setAttribute("points", points.join(" "));
+  box.style.transform =
+    "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  const label = $("orderLabel");
+  label.style.left = Math.min(innerWidth - x - 76, Math.max(76 - x, 0)) + "px";
+  box.style.opacity = String(Math.min(1, (accepted.end - now) / 300));
+}
 function ui(now: number) {
+  orderMarker(now);
   const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
   if ($("vista").textContent !== vista) $("vista").textContent = vista;
   const minutes = Math.floor(localTick(s.tick) / 20);
@@ -2579,7 +2632,10 @@ function ui(now: number) {
   if (cue)
     for (const key of Object.keys(visible))
       visible[key] = key === "cancel" || key === cue.action;
-  for (const [id, v] of Object.entries(visible)) $(id).hidden = !v;
+  for (const [id, v] of Object.entries(visible)) {
+    const button = $(id);
+    if (button.hidden !== !v) button.hidden = !v;
+  }
   $("masonry").disabled = !s.stone || !!bus.pending;
   $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
@@ -2685,7 +2741,7 @@ function ui(now: number) {
   $("remove").textContent =
     remove && selected === remove ? "Confirm removal" : "Remove";
   $("save").disabled = $("load").disabled = !!bus.pending;
-  $("stores").textContent =
+  const stockText =
     s.workers.length +
     " workers  ·  " +
     s.grain +
@@ -2693,6 +2749,8 @@ function ui(now: number) {
     s.coins +
     " crowns" +
     (stoneTrade ? " · " + s.stone + " stone" : "");
+  if ($("stores").textContent !== stockText)
+    $("stores").textContent = stockText;
   $("status").textContent =
     now < until
       ? message
@@ -2728,7 +2786,7 @@ function ui(now: number) {
               : "Choose something to build";
   $("hint").textContent = mode
     ? finger
-      ? "Tap the meadow to move it, then press Build here"
+      ? "Tap another lot to move · Tap the plan to build"
       : "Click the meadow to build · Shift-click to keep building" +
         (mode === "farm" ? "" : " · R to turn")
     : blocked.length
@@ -2881,7 +2939,9 @@ function ui(now: number) {
           ? "No free beds"
           : s.grain < arrivalGrain
             ? arrivalGrain - s.grain + " more grain needed"
-            : "Next arrival in " + wait + "s";
+            : s.siege?.tide && s.siege.tide.passengers.length < 2 && s.workers.length >= 7
+              ? "Two beds reserved for the ferry"
+              : "Next arrival in " + wait + "s";
       $("status").textContent =
         "Mill · " +
         s.grain +
@@ -2947,7 +3007,9 @@ function ui(now: number) {
         (courier
           ? courier.name + " · " + activity(courier)
           : remaining > 0
-            ? "Ripe in " + remaining + "s"
+            ? s.siege?.tide && wetPlot(s.siege.tide, h)
+              ? "Flooded · Growth paused"
+              : "Ripe in " + remaining + "s"
             : s.grainTarget === 0
               ? "Harvest paused"
               : !harvestOpen(s)
@@ -3133,11 +3195,18 @@ function ui(now: number) {
     if (key !== forecastKey) {
       forecastKey = key;
       impact = list.length ? accessLoss(s, list) : { lots: 0, bridge: false };
+      bedWarning = "";
+      if (impact.lots) {
+        const before = capacity(forecastTown(s));
+        const after = capacity(forecastTown(s, list));
+        if (after < before) bedWarning = "Connected beds " + before + " → " + after;
+      }
     }
+    const lostPlots = impact.lots
+      ? impact.lots + " " + (impact.lots === 1 ? "lot" : "lots") + " cut off"
+      : "";
     const warning = [
-      impact.lots
-        ? impact.lots + " " + (impact.lots === 1 ? "lot" : "lots") + " cut off"
-        : "",
+      bedWarning || lostPlots,
       impact.bridge ? "Bridge cut off" : "",
     ]
       .filter(Boolean)
@@ -3154,7 +3223,7 @@ function ui(now: number) {
       $("status").textContent = "All sections already exist";
     $("hint").textContent = trace.gates
       ? warning
-        ? summary + " · Tap a section to add a gate"
+        ? (bedWarning ? lostPlots : summary) + " · Tap a section to add a gate"
         : "Tap a section to switch wall and gate · Gold marks gates"
       : closed(trace.draft)
         ? "Loop complete · Choose Gates to edit entrances"
@@ -3398,6 +3467,38 @@ function ui(now: number) {
       ? "One guildhall is enough for the valley"
       : about[described];
   }
+  const tide = s.siege?.tide;
+  if (
+    tide &&
+    mode === "farm" &&
+    list.length &&
+    !why &&
+    s.tick < ebb &&
+    !layout
+  ) {
+    const p = list[0];
+    $("status").textContent =
+      p.z > 0
+        ? "Croft · High ground · Safe from flood"
+        : shelteredPlot(s, p)
+          ? "Croft · Protected by river defences"
+          : "Low croft · Flood stops new growth";
+  }
+  if (tide && h?.kind === "farm" && !mode && wetPlot(tide, h))
+    $("hint").textContent = "Flooded · New growth waits for drainage";
+  if (tide && h?.kind === "gate" && complete(h) && h.hp && !mode && sluice(h)) {
+    $("status").textContent =
+      (h.x === 0 ? "East" : "West") +
+      " sluice #" +
+      h.id +
+      (h.closing ? " · Closing" : h.open ? " · Open" : " · Shut");
+    $("hint").textContent =
+      s.tick >= ebb
+        ? "Flood over · Close to slow raiders"
+        : h.open
+          ? "Close to drain crops · Lose 1 crown per 8s of flood"
+          : "Open to earn 1 crown per 8s · Crops risk flooding";
+  }
   const tag = $("plotTag");
   tag.hidden = !placing() || !list.length;
   if (!tag.hidden) {
@@ -3406,7 +3507,9 @@ function ui(now: number) {
     const text =
       why ||
       (finger || !hover
-        ? "Build here?"
+        ? finger
+          ? "Tap to build"
+          : "Build here?"
         : "Click to build" + (count > 1 ? " all " + count : ""));
     if (tag.textContent !== text) tag.textContent = text;
     tag.toggleAttribute("data-blocked", !!why);
@@ -3650,7 +3753,11 @@ function ui(now: number) {
     );
     const bottom = $("controls").getBoundingClientRect().top;
     frameSection(top + (bottom - top) * (rearView ? 0.585 : 0.467));
-  } else frameSection(innerHeight / 2);
+  } else
+    frameSection(
+      innerHeight *
+        (target && sailing === target ? (innerWidth < 600 ? 0.42 : 0.34) : 0.5),
+    );
   if (cue) {
     $("cancel").textContent = cue.action === "done" ? "Done" : "Exit tour";
     if (now >= until) $("status").textContent = cue.status;
@@ -3802,7 +3909,7 @@ function ui(now: number) {
       ? []
       : (quote?.cells ?? []),
     clearArch ? null : passage,
-    daylight(s.tick, look).day < 0.72,
+    daylight(s.tick, look).day < 0.72 || stormAt(s).front > 0.66,
     people,
     traffic
       ? (journeys.worker?.id ?? 0)
@@ -4021,29 +4128,36 @@ const watchGame = new Nightfall(
   (id) => track(id),
   pace,
   () => !!target && target === pursuing,
-  (wall, count) => {
+  () => {
+    clear();
+    sailing = target = { x: 0, z: -24, yaw: 0.5, pitch: 0.57, dist: 17 };
+    note("Following the ferry · Drag to pan");
+  },
+  (draft) => {
     clear();
     mode = "wall";
-    vertical = wall.vertical;
-    length = count;
-    lot = { x: wall.x, z: wall.z };
+    trace = draft;
     overview();
-    note("Wall plan · Build, then resume time");
+    note(
+      trace.draft.sections.some((h) => h.kind === "gate")
+        ? "Open gate keeps the route clear · Tap to edit"
+        : "Wall plan · Build, then resume time",
+    );
   },
 );
 let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const elapsed = Math.min(250, now - last);
-  if (watchGame.planning && bus.pending) acc = 1000 / hz;
-  if (
-    !watchGame.planning &&
-    !forecasts.dialog.open &&
-    !projectBook.dialog.open &&
-    !watchGame.paused &&
-    !s.siege?.result &&
-    !(s.siege && document.querySelector("dialog[open]"))
-  )
+  const held =
+    watchGame.planning ||
+    forecasts.dialog.open ||
+    projectBook.dialog.open ||
+    watchGame.paused ||
+    (s.siege && document.querySelector("dialog[open]"));
+  // A paused orders panel still owes one simulation tick per command.
+  if (held && bus.pending) acc = 1000 / hz;
+  if (!held && !s.siege?.result)
     acc +=
       (slowChoice &&
       ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
@@ -4066,6 +4180,19 @@ function frame(now: number) {
         acc = 1000 / hz;
       }
     }
+    if (
+      command?.type === "build" &&
+      !error &&
+      !watchGame.replaying &&
+      !lesson
+    ) {
+      const group = command.plans;
+      const name =
+        group.length > 1 ? group.length + " sites" : labels[group[0].kind];
+      accepted = { lot: group[Math.floor(group.length / 2)], end: now + 2600 };
+      $("orderLabel").textContent = "✓ " + name + " queued";
+      if (watchGame.planning && !mode) note(name + " queued · Resume to build");
+    }
     if (storm && !error) squall.strike(now / 1000);
     hoists.observe(s, now);
     if (showing?.trip instanceof Harvest && !showing.finished)
@@ -4074,12 +4201,6 @@ function frame(now: number) {
     if (error) note(error);
     lesson?.observe(s);
     acc -= 1000 / hz;
-  }
-  if (clicks.length && !bus.pending) {
-    const next = clicks.shift()!;
-    hover = undefined;
-    lot = next.at;
-    build(next.another);
   }
   people = crowd.update(s, elapsed, (acc * hz) / 1000);
   deliveryFrame(now);
@@ -4135,6 +4256,20 @@ function frame(now: number) {
       cam.z += (p.z - cam.z) * ease;
     }
   }
+  if (target && target === sailing && s.siege?.tide?.launched) {
+    const age = (s.tick - s.siege.tide.launched + (acc * hz) / 1000) / 20;
+    const at = ferryPose(age);
+    // Swing out over the channel as the sail comes down. Looking back
+    // along the bridge keeps the newcomers clear of the gatehouse roof.
+    const mooring = approachEase(1 - at.speed);
+    target.x = at.x - 2.85 * mooring;
+    target.z = at.z + 1.34 * mooring;
+    const reveal = approachEase((age - 10) / 13);
+    const bow = 0.72 - 1.54 * reveal - at.angle;
+    target.yaw = bow + (1.3 - bow) * mooring;
+    target.pitch = 0.41 + (1 - reveal) * 0.12 + 0.18 * mooring;
+    target.dist = Math.max(13.2 + 3 * mooring, (innerHeight * 12) / innerWidth);
+  }
   if (target && target === pursuing && s.siege) {
     const foe = s.siege.foes[0];
     if (foe) {
@@ -4163,7 +4298,16 @@ function frame(now: number) {
                   : 0.0067),
           ));
   const draft = ui(now);
-  const weather = squall.sample(now / 1000);
+  const storm = stormAt(s);
+  setStorm(storm.front, storm.time);
+  const manual = squall.sample(now / 1000);
+  const weather =
+    storm.wet || storm.rain
+      ? {
+          rain: Math.max(manual.rain, storm.rain),
+          wet: Math.max(manual.wet, storm.wet),
+        }
+      : manual;
   audio?.update(s, cam, now / 1000, look, weather.rain);
   render(
     now / 1000,

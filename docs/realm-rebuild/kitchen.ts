@@ -88,7 +88,20 @@ export class WatchKitchen {
             cadence(k.served)
         : "No guards posted. Choose meals for the next watch.",
     );
-    write("mealStore", s.grain + " grain · " + s.coins + " crowns");
+    const incoming = s.workers.reduce(
+      (total, w) =>
+        total + (w.phase === "Hauling grain" && !w.blocked ? w.cargo : 0),
+      0,
+    );
+    write(
+      "mealStore",
+      s.grain +
+        " grain" +
+        (incoming ? " · " + incoming + " en route" : "") +
+        " · " +
+        s.coins +
+        " crowns",
+    );
     write(
       "mealDue",
       at
@@ -132,7 +145,7 @@ export class WatchKitchen {
     write(
       "provisionTip",
       at
-        ? "Your choice repeats every 40 seconds. If supplies run low, everyone gets a smaller serving. Markets hold back meal grain for the final 15 seconds. Stone posts fire faster."
+        ? "Only delivered grain counts. Meals repeat every 40 seconds. If supplies run low, everyone gets a smaller serving. Markets hold back meal grain for the final 15 seconds. Stone posts fire faster."
         : "The pass closes at 17:45. Keep 6 grain to mend a damaged mill between raids.",
     );
     const problem = marketIssue(s, d);

@@ -1,3 +1,4 @@
+import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
 import {
@@ -1052,6 +1053,7 @@ export function linkError(s: State, id: number) {
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
+    c.type === "ferry" ||
     c.type === "rations" ||
     c.type === "buyGrain" ||
     c.type === "watch" ||
@@ -1411,7 +1413,7 @@ export function gateCrew(s: State, h: Site) {
 function hostileCrossing(s: State, h: Site) {
   return s.siege?.foes.some((f) => inLane(h, f.x / 5, f.z / 5));
 }
-function settleGates(s: State) {
+export function settleGates(s: State) {
   for (const h of s.sites) {
     if (!h.closing) continue;
     const crew = gateCrew(s, h);
@@ -2553,6 +2555,8 @@ export function step(s: State, c?: Order) {
       delete h.premium;
     }
   advanceDoors(s);
+  const tide = s.siege?.tide;
+  if (tide) riverStep(s, tide);
   if (s.siege?.convoy) callDriver(s);
   if (s.siege)
     for (const g of s.siege.guards) {
@@ -2585,11 +2589,31 @@ export function step(s: State, c?: Order) {
     )
       w.cart.trail.shift();
   }
-  settleGates(s);
+  // Raiders can leave a doorway or fall to a shot on this tick. Resolve
+  // closures against final occupancy before exposing a saveable state.
   if (s.siege) advanceSiege(s, s.siege);
+  settleGates(s);
   if (revision !== s.revision) house(s);
-  if (s.tick % arrivalTicks === 0) {
-    if (s.grain >= arrivalGrain && s.workers.length < capacity(s)) {
+  // Leave the last two places for the ferry family. They join on arrival
+  // or when the village finally has beds, without eating an arrival ration.
+  if (tide && tide.passengers.length < 2 && docked(tide, s.tick)) {
+    // The ferry ties up alongside the south span. A sealed town must
+    // reopen a route before either traveller can join the workforce.
+    if (bridgeOpen(s)) {
+      const beds = capacity(s);
+      while (tide.passengers.length < 2 && s.workers.length < beds) {
+        const id = s.workers.length + 1;
+        const traveller = worker(id, toll.x, -18 - tide.passengers.length);
+        s.workers.push(traveller);
+        tide.passengers.push(id);
+        house(s);
+        if (traveller.home) phase(traveller, "Going home");
+      }
+    }
+  } else if (s.tick % arrivalTicks === 0) {
+    const limit =
+      tide && tide.passengers.length < 2 ? Math.min(7, capacity(s)) : capacity(s);
+    if (s.grain >= arrivalGrain && s.workers.length < limit) {
       s.grain -= arrivalGrain;
       s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
       house(s);

@@ -1,3 +1,4 @@
+import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
@@ -190,9 +191,11 @@ export function landscape() {
           passAt(u, 1) + top + y,
           passAt(u) + lip + d,
         ];
+        // Damp, mossy lower courses where the road cuts into the bank.
         const p = x + 0.014,
           q = x + width - 0.014,
-          shade = choose(rock);
+          shade =
+            choose(rock) - (row === 0 ? 0 : row === 1 ? 0x232019 : 0x343129);
         const a = point(p, 0, 0),
           b = point(q, 0, 0),
           c = point(q, -0.268, 0.093),
@@ -341,8 +344,8 @@ export function landscape() {
       const u = x + rand() * 1.45 - 0.72,
         v = z + rand() * 0.84 - 0.42;
       const r = (0.3 + rand() * 0.52) / (1 + j * 0.63),
-        tone = choose([0x77695d, 0x61605a, 0x706f6c, 0x988b7d]);
-      const h = height(u, v) - 0.07;
+        tone = choose([0x897562, 0x726964, 0x797d81, 0x9b907f]);
+      const h = groundAt(u, v) - 0.045;
       const rim: V[] = [],
         lip: V[] = [];
       for (let k = 0; k < 7; k++) {
@@ -367,13 +370,13 @@ export function landscape() {
       const a = j * 2.4,
         u = x + rand() * 1.6 - 0.8,
         v = z + rand() * 0.8 - 0.4,
-        h = height(u, v) - 0.11;
+        h = groundAt(u, v) - 0.07;
       const dx = Math.cos(a),
         dz = Math.sin(a),
         size = 0.46 + rand() * 0.67;
       const tip: V = [u + dx * 0.24, h + size, v + dz * 0.24];
       const mid: V = [u + dx * 0.07, h + size * 0.62, v + dz * 0.07];
-      const c = choose([0x797527, 0x949037, 0xafa24b, 0x879239]);
+      const c = choose([0x85732c, 0xaaa043, 0xcaba61, 0x98a343]);
       const left: V = [mid[0] - dz * 0.037, mid[1], mid[2] + dx * 0.037];
       const right: V = [mid[0] + dz * 0.037, mid[1], mid[2] - dx * 0.037];
       quad(
@@ -1732,6 +1735,16 @@ export function animate(
     lastGuide = passage;
   }
   instances.length = 0;
+  const voyage = s.siege?.tide;
+  if (voyage?.launched)
+    drawFerry(
+      (s.tick - voyage.launched + subtick) / 20,
+      t,
+      voyage.passengers.length,
+      s.workers.length,
+      kit,
+      firstHead,
+    );
   if (cornerRevision !== s.revision) {
     corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
     cornerRevision = s.revision;

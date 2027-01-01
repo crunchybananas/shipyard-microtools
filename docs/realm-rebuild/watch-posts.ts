@@ -1,3 +1,5 @@
+import { councilLine, type Trace } from "./trace.js";
+import { sluice } from "./tide.js";
 import { groundProjector } from "./engine.js";
 import {
   type Site,
@@ -35,7 +37,7 @@ export function muster(
   s: State,
   entries: Point[],
   choose: (id: number) => void,
-  preview: (wall: Plan, count: number) => void,
+  preview: (wall: Trace) => void,
 ) {
   const d = s.siege!;
   const sections = s.sites
@@ -75,8 +77,18 @@ export function muster(
       gap.textContent = side + " · Exposed";
       if (start) {
         gap.dataset.plan = side;
-        label.textContent = "Plan " + (count === 3 ? "3 walls" : "wall");
-        gap.onclick = () => preview(start, count);
+        const draft = councilLine(s, start, count);
+        const gate = draft.draft.sections.some((h) => h.kind === "gate");
+        label.textContent =
+          "Plan " +
+          (gate
+            ? count === 3
+              ? "2 + gate"
+              : "gate"
+            : count === 3
+              ? "3 walls"
+              : "wall");
+        gap.onclick = () => preview(draft);
       } else {
         label.textContent = "Guard mill";
         gap.onclick = () => choose(1);
@@ -105,8 +117,15 @@ export function muster(
       const paths = fronts.get(h.id);
       if (paths) b.dataset.front = paths.join(" + ");
       b.textContent =
-        (paths ? paths.join(" + ") + " → " + h.kind : direction(h)) +
-        (h.id === 1 ? "" : " #" + h.id);
+        (d.tide && sluice(h) && h.kind === "gate"
+          ? h.x === 0
+            ? "East sluice"
+            : "West sluice"
+          : d.tide && h.id === 3
+            ? "Bell gate"
+            : paths
+              ? paths.join(" + ") + " → " + h.kind
+              : direction(h)) + (h.id === 1 ? "" : " #" + h.id);
       b.dataset.site = String(h.id);
       b.append(label);
       b.toggleAttribute("data-broken", !h.hp);
@@ -152,24 +171,38 @@ export class PostPins {
       .sort((a, b) => a.hp - b.hp || a.id - b.id);
     const occupied: Point[] = [];
     const phone = innerWidth <= 600;
+    const guide = document
+      .getElementById("firstSteps")!
+      .getBoundingClientRect();
+    const edgeY = host.nextElementSibling!.getBoundingClientRect().bottom;
     for (const h of arr) {
       const p = project(h.x, h.z, !h.hp ? 1.9 : h.kind === "gate" ? 6.2 : 3.05);
       const x = Math.round(p.x);
       let z = Math.round(p.y) - 24;
+      const lower = innerHeight - (innerHeight < 500 ? 98 : 153);
+      const upper = Math.max(phone ? 195 : 0, edgeY + 18);
       if (
         p.scale <= 0 ||
-        x < 42 ||
-        x > innerWidth - 42 ||
-        z < (phone ? 212 : innerHeight < 500 ? 100 : 139) ||
-        z > innerHeight - (innerHeight < 500 ? 98 : 153)
+        x < 44 ||
+        x > innerWidth - 44 ||
+        z < upper - 75 ||
+        z > lower
       )
         continue;
+      // Keep the action close to its own post and clear of the step panel.
+      const minY =
+        guide.width && x < guide.right + 48
+          ? Math.max(upper, guide.bottom + 20)
+          : upper;
+      z = Math.max(z, minY);
       if (
-        occupied.some((a) => Math.abs(a.x - x) < 79 && Math.abs(a.z - z) < 34)
+        occupied.some((a) => Math.abs(a.x - x) < 94 && Math.abs(a.z - z) < 35)
       )
-        z -= 35;
+        z += 36;
       if (
-        occupied.some((a) => Math.abs(a.x - x) < 79 && Math.abs(a.z - z) < 34)
+        z > lower ||
+        z > p.y + 65 ||
+        occupied.some((a) => Math.abs(a.x - x) < 94 && Math.abs(a.z - z) < 35)
       )
         continue;
       occupied.push({ x, z });
@@ -189,7 +222,11 @@ export class PostPins {
           : h.hp < strength(h)
             ? "Damaged"
             : h.open
-              ? "Gate open"
+              ? d.tide && sluice(h)
+                ? "Sluice #" + h.id
+                : d.tide && h.id === 3
+                  ? "Bell gate #3"
+                  : "Gate open"
               : watch
                 ? s.workers[watch.worker - 1].phase === "On watch"
                   ? "Guarded"
@@ -198,6 +235,7 @@ export class PostPins {
                   ? "Gate shut"
                   : "Defend";
       if (btn.textContent !== line) btn.textContent = line;
+      btn.toggleAttribute("data-below", z > p.y + 5);
       btn.title = direction(h) + " #" + h.id + " · " + line;
       btn.toggleAttribute("data-broken", !h.hp && !h.repair);
       btn.toggleAttribute("data-guard", !!watch && !!h.hp);

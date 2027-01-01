@@ -84,7 +84,7 @@ export const damp = `
          float y=clamp(probe.g*5.1,.63,3.7);
          vec2 lamp=texture(lights,(P.xz+40.+ray*y)/80.).rg;
          float streak=pow(lamp.r,7.)*smoothstep(.13,.32,lamp.g);
-         float strength=wetRoad*clamp(1.-day+.44*dusk,0.,1.);
+         float strength=wetRoad*lampsOn;
          col+=vec3(1.,.56,.204)*streak*strength*(.16+.59*(1.+d.y))*(.41+.88*grain);
        }
      }

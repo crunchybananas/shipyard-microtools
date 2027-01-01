@@ -1,3 +1,4 @@
+import { crossing, rise } from "./tide.js";
 import { roostAt } from "./birds.js";
 import { strike } from "./clocktower.js";
 import { complete, toll } from "./sim.js";
@@ -54,6 +55,13 @@ export class TownSounds {
                 events.push({ cue: "horn", x: first.x / 5, z: first.z / 5 });
             if (raid.leaks > this.leaks)
                 events.push({ cue: "alarm", x, z });
+            if (raid.tide) {
+                const at = raid.tide.launched + crossing;
+                if (previous < rise && this.tick >= rise)
+                    events.push({ cue: "bell", x: 0, z: -9 });
+                if (raid.tide.launched && previous < at && this.tick >= at)
+                    events.push({ cue: "arrival", x: -11, z: -19 });
+            }
             if (raid.convoy && !raid.result) {
                 if (raid.relief > this.delivered)
                     events.push({ cue: "arrival", ...toll });

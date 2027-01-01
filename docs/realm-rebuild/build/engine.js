@@ -1,3 +1,5 @@
+import { Volume, PlantSelection, plantBounds } from "./visibility.js";
+import { cloudBank, cloudLight, gust, rainMist, squallRiver } from "./atmosphere.js";
 import { drops, damp } from "./squall.js";
 import { survey, clearance } from "./survey.js";
 import { foundations } from "./mesh.js";
@@ -50,6 +52,14 @@ vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,11.5))/vec2(48.,36.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform vec2 shower;
+uniform vec3 storm;
+uniform vec4 ferry;
+uniform bool overflowBank;
+uniform float depths[14];
+float floodAt(ivec2 cell){
+ if(cell.x<0||cell.x>=7||cell.y<0||cell.y>=2)return 0.;
+ return depths[cell.x+7*cell.y]*.01;
+}
 uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
 vec3 light(vec3 p){
@@ -81,6 +91,7 @@ flat out float canopy;
 uniform ivec2 sprigs;
 out vec2 twigUV;
 const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),vec2(1.,0.),vec2(0.,0.));
+${gust}
 void main(){
  ${drops}
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
@@ -149,17 +160,20 @@ void main(){
    C=min(vec3(.998),c*style.z*vec3(1.+style.w,1.,1.-style.w*.76));
    // Wind propagates across the valley in overlapping bands. Roots stay fixed.
    float wave=sin(dot(root.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
+   wave=stormWind(root.xz,wave);
    if(floraKind==1){
-     vec3 soil=surface(root.xz).rgb;
-     float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
-     vec4 lane=road(root.xz);
-     float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
-     float strip=smoothstep(.36,.55,lane.r);
-     cleared=max(cleared,smoothstep(.04,.43,wheelWear(root.xz)));
-     cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
-     if(abs(root.x)<23.5 && abs(root.z-6.)<17.5) P.y-=cleared*(.19+h);
+     if(abs(root.x)<23.5 && abs(root.z-6.)<17.5) {
+       vec3 soil=surface(root.xz).rgb;
+       float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
+       vec4 lane=road(root.xz);
+       float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
+       float strip=smoothstep(.36,.55,lane.r);
+       cleared=max(cleared,smoothstep(.04,.43,wheelWear(root.xz)));
+       cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
+       P.y-=cleared*(.19+h);
+     }
      C*=mix(.69,1.09,smoothstep(.01,.214,h));
    }else{
      if(mode==0){
@@ -184,7 +198,7 @@ void main(){
    float h=max(0.,p.y-.105)*size;
    P.y=.105+h;
    float wave=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
-   P.xz+=vec2(.101,.048)*wave*h*h;
+   P.xz+=vec2(.101,.048)*stormWind(P.xz,wave)*h*h;
    vec3 leaves=vec3(.36,.57,.14)*(.58+.59*C.g);
    float ripe=smoothstep(.54,.994,age+.042*sin(P.z*3.+P.x*2.));
    C=mix(leaves,C,ripe);
@@ -196,7 +210,7 @@ void main(){
   P.y=.372+h;
   P.xz=placement.xy+(P.xz-placement.xy)*sqrt(age);
   float breeze=sin(dot(P.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
-  P.xz+=vec2(.87,.36)*breeze*h*h*.006;
+  P.xz+=vec2(.87,.36)*stormWind(placement.xy,breeze)*h*h*.006;
   if(c.g>c.r*.96){
     C=mix(vec3(.64,.721,.155),C,smoothstep(.03,.84,age));
     C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
@@ -216,7 +230,7 @@ void main(){
    float gust=born*1.3-dot(p.xz,vec2(.27,.153));
    float h=age*(2.74+age*1.31);
    float spread=age*age;
-   float drift=spread*(2.27+.55*sin(gust));
+   float drift=spread*(2.27+.55*sin(gust)+storm.x*2.43);
    P=p+vec3(drift+.33*age*sin(gust*2.7+h),h,drift*.43+.4*age*cos(gust*2.1));
    float size=.155+age*(.61+age*.76);
    P+=size*(R*n.x+U*n.y);
@@ -250,6 +264,7 @@ float noise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
+${cloudBank}
 void main(){
  if(mode==8){
    float taper=(1.-abs(2.*N.x-1.))*(1.-N.y*.87);
@@ -281,7 +296,8 @@ void main(){
   sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
   sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
   vec3 overcast=mix(vec3(.124,.174,.292),vec3(.473,.574,.69),day)*(.68+.51*cloud);
-  sky=mix(sky,overcast,shower.x*.89);
+  sky=mix(sky,overcast,shower.x*.89*(1.-storm.x));
+  if(storm.x>0.)sky=stormSky(sky,d,day,glow,starDot);
   frag=vec4(sky,1);return;
  }
  if(mode==9){
@@ -310,6 +326,8 @@ void main(){
    return;
  }
  if(mode==3){frag=vec4(C,1);return;}
+ // Derivatives must be evaluated before divergent material and cutout tests.
+ vec2 settFootprint=fwidth(P.xz)*vec2(2.6,4.2);
  if(P.y>cutoff)discard;
  float sprigLight=1.;
  if(twigUV.x>=0.){
@@ -353,11 +371,16 @@ void main(){
  vec3 albedo=C;
  vec3 normalLit=normalize(N);
  float sheen=0.,occlusion=0.;
- float grain=noise(P.xz*14.+P.yy*18.);
  bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
+ // Terrain is a height field. Adding height to both noise axes pinches
+ // the pattern into long lines where the bank slopes toward the river.
+ float grain=noise(P.xz*14.+(isGround?vec2(0.):P.yy*18.));
  if(isGround){
-  float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
-  albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
+  // Cool shaded turf, with larger patches of straw in the open meadow.
+  vec2 meadow=P.xz;
+  float pasture=noise(meadow*.21)*.54+noise(meadow*.83)*.26+noise(meadow*3.7)*.14+grain*.06;
+  albedo=mix(vec3(.20,.34,.169),vec3(.674,.69,.313),smoothstep(.07,.91,pasture));
+  albedo+=vec3(.054,.026,-.018)*smoothstep(.41,.74,pasture)*sh;
   vec4 traffic=surface(P.xz);
   float rough=noise(P.xz*4.)*.19+grain*.08;
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
@@ -432,7 +455,7 @@ void main(){
   if(traffic.g>.19){
     // Uneven sandstone setts. Round the bevels in local tile space,
     // then fade the relief as individual joints become smaller than a pixel.
-    float nearSetts=1.-smoothstep(12.,39.,length(P-eye));
+    float nearSetts=1.-smoothstep(.16,.72,max(settFootprint.x,settFootprint.y));
     vec2 tiles=P.xz*vec2(2.6,4.2)+.064*(vec2(grain,noise(P.xz*9.))-.5);
     float row=floor(tiles.y);
     tiles.x+=mod(row,2.)*.5+.31*hash(vec2(row,.64));
@@ -449,7 +472,8 @@ void main(){
     stone+=vec3(-.043,.003,.069)*step(.77,hash(id+20.));
     stone*=.876+.226*noise(P.xz*26.);
     stone=mix(stone,grout,joint);
-    stone=mix(vec3(.49,.448,.378),stone,nearSetts);
+    vec3 distant=vec3(.503,.446,.367)*(.86+pasture*.27);
+    stone=mix(distant,stone,nearSetts);
     // A pale dressed kerb and inset slate gutter follow exposed edges
     // of a broad street. A cross street interrupts the trim automatically.
     ivec2 curbPos=clamp(ivec2(floor(P.xz+.5))+ivec2(23,11),ivec2(0),ivec2(47,35));
@@ -578,9 +602,11 @@ void main(){
     occlusion=max(occlusion,wild*grove.r*grove.r*.68);
   }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
-  float bankNoise=noise(P.xz*1.31)*.19;
+  float bankNoise=noise(P.xz*1.31)*.19+(grain-.5)*.135;
   vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
-  albedo=mix(gravel,albedo,smoothstep(-.51,-.06,P.y-bankNoise));
+  float dampBank=1.-smoothstep(-.52,-.15,P.y-bankNoise);
+  gravel*=mix(vec3(1.),vec3(.62,.696,.719),dampBank);
+  albedo=mix(gravel,albedo,smoothstep(-.47,-.015,P.y-bankNoise));
   if(P.x>84. && P.x<99.){
     vec2 entrance=P.xz-vec2(93.,-32.46);
     float worn=1.-smoothstep(.62,1.,length(entrance/vec2(5.7,3.5))+.21*(grain-.5));
@@ -671,6 +697,8 @@ void main(){
    sheen=(.36+.64*day)*((warm?.15:.083)*bounce+.22*rim+.78*glint);
  }else if(floraKind!=0){
    albedo*=(.88+grain*.22)*sprigLight;
+   if(floraKind==1 && C.g>C.r && C.g>C.b)
+     albedo=mix(albedo,vec3(.39,.49,.19),.18);
    if(floraKind==2 && twigUV.x<0.){
      vec2 line=vec2(P.x*1.52+P.z,P.z*1.67-P.x);
      float grainBark=noise(line*7.4+vec2(.39,.17)*P.y);
@@ -688,19 +716,50 @@ void main(){
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
  if(mode!=4 && C.r>=0. && floraKind==0 && !isGround)
    occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
+ // Warm reflected light catches faces and coats under broad hats.
+ if(mode==0&&subject!=0)
+   ambient+=vec3(.135,.108,.067)*day*(1.-.78*max(0.,dot(normalLit,L))*sh);
  // Soft bounce in the shade keeps the tracked villager's dyes readable.
  if(mode==0&&subject==1)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
  if(mode!=4){
-   ambient=mix(ambient,mix(vec3(.22,.292,.44),vec3(.568,.662,.768),day),shower.x*.74);
-   direct*=1.-.82*shower.x;
+   float showerShade=shower.x*(1.-storm.x);
+   ambient=mix(ambient,mix(vec3(.22,.292,.44),vec3(.568,.662,.768),day),showerShade*.74);
+   direct*=1.-.82*showerShade;
  }
+ ${cloudLight}
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
  ${damp}
+ // The same fourteen pond depths that stop growth drive this broken
+ // waterline. Break up the margins and let lamp pools shine through.
+ if(overflowBank && mode==0 && !preview && C.r>=0. && P.y<.185
+    && abs(P.x)<24. && P.z>=-12. && P.z<6.) {
+   // Reconstruct the surface between plot centres. Drift the banks,
+   // leaving each plot's core faithful to the simulation depth.
+   vec2 drift=vec2(noise(P.xz*.62+4.),noise(P.zx*.81+8.))-.5;
+   vec2 grid=(P.xz+vec2(18.,6.)+drift*2.18)/6.;
+   ivec2 cell=ivec2(floor(grid));
+   vec2 weight=smoothstep(vec2(.18),vec2(.82),fract(grid));
+   float north=mix(floodAt(cell),floodAt(cell+ivec2(1,0)),weight.x);
+   float south=mix(floodAt(cell+ivec2(0,1)),floodAt(cell+ivec2(1,1)),weight.x);
+   float level=mix(north,south,weight.y);
+   vec2 current=vec2(P.x*1.71,P.z*2.14-storm.y*1.24);
+   float crest=noise(current+vec2(0.,noise(P.xz*.92)*1.3));
+   float island=noise(P.xz*.58)*.33+noise(P.xz*1.56)*.22+.055*grain+.056*crest;
+   float fill=level*.665-island-2.65*max(0.,P.y);
+   if(level>.01 && fill>-.05){
+     float glint=noise(vec2(P.x*4.7,P.z*11.-storm.y*4.1)+crest*3.);
+     float froth=1.-smoothstep(.0,.04,abs(fill-.014));
+     vec3 flooded=mix(vec3(.075,.25,.28),vec3(.48,.69,.75),.12+.41*crest+.2*glint);
+     flooded*=.62+.38*sh;
+     flooded+=vec3(.56,.85,.9)*(.27*froth+.42*smoothstep(.71,.98,glint)*crest);
+     col=mix(col,flooded,smoothstep(-.045,.27,fill)*.79);
+   }
+ }
  if(floraKind!=0||growth.y>=0.){
     float through=pow(max(0.,dot(d,L)),3.);
-    col+=albedo*day*sh*(.065+.25*through);
+    col+=albedo*day*sh*(.065+.25*through)*(1.-.65*shade);
  }
  if(C.r<0.){
  // The current bends with the same river bed as terrain.ts.
@@ -714,7 +773,13 @@ void main(){
  ripples=mix(ripples,.5,farWave*.73);
  crossWave=mix(crossWave,.5,farWave*.68);
  float depth=smoothstep(-.32,4.7,bank+eddy-.5);
- vec3 pool=mix(vec3(.4,.69,.56),vec3(.043,.31,.35),depth);
+ // Pebbled shallows follow the terrain, stationary beneath the ripples.
+ float gravel=noise(P.xz*6.3+grain*.5);
+ vec3 silt=mix(vec3(.155,.25,.202),vec3(.381,.439,.331),gravel);
+ float shoal=1.-smoothstep(.03,1.24,bank+gravel*.41);
+ silt+=vec3(.22,.216,.163)*smoothstep(.42,.83,gravel*.53+.47*noise(P.xz*.97));
+ vec3 pool=mix(vec3(.074,.396,.421),silt,shoal);
+ pool=mix(pool,vec3(.043,.31,.35),depth);
  float fresnel=pow(1.-abs(d.y),2.);
  vec2 wave=vec2(crossWave+.37*eddy-.685,ripples+.46*eddy-.73);
  vec2 uv=gl_FragCoord.xy/frameSize+wave*vec2(.012,.032)*mix(.52,1.,depth);
@@ -722,10 +787,28 @@ void main(){
  pool*=mix(vec3(.23,.31,.54),vec3(1.),day);
  pool+=dusk*vec3(.14,.062,.023);
  pool*=mix(vec3(.46,.62,.64),vec3(1.),sh);
- float mirror=.23+.54*fresnel+.11*depth;
+ float mirror=(.23+.54*fresnel+.11*depth)*(1.-.46*shoal);
  col=mix(pool,reflected*vec3(.92,.995,1.03),mirror);
- float lace=abs(bank+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
- float foam=(1.-smoothstep(.04,.21,lace))*(.33+ripples*.65);
+ float lace=abs(bank-.14+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
+ float foam=(1.-smoothstep(.015,.184,lace))*smoothstep(.45,.84,eddy*.52+ripples*.48)*(.22+.46*sh);
+ // The wake lives in the reflected water. Travel along the keel and
+ // widen the two broken crests as they shear away from the stern.
+ vec2 offset=P.xz-ferry.xy;
+ if(ferry.w>0. && dot(offset,offset)<144.){
+   vec2 keel=vec2(cos(ferry.z),sin(ferry.z));
+   float u=dot(offset,keel)+3.18;
+   float beam=dot(offset,vec2(-keel.y,keel.x));
+   // Keep the trailing wash on the bend the ferry just travelled.
+   float across=abs(mix(beam,bend*keel.x,smoothstep(5.,11.,u)));
+   float reach=u<3.7?.19+1.1*sin(u*.42455):1.29+.185*(u-3.7);
+   float fade=smoothstep(-.04,.68,u)*(1.-smoothstep(3.,13.,u))*ferry.w;
+   float roll=noise(vec2(u*3.86-t*5.8,across*8.2));
+   float line=across-reach+.19*(roll-.5)+.12*(eddy-.5);
+   float froth=(1.-smoothstep(.012,.125+.01*max(0.,u),abs(line)))*smoothstep(.24,.71,roll);
+   float swell=(1.-smoothstep(.02,.24,abs(line-.31)))*smoothstep(.43,.74,ripples);
+   foam+=fade*(froth*1.17+swell*.47);
+   col=mix(col,vec3(.11,.35,.39),fade*.32*(1.-smoothstep(.04,.62,abs(line))));
+ }
  // Short wakes behind the two rows of stone piers.
  vec2 pier=vec2(abs(P.x+16.)-1.41,mod(P.z+12.,4.)-2.);
  float trail=abs(abs(pier.y)-(.34+.19*pier.x+.09*sin(14.*flow)));
@@ -735,8 +818,8 @@ void main(){
  vec3 normal=normalize(vec3(wave.x*.46,1.,wave.y*.53));
  float spec=max(0.,dot(reflect(d,normal),L));
  col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+mix(1.1,.17,farWave)*pow(spec,280.));
+ ${squallRiver}
  }
- float lampsOn=clamp(1.-day+dusk*.44,0.,1.);
  if(lampsOn>0.){
    vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
    if(P.x>78.){
@@ -772,8 +855,15 @@ void main(){
  vec3 haze=mix(mist,vec3(.52,.686,.81),day*(1.-dusk)*.43*smoothstep(27.,82.,length(P-eye))*(1.-smoothstep(.4,.8,d.y)));
  if(mode!=4){
    haze=mix(haze,mix(vec3(.163,.212,.334),vec3(.549,.664,.748),day),shower.x);
-   fog=mix(fog,1.,shower.x*.47*smoothstep(7.,71.,length(P-eye)-overhead));
+   fog=mix(fog,1.,shower.x*(1.-storm.x)*.47*smoothstep(7.,71.,length(P-eye)-overhead));
  }
+ // A blue-grey veil sits beyond the village, most visible at eye level.
+ float distanceFog=smoothstep(22.,64.,length(P-eye)-max(0.,eye.y-7.)*.96-overhead);
+ if(mode!=4) {
+   float veil=.27*distanceFog*day*(1.-storm.x*.68);
+   col=mix(col,vec3(.496,.644,.705),veil);
+ }
+ ${rainMist}
  frag=vec4(mix(col,haze,fog),1);
 }`);
 gl.linkProgram(program);
@@ -871,7 +961,7 @@ function drawContacts() {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.uniform1i(loc("mode"), 7);
-    drawAll([], true, true);
+    drawAll([], floorView);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
@@ -885,10 +975,32 @@ export class Mesh {
     limestone = false;
     buffer = gl.createBuffer();
     count = 0;
+    // Measure immutable assets once. Procedural streams which replace their
+    // geometry can always draw, without a per-frame walk over the new vertices.
+    radius = Infinity;
+    bottom = -Infinity;
+    measured = false;
+    measure(data) {
+        if (this.measured) {
+            this.radius = Infinity;
+            this.bottom = -Infinity;
+            return;
+        }
+        this.measured = true;
+        let squared = 0, low = Infinity;
+        for (let i = 0; i < data.length; i += 9) {
+            const x = data[i], y = data[i + 1], z = data[i + 2];
+            squared = Math.max(squared, x * x + y * y + z * z);
+            low = Math.min(low, y);
+        }
+        this.radius = Math.sqrt(squared) + 0.04;
+        this.bottom = low;
+    }
     elements;
     base;
     indexType = gl.UNSIGNED_SHORT;
     indexed(vertices, indices, tags) {
+        this.measure(vertices);
         this.indexType =
             indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
         if (tags) {
@@ -913,7 +1025,9 @@ export class Mesh {
     finishBuffer;
     upload(data) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+        const vertices = new Float32Array(data);
+        this.measure(vertices);
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
         this.count = data.length / 9;
     }
     bind() {
@@ -943,61 +1057,88 @@ export class Mesh {
             gl.disableVertexAttribArray(6);
     }
 }
-// Each placement costs eight floats regardless of the branching detail.
+const mainView = new Volume(), riverView = new Volume(), floorView = "contacts", lightView = new Volume();
 export class PlantMesh extends Mesh {
     ground;
     spray;
+    roots;
+    bounds;
+    packed;
+    batches = new Map();
     trees;
     last = -1;
     reveal(frame, time) {
         const elapsed = time - this.last;
         this.last = time;
         const trees = this.trees;
-        if (trees &&
-            revealPlots(trees.positions, trees.visibility, frame, elapsed)) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, trees.buffer);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, trees.visibility);
-        }
+        if (trees && revealPlots(this.roots, trees.visibility, frame, elapsed))
+            trees.dirty = true;
     }
-    roots = gl.createBuffer();
-    copies;
     constructor(vertices, roots, ground, spray) {
         super();
         this.ground = ground;
         this.spray = spray;
         this.upload(vertices);
-        this.copies = roots.length / 8;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
-        const positions = new Float32Array(roots);
-        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+        this.roots = new Float32Array(roots);
+        this.bounds = plantBounds(vertices, this.roots, ground);
+        this.packed = new Float32Array(roots.length);
         if (!ground) {
             this.trees = {
-                positions,
-                visibility: new Uint8Array(this.copies).fill(255),
+                visibility: new Uint8Array(roots.length / 8).fill(255),
+                packed: new Uint8Array(roots.length / 8),
                 buffer: gl.createBuffer(),
+                dirty: true,
             };
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
-            gl.bufferData(gl.ARRAY_BUFFER, this.trees.visibility, gl.DYNAMIC_DRAW);
         }
     }
-    draw() {
+    drawIn(view) {
+        let batch = this.batches.get(view);
+        if (!batch) {
+            batch = {
+                selection: new PlantSelection(this.roots.length / 8),
+                buffer: gl.createBuffer(),
+            };
+            this.batches.set(view, batch);
+        }
+        const { selection, buffer } = batch;
+        const moved = selection.update(view, this.bounds);
+        const { ids, count } = selection;
+        if (!count)
+            return;
         this.bind();
         gl.uniform1i(loc("floraKind"), this.ground ? 1 : 2);
         gl.uniform2i(loc("sprigs"), this.spray?.start ?? 0, this.spray?.kind ?? 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        if (moved) {
+            for (let i = 0; i < count; i++) {
+                const from = ids[i] * 8;
+                for (let j = 0; j < 8; j++)
+                    this.packed[i * 8 + j] = this.roots[from + j];
+            }
+            gl.bufferData(gl.ARRAY_BUFFER, this.packed, gl.DYNAMIC_DRAW, 0, count * 8);
+        }
         for (let i = 3; i <= 4; i++) {
             gl.enableVertexAttribArray(i);
             gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 3) * 16);
             gl.vertexAttribDivisor(i, 1);
         }
-        if (this.trees) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
+        // Only the main camera fades obstructing leaves. Shadow casters and
+        // reflection silhouettes stay solid regardless of inspection distance.
+        const trees = view === mainView ? this.trees : undefined;
+        if (trees) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, trees.buffer);
+            if (moved || trees.dirty) {
+                for (let i = 0; i < count; i++)
+                    trees.packed[i] = trees.visibility[ids[i]];
+                gl.bufferData(gl.ARRAY_BUFFER, trees.packed, gl.DYNAMIC_DRAW, 0, count);
+                trees.dirty = false;
+            }
             gl.enableVertexAttribArray(5);
             gl.vertexAttribPointer(5, 1, gl.UNSIGNED_BYTE, true, 1, 0);
             gl.vertexAttribDivisor(5, 1);
         }
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, this.copies);
-        if (this.trees) {
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, count);
+        if (trees) {
             gl.vertexAttribDivisor(5, 0);
             gl.disableVertexAttribArray(5);
         }
@@ -1078,7 +1219,8 @@ sky.upload([
     -1, -1, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0,
     0, 0,
 ]);
-export const cam = { x: 0, z: 0, yaw: 0.22, pitch: 0.343, dist: 22 };
+// Keep the approach to the bridge in view beside the mill sails.
+export const cam = { x: 0, z: 0, yaw: 0.084, pitch: 0.29, dist: 23.5 };
 function focusLevel() {
     return orbitLevel(cam.x, cam.z, cam.dist);
 }
@@ -1190,12 +1332,36 @@ function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift =
         old.limit = limit;
     }
 }
-function drawAll(meshes, shadow = false, contact = false) {
+// Rotation around a displaced pivot can move the centre by at most
+// twice the pivot distance. Include both joints and the head/coat in that
+// envelope. Crops and growing trees deform separately in the vertex shader.
+function visible(m, view) {
+    if (m.growth !== undefined || m.mesh.radius === Infinity)
+        return true;
+    const lift = m.lift ?? 0;
+    let radius = m.mesh.radius;
+    if (m.swing || m.coat)
+        radius += 2 * Math.abs(m.pivot ?? 0);
+    if (m.hinge)
+        radius += 2 * Math.abs(m.hinge) + 0.2;
+    if (m.coat)
+        radius += 2.32;
+    if (view === floorView)
+        return (m.swing || m.coat || m.hinge || m.mesh.bottom + lift <= 1.2) &&
+            Math.abs(m.x) <= 24 + radius && Math.abs(m.z - 6) <= 18 + radius;
+    return view.intersects(m.x, lift, m.z, radius);
+}
+function drawAll(meshes, view) {
+    const contact = view === floorView;
     pose();
-    for (const m of meshes)
-        m.draw();
+    for (const m of meshes) {
+        if (view && view !== floorView && m instanceof PlantMesh)
+            m.drawIn(view);
+        else
+            m.draw();
+    }
     for (const m of instances) {
-        if (shadow && m.preview)
+        if (view && ((view !== mainView && m.preview) || !visible(m, view)))
             continue;
         pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.reaped, m.preview, m.hinge, m.bend, m.focus, m.actor, m.coat);
         if (m.dissolve)
@@ -1425,7 +1591,25 @@ export function portrait(dist, level, yaw = -0.48, pitch = 0.47) {
 }
 const rainArray = gl.createVertexArray();
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+let front = 0;
+// Time comes from the scene's fixed clock so cloud shadows resume at the
+// same place on load, including while planning. The trailing edge alone
+// gets the warm late-afternoon backlight.
+export function setStorm(intensity, timeSeconds) {
+    front = Math.max(0, Math.min(1, intensity));
+    const clearing = Math.max(0, Math.min(1, (timeSeconds - 176) / 14));
+    gl.uniform3f(loc("storm"), front, still.matches ? 140 : timeSeconds, clearing * 4 * front * (1 - front));
+}
 export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false, preview, shower) {
+    const boat = state.siege?.tide?.launched
+        ? instances.find((m) => m.wakeSpeed !== undefined)
+        : undefined;
+    gl.uniform4f(loc("ferry"), boat?.x ?? 0, boat?.z ?? 0, boat?.angle ?? 0, boat?.wakeSpeed ?? 0);
+    const pond = state.siege?.tide?.depth;
+    const flooded = pond && pond.some((n) => n > 0);
+    gl.uniform1i(loc("overflowBank"), flooded ? 1 : 0);
+    if (flooded)
+        gl.uniform1fv(loc("depths[0]"), pond);
     const rain = shower?.rain ?? 0;
     gl.uniform2f(loc("shower"), rain, shower?.wet ?? 0);
     if (watch)
@@ -1446,9 +1630,12 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
         -23 * toward * (1 - east) + cam.z * east,
     ];
     const snapLight = (axis) => Math.round((axis[0] * offset[0] + axis[2] * offset[2]) * 32) / 32;
-    gl.uniform3f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)), -snapLight(sun));
+    const up = cross(side, sun);
+    const centre = [snapLight(side), snapLight(up), -snapLight(sun)];
+    gl.uniform3fv(loc("shadowOrigin"), centre);
+    lightView.light(side, up, sun, centre);
     gl.uniform3f(loc("weather"), day, dusk, night);
-    updateLights(state, day < 1, people, hidden);
+    updateLights(state, day < 1 || front > 0.30, people, hidden);
     uploadPaths(state, preview);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -1460,6 +1647,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform2f(loc("frameSize"), w, h);
     gl.uniform1f(loc("aspect"), w / h);
     const near = Math.min(6, cam.dist * 0.22);
+    mainView.perspective(view, w / h, near);
     const rays = plotRays(view, w / h, near, state.sites, draft);
     for (const mesh of meshes)
         if (mesh instanceof PlantMesh)
@@ -1475,7 +1663,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.viewport(0, 0, 2048, 2048);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(loc("mode"), 1);
-    drawAll(meshes, true);
+    drawAll(meshes, lightView);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     const bounds = riverWindow(view, w / h, near);
     if (bounds) {
@@ -1483,15 +1671,24 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
         gl.bindFramebuffer(gl.FRAMEBUFFER, riverFB);
         const x = Math.floor(rw * left), y = Math.floor(rh * bottom);
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(x, y, Math.ceil(rw * right) - x, Math.ceil(rh * top) - y);
+        const xEnd = Math.ceil(rw * right), yEnd = Math.ceil(rh * top);
+        gl.scissor(x, y, xEnd - x, yEnd - y);
         gl.viewport(0, 0, rw, rh);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        for (const [k, v] of Object.entries(view))
-            gl.uniform3f(loc(k), v[0], -v[1] + (k === "eye" ? 2 * waterLevel : 0), v[2]);
+        const mirror = (v, height = 0) => [v[0], height - v[1], v[2]];
+        const reflected = {
+            eye: mirror(view.eye, 2 * waterLevel),
+            R: mirror(view.R),
+            U: mirror(view.U),
+            F: mirror(view.F),
+        };
+        riverView.perspective(reflected, w / h, near, x / rw, y / rh, xEnd / rw, yEnd / rh);
+        for (const [k, v] of Object.entries(reflected))
+            gl.uniform3fv(loc(k), v);
         gl.uniform1i(loc("mode"), 2);
         sky.draw();
         gl.uniform1i(loc("mode"), 5);
-        drawAll(meshes, true);
+        drawAll(meshes, riverView);
         gl.disable(gl.SCISSOR_TEST);
     }
     for (const [k, v] of Object.entries(view))
@@ -1506,7 +1703,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform1i(loc("mode"), 2);
     sky.draw();
     gl.uniform1i(loc("mode"), 0);
-    drawAll(meshes);
+    drawAll(meshes, mainView);
     drawSmoke(state, hidden);
     if (rain > 0 && !still.matches) {
         gl.uniform1i(loc("mode"), 8);
