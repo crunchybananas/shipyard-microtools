@@ -880,6 +880,111 @@ function stormTimber() {
         }
         save(gate ? "sunderedGate" : "sunderedWall");
     }
+    // Expose the broken faces of the limestone blocks. The rubble stays
+    // behind the door swing and outside the three path cells on both sides.
+    function chip(x, y, z, r, h) {
+        const yaw = roll() * Math.PI;
+        const low = [], high = [];
+        for (let i = 0; i < 6; i++) {
+            const a = yaw + ((i + roll() * 0.37) * Math.PI) / 3;
+            const u = Math.cos(a) * r, v = Math.sin(a) * r * 0.85;
+            low.push([x + u, y, z + v]);
+            high.push([x + u * 0.76, y + h * (0.54 + roll() * 0.46), z + v * 0.8]);
+        }
+        for (let i = 0; i < 6; i++) {
+            const j = (i + 1) % 6;
+            quad(low[j], low[i], high[i], high[j], i % 2 ? 0x9a7e64 : 0xb79b7f);
+            tri(high[j], high[i], [x, y + h, z], 0xf1d8ad);
+        }
+    }
+    for (const face of [-1, 1]) {
+        for (const side of [-1, 1]) {
+            chip(side * 2.38, 0, face * 1.33, 0.34, 0.36);
+            for (let i = 0; i < 5; i++)
+                chip(side * (2.01 + 0.19 * i), 0, face * (1.52 + 0.21 * roll()), 0.08 + roll() * 0.1, 0.12);
+        }
+    }
+    save("fallenCaps");
+    // At two hits left, the merlons lost from crest3 leave rough stumps.
+    // Trace a broad fault across the walk and down each projecting cornice.
+    for (const face of [-1, 1]) {
+        for (const j of [-2, 1, 3]) {
+            chip(j * 0.874 * face, 4.812, face * 0.789, 0.259, 0.14 + 0.18 * roll());
+        }
+        const line = [
+            [0, 4.835, 0],
+            [0.24 * face, 4.835, 0.27 * face],
+            [-0.06 * face, 4.835, 0.6 * face],
+            [0.28 * face, 4.835, 1.124 * face],
+            [0.163 * face, 4.647, 1.124 * face],
+            [0.331 * face, 4.49, 1.124 * face],
+        ];
+        // Vary the width of the open joint and taper the broken lip
+        // as it reaches the underside of the course.
+        const widths = [0.04, 0.09, 0.052, 0.119, 0.045, 0.004];
+        const rim = (i, offset) => [
+            line[i][0] + widths[i] * offset,
+            line[i][1],
+            line[i][2] + (i > 2 ? 0.008 * face : 0),
+        ];
+        for (let i = 1; i < line.length; i++) {
+            for (const [a, b, color] of [
+                [-0.6, 0.4, 0x392b23],
+                [0.4, 0.85, 0xefcb98],
+            ])
+                quad(rim(i - 1, a), rim(i - 1, b), rim(i, b), rim(i, a), color);
+        }
+        chip(-0.29 * face, 4.81, 0.67 * face, 0.17, 0.13);
+    }
+    save("crackedWalk");
+    // With one hit left the wall above the arch is gone. Match the 19
+    // voussoirs in models/arch.py to the standing piers, dropping the key
+    // and exposing fractured tops, while keeping the opening spanned.
+    for (let i = 0; i < 19; i++) {
+        const a = (i * Math.PI) / 19 + 0.006, b = ((i + 1) * Math.PI) / 19 - 0.006;
+        const key = i === 9;
+        const drop = key ? 0.217 : i === 8 || i === 10 ? 0.065 : 0;
+        const inner = key ? 1.75 : 1.85;
+        const outer = key ? 2.396 : 2.17 + 0.25 * roll();
+        const at = (angle, radius, z) => [
+            radius * Math.cos(angle),
+            2.59 + 0.714 * radius * Math.sin(angle) - drop,
+            z,
+        ];
+        const depth = 0.84 + roll() * 0.076;
+        const top = outer - roll() * 0.127;
+        const points = (z) => [
+            at(a, inner, z),
+            at(a, outer, z),
+            at(b, top, z),
+            at(b, inner, z),
+        ];
+        const f = points(depth), g = points(-depth);
+        const tone = key ? 0xb67a3c : i % 2 ? 0xd3b88f : 0xe5cda4;
+        quad(f[0], f[1], f[2], f[3], tone);
+        quad(g[3], g[2], g[1], g[0], tone);
+        for (let j = 0; j < 4; j++) {
+            const k = (j + 1) % 4;
+            quad(g[j], g[k], f[k], f[j], j === 1 ? 0xdbc29f : 0x705542);
+        }
+    }
+    for (const side of [-1, 1]) {
+        const x = 2.48 * side, base = side < 0 ? 3.16 : 3.476;
+        box(x, base - 0.02, 0, 1.018, 3.95 - base, 1.54, 0x99826e);
+        box(x, 3.921, 0, 1.003, 0.396, 1.56, 0xb29b84);
+        for (const face of [-1, 1]) {
+            // The ward colours stay on their hooks after the parapet falls.
+            const hook = [side * 2.31, 4.37, face * 1.21];
+            beam([x, 3.91, face * 0.72], hook, 0.083, 0x62402c);
+            beam([x, 4.25, face * 0.72], hook, 0.074, 0x825b39);
+            chip(x, 4.308, face * 0.39, 0.467, 0.339);
+            chip(side * 2.072, 0, face * 1.274, 0.273, 0.428);
+            chip(side * 2.658, 0, face * 1.445, 0.296, 0.315);
+            chip(side * 2.374, 0.203, face * 1.361, 0.243, 0.343);
+        }
+    }
+    save("splitArch");
+    kit.get("splitArch").limestone = true;
 }
 stormTimber();
 // Track short-lived fragments by site object. Loading a snapshot creates
@@ -899,6 +1004,11 @@ function storm(h, angle, t) {
         strike.from = opening(h);
     if (h.hp === (h.masonry ? 3 : 2))
         return;
+    if (h.kind === "gate" && h.masonry) {
+        model("fallenCaps", h.x, h.z, angle);
+        if (h.hp === 2)
+            model("crackedWalk", h.x, h.z, angle);
+    }
     if (h.hp === 0 && (!h.masonry || h.kind === "gate"))
         model(h.kind === "gate" ? "sunderedGate" : "sunderedWall", h.x, h.z, angle);
     else if (h.kind === "wall" && !h.masonry) {
@@ -1600,8 +1710,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             }
             else if (h.masonry && hp === 0)
                 model("rubble", x, z, angle);
-            for (let i = kind === "gate" ? 1 : 0; i <= courses; i++)
-                model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
+            if (kind === "gate" && courses === 1)
+                model("splitArch", x, z, angle, height);
+            else
+                for (let i = kind === "gate" ? 1 : 0; i <= courses; i++)
+                    model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
         }
         if (!h.masonry)
             model(h.bakery === "ready" || (h.bakery === "building" && h.work > 0)
