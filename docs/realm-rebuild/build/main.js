@@ -34,7 +34,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -2515,6 +2515,7 @@ function ui(now) {
     const resource = placing() && (mode === "wood" || mode === "quarry")
         ? hinterland[mode]
         : undefined;
+    const fixedSite = !!resource && same(snap(lot, resource.kind), resource);
     const resident = h && newResident(s, h);
     if (resident)
         $("resettle").textContent = "Move " + resident.name + " here";
@@ -2523,8 +2524,8 @@ function ui(now) {
         const name = resource.kind === "wood" ? "grove" : "ridge";
         $("resource").textContent = existing
             ? "Visit " + name
-            : same(snap(lot, resource.kind), resource)
-                ? "Meadow"
+            : fixedSite
+                ? "Back to meadow"
                 : "Scout " + name;
         $("resource").setAttribute("aria-pressed", String(!!frontier));
     }
@@ -2554,7 +2555,7 @@ function ui(now) {
         refocus: !!follow && !tracking,
         trace: mode === "wall" && !district,
         undo: !!street || !!trace || !!layout,
-        layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
+        layout: !!mode && !layout && !fixedSite && mode !== "gate" && mode !== "wall",
         boundary: !!layout,
         inspect: barrier ||
             (h?.kind === "mill" && (!!priorView || s.sites.some((a) => a.cart))),
@@ -2582,7 +2583,8 @@ function ui(now) {
                 mode === "home" ||
                 mode === "market" ||
                 mode === "gate"),
-        rotate: !editGates &&
+        rotate: !fixedSite &&
+            !editGates &&
             !trace &&
             !district &&
             (mode === "wall" ||
@@ -3169,7 +3171,7 @@ function ui(now) {
             h.bakery !== "ordered") {
             const bonus = Number(activeCharter);
             $("hint").textContent =
-                (bonus ? "Charter active" : "Charter suspended") +
+                (bonus ? "Bonus +1" : "Bonus paused") +
                     " · " +
                     ((h.bakery === "ready" ? breadPrice : 3) + bonus) +
                     " crowns per local sale";
@@ -3532,15 +3534,14 @@ function ui(now) {
     }
     if (frontier && !why && now >= until) {
         const accessible = reachable(s, plannedSite(0, list[0]));
+        const seconds = recoveryTicks(frontier) / hz;
+        const material = frontier.kind === "wood" ? "Timber" : "Stone";
         $("status").textContent =
             frontier.name +
                 (accessible
-                    ? frontier.kind === "wood"
-                        ? " · Timber regrows in 12s"
-                        : " · Fresh stone in 5s"
+                    ? ` · ${material} replenishes in ${seconds}s instead of ${seconds * 2}s`
                     : " · Route blocked · Open a gate");
-        $("hint").textContent =
-            "Half the wait · Longer haul · +2 crew limit with a guildhall";
+        $("hint").textContent = "Longer haul · +2 crew limit with a guildhall";
     }
     const tag = $("plotTag");
     tag.hidden = !placing() || !list.length;

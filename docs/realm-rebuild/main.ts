@@ -133,6 +133,7 @@ import {
   connectedBeds,
   outpost,
   hinterland,
+  recoveryTicks,
   newResident,
   site as plannedSite,
   grains,
@@ -2783,6 +2784,7 @@ function ui(now: number) {
     placing() && (mode === "wood" || mode === "quarry")
       ? hinterland[mode]
       : undefined;
+  const fixedSite = !!resource && same(snap(lot, resource.kind), resource);
   const resident = h && newResident(s, h);
   if (resident) $("resettle").textContent = "Move " + resident.name + " here";
   if (resource) {
@@ -2790,8 +2792,8 @@ function ui(now: number) {
     const name = resource.kind === "wood" ? "grove" : "ridge";
     $("resource").textContent = existing
       ? "Visit " + name
-      : same(snap(lot, resource.kind), resource)
-        ? "Meadow"
+      : fixedSite
+        ? "Back to meadow"
         : "Scout " + name;
     $("resource").setAttribute("aria-pressed", String(!!frontier));
   }
@@ -2826,7 +2828,8 @@ function ui(now: number) {
     refocus: !!follow && !tracking,
     trace: mode === "wall" && !district,
     undo: !!street || !!trace || !!layout,
-    layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
+    layout:
+      !!mode && !layout && !fixedSite && mode !== "gate" && mode !== "wall",
     boundary: !!layout,
     inspect:
       barrier ||
@@ -2858,6 +2861,7 @@ function ui(now: number) {
         mode === "market" ||
         mode === "gate"),
     rotate:
+      !fixedSite &&
       !editGates &&
       !trace &&
       !district &&
@@ -3454,7 +3458,7 @@ function ui(now: number) {
     ) {
       const bonus = Number(activeCharter);
       $("hint").textContent =
-        (bonus ? "Charter active" : "Charter suspended") +
+        (bonus ? "Bonus +1" : "Bonus paused") +
         " · " +
         ((h.bakery === "ready" ? breadPrice : 3) + bonus) +
         " crowns per local sale";
@@ -3829,15 +3833,14 @@ function ui(now: number) {
   }
   if (frontier && !why && now >= until) {
     const accessible = reachable(s, plannedSite(0, list[0]));
+    const seconds = recoveryTicks(frontier) / hz;
+    const material = frontier.kind === "wood" ? "Timber" : "Stone";
     $("status").textContent =
       frontier.name +
       (accessible
-        ? frontier.kind === "wood"
-          ? " · Timber regrows in 12s"
-          : " · Fresh stone in 5s"
+        ? ` · ${material} replenishes in ${seconds}s instead of ${seconds * 2}s`
         : " · Route blocked · Open a gate");
-    $("hint").textContent =
-      "Half the wait · Longer haul · +2 crew limit with a guildhall";
+    $("hint").textContent = "Longer haul · +2 crew limit with a guildhall";
   }
   const tag = $("plotTag");
   tag.hidden = !placing() || !list.length;

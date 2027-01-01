@@ -1560,7 +1560,7 @@
     <p>Choose a building and pick a spot. A worker collects timber and builds it. Press Resume if the clock is paused.</p>
     <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Choose Woodyard → Scout grove or Quarry → Scout ridge to reach the two resource sites beyond it.</p>
     <p>A guildhall raises the crew limit from 10 to 16. Each connected outpost adds two more places with a guildhall. New workers still need a bed and 4 grain.</p>
-    <p>Markets lets you plan a new district. Its charter is optional and only boosts local sales.</p>
+    <p>Open Markets to plan a new district. You can also sign a charter to earn an extra crown on each local sale. You can expand without signing.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
     <dl class="keys">
       <dt>Move</dt><dd>Drag, or arrow keys</dd>
@@ -1691,7 +1691,7 @@
       ><button id="harvestPlan" aria-haspopup="dialog" hidden>Harvest</button
       ><button id="reserveGrain">Reserve 4 grain</button
       ><button id="cart" hidden>Handcart</button
-      ><button id="charter" aria-haspopup="dialog" hidden>Charter</button
+      ><button id="charter" aria-haspopup="dialog" hidden>Local bonus</button
       ><button id="bakehouse" hidden>Bakehouse</button
       ><button id="tradeRoute">Export</button
       ><button id="wide" hidden title="Pave up to three metres across">Wide</button
@@ -1728,7 +1728,7 @@
     </form>
   </dialog>
   <dialog id="charterBook" aria-labelledby="charterState">
-    <h2 id="charterState">Market charter</h2>
+    <h2 id="charterState">Local sales bonus</h2>
     <div id="wardChoice" hidden>
       <select id="wardSide" aria-label="Choose a district and its neighboring market"></select>
       <svg id="wardMap" role="img" viewBox="-22 -10 44 32" aria-label="Expansion and routes through the shared and outer gates"></svg>

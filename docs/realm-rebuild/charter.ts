@@ -293,7 +293,7 @@ export class CharterBook {
             : !guild(forecast)
               ? " Build a guildhall for a higher crew limit."
               : guildLimit(forecast) < 20
-                ? " Move a resident or connect an outpost for +2."
+                ? " Move a resident to fill a bed. A connected outpost adds 2 crew places."
                 : " Move a resident into an empty cottage."),
       );
       const via = (r: Annex["linkRoad"]) =>
@@ -505,13 +505,13 @@ export class CharterBook {
         ? bonus
           ? "Local bonus active"
           : "Local bonus paused"
-        : "Market charter",
+        : "Local sales bonus",
     );
     text(
       "charterPay",
       signed
-        ? `+${h.charter} crowns from the charter · ${h.output} earned in total`
-        : `Local sales pay ${base} → ${base + 1} crowns. Recover the ${charterCost}-crown fee in ${charterCost} local sales.`,
+        ? `Bonus · +${h.charter} of ${h.output} crowns earned here`
+        : `Local price · ${base} → ${base + 1} crowns. The fee pays for itself in ${charterCost} local sales.`,
     );
     text(
       "charterNext",
@@ -522,9 +522,9 @@ export class CharterBook {
               ? `Earn ${charterCost - s.coins} more crowns to sign.`
               : signed
                 ? `Earning ${base + 1} per sale while all five conditions hold.`
-                : "Ready to sign. Bonus pauses if a requirement lapses."),
+                : "Optional. The bonus pauses if a requirement lapses."),
     );
-    text("charterFunds", s.coins + (s.coins === 1 ? " crown" : " crowns"));
+    text("charterFunds", `Treasury · ${s.coins}`);
     this.paving = r.street?.cost ?? 0;
     this.revision = s.revision;
     const flags = signed ? overGate(s, h) : [];
@@ -548,7 +548,7 @@ export class CharterBook {
           : r.gates.length
             ? "Shared banner"
             : "Banner needs a gate"
-        : "One-time fee",
+        : `One-time fee · ${charterCost}`,
     );
     this.button("extendWard").hidden = false;
     button.hidden = signed;
