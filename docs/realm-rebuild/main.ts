@@ -78,6 +78,7 @@ import {
   groundProjector,
   setStorm,
   frameSection,
+  followLens,
   pick,
   pointerRay,
   render,
@@ -3860,13 +3861,10 @@ function ui(now: number) {
     // sightline was chosen. Fade the whole obstruction on that leg,
     // preserving the player's heading and the arch being traversed.
     const p = people[s.workers.findIndex((w) => w.id === follow)];
-    if (p)
-      obstructions = harvestCutaway(
-        s,
-        p,
-        pointerRay(innerWidth / 2, innerHeight / 2).eye,
-        cam.dist,
-      );
+    if (p) {
+      const { eye, section } = followLens();
+      obstructions = harvestCutaway(s, p, eye, cam.dist, section);
+    }
   }
   const free =
     !screened && (!follow || raising?.atSite) && !priorView && !traffic;

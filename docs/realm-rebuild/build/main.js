@@ -32,7 +32,7 @@ import { sceneTarget, foreground, ForegroundFade, cutaway, streetView, crossingV
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, pick, pointerRay, render, } from "./engine.js";
+import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
@@ -3517,8 +3517,10 @@ function ui(now) {
         // sightline was chosen. Fade the whole obstruction on that leg,
         // preserving the player's heading and the arch being traversed.
         const p = people[s.workers.findIndex((w) => w.id === follow)];
-        if (p)
-            obstructions = harvestCutaway(s, p, pointerRay(innerWidth / 2, innerHeight / 2).eye, cam.dist);
+        if (p) {
+            const { eye, section } = followLens();
+            obstructions = harvestCutaway(s, p, eye, cam.dist, section);
+        }
     }
     const free = !screened && (!follow || raising?.atSite) && !priorView && !traffic;
     freeView.update(s, now, obstructions ??

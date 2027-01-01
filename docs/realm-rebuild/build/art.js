@@ -1537,12 +1537,30 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     if (voyage?.launched)
         drawFerry((s.tick - voyage.launched + subtick) / 20, t, voyage.passengers.length, s.workers.length, kit, firstHead);
     if (cornerRevision !== s.revision) {
-        corners = lookouts(s).map((p) => ({ ...p, lit: lookoutLit(s, p) }));
+        corners = lookouts(s).map((p) => ({
+            ...p,
+            lit: lookoutLit(s, p),
+            supports: s.sites
+                .filter((h) => edge(h) && (h.vertical
+                ? p.x === h.x && Math.abs(p.z - h.z) === 3
+                : p.z === h.z && Math.abs(p.x - h.x) === 3))
+                .map((h) => h.id),
+        }));
         cornerRevision = s.revision;
     }
     for (const post of corners) {
         const { x, z, stone, courses, lit: powered } = post;
-        if (stone) {
+        // A lookout spans several plots. When its entire supporting
+        // junction fades out, do not leave a tower across the lens.
+        let dissolve = 0;
+        if (follow && opacity?.size && post.supports.length) {
+            dissolve = 1;
+            for (const id of post.supports)
+                dissolve = Math.min(dissolve, 1 - (opacity.get(id) ?? 1));
+            if (dissolve >= 1)
+                continue;
+        }
+        if (stone && dissolve < 0.5) {
             // Two tapered tails share a wind direction, with a slower wave at the hoist.
             const fabric = (q, v) => pennant(post, powered, t, q, v);
             for (let i = 0; i < 14; i++)
@@ -1562,12 +1580,15 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 }
         }
         model("watch" + courses, x, z, 0, 500, !powered);
+        if (dissolve)
+            instances.at(-1).dissolve = dissolve;
         instances.push({
             mesh: kit.get(stone ? "watchstone" : "watchwood"),
             x,
             z,
             angle: 0,
             lift: courses * 0.335,
+            dissolve,
             cold: !powered,
             galleryY: powered ? courses * 0.335 + (stone ? 0.802 : 1.349) : 0,
             limit: 500,

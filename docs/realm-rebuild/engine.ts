@@ -1449,6 +1449,20 @@ export function groundProjector() {
     };
   };
 }
+const nearDistance = () => Math.min(6, cam.dist * 0.22);
+
+// Sweep across the lower part of the near plane. The extra handspan
+// lets a wall fade before the cut face reaches the side of the frame.
+export function followLens() {
+  const { eye, F, R, U } = basis();
+  const distance = nearDistance() + 0.26;
+  const half = (distance * innerWidth) / (2.1 * innerHeight);
+  const left = eye.map(
+    (v, i) => v + distance * (F[i] - 0.18 * U[i]) - half * R[i],
+  );
+  return { eye, section: { eye: left, d: R.map((v) => 2 * v * half) } };
+}
+
 export function pointerRay(x: number, y: number) {
   const { R, U, F, eye } = basis();
   const d = F.map(
@@ -1991,7 +2005,7 @@ export function render(
   const view = basis();
   gl.uniform2f(loc("frameSize"), w, h);
   gl.uniform1f(loc("aspect"), w / h);
-  const near = Math.min(6, cam.dist * 0.22);
+  const near = nearDistance();
   mainView.perspective(view, w / h, near);
   const rays = plotRays(view, w / h, near, state.sites, draft);
   for (const mesh of meshes)
