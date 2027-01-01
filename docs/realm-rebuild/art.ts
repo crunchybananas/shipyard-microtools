@@ -2143,7 +2143,7 @@ export function animate(
       firstHead,
     );
   if (s.frost)
-    drawGrainTrader(winterAge(s) + subtick, s.frost.barges, t, kit);
+    drawGrainTrader(winterAge(s) + subtick, s, t, kit);
   if (cornerRevision !== s.revision) {
     corners = lookouts(s).map((p) => ({
       ...p,

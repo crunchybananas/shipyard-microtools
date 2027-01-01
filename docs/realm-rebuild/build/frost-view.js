@@ -1,4 +1,4 @@
-import { docksAt, lastTrade, passageTicks, turnTicks } from "./river-trade.js";
+import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
 import { frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, winterNeeds, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, restore, phase, strength, } from "./sim.js";
 import { bankAt, banks } from "./crossings.js";
@@ -316,6 +316,13 @@ export class FrostView {
     dock() {
         const s = this.ui.world(), f = s.frost, t = age(s);
         const available = 3 - f.barges;
+        if (f.inbound && t >= docksAt) {
+            const due = (f.hoistAt ?? docksAt) + liftTicks - t;
+            return [
+                "Lifting rye · " + clock(due),
+                f.inbound + " on board · " + ryeAshore(s) + " ashore or in transit",
+            ];
+        }
         const status = t < docksAt
             ? "Docks in " + clock(docksAt - t)
             : t < lastTrade
@@ -330,7 +337,9 @@ export class FrostView {
                 ? left + " rye to bring home · " + f.hands + " porters"
                 : t < lastTrade
                     ? available
-                        ? available + " loads · Trade to buy rye"
+                        ? f.inbound
+                            ? f.inbound + " rye ordered · " + available + " loads left"
+                            : available + " loads · Trade to buy rye"
                         : "All rye sold"
                     : "Returns next harvest",
         ];
@@ -568,8 +577,10 @@ export class FrostView {
                 : "") +
                 (error ||
                     (t < docksAt
-                        ? "Pay now. Porters collect on arrival."
-                        : "Porters fetch rye in sacks of three.")), control("orderRye", t < docksAt ? "Order rye" : "Buy rye", () => this.order({ type: "barge" }, "Rye paid for · Check Porters for deliveries"), !!error));
+                        ? "Pay now. Unloading takes 6s per lot."
+                        : "6s to unload, then porters collect it.")), control("orderRye", t < docksAt ? "Order rye" : "Buy rye", () => this.order({ type: "barge" }, f.inbound || t < docksAt
+                ? "Rye ordered · Watch the boat at the toll bridge"
+                : "Crane lifting rye · Porters fetch each sack"), !!error));
             markup += row("Rye boat · " + this.dock()[0], f.landed + " rye brought home · " + f.hands + " porters", control("winterDock", t < docksAt - passageTicks ||
                 t >= lastTrade + turnTicks + passageTicks
                 ? "Visit bridge"

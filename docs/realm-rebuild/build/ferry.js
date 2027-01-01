@@ -1,4 +1,5 @@
-import { docksAt, traderPose } from "./river-trade.js";
+import { winterPack, winterLot, ryeAshore } from "./frost.js";
+import { docksAt, traderPose, derrickPose, liftTicks, winch, } from "./river-trade.js";
 import { Mesh, cross, instances, sub, unit } from "./engine.js";
 import { waterLevel } from "./terrain.js";
 // The channel centre and its tangent match terrain.ts. Ease into the
@@ -304,6 +305,20 @@ export function drawFerry(elapsedSeconds, t, settled, next, kit, firstHead) {
 }
 // One five-sack parcel per purchase, bound in the colours of the
 // river guild. Roll the laden bow about the same keel as the pilot.
+function ryeSack(u, base, r, i, lot) {
+    const canvas = [0xd3a664, 0xedd399, 0xf1d69e, 0xeaaf55][(lot + i) % 4];
+    const point = (h) => [
+        u + h * 0.051 * (i - 2),
+        base + h,
+        r + h * 0.025 * (2 - lot),
+    ];
+    spar(point(0), point(0.24), 0.159, canvas, 0.221, 9);
+    spar(point(0.24), point(0.47), 0.221, canvas, 0.196, 9);
+    spar(point(0.32), point(0.377), 0.223, lot === 1 ? wine : indigo, 0.218, 9);
+    spar(point(0.47), point(0.556), 0.196, canvas, 0.058, 9);
+    spar(point(0.536), point(0.587), 0.084, tar, 0.074);
+    spar(point(0.587), point(0.661), 0.057, canvas, 0.122, 8);
+}
 const sacks = [];
 function parcels(count) {
     if (sacks[count])
@@ -313,18 +328,7 @@ function parcels(count) {
             const u = -0.925 - 0.52 * lot;
             const r = (i < 3 ? i - 1 : i - 3.5) * (0.44 - 0.04 * lot);
             const base = i < 3 ? 0.66 : 1.24;
-            const canvas = [0xd3a664, 0xedd399, 0xf1d69e, 0xeaaf55][(lot + i) % 4];
-            const point = (h) => [
-                u + h * 0.051 * (i - 2),
-                base + h,
-                r + h * 0.025 * (2 - lot),
-            ];
-            spar(point(0), point(0.24), 0.159, canvas, 0.221, 9);
-            spar(point(0.24), point(0.47), 0.221, canvas, 0.196, 9);
-            spar(point(0.32), point(0.377), 0.223, lot === 1 ? wine : indigo, 0.218, 9);
-            spar(point(0.47), point(0.556), 0.196, canvas, 0.058, 9);
-            spar(point(0.536), point(0.587), 0.084, tar, 0.074);
-            spar(point(0.587), point(0.661), 0.057, canvas, 0.122, 8);
+            ryeSack(u, base, r, i, lot);
         }
     }
     const load = new Mesh();
@@ -332,7 +336,10 @@ function parcels(count) {
     sacks[count] = load;
     return load;
 }
-export function drawGrainTrader(elapsed, sold, time, kit) {
+export function drawGrainTrader(elapsed, s, time, kit) {
+    const f = s.frost;
+    const hauling = f.runs.reduce((n, r) => n + (r.to === 0 ? s.workers[r.worker - 1].cargo : 0), 0);
+    const loads = drawQuay(elapsed, f.barges, (f.inbound ?? 0) / winterLot, f.hoistAt ?? docksAt, (ryeAshore(s) - hauling) / winterPack);
     const pose = traderPose(elapsed);
     if (!pose.scale)
         return;
@@ -348,7 +355,6 @@ export function drawGrainTrader(elapsed, sold, time, kit) {
         dissolve: 1 - pose.scale,
     };
     instances.push({ ...boat, mesh: ship, wakeSpeed: speed * pose.scale });
-    const loads = elapsed < docksAt ? 3 : 3 - sold;
     if (loads)
         instances.push({ ...boat, mesh: parcels(loads) });
     if (pose.scale > 0.5)
@@ -356,4 +362,126 @@ export function drawGrainTrader(elapsed, sold, time, kit) {
     sail(speed, time, true);
     flush(rig);
     instances.push({ ...boat, mesh: rig });
+}
+// Pin the deck and stonework to the north apron. Only the jib, line,
+// and one slung parcel move. All three hold meshes share the boat's cargo.
+let landing, boom, rigging;
+function makeLanding() {
+    const pale = 0xe4b075, oak = 0x986037, moss = 0x436863;
+    const plank = (i) => {
+        const u = -1.57 + i * 0.257;
+        const c = [0xb87a48, 0xa06940, 0xbf8651, 0xad713c][i % 4];
+        panel([u, 0.54, 0.12], [u + 0.25, 0.54, 0.12], [u + 0.25, 0.54, -2.53], [u, 0.54, -2.53], c);
+        panel([u, 0.42, 0.12], [u + 0.25, 0.42, 0.12], [u + 0.25, 0.54, 0.12], [u, 0.54, 0.12], oak);
+        for (const z of [-2.19, -0.06])
+            spar([u + 0.125, 0.54, z], [u + 0.125, 0.55, z], 0.021, tar, 0.021, 5);
+    };
+    for (let i = 0; i < 15; i++)
+        plank(i);
+    for (const z of [-2.31, -0.04]) {
+        spar([-1.64, 0.3, z], [2.41, 0.3, z], 0.16, oak, 0.16, 6);
+        for (const x of [-1.52, 2.21]) {
+            spar([x, -1.89, z], [x, 1.12, z], 0.136, tar, 0.13, 9);
+            for (const y of [0.72, 0.79, 0.86])
+                spar([x, y, z], [x, y + 0.075, z], 0.149, rope, 0.149, 9);
+            spar([x, 1.11, z], [x, 1.18, z], 0.149, brass, 0.134);
+        }
+    }
+    // Splayed feet and folded braces under the crane.
+    for (const x of [-1, 1])
+        for (const z of [-1, 1]) {
+            spar([x * 0.73, 0.54, z * 0.32 - 0.28], [0, 2.16, 0], 0.115, oak, 0.096, 5);
+            spar([x * 0.79, 0.56, z * 0.32 - 0.28], [0, 0.56, 0], 0.101, tar);
+        }
+    spar([0, 0.5, 0], [0, 5.69, 0], 0.275, oak, 0.161, 9);
+    for (const y of [0.64, 1.99, 2.17, 3.33, 4.34, 5.16, 5.53]) {
+        const r = 0.31 - y * 0.021;
+        spar([0, y, 0], [0, y + 0.122, 0], r, tar, r, 9);
+        spar([0, y + 0.121, 0], [0, y + 0.16, 0], r, brass, r, 9);
+    }
+    spar([0, 5.69, 0], [0, 6.045, 0], 0.29, moss, 0.039, 8);
+    spar([0, 6, 0], [0, 6.18, 0], 0.044, brass, 0.04, 6);
+    landing = new Mesh();
+    flush(landing);
+    // Pair of timber cheeks with a raised counterweight and brass sheave.
+    for (const side of [-1, 1]) {
+        const v = side * 0.114;
+        spar([-0.98, 5.06, v], [5.73, 5.49, v], 0.105, oak, 0.084, 5);
+        spar([0, 3.54, v], [2.21, 5.23, v], 0.119, oak, 0.067);
+        spar([0, 5.75, v], [5.49, 5.56, v], 0.024, rope);
+        spar([0, 5.75, v], [-0.93, 5.07, v], 0.026, rope);
+        spar([-0.75, 5.12, v], [-0.75, 4.25, v], 0.046, tar);
+    }
+    for (let i = 0; i < 9; i++)
+        spar([0.42 + i * 0.61, 5.12 + i * 0.039, -0.19], [0.42 + i * 0.61, 5.12 + i * 0.039, 0.19], 0.037, pale);
+    spar([-0.74, 4.25, 0], [-0.74, 4.77, 0], 0.26, tar, 0.26, 8);
+    for (let i = 0; i < 3; i++)
+        spar([-0.74, 4.34 + i * 0.13, 0], [-0.74, 4.39 + i * 0.13, 0], 0.28, brass, 0.28, 8);
+    spar([5.48, 5.48, -0.17], [5.48, 5.48, 0.17], 0.194, tar, 0.194, 9);
+    spar([5.48, 5.48, -0.185], [5.48, 5.48, 0.185], 0.104, brass, 0.104, 9);
+    boom = new Mesh();
+    flush(boom);
+    rigging = new Mesh();
+}
+function drawQuay(elapsed, sold, onboard, liftStart, stock) {
+    if (!landing)
+        makeLanding();
+    const pier = { ...winch, angle: 0, limit: 500 };
+    instances.push({ ...pier, mesh: landing });
+    const remainder = 3 - sold + onboard;
+    const index = Math.max(0, remainder - 1);
+    const active = onboard > 0 && elapsed >= liftStart;
+    const u = active ? Math.min(1, (elapsed - liftStart) / liftTicks) : 0;
+    const boomPose = derrickPose(u, index);
+    const { x, z, y, angle, run, loaded, swivel } = boomPose;
+    // Swing back empty between hauls without dragging a sling through the deck.
+    const back = loaded || u < 0.83 ? 1 : Math.min(1, (1 - u) * 6.3);
+    const facing = angle * back + 1.74 * (1 - back);
+    instances.push({ ...pier, mesh: boom, angle: facing });
+    const p = (h) => [run, h, 0];
+    const top = 5.06 + 0.064 * run;
+    for (const j of [-1, 1])
+        spar([run, top, j * 0.08], [run, y + 1.58, j * 0.04], 0.017, rope, 0.016, 5);
+    spar([run, top - 0.02, -0.21], [run, top - 0.02, 0.21], 0.14, tar, 0.14, 8);
+    spar(p(y + 1.46), p(y + 1.64), 0.072, brass, 0.065);
+    if (loaded) {
+        for (const side of [-1, 1]) {
+            const a = [run + side * 0.48, y + 0.14, -0.16], b = [run + side * 0.48, y + 0.14, 0.16];
+            spar(p(y + 1.48), a, 0.019, rope);
+            spar(p(y + 1.48), b, 0.019, rope);
+            spar(a, b, 0.027, tar);
+        }
+        instances.push({
+            x,
+            z,
+            angle: swivel * 1.52,
+            lift: y,
+            mesh: deckBags(5),
+            limit: 500,
+        });
+    }
+    flush(rigging);
+    instances.push({ ...pier, mesh: rigging, angle: facing });
+    let count = stock + (active && u >= 0.83 ? 5 : 0);
+    for (let i = 0; i < 3 && count > 0; i++, count -= 5) {
+        instances.push({
+            x: winch.x + 1.28 - 0.68 * i,
+            z: winch.z - 1.125,
+            angle: 0,
+            lift: 0.54,
+            mesh: deckBags(Math.min(5, count)),
+            limit: 500,
+        });
+    }
+    return remainder - Number(active && !boomPose.onboard);
+}
+const ashore = [];
+function deckBags(n) {
+    if (ashore[n])
+        return ashore[n];
+    for (let i = 0; i < n; i++)
+        ryeSack(0, i < 3 ? 0 : 0.58, (i < 3 ? i - 1 : i - 3.5) * 0.44, i, 1);
+    const bags = new Mesh();
+    flush(bags);
+    return (ashore[n] = bags);
 }

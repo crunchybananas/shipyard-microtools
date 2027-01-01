@@ -1615,7 +1615,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     if (voyage?.launched)
         drawFerry((s.tick - voyage.launched + subtick) / 20, t, voyage.passengers.length, s.workers.length, kit, firstHead);
     if (s.frost)
-        drawGrainTrader(winterAge(s) + subtick, s.frost.barges, t, kit);
+        drawGrainTrader(winterAge(s) + subtick, s, t, kit);
     if (cornerRevision !== s.revision) {
         corners = lookouts(s).map((p) => ({
             ...p,

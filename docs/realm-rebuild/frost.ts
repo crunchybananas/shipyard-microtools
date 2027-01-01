@@ -1,4 +1,4 @@
-import { docksAt, lastTrade } from "./river-trade.js";
+import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
 import { banks, bankAt, openBank, roadWork, spanLength } from "./crossings.js";
@@ -14,7 +14,6 @@ import {
   reachable,
   walk,
   bridgeOpen,
-  toll,
   mill,
   phase,
   key,
@@ -62,6 +61,7 @@ export type Frost = {
   barges: number;
   bought: number;
   inbound?: number;
+  hoistAt?: number;
   landed: number;
   delivered: number;
   outcome?: "spring" | "lost";
@@ -246,10 +246,17 @@ export function ryeAshore(s: State) {
   const f = s.frost!;
   return f.bought - f.landed - (f.inbound ?? 0);
 }
+export function nextLift(s: State) {
+  const f = s.frost!;
+  return f.inbound
+    ? (f.hoistAt ?? docksAt) + (f.inbound / winterLot) * liftTicks
+    : Math.max(docksAt, age(s));
+}
 export function ryeReason(s: State) {
   const f = s.frost!;
   if (age(s) >= lastTrade) return "The river closed for winter";
   if (f.barges >= 3) return "All three loads sold";
+  if (nextLift(s) + liftTicks > lastTrade) return "No time for another lift";
   if (!bridgeOpen(s)) return "Reopen the toll bridge";
   if (s.coins < winterPrice)
     return "Need " + (winterPrice - s.coins) + " more crowns";
@@ -297,7 +304,8 @@ export function winterOrder(s: State, c: WinterOrder) {
       s.coins -= winterPrice;
       f.barges++;
       f.bought += winterLot;
-      if (age(s) < docksAt) f.inbound = (f.inbound ?? 0) + winterLot;
+      if (!f.inbound) f.hoistAt = nextLift(s);
+      f.inbound = (f.inbound ?? 0) + winterLot;
       break;
     }
   }
@@ -357,7 +365,7 @@ export function sendPorters(s: State) {
         ? 0
         : choices[0];
     if (to === undefined) break;
-    const destination = to ? mill : toll;
+    const destination = to ? mill : quay;
     const dist = (w: Worker) =>
       (w.post ? 5000 : 0) +
       Math.abs(w.x - destination.x * 5) +
@@ -384,7 +392,7 @@ export function provisionTrip(s: State, w: Worker) {
   if (r.to === 0) {
     if (!w.cargo) {
       if (atNode && !bridgeOpen(s)) release(s, w);
-      else if (walk(s, w, [toll])) {
+      else if (walk(s, w, [quay])) {
         w.cargo = winterPack;
         phase(w, "Bringing rye");
       }
@@ -433,7 +441,14 @@ export function provisionTrip(s: State, w: Worker) {
 export function winterBell(s: State) {
   const f = s.frost!,
     t = age(s);
-  if (t === docksAt) delete f.inbound;
+  if (f.inbound && t === (f.hoistAt ?? docksAt) + liftTicks) {
+    f.inbound -= winterLot;
+    if (f.inbound) f.hoistAt = t;
+    else {
+      delete f.inbound;
+      delete f.hoistAt;
+    }
+  }
   if (t === firstSnow || t === whiteout) {
     s.revision++;
     for (const h of winterFields(s)) {
@@ -499,10 +514,17 @@ export function checkWinter(s: State) {
     f.barges > 3 ||
     !nat(f.bought) ||
     (f.inbound !== undefined &&
-      (age(s) >= docksAt ||
-        !nat(f.inbound) ||
+      (!nat(f.inbound) ||
+        !f.inbound ||
+        age(s) >= (f.hoistAt ?? docksAt) + liftTicks ||
+        nextLift(s) > lastTrade ||
+        (f.hoistAt !== undefined &&
+          (!nat(f.hoistAt) ||
+            f.hoistAt < docksAt ||
+            f.hoistAt > Math.max(docksAt, age(s)))) ||
         f.inbound > winterLot * f.barges ||
         f.inbound % winterLot !== 0)) ||
+    (f.hoistAt !== undefined && !f.inbound) ||
     f.bought < f.barges * winterLot ||
     f.bought > f.year * 3 * winterLot ||
     !nat(f.landed) ||

@@ -8055,7 +8055,7 @@ await import("./soak.mjs");
 }
 
 {
-  const { traderPose, docksAt, lastTrade } =
+  const { traderPose, docksAt, lastTrade, liftTicks, derrickPose } =
     await import("./build/river-trade.js");
   const F = await import("./build/frost.js");
   const S = await import("./build/sim.js");
@@ -8119,8 +8119,18 @@ await import("./soak.mjs");
       }
       if (s.tick === docksAt) {
         assert(bought);
-        assert.equal(F.ryeAshore(s), bought * F.winterLot);
-        assert.equal(s.frost.inbound, undefined);
+        assert.equal(F.ryeAshore(s), 0);
+        assert.equal(s.frost.inbound, bought * F.winterLot);
+      }
+      if (s.tick === docksAt + liftTicks) {
+        assert.equal(F.ryeAshore(s), F.winterLot);
+        assert.equal(s.frost.landed, 0);
+      }
+      if (s.frost.inbound && s.tick >= docksAt) {
+        const stage = (s.tick - s.frost.hoistAt) / liftTicks;
+        const crane = derrickPose(stage, 2);
+        assert(crane.y > 0 && crane.y < 3.4);
+        if (reload) s = S.restore(JSON.stringify(s));
       }
       if (s.tick >= lastTrade) assert(F.ryeReason(s));
       if (s.frost.landed > 0) sawDelivery = true;
