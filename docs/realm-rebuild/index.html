@@ -1450,6 +1450,7 @@
   </style>
   <link rel="stylesheet" href="./nightfall.css" />
   <link rel="stylesheet" href="./guide.css" />
+  <link rel="stylesheet" href="./supplies.css" />
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
     ><span>Preparing the valley…</span>
@@ -1506,7 +1507,7 @@
     ></button>
     <button
       id="stores"
-      title="View villagers, projects and earlier saves"
+      title="Check supplies, workers, projects and saves"
       aria-haspopup="dialog"
     ></button>
     <button id="kitchen" hidden aria-haspopup="dialog" title="Set guard rations and buy grain">
@@ -1560,7 +1561,8 @@
     <p>Choose a building and pick a spot. A worker collects timber and builds it. Press Resume if the clock is paused.</p>
     <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Choose Woodyard → Scout grove or Quarry → Scout ridge to reach the two resource sites beyond it.</p>
     <p>A guildhall raises the crew limit from 10 to 16. Each connected outpost adds two more places with a guildhall. New workers still need a bed and 4 grain.</p>
-    <p>In free build, choose Map → Cross river. Pave a road from the mill, then use stone and crowns for a bridge. A worker carries timber to the bank. Settle a cottage across the river to boost nearby harvests or sales.</p>
+    <p>Choose Map → Cross river to found a village. A market earns crowns for paving and a quarry supplies stone. After you build a bridge, settle a cottage to improve harvests in Alderbank or local sales in Eastmere.</p>
+    <p>From a settled village you can build the north road to its neighbor without a second bridge. Choose More land to turn woodland into six new plots. Check the resource totals for Supplies and the cost of each new arrival.</p>
     <p>Open Markets to plan a new district. You can also sign a charter to earn an extra crown on each local sale. You can expand without signing.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
     <dl class="keys">
@@ -1640,7 +1642,7 @@
     <section id="riverWorks" hidden aria-label="Settle the north bank">
       <div id="riverBanks"><button id="alder">Alderbank</button><button id="eastmere">Eastmere</button></div>
       <div id="crossDetails"><strong id="crossTitle"></strong><span id="crossNote"></span><div id="crossBar" hidden></div></div>
-      <div id="riverActions"><button id="crossExtra" hidden></button><button id="crossAction"></button><button id="crossClose">Map</button></div>
+      <div id="riverActions"><button id="crossOption" hidden></button><button id="crossExtra" hidden></button><button id="crossAction"></button><button id="crossClose">Map</button></div>
     </section>
     <section id="firstSteps" aria-labelledby="stepsTitle" hidden>
       <small id="stepsTitle">First steps</small>
@@ -1843,28 +1845,34 @@
     </section>
   </dialog>
   <dialog id="roster" aria-labelledby="guildTitle">
-    <form method="dialog"><button>Done</button></form>
-    <small id="crewPlace">Oakmoot Guildhall</small>
-    <h2 id="guildTitle">Crew priorities</h2>
-    <p id="capacity"></p>
-    <div id="ledgerTabs">
-      <button id="villagersTab">Villagers</button>
-      <button id="projectsTab">Projects</button>
-      <button id="gatesTab">Gates</button>
-      <button id="savesTab">Saves</button>
-    </div>
-    <div id="arrivalPlan" hidden>
-      <button id="growth" aria-pressed="false">Grow crew</button>
-      <div>
-        <strong id="nextResident"></strong><span id="foodAndBeds"></span>
+    <div id="ledgerHeader">
+      <form method="dialog"><button>Done</button></form>
+      <small id="crewPlace">Oakmoot Guildhall</small>
+      <h2 id="guildTitle">Crew priorities</h2>
+      <p id="capacity"></p>
+      <div id="ledgerTabs">
+        <button id="suppliesTab" hidden>Supplies</button>
+        <button id="villagersTab">Villagers</button>
+        <button id="projectsTab">Projects</button>
+        <button id="gatesTab">Gates</button>
+        <button id="savesTab">Saves</button>
       </div>
     </div>
-    <button id="crewAccess" hidden aria-haspopup="dialog"><strong></strong><span></span><b>Find route ›</b></button>
-    <p id="helpCrew">
-      Choose who takes each job first. Workers finish their current trip and
-      help elsewhere when free.
-    </p>
-    <div id="members"></div>
+    <div id="ledgerBody">
+      <section id="supplies" hidden></section>
+      <div id="arrivalPlan" hidden>
+        <button id="growth" aria-pressed="false">Grow crew</button>
+        <div>
+          <strong id="nextResident"></strong><span id="foodAndBeds"></span>
+        </div>
+      </div>
+      <button id="crewAccess" hidden aria-haspopup="dialog"><strong></strong><span></span><b>Find route ›</b></button>
+      <p id="helpCrew">
+        Choose who takes each job first. Workers finish their current trip and
+        help elsewhere when free.
+      </p>
+      <div id="members"></div>
+    </div>
   </dialog>
   <script type="module">
     try {

@@ -1,8 +1,15 @@
+import { Supplies } from "./supplies.js";
 import {
   banks,
   bankAt,
   openBank,
-  plots,
+  villagePlots,
+  expanded,
+  plotCount,
+  roadWork,
+  clearingWork,
+  hasBridge,
+  type RiverPage,
   insidePlots,
   roadCell,
   spanLength,
@@ -418,6 +425,7 @@ function deliveryFrame(now: number) {
 let lastBank: Bank = banks[0];
 const crossings = new CrossingView({
   show: showCrossing,
+  supplies: () => showSupplies(),
   follow: (id) => track(id),
   map: () => {
     clear();
@@ -433,9 +441,9 @@ const crossings = new CrossingView({
       cam.x = 9;
       cam.z = -46;
       cam.dist = Math.max(cam.dist, (innerHeight * 23) / innerWidth);
-      note("Village road · Check the route before paving");
+      note("Faster village travel · Review before paving");
     } else {
-      for (const p of plots(b))
+      for (const p of villagePlots(s, b))
         if (s.sites.some((h) => !edge(h) && same(h, p))) addStreetPin(p);
     }
   },
@@ -474,13 +482,13 @@ function visitBank(b: Bank, planning = false) {
   frameTown = false;
   Object.assign(cam, {
     x: b.center,
-    z: -51,
+    z: expanded(s, b) ? -57 : -51,
     pitch: planning ? 1.26 : 0.83,
     yaw: planning ? 0 : -0.13,
     dist: Math.min(
       100,
       Math.max(
-        planning ? 31 : 25,
+        expanded(s, b) ? (planning ? 42 : 38) : planning ? 31 : 25,
         (23 * innerHeight) / innerWidth,
         innerHeight < 490 ? (innerHeight < 355 ? 46 : 37) : 0,
       ),
@@ -492,12 +500,37 @@ function localBank() {
     ? banks.find((b) => Math.abs(cam.x - b.center) <= 10 && openBank(s, b))
     : undefined;
 }
-function showCrossing(b: Bank) {
+function showCrossing(b: Bank, page?: RiverPage) {
   if (s.siege) return;
   clear();
   frameTown = false;
-  crossings.bank = lastBank = b;
+  lastBank = b;
+  crossings.open(s, b, page);
   target = undefined;
+  if (crossings.page === "village") return visitBank(b);
+  if (crossings.page === "road") {
+    Object.assign(cam, {
+      x: 9,
+      z: -47,
+      pitch: 0.83,
+      yaw: 0,
+      dist: Math.max(35, (innerHeight * 36) / innerWidth),
+    });
+    return;
+  }
+  if (crossings.page === "land") {
+    Object.assign(cam, {
+      x: b.center,
+      z: -61,
+      pitch: 0.93,
+      yaw: b === banks[0] ? 0.14 : -0.14,
+      dist: Math.max(
+        innerHeight <= 500 ? 42 : 32,
+        (innerHeight * 25) / innerWidth,
+      ),
+    });
+    return;
+  }
   const span = s.crossings?.find((c) => c.x === b.x);
   const surveying = !span;
   Object.assign(cam, {
@@ -522,22 +555,31 @@ function showCrossing(b: Bank) {
   });
 }
 function activeCrossing() {
+  const road = s.riverRoad;
+  if (road && road.work < roadWork) return banks.find((b) => b.x !== road.from);
+  const clearing = s.clearings?.find((c) => c.work < clearingWork);
+  if (clearing) return banks.find((b) => b.center === clearing.center);
   const span = s.crossings?.find((c) => c.work < spanLength);
   return span && banks.find((b) => b.x === span.x);
 }
 $("crossRiver").onclick = () =>
   showCrossing(activeCrossing() ?? localBank() ?? lastBank);
-let lastOpened: Bank | undefined;
 function updateCrossings() {
-  const b = crossings.bank;
-  crossings.update(s, watchGame.planning, !!bus.pending);
-  if (b && openBank(s, b) && lastOpened !== b) {
+  const b = crossings.bank,
+    page = crossings.page;
+  if (
+    b &&
+    ((page === "road" && openBank(s, b)) ||
+      (page === "land" && expanded(s, b)) ||
+      (page === "bridge" && hasBridge(s, b)))
+  ) {
     const start = { ...cam };
+    crossings.page = "village";
     visitBank(b);
     target = { ...cam };
     Object.assign(cam, start);
   }
-  lastOpened = b && openBank(s, b) ? b : undefined;
+  crossings.update(s, watchGame.planning, !!bus.pending);
 }
 
 reset();
@@ -623,7 +665,9 @@ $("map").onclick = () => {
     if (!mode && !street && !selected && !s.siege) {
       frameTown = true;
       const count = s.sites.filter((a) => !edge(a) && !outpost(a)).length;
-      const total = 35 + 6 * banks.filter((b) => openBank(s, b)).length;
+      const total =
+        35 +
+        banks.reduce((n, b) => n + (openBank(s, b) ? plotCount(s, b) : 0), 0);
       note(`Vale · ${total - count} of ${total} plots free`);
     }
   }
@@ -703,7 +747,29 @@ function addStreetPin(pin: StreetPin) {
   street = pins;
   streetQuote = q;
 }
-$("loop").onclick = () => addStreetPin({ ...mill, loop: true });
+$("loop").onclick = () => {
+  addStreetPin({ ...mill, loop: true });
+  if (!street?.at(-1)?.loop || !streetQuote) return;
+  const top = Math.max(
+    ...["header", "nav"].map(
+      (name) => document.querySelector(name)!.getBoundingClientRect().bottom,
+    ),
+  );
+  const bottom = $("controls").getBoundingClientRect().top;
+  target = undefined;
+  Object.assign(
+    cam,
+    townView(
+      s,
+      innerWidth,
+      innerHeight,
+      top,
+      bottom,
+      [mill, ...streetQuote.cells, ...streetQuote.shared],
+      true,
+    ),
+  );
+};
 let street: StreetPin[] | undefined;
 let streetQuote: ReturnType<typeof streetPlan> | undefined;
 $("streets").onclick = () => {
@@ -1089,8 +1155,8 @@ for (const kind of kinds)
       visitBank(bank, true);
       hover = undefined;
       length = 1;
-      lot = plots(bank)[0];
-      for (const p of plots(bank)) {
+      lot = villagePlots(s, bank)[0];
+      for (const p of villagePlots(s, bank)) {
         lot = kind === "wall" || kind === "gate" ? { x: p.x, z: p.z + 3 } : p;
         if (!plans().some((p) => reason(s, p))) break;
       }
@@ -1180,15 +1246,18 @@ function showLandmarks(visible: boolean) {
   const base = $("controls").getBoundingClientRect().top - 5;
   // Put each label on the outer edge of its village so the road
   // between the bridges and the jobs on both shores stay visible.
+  const villageLabels: { left: number; right: number; bottom: number }[] = [];
   for (const { el, bank } of northPins) {
     const span = s.crossings?.find((c) => c.x === bank.x);
-    el.hidden = !span;
-    if (!span) continue;
+    const reached = openBank(s, bank);
+    el.hidden = !span && !reached;
+    if (!span && !reached) continue;
     const west = bank === banks[0];
     const free =
-      6 - s.sites.filter((h) => !edge(h) && bankAt(h) === bank).length;
+      plotCount(s, bank) -
+      s.sites.filter((h) => !edge(h) && bankAt(h) === bank).length;
     const label =
-      span.work < spanLength
+      span && span.work < spanLength
         ? "Bridge " + Math.floor((span.work * 100) / spanLength) + "%"
         : free === 0
           ? "Visit village"
@@ -1218,6 +1287,12 @@ function showLandmarks(visible: boolean) {
         : "hidden";
     el.style.transform = `translate(${Math.round(left)}px,${Math.round(y)}px)`;
     el.style.setProperty("--tip", Math.round(p.x - left) + "px");
+    if (!el.style.visibility)
+      villageLabels.push({
+        left,
+        right: left + w,
+        bottom: y + el.offsetHeight,
+      });
   }
   for (const { el, site, material } of landmarks) {
     const h = s.sites.find((a) => same(a, site));
@@ -1233,12 +1308,34 @@ function showLandmarks(visible: boolean) {
     const p = project(site.x, site.z);
     const w = el.offsetWidth,
       height = el.offsetHeight;
-    const left = Math.min(
+    let left = Math.min(
       innerWidth - w - 6,
       Math.max(6, p.x - (site.kind === "wood" ? w - 15 : 15)),
     );
-    const below = p.y - height - 9 < top;
-    const y = below ? p.y + 9 : p.y - height - 9;
+    // If a village label needs the space above a worksite, move
+    // the worksite label below its pin. Keep the tip on the site.
+    const floor = villageLabels.reduce(
+      (y, r) =>
+        left + w + 5 > r.left && left < r.right + 5
+          ? Math.max(y, r.bottom + 5)
+          : y,
+      top,
+    );
+    const below = p.y - height - 9 < floor;
+    const lateral = below && p.y + 9 + height > base && innerWidth >= 530;
+    if (lateral)
+      left = Math.max(
+        6,
+        Math.min(
+          innerWidth - w - 6,
+          p.x + (site.kind === "wood" ? -w - 18 : 18),
+        ),
+      );
+    const y = lateral
+      ? Math.max(floor, Math.min(base - height, p.y - height / 2))
+      : below
+        ? Math.max(floor, p.y + 9)
+        : p.y - height - 9;
     el.style.visibility =
       p.scale > 0 &&
       p.x >= 8 &&
@@ -1247,7 +1344,8 @@ function showLandmarks(visible: boolean) {
       y + height <= base
         ? ""
         : "hidden";
-    el.classList.toggle("below", below);
+    el.classList.toggle("below", below && !lateral);
+    el.classList.toggle("lateral", lateral);
     el.style.setProperty("--tip", Math.round(p.x - left) + "px");
     el.style.transform = `translate(${Math.round(left)}px,${Math.round(y)}px)`;
   }
@@ -1843,7 +1941,7 @@ function pan(dx: number, dy: number) {
 function limit() {
   cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
   cam.x = Math.max(-34, Math.min(96, cam.x));
-  cam.z = Math.max(-61, Math.min(34, cam.z));
+  cam.z = Math.max(-72, Math.min(34, cam.z));
 }
 canvas.onpointerup = (e) => {
   points.delete(e.pointerId);
@@ -1907,7 +2005,7 @@ const toolNotes: Record<string, string> = {
   resettle:
     "Move one resident from a shared cottage. They finish their current work first.",
   crossRiver:
-    "Compare two river crossings. Previewing is free. Paving spends crowns immediately. A builder then carries timber across.",
+    "Choose the first bridge. Once a cottage has a resident, extend a road to the other village or fund a second crossing. Previewing is free.",
   trace:
     "Draw a wall through several posts. Connect the last post to the first to close it.",
   boundary: "Surround these planned buildings with a wall and a gate.",
@@ -2060,7 +2158,7 @@ const firstSteps = new FirstSteps(
     note(
       siege
         ? "Ready for the raid · Council shows the way in"
-        : "Your village is up and running",
+        : "Village founded · A quarry and market can fund a crossing",
     ),
 );
 $("stepsAgain").onclick = () => {
@@ -2138,15 +2236,33 @@ function showStaff() {
   staffTick = s.tick;
   const site = s.sites.find((h) => h.id === selected);
   if (!site) return;
-  for (const w of s.workers)
-    if (!staffNames.options[w.id])
-      staffNames.add(new Option(w.name + " · " + w.priority, String(w.id)));
+  for (const w of s.workers) {
+    const home = residence(s, w);
+    const nearby =
+      home && Math.abs(home.x - site.x) + Math.abs(home.z - site.z) === 6;
+    const label =
+      w.name +
+      " · " +
+      (home
+        ? (bankAt(home)?.name ?? "Oakmoot") + (nearby ? " · next door" : "")
+        : "No home") +
+      " · " +
+      w.priority;
+    const option = staffNames.options[w.id];
+    if (!option) staffNames.add(new Option(label, String(w.id)));
+    else if (option.text !== label) option.text = label;
+  }
   const w = s.workers.find((w) => w.id === Number(staffNames.value));
   const old = s.workers.find((w) => w.post === selected);
   const before = w && s.sites.find((h) => h.id === w.post && h !== site);
   const active = s.workers.find((w) => w.job === selected);
   const same = old === w;
-  $("staffTitle").textContent = workplaceTitle(site) + " #" + site.id;
+  $("staffTitle").textContent =
+    (bankAt(site)?.name ?? "Oakmoot") +
+    " · " +
+    workplaceTitle(site) +
+    " #" +
+    site.id;
   $("staffPlan").textContent = [
     same
       ? w
@@ -2536,7 +2652,47 @@ $("crewAccess").onclick = () => {
   else inspectSite(s.sites.find((h) => h.id === dest.site)!);
   showAccess(dest);
 };
+const supplies = new Supplies($("supplies"), (act) => {
+  if (bus.pending) return;
+  if (typeof act === "number") {
+    const site = s.sites.find((h) => h.id === act);
+    if (site) inspectSite(site);
+    return;
+  }
+  roster.close();
+  if (typeof act === "object") return showCrossing(act);
+  if (act === "grain") return $("harvestPlan").click();
+  if (act === "river") return $("crossRiver").click();
+  clear();
+  reset();
+  $(act).click();
+  if (act === "quarry") $("resource").click();
+});
+function supplyMode(on = false) {
+  $("suppliesTab").hidden = !!s.siege;
+  $("suppliesTab").setAttribute("aria-pressed", String(on));
+  $("supplies").hidden = !on;
+  $("members").hidden = on;
+}
+function showSupplies() {
+  if (s.siege) return openPanel(false);
+  updateGates = undefined;
+  jobsTab = savesTab = false;
+  supplyMode(true);
+  for (const id of ["villagersTab", "projectsTab", "gatesTab", "savesTab"])
+    $(id).setAttribute("aria-pressed", "false");
+  $("crewPlace").textContent = "Oakmoot Vale";
+  $("guildTitle").textContent = "Supplies";
+  $("crewAccess").hidden =
+    $("helpCrew").hidden =
+    $("arrivalPlan").hidden =
+      true;
+  refreshRoster();
+  if (!roster.open) roster.showModal();
+  $("ledgerBody").scrollTop = 0;
+}
 function openPanel(projects: boolean, focus = 0) {
+  supplyMode();
   updateGates = undefined;
   $("gatesTab").setAttribute("aria-pressed", "false");
   jobsTab = projects;
@@ -2563,7 +2719,7 @@ function openPanel(projects: boolean, focus = 0) {
     );
   refreshRoster();
   if (!roster.open) roster.showModal();
-  roster.scrollTop = 0;
+  $("ledgerBody").scrollTop = 0;
   if (focus) {
     const row = document.getElementById("project" + focus);
     row?.classList.add("chosen");
@@ -2578,6 +2734,14 @@ $("growth").onclick = () => {
 let rosterTick = -1;
 function refreshRoster() {
   rosterTick = s.tick;
+  if (!$("supplies").hidden) {
+    supplies.update(s);
+    const summary =
+      s.grain + " grain · " + s.coins + " crowns · " + s.stone + " stone";
+    if ($("capacity").textContent !== summary)
+      $("capacity").textContent = summary;
+    return;
+  }
   if (updateGates) {
     updateGates(!!bus.pending);
     return;
@@ -2723,7 +2887,12 @@ function refreshRoster() {
     const label = home
       ? home.kind === "mill"
         ? "Mill ›"
-        : designs[home.paint & 3] + " ›"
+        : (bankAt(home)?.name ?? "Oakmoot") +
+          " · " +
+          designs[home.paint & 3] +
+          " #" +
+          home.id +
+          " ›"
       : "Needs a bed";
     if (address.textContent !== label) address.textContent = label;
     address.disabled = !home;
@@ -2749,13 +2918,12 @@ function refreshRoster() {
     if (status.textContent !== action) status.textContent = action;
   }
 }
-$("stores").onclick =
-  $("crew").onclick =
-  $("villagersTab").onclick =
-    () => openPanel(false);
+$("stores").onclick = $("suppliesTab").onclick = showSupplies;
+$("crew").onclick = $("villagersTab").onclick = () => openPanel(false);
 $("projectsTab").onclick = () => openPanel(true);
 $("orders").onclick = () => openPanel(true, selected);
 $("gatesTab").onclick = () => {
+  supplyMode();
   jobsTab = savesTab = false;
   for (const id of ["villagersTab", "projectsTab", "savesTab", "gatesTab"])
     $(id).setAttribute("aria-pressed", String(id === "gatesTab"));
@@ -2781,9 +2949,10 @@ $("gatesTab").onclick = () => {
     },
   );
   refreshRoster();
-  roster.scrollTop = 0;
+  $("ledgerBody").scrollTop = 0;
 };
 $("savesTab").onclick = () => {
+  supplyMode();
   updateGates = undefined;
   $("gatesTab").setAttribute("aria-pressed", "false");
   savesTab = true;
@@ -2819,7 +2988,7 @@ $("savesTab").onclick = () => {
     $("members").append(start);
   }
   refreshRoster();
-  roster.scrollTop = 0;
+  $("ledgerBody").scrollTop = 0;
 };
 function activity(w: (typeof s.workers)[number]) {
   if (w.phase === "At home" && w.time >= hz) {
@@ -3378,7 +3547,7 @@ function ui(now: number) {
               : village
                 ? village.name +
                   " · " +
-                  (6 -
+                  (plotCount(s, village) -
                     s.sites.filter((h) => !edge(h) && bankAt(h) === village)
                       .length) +
                   " plots free"
@@ -4474,8 +4643,10 @@ function ui(now: number) {
       ? [
           ...landmarks.map(({ site }) => ({ x: site.x, z: site.z })),
           ...banks
-            .filter((b) => s.crossings?.some((c) => c.x === b.x))
-            .flatMap(plots),
+            .filter(
+              (b) => openBank(s, b) || s.crossings?.some((c) => c.x === b.x),
+            )
+            .flatMap((b) => villagePlots(s, b)),
           { x: 18, z: 18 },
         ]
       : [];
@@ -4524,16 +4695,29 @@ function ui(now: number) {
     const bottom = $("controls").getBoundingClientRect().top;
     const space = Math.max(78, bottom - top);
     frameSection(top + space * (mode || street ? 0.45 : 0.47));
-    if (nearBank && (mode || street))
-      cam.dist = Math.max(cam.dist, (innerHeight * 15.1) / space + 2);
+    if (
+      nearBank &&
+      (mode || street || !crossings.bank || crossings.page === "village")
+    )
+      cam.dist = Math.max(
+        cam.dist,
+        (innerHeight * (expanded(s, nearBank) ? 28.3 : 15.1)) / space + 2,
+      );
   }
   if (visible.crossRiver) {
     const span = s.crossings?.find((c) => c.work < spanLength);
-    const text = span
-      ? "Bridge · " + Math.floor((100 * span.work) / spanLength) + "%"
-      : s.crossings?.length
-        ? "River settlements"
-        : "Cross river";
+    const road = s.riverRoad,
+      work = s.clearings?.find((c) => c.work < clearingWork);
+    const text =
+      road && road.work < roadWork
+        ? "Road · " + Math.floor((100 * road.work) / roadWork) + "%"
+        : work
+          ? "Clearing · " + Math.floor((100 * work.work) / clearingWork) + "%"
+          : span
+            ? "Bridge · " + Math.floor((100 * span.work) / spanLength) + "%"
+            : s.crossings?.length
+              ? "River settlements"
+              : "Cross river";
     if ($("crossRiver").textContent !== text)
       $("crossRiver").textContent = text;
     if (span) lastBank = banks.find((b) => b.x === span.x)!;
@@ -4696,6 +4880,7 @@ function ui(now: number) {
     !!trip || traffic,
     cargoTick,
     crossings.bank,
+    crossings.page,
   );
   return list;
 }

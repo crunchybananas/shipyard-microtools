@@ -1,5 +1,5 @@
-import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, plots, } from "./crossings.js";
-import { crossingQuote, complete, reachable, newResident, localPrice, premium, trackAt, paved, residents, edge, same, } from "./sim.js";
+import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
+import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
 function write(id, copy) {
     const el = button(id);
@@ -8,7 +8,7 @@ function write(id, copy) {
 }
 export function proposedHamlet(s, b) {
     const proposed = [];
-    const lots = plots(b).filter((p) => !s.sites.some((h) => same(h, p)));
+    const lots = villagePlots(s, b).filter((p) => !s.sites.some((h) => same(h, p)));
     for (const kind of [
         "home",
         b.trade,
@@ -31,6 +31,23 @@ export function proposedHamlet(s, b) {
 export class CrossingView {
     actions;
     bank;
+    page = "village";
+    open(s, b, page) {
+        this.bank = b;
+        const other = neighbor(b);
+        const work = clearing(s, b);
+        this.page =
+            page ??
+                (work && work.work < clearingWork
+                    ? "land"
+                    : s.crossings?.some((c) => c.x === b.x && c.work < spanLength)
+                        ? "bridge"
+                        : openBank(s, b)
+                            ? "village"
+                            : hasBridge(s, other) && (s.riverRoad || residents(s, other).length)
+                                ? "road"
+                                : "bridge");
+    }
     last;
     constructor(actions) {
         this.actions = actions;
@@ -40,7 +57,9 @@ export class CrossingView {
     }
     get approach() {
         const q = this.last?.result;
-        return this.bank && q && !q.project ? q.road : undefined;
+        return this.bank && this.page === "bridge" && q && !q.project
+            ? q.road
+            : undefined;
     }
     update(s, paused, busy) {
         const b = this.bank;
@@ -64,8 +83,15 @@ export class CrossingView {
         const { road, project, connectedEnd } = this.last.result;
         const { next, revision } = this.last;
         const price = road.cost + bridgeFee;
-        const open = project?.work === spanLength;
-        const worker = s.workers.find((w) => w.id === project?.builder);
+        const page = this.page, other = neighbor(b);
+        const works = page === "road"
+            ? s.riverRoad
+            : page === "land"
+                ? clearing(s, b)
+                : project;
+        const goal = page === "road" ? roadWork : page === "land" ? clearingWork : spanLength;
+        const worker = s.workers.find((w) => w.id === works?.builder);
+        const option = button("crossOption");
         const here = s.sites.filter((h) => !edge(h) && bankAt(h) === b);
         const count = residents(s, b).length;
         const job = button("crossAction"), extra = button("crossExtra");
@@ -79,21 +105,23 @@ export class CrossingView {
             el.onclick = act ?? null;
         };
         set(extra, "");
-        if (open) {
+        set(option, "");
+        if (page === "village") {
             const vacant = here.find((h) => newResident(s, h));
             const service = here.find((h) => h.kind === b.trade);
             const linked = !!service && complete(service) && reachable(s, service);
             const pending = here.filter((h) => !complete(h)).length;
             const lots = proposedHamlet(s, b);
+            const free = plotCount(s, b) - here.length;
             title =
                 b.name +
                     " · " +
-                    (6 - here.length) +
-                    " free plots · " +
+                    free +
+                    (free === 1 ? " free plot · " : " free plots · ") +
                     count +
                     (count === 1 ? " resident" : " residents");
             description =
-                !connectedEnd && !linked
+                hasBridge(s, b) && !connectedEnd && !linked
                     ? "Route cut off · Reopen a gate to restore deliveries."
                     : pending
                         ? (paused ? "Resume to build" : "Building") +
@@ -112,6 +140,8 @@ export class CrossingView {
                                         " with a connected " +
                                         (b.trade === "farm" ? "croft" : "market") +
                                         ".";
+            if (!expanded(s, b) && count && linked)
+                set(option, "More land", () => this.actions.show(b, "land"));
             if (vacant && !count)
                 set(job, "Settle a resident", () => this.actions.visit(vacant));
             else if (pending && paused)
@@ -120,31 +150,49 @@ export class CrossingView {
                 set(job, here.length ? "Plan missing buildings" : "Plan hamlet", () => this.actions.plan(b));
             else {
                 set(job, "Build freely", this.actions.close);
-                const link = banks.every((a) => openBank(s, a)) &&
-                    Array.from({ length: 15 }, (_, i) => i + 2).some((x) => trackAt(s, x, -44) !== paved);
-                if (link || here.some((h) => complete(h)))
+                const link = openBank(s, other) && !linkedBanks(s);
+                if (!openBank(s, other) && count)
+                    set(extra, "Road to " + other.name, () => this.actions.show(other));
+                else if (!hasBridge(s, b))
+                    set(extra, "Direct bridge", () => this.actions.show(b, "bridge"));
+                else if (link || here.some((h) => complete(h)))
                     set(extra, link ? "Link villages" : "Plan streets", () => this.actions.street(b, link));
+                if (link && count && !pending)
+                    description += " Link villages for faster travel.";
             }
             if (lots.length || (vacant && !count) || (pending && paused))
                 set(extra, "Build freely", this.actions.close);
+            if (!here.length)
+                description =
+                    "Plan a cottage, croft and market together, or pick your own buildings.";
         }
-        else if (project) {
-            const percent = Math.floor((100 * project.work) / spanLength);
-            const blocked = worker?.blocked || (!project.work && !connectedEnd);
-            title = b.name + " · Bridge " + percent + "%";
+        else if (works) {
+            const percent = Math.floor((100 * works.work) / goal);
+            const blocked = worker?.blocked || (!works.work && !connectedEnd && page === "bridge");
+            title =
+                b.name +
+                    (page === "land"
+                        ? " · Clearing woodland "
+                        : page === "road"
+                            ? " · North road "
+                            : " · Bridge ") +
+                    percent +
+                    "%";
             description = blocked
                 ? "Road cut off · Open a gate to the mill."
                 : paused
-                    ? project.work
-                        ? "Paused · Resume to finish the crossing."
+                    ? works.work
+                        ? "Paused · Resume to finish work."
                         : "Order accepted · Resume to send a builder."
                     : worker
                         ? worker.name +
                             " · " +
-                            (project.work >= (b.x === 2 ? 125 : 140)
+                            (page === "bridge" && works.work >= (b.x === 2 ? 125 : 140)
                                 ? "Finishing the north road"
                                 : worker.phase) +
-                            " · Six plots on completion"
+                            (page === "bridge" && openBank(s, b)
+                                ? " · Direct route to the mill"
+                                : " · Six plots on completion")
                         : "Waiting for a free worker";
             set(job, paused ? "Resume" : worker ? "Follow " + worker.name : "", paused
                 ? this.actions.resume
@@ -152,7 +200,54 @@ export class CrossingView {
                     ? () => this.actions.follow(worker.id)
                     : undefined);
         }
+        else if (page === "road") {
+            const q = riverRoadQuote(s, other);
+            title = other.name + " → " + b.name + " · 6 new plots";
+            description =
+                q.error ||
+                    "Extend the road for " +
+                        q.cost +
+                        " crowns. Both villages will share one bridge.";
+            set(job, "Build road · " + q.cost, q.error
+                ? undefined
+                : () => this.actions.order({
+                    type: "riverRoad",
+                    from: other.x,
+                    next,
+                    revision,
+                    tick: s.tick,
+                }));
+            set(extra, "Compare bridge", () => this.actions.show(b, "bridge"));
+        }
+        else if (page === "land") {
+            const error = landQuote(s, b);
+            title = b.name + " · Clear woodland for 6 plots";
+            description =
+                landCost.crowns +
+                    " crowns · " +
+                    landCost.grain +
+                    " grain · " +
+                    landCost.stone +
+                    " stone" +
+                    (error ? " · " + error : " · A worker will bring timber back.");
+            set(job, "Clear land", error
+                ? undefined
+                : () => this.actions.order({
+                    type: "clearLand",
+                    center: b.center,
+                    next,
+                    revision,
+                    tick: s.tick,
+                }));
+            if (error)
+                set(extra, "Supplies", this.actions.supplies);
+            set(option, "Village", () => this.actions.show(b, "village"));
+        }
         else {
+            if (hasBridge(s, other) && !openBank(s, b) && residents(s, other).length)
+                set(option, "Compare road", () => this.actions.show(b, "road"));
+            else if (openBank(s, b))
+                set(option, "Village", () => this.actions.show(b, "village"));
             const short = price - s.coins;
             const shortage = bridgeStone - s.stone;
             const roadFirst = !!road.cost;
@@ -166,7 +261,11 @@ export class CrossingView {
             const source = short > 0
                 ? (sale ?? s.sites.find((h) => h.kind === "market"))
                 : s.sites.find((h) => h.kind === "quarry");
-            title = "6 plots · " + b.benefit + " with a resident";
+            title = openBank(s, b)
+                ? b.name + " · A second way across if one route closes"
+                : hasBridge(s, other)
+                    ? "6 plots · Reach " + b.name + " without going through " + other.name
+                    : "6 plots · " + b.benefit + " with a resident";
             description = cut
                 ? "Road blocked · Open a gate to the mill."
                 : (roadFirst ? "Road " + road.cost + " crowns" : "Road paved") +
@@ -218,8 +317,8 @@ export class CrossingView {
         write("crossTitle", title);
         write("crossNote", description);
         const bar = button("crossBar");
-        bar.hidden = !project || !!open;
-        if (project)
-            bar.style.setProperty("--work", String(project.work / spanLength));
+        bar.hidden = !works || page === "village";
+        if (works)
+            bar.style.setProperty("--work", String(works.work / goal));
     }
 }

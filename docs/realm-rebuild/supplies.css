@@ -1,0 +1,128 @@
+.supplies {
+  font-variant-numeric: tabular-nums;
+}
+.supplies > div:not([hidden]) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 23px minmax(0, 1fr) 92px;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #f7d18236;
+}
+.supplies svg {
+  width: 100%;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.supplies strong,
+.supplies small {
+  display: block;
+  line-height: 1.35;
+}
+.supplies strong {
+  color: var(--vellum);
+  font-size: 14px;
+}
+.supplies small {
+  margin-top: 3px;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 500;
+  color: #c3dcd2;
+  font-size: 13px;
+}
+.supplies button {
+  min-height: 44px;
+  padding: 4px;
+  font-size: 13px;
+}
+@media (max-width: 410px), (max-height: 490px) {
+  .supplies > div {
+    grid-template-columns: 19px minmax(0, 1fr) 85px;
+    gap: 7px;
+    padding: 7px 0;
+  }
+  .supplies button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .supplies > div {
+    grid-template-columns: minmax(0, 1fr) 85px;
+  }
+  .supplies svg {
+    display: none;
+  }
+}
+@media (max-height: 490px) and (min-width: 695px) {
+  #roster:has(.supplies:not([hidden])) {
+    width: min(94vw, 840px);
+  }
+  .supplies:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+  }
+  .supplies > div {
+    min-height: 60px;
+    padding: 5px 0;
+  }
+  .supplies small {
+    margin-top: 1px;
+  }
+}
+
+/* Anchor the close control even when a worker moves in while reading. */
+#roster[open] {
+  margin-block: min(6dvh, 46px) auto;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#ledgerHeader {
+  flex: none;
+}
+#ledgerBody {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#roster #ledgerBody #members,
+#roster #ledgerBody #workList {
+  overflow: visible;
+  max-height: none;
+}
+#ledgerHeader form button {
+  background: #24403c;
+}
+#roster #ledgerTabs button {
+  padding-inline: 2px;
+  min-height: 40px;
+}
+@media (max-width: 423px) {
+  #roster {
+    padding: 10px 8px;
+    width: 97vw;
+  }
+  #roster #ledgerTabs {
+    gap: 2px;
+  }
+  #roster #ledgerTabs button {
+    font-size: clamp(10px, 3vw, 12px);
+    letter-spacing: -0.15px;
+  }
+}
+@media (max-height: 490px) {
+  #roster[open] {
+    margin-top: 3dvh;
+    max-height: 94dvh;
+  }
+  #roster #ledgerTabs button {
+    min-height: 34px;
+  }
+}

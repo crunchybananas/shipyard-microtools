@@ -14,7 +14,7 @@ export const about: Record<Exclude<Kind, "mill">, string> = {
   home: "Beds for two more settlers",
   farm: "3 grain from every harvest",
   wood: "Timber close to your building sites",
-  quarry: "Stone for stronger walls",
+  quarry: "Stone for bridges and stronger walls",
   market: "Sells 2 grain for 3 crowns",
   hall: "Room for more people, and a say in who works where",
   wall: "Blocks the way and slows raiders",
@@ -118,10 +118,10 @@ export function steps(s: State): Step[] {
       title: "Welcome a settler",
       detail:
         s.workers.length >= capacity(s)
-          ? "Needs a free bed"
+          ? "Needs a bed and " + arrivalGrain + " grain"
           : s.grain < arrivalGrain
             ? "Needs " + arrivalGrain + " grain · you have " + s.grain
-            : "Arrives in " + wait + " seconds",
+            : "Uses " + arrivalGrain + " grain in " + wait + "s",
       done: s.workers.length > 3,
     },
     {

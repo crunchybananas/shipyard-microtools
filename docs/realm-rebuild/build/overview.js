@@ -2,11 +2,13 @@ import { edge } from "./sim.js";
 // At yaw zero each projected point has depth d - (z - centerZ) cos(pitch)
 // - y sin(pitch). Solve the viewport constraints for the smallest distance
 // which keeps all occupied corners between the HUD and the building palette.
-export function townView(s, width, height, top, bottom, landmarks = []) {
+export function townView(s, width, height, top, bottom, landmarks = [], routeOnly = false) {
     const pitch = 1.41, c = Math.cos(pitch), k = Math.sin(pitch), focal = 1.05 * height;
     let x0 = -9, x1 = 9;
     const points = [];
-    const occupied = [...s.sites, ...s.plazas, ...landmarks];
+    const occupied = routeOnly
+        ? landmarks
+        : [...s.sites, ...s.plazas, ...landmarks];
     for (const h of occupied) {
         const section = "kind" in h && edge(h);
         const dx = section && h.vertical ? 1.35 : 3;

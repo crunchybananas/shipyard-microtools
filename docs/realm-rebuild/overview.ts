@@ -9,6 +9,7 @@ export function townView(
   top: number,
   bottom: number,
   landmarks: Point[] = [],
+  routeOnly = false,
 ) {
   const pitch = 1.41,
     c = Math.cos(pitch),
@@ -17,7 +18,9 @@ export function townView(
   let x0 = -9,
     x1 = 9;
   const points: { x: number; z: number; y: number }[] = [];
-  const occupied: (Site | Point)[] = [...s.sites, ...s.plazas, ...landmarks];
+  const occupied: (Site | Point)[] = routeOnly
+    ? landmarks
+    : [...s.sites, ...s.plazas, ...landmarks];
   for (const h of occupied) {
     const section = "kind" in h && edge(h);
     const dx = section && h.vertical ? 1.35 : 3;

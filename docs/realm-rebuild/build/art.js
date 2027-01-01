@@ -1,5 +1,7 @@
+import { drawWaystone } from "./waystone.js";
+import { drawWildwood } from "./wildwood.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
-import { banks, openBank, plots } from "./crossings.js";
+import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, } from "./crossings.js";
 import { stormAt } from "./tide.js";
 import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
@@ -1462,7 +1464,7 @@ function drawLayout(s, plans, cut) {
     const bar = (x, z, w, h, c) => {
         quad([x - w, 0, z - h], [x + w, 0, z - h], [x + w, 0, z + h], [x - w, 0, z + h], c);
     };
-    const sites = banks.flatMap((b) => (openBank(s, b) ? plots(b) : []));
+    const sites = banks.flatMap((b) => openBank(s, b) ? villagePlots(s, b) : []);
     for (let x = -18; x <= 18; x += 6)
         for (let z = -6; z <= 18; z += 6)
             sites.push({ x, z });
@@ -1505,7 +1507,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false, cargoTick, crossing) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false, cargoTick, crossing, page) {
     if (lastWorld !== s) {
         raiderPoses.clear();
         faces.clear();
@@ -1543,7 +1545,31 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     instances.length = 0;
     for (const c of s.crossings ?? [])
         drawCrossing(c.x, constructionStage(c.x, c.work), t);
-    if (crossing) {
+    for (const b of banks) {
+        const grove = clearing(s, b);
+        drawWildwood(b.center, grove
+            ? Math.min(1, (grove.work + (grove.work ? subtick : 0)) / clearingWork)
+            : 0, t);
+    }
+    if (linkedBanks(s))
+        drawWaystone(t);
+    const north = s.riverRoad;
+    if (north && north.work < roadWork) {
+        const end = roadFront(north);
+        const direction = roadStep(north);
+        for (let x = north.from; x !== end; x += direction) {
+            for (let i = -1; i <= 1; i++)
+                box(x + direction * 0.5, 0.03, -44 + i * 0.38, 0.98, 0.075, 0.35, i ? 0x987958 : 0xc5a982);
+        }
+    }
+    if (crossing && page === "road") {
+        for (let x = 2; x <= 16; x++) {
+            if (north && (x - roadFront(north)) * roadStep(north) < 0)
+                continue;
+            box(x, 0.11, -44, 0.65, 0.053, 0.23, 0x1ffcd60);
+        }
+    }
+    if (crossing && page === "bridge") {
         const project = s.crossings?.find((c) => c.x === crossing.x);
         if (!project)
             drawCrossing(crossing.x, 0, t);
@@ -1553,7 +1579,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             const y = footHeight(x, z) + 0.42;
             box(x, y, z, 0.46, 0.07, 1.24, 0x1ffcd60);
         }
-        for (const p of plots(crossing)) {
+    }
+    if (crossing) {
+        for (const p of page === "land"
+            ? newPlots(crossing)
+            : villagePlots(s, crossing)) {
             if (s.sites.some((h) => h.x === p.x && h.z === p.z))
                 continue;
             for (const sign of [-1, 1]) {
@@ -2315,6 +2345,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Loading stone" ||
             w.phase === "Cutting poles" ||
             w.phase === "Loading timber" ||
+            w.phase === "Laying road" ||
+            w.phase === "Clearing land" ||
             w.phase === "Building bridge" ||
             w.phase === "Building" ||
             w.phase === "Gathering timber";
@@ -2344,7 +2376,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 ? { x: enemy.x / 5, z: enemy.z / 5 }
                 : undefined) ??
             w.path[0] ??
-            (w.phase === "Building bridge" ||
+            (w.phase === "Laying road" && s.riverRoad
+                ? { x: x + roadStep(s.riverRoad), z }
+                : undefined) ??
+            (w.phase === "Clearing land" ||
+                w.phase === "Building bridge" ||
                 (w.phase === "Delivering" && w.job === 1)
                 ? { x, z: z - 2 }
                 : undefined) ??
