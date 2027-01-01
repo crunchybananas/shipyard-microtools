@@ -1,0 +1,80 @@
+import { banks, roofAt, spanLength, riverRoadZ, } from "./crossings.js";
+import { age, firstSnow, crosswind, walkTicks, villageDoor, } from "./frost.js";
+import { approach, mill, crewRoute, crossingQuote, key, paved, } from "./sim.js";
+// Model a new delivery from the mill in steady weather. An active porter
+// can already be on another road. Use that person's actual path instead.
+export function chosenBridge(path) {
+    const span = path.find((p) => p.z < -10 && p.z > riverRoadZ);
+    return span && banks.find((b) => b.x === span.x);
+}
+export function porterWay(s, r) {
+    const w = s.workers[r.worker - 1];
+    if (!r.to || !w.cargo || w.blocked || s.revision !== w.revision)
+        return "";
+    const b = chosenBridge(w.path);
+    return b ? "via " + b.name + " bridge" : r.from ? "North road" : "";
+}
+export function haul(s, to) {
+    const h = villageDoor(s, to);
+    if (!h)
+        return;
+    const path = crewRoute(s, mill, approach(h));
+    const via = path && chosenBridge(path);
+    if (!path || !via)
+        return;
+    const ticks = 1 + walkTicks(s, { path, id: 1, x: mill.x * 5, z: mill.z * 5 }, true);
+    return { via, ticks, path };
+}
+function pair(s) {
+    return [haul(s, 1), haul(s, 2)];
+}
+// Only the projected graph is changed. The optional approach uses all
+// the cells in the same quote the player would see before paying.
+export function withSpan(s, bank) {
+    const x = bank.x;
+    const { road, connectedEnd, project } = crossingQuote(s, bank);
+    if (!connectedEnd)
+        return;
+    if (project?.work === spanLength) {
+        const roofs = s.frost?.roofs?.filter((r) => r.span !== x) ?? [];
+        return {
+            ...s,
+            frost: { ...s.frost, roofs: [...roofs, { span: x, work: spanLength }] },
+        };
+    }
+    if (!project && road.error)
+        return;
+    const tracks = { ...s.tracks };
+    if (!project)
+        for (const c of road.cells)
+            tracks[key(c.x, c.z)] = paved;
+    for (let z = -10; z >= riverRoadZ; z--)
+        tracks[key(x, z)] = paved;
+    return {
+        ...s,
+        tracks,
+        crossings: [
+            ...(s.crossings ?? []).filter((c) => c.x !== x),
+            { x, work: spanLength },
+        ],
+    };
+}
+export function winterRoads(s) {
+    const f = s.frost;
+    const now = pair(s);
+    const later = f.windward !== undefined ? crosswind : firstSnow;
+    const future = age(s) < later
+        ? { ...s, frost: { ...f, start: s.tick - later, summer: undefined } }
+        : s;
+    const winter = future === s ? now : pair(future);
+    const works = banks.map((b) => {
+        const ready = s.crossings?.some((c) => c.x === b.x && c.work === spanLength);
+        if (ready && (roofAt(s, b.x)?.work === spanLength || b.x !== f.windward))
+            return;
+        const plan = withSpan(future, b);
+        if (!plan)
+            return;
+        return pair(plan);
+    });
+    return { now, winter, works };
+}

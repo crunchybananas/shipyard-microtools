@@ -1,3 +1,4 @@
+import { porterWay } from "./haul.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
@@ -3825,7 +3826,9 @@ function ui(now) {
                     ? provisions.to
                         ? villageNames[provisions.from ?? 0] +
                             " → " +
-                            villageNames[provisions.to]
+                            [villageNames[provisions.to], porterWay(s, provisions)]
+                                .filter(Boolean)
+                                .join(" · ")
                         : "Toll bridge → Mill"
                     : roof
                         ? banks.find((b) => b.x === roof.span)?.name +
@@ -4893,7 +4896,7 @@ const winter = new FrostView({
     bridge: showTradeBridge,
     link: () => planVillageStreet(banks[0], true),
     harvest: () => $("harvestPlan").click(),
-    cross: (b) => showCrossing(b, "bridge"),
+    cross: showCrossing,
     deck: (b) => {
         clear();
         frameTown = false;

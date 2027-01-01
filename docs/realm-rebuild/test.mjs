@@ -9128,3 +9128,163 @@ await import("./soak.mjs");
     "Ridge quarry delivered two blocks before frost, finished a last cut and stocked eight in summer.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    C = await import("./build/crossings.js"),
+    H = await import("./build/haul.js");
+  const s = F.frostTown();
+  const clean = JSON.stringify(s);
+  assert.equal(H.winterRoads(s).now[1].via, C.banks[0]);
+  assert.equal(JSON.stringify(s), clean);
+  function walkTime(source, quote, to) {
+    const t = structuredClone(source),
+      w = S.worker(1, S.mill.x, S.mill.z);
+    const house = F.villageDoor(t, to);
+    const goals = S.approach(house);
+    w.cargo = 3;
+    for (let n = 1; n <= 420; n++) {
+      t.tick++;
+      if (S.walk(t, w, goals)) {
+        assert.equal(quote.ticks, n);
+        return;
+      }
+      if (n === 1) {
+        assert.equal(H.chosenBridge(w.path), quote.via);
+        assert.deepEqual(w.path, quote.path);
+      }
+    }
+    assert.fail("A forecast delivery must reach the cottage");
+  }
+  // Hold every other job and the weather fixed for a one-way measurement.
+  const weather = { ...s.frost, year: 2, windward: 2 };
+  const future = { ...s, frost: weather };
+  const overview = H.winterRoads(future);
+  const storm = { ...future, tick: F.crosswind };
+  const both = H.withSpan(storm, C.banks[1]);
+  const covered = H.withSpan(storm, C.banks[0]);
+  const spare = H.winterRoads(both);
+  for (const [source, quotes] of [
+    [future, overview.now],
+    [storm, overview.winter],
+    [both, overview.works[1]],
+    [covered, overview.works[0]],
+  ]) {
+    for (const to of [1, 2]) walkTime(source, quotes[to - 1], to);
+  }
+  assert.equal(overview.winter[1].via, C.banks[0]);
+  assert.equal(spare.now[1].via, C.banks[1]);
+  assert(overview.winter[1].ticks - spare.now[1].ticks >= 78);
+  assert.equal(spare.works[0][0].via, C.banks[0]);
+  assert.equal(
+    S.step(s, {
+      type: "toggle",
+      id: s.sites.find((h) => h.kind === "gate").id,
+      tick: s.tick,
+    }),
+    "",
+  );
+  const blocked = H.winterRoads(s);
+  assert(!blocked.now[0] && !blocked.works[1][0]);
+  assert(blocked.now[1]);
+  const copy = S.restore(JSON.stringify(s));
+  assert.deepEqual(H.winterRoads(copy), blocked);
+  console.log(
+    "Both mill routes matched eight actual walks. Roof, diversion, blocked gate and reload passed.",
+  );
+}
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  function trace(seed) {
+    // Stress the hoists with several crofts on one approach and a mix of carts and baskets.
+    let s = F.frostTown(seed),
+      expected = new Map(),
+      checks = 0,
+      drives = 0,
+      baskets = 0,
+      arrival = 0,
+      blocked = 0;
+
+    {
+      for (const h of F.winterFields(s))
+        h.cart = (seed + h.id) % 4 !== 2 || undefined;
+      s.grainTarget = null;
+      s.frost.hands = seed % 5;
+      for (const [x, z] of [
+        [-12, 6],
+        [-6, 6],
+        [6, 0],
+        [12, 0],
+        [6, -54],
+        [18, -54],
+      ]) {
+        const plan = { x, z, kind: "farm", vertical: false };
+        if (S.reason(s, plan)) continue;
+        s.sites.push(S.site(s.next++, plan, 0));
+        s.sites.at(-1).cart = (seed + z + x) % 3 !== 0 || undefined;
+      }
+    }
+    for (let i = 0; i < 5520 && !s.frost.outcome; i++) {
+      const cmd = !i ? { type: "winterTrade", trade: "hold" } : undefined;
+      assert.equal(S.step(s, cmd && { tick: s.tick, ...cmd }), "");
+      if (i % 356 === 0) s = S.restore(JSON.stringify(s));
+      const due = F.onTheWay(s, 0);
+      let tally = 0;
+      for (const w of s.workers) {
+        const old = expected.get(w.id);
+        const load = F.millDelivery(s, w);
+        if (old) {
+          if (old.rev !== s.revision || (!load && w.cargo)) {
+            expected.delete(w.id);
+            blocked++;
+          } else if (!w.cargo) {
+            assert.equal(old.at, s.tick);
+            checks++;
+            expected.delete(w.id);
+            assert.equal(
+              s.sites.find((h) => h.id === old.farm).output - old.before,
+              old.amount,
+            );
+            if (old.cart) drives++;
+            else baskets++;
+          } else assert.equal(s.tick + load.ticks, old.at);
+        }
+        if (load) {
+          const farm = s.sites.find((h) => h.id === w.job);
+          expected.set(w.id, {
+            rev: s.revision,
+            at: s.tick + load.ticks,
+            amount: load.amount,
+            before: farm.output,
+            farm: w.job,
+            cart: !!w.cart,
+          });
+          if (load.ticks <= F.bellEvery - (F.age(s) % F.bellEvery))
+            tally += load.amount;
+          if (w.time) arrival++;
+        }
+      }
+      assert.equal(tally, due.soon);
+    }
+    assert(checks > 10 && drives && arrival);
+    return { checks, blocked };
+  }
+  let checked = 0,
+    conflict = 0;
+  for (let i = 0; i < 4; i++) {
+    const { checks, blocked } = trace(i + 1);
+    checked += checks;
+    conflict += blocked;
+  }
+  assert(checked > 130 && conflict > 0);
+  console.log(
+    "Mill forecasts matched",
+    checked,
+    "basket and cart arrivals. Held back",
+    conflict,
+    "loads during route changes and hoist conflicts.",
+  );
+}

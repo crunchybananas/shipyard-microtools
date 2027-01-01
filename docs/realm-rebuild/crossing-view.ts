@@ -131,6 +131,12 @@ export class CrossingView {
     if (root.hidden === !!b) root.hidden = !b;
     this.preview = undefined;
     if (!b) return;
+    // The map has its own persistent control. Winter players need a
+    // single way out of every quote without losing the selected village.
+    write("crossClose", s.frost ? "Done" : "Map");
+    button("crossClose").onclick = s.frost
+      ? this.actions.close
+      : this.actions.map;
     if (
       !this.last ||
       this.last.s !== s ||

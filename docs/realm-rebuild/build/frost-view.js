@@ -1,9 +1,10 @@
 import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
+import { porterWay, winterRoads } from "./haul.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
 import { fairCount, fairMarket, fairMeals, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, restore, strength, stoneNeeded, claimed, outpost, cartCost, ovenCost, } from "./sim.js";
-import { bankAt, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
+import { bankAt, expanded, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
 const pages = ["food", "fields", "roads", "trade", "fair"];
 const el = (id) => document.getElementById(id);
@@ -64,20 +65,72 @@ function history(h) {
     const note = mealNote(h.shortage);
     return note ? '<small class="lastMiss">' + note + "</small>" : "";
 }
-function inTransit(s, to) {
-    const { soon, late, waiting, first, batch } = onTheWay(s, to);
+function inTransit(s, to, due = onTheWay(s, to)) {
+    const { soon, late, waiting, first, batch, promised } = due;
     return [
         soon ? soon + " before bell · Next in " + clock(first) : "",
         late ? late + " after bell" : "",
-        waiting ? waiting + " collecting" : "",
+        waiting ? waiting + " awaiting pickup or route" : "",
+        promised ? promised + " going out" : "",
         batch
-            ? "Oven in " + clock(batch.ticks)
+            ? "Includes oven in " + clock(batch.ticks)
             : breadDue(s, to)
                 ? "Local batch in progress"
                 : "",
     ]
         .filter(Boolean)
         .join(" · ");
+}
+// Compare the actual mill routes a player can change, including both
+// doorways when one span carries food to two villages.
+function roadTable(roads, gale) {
+    const { now, winter } = roads;
+    const future = now !== winter;
+    const cell = (route) => !route
+        ? "Blocked"
+        : Math.round(route.ticks / 20) +
+            "s " +
+            (route.via === banks[0] ? "west" : "east");
+    const head = future
+        ? "<th scope='col'>" + (gale ? "Gale" : "Frost") + "</th>"
+        : "";
+    return ('<table class="winterMiles"><thead><tr><th scope="col">From mill</th><th scope="col">Now</th>' +
+        head +
+        "</tr></thead><tbody>" +
+        now
+            .map((r, i) => '<tr><th scope="row">' +
+            banks[i].name +
+            "</th><td>" +
+            cell(r) +
+            "</td>" +
+            (future ? "<td>" + cell(winter[i]) + "</td>" : "") +
+            "</tr>")
+            .join("") +
+        "</tbody></table>");
+}
+function benefit(roads, index, closed, gale) {
+    const other = roads.works[index];
+    if (!other)
+        return "";
+    const season = gale ? "in the gale" : "in frost";
+    const seconds = other.map((route, i) => {
+        const before = roads.winter[i];
+        if (!route)
+            return 0;
+        return before ? Math.round((before.ticks - route.ticks) / 20) : Infinity;
+    });
+    if (seconds[0] === seconds[1] &&
+        seconds[0] > 0 &&
+        Number.isFinite(seconds[0]))
+        return seconds[0] + "s faster to both villages " + season;
+    const cuts = seconds.flatMap((value, j) => {
+        if (value === Infinity)
+            return ["Opens " + banks[j].name];
+        return value > 0 ? [value + "s faster to " + banks[j].name] : [];
+    });
+    if (!cuts.length)
+        return (closed ? "Backup route · " : "") + "No faster mill trip " + season;
+    return cuts.join(" · ") + " " + season;
 }
 function next(s) {
     const t = age(s);
@@ -130,6 +183,7 @@ const hills = `<svg id="snowHills" viewBox="0 0 590 130" preserveAspectRatio="xM
 export class FrostView {
     ui;
     plan;
+    paging;
     strip;
     tab = "food";
     mode = "brief";
@@ -178,7 +232,7 @@ export class FrostView {
  </div>
  <section id="winterEnd"></section>
  </div>
- <div id="winterNotice" role="status" hidden></div>
+ <div id="snowLine"><div id="winterNotice" role="status" hidden></div><button id="winterMore" aria-controls="snowDeck" hidden>More ↓</button></div>
  <div id="snowFoot"><button id="snowBack"></button><button id="snowAgain"></button><button id="snowLoad"></button><button class="sun" id="snowGo"></button></div>`;
         document.body.append(room);
         el("frostStory").onclick = () => {
@@ -199,6 +253,32 @@ export class FrostView {
                 this.dirty = true;
                 this.draw();
             };
+        const deck = el("snowDeck");
+        const more = el("winterMore");
+        const ended = () => deck.scrollHeight - deck.scrollTop - deck.clientHeight <= 2;
+        const page = () => {
+            more.hidden =
+                !this.plan.open ||
+                    this.mode !== "council" ||
+                    deck.scrollHeight <= deck.clientHeight + 2;
+            if (!more.hidden)
+                say("winterMore", ended() ? "Top ↑" : "More ↓");
+        };
+        this.paging = page;
+        more.onclick = () => {
+            const space = deck.clientHeight - el("snowTabs").offsetHeight;
+            if (ended())
+                deck.scrollTop = 0;
+            else
+                deck.scrollTop += Math.max(32, space - 24);
+            page();
+        };
+        deck.addEventListener("scroll", page, { passive: true });
+        // A tab can be shorter than the scroll area. Observe both it and
+        // the viewport so a rotation never leaves a stale navigation button.
+        const size = new ResizeObserver(page);
+        size.observe(deck);
+        size.observe(el("snowAdvice"));
         el("snowClose").onclick = () => room.close();
         room.oncancel = (e) => {
             if (this.mode === "result")
@@ -238,6 +318,7 @@ export class FrostView {
             this.plan.classList.remove("localValley");
         this.message = "";
         el("winterNotice").hidden = true;
+        el("winterMore").hidden = true;
         if (!this.plan.open)
             this.plan.showModal();
         el("snowDeck").scrollTop = 0;
@@ -714,6 +795,7 @@ export class FrostView {
             button.classList.toggle("supplied", !!soon && !danger);
             button.classList.toggle("short", danger);
             button.classList.toggle("lastFlame", h.fire === 1);
+            const detail = summer ? "" : inTransit(s, i, incoming);
             const label = summer
                 ? title + " · " + pop[i] + " residents"
                 : villageNames[i] +
@@ -724,9 +806,7 @@ export class FrostView {
                     " grain here · " +
                     need[i] +
                     " needed at the next meal" +
-                    (inTransit(s, i)
-                        ? " · " + inTransit(s, i)
-                        : "");
+                    (detail ? " · " + detail : "");
             if (button.title !== label)
                 button.title = label;
         }
@@ -807,12 +887,25 @@ export class FrostView {
                     ? "Sharing off · Porters finish current trips"
                     : "Sharing on · Porters can use the north road"), false, !!f.sharing)
                 : control("winterLink", "Link villages", () => {
+                    this.ui.pause(true);
                     this.plan.close();
                     this.ui.link();
                 }), !!rescue && !f.sharing);
         };
+        const shelf = (i, stock) => stock + (i ? "/" + villageCapacity(s, i) : "") + " grain";
+        const land = (i) => {
+            if (!i || !villageDoor(s, i) || expanded(s, banks[i - 1]))
+                return "";
+            const b = banks[i - 1];
+            return control("hearthGrow" + i, "More land", () => {
+                this.ui.pause(true);
+                this.plan.close();
+                this.ui.cross(b, "land");
+            });
+        };
         const bridges = () => {
             const target = s.frost?.windward;
+            const routes = winterRoads(s);
             const titled = banks.find((b) => b.x === target);
             const slot = t === 0 && summer
                 ? "next winter"
@@ -821,14 +914,17 @@ export class FrostView {
                     : "now";
             const ready = target !== undefined && roofAt(s, target)?.work === spanLength;
             const advice = !target
-                ? "Gales start in year 2. A permanent roof keeps a bridge clear."
+                ? "No gales this year. A permanent roof keeps a bridge clear in future gales."
                 : ready
                     ? titled.name + " is sheltered. Its roof will keep the road clear."
                     : titled.name +
                         " bridge · Snowdrifts " +
                         slot +
-                        ". Add 4s each way unless you roof the bridge. A second bridge or a local oven can help.";
-            let html = '<p class="tip">' + advice + "</p>";
+                        ". Covered bridges stay clear.";
+            let html = roadTable(routes, !!target) +
+                '<p class="tip">Estimated one-way trips. ' +
+                advice +
+                "</p>";
             for (const b of banks) {
                 const x = b.x, link = s.crossings?.find((c) => c.x === x), project = roofAt(s, x);
                 const closed = !link || link.work !== spanLength;
@@ -838,18 +934,19 @@ export class FrostView {
                     ? s.workers[project.builder - 1]
                     : undefined;
                 const title = b.name +
+                    (b === banks[0] ? " · West" : " · East") +
                     (closed ? " crossing" : " bridge") +
                     (done
                         ? " · Covered"
                         : x === target
                             ? icySpan(s) === x
-                                ? " · +4s in snow"
+                                ? " · Drifting"
                                 : " · In gale path"
                             : "");
                 const label = closed
                     ? link
                         ? "Building · " + Math.floor((100 * link.work) / spanLength) + "%"
-                        : "A second route across the river"
+                        : "Pave an approach and build a span"
                     : project
                         ? done
                             ? "Sheltered through every winter"
@@ -872,8 +969,12 @@ export class FrostView {
                             (why || s.stone + " stone in stock");
                 const pick = closed
                     ? control("winterCross" + x, link ? "Watch" : "Plan bridge", () => {
+                        // A quote is still a planning action. Keep the player
+                        // paused until they explicitly resume to start the job.
+                        if (!link)
+                            this.ui.pause(true);
                         this.plan.close();
-                        this.ui.cross(b);
+                        this.ui.cross(b, "bridge");
                     })
                     : (!project
                         ? control("roof" + x, "Build roof", () => this.order({ type: "bridgeRoof", x }, b.name +
@@ -885,7 +986,8 @@ export class FrostView {
                             this.plan.close();
                             this.ui.deck(b);
                         });
-                html += row(title, label, pick, target === x && !ready && !project);
+                const effect = benefit(routes, banks.indexOf(b), closed, !!target);
+                html += row(title, label, pick, target === x && !ready && !project, effect ? '<small class="faster">' + effect + "</small>" : "");
             }
             return html;
         };
@@ -899,11 +1001,12 @@ export class FrostView {
                 const place = villageDoor(s, to) ?? fairMarket(s, to, false);
                 markup += row((honored(f, id) ? "✦ " : "◇ ") + name, pop[id] +
                     " people · " +
-                    (id ? f.homes[id].store : s.grain) +
-                    " grain · " +
+                    shelf(to, id ? f.homes[id].store : s.grain) +
+                    " · " +
                     need[id] +
                     " per harvest meal", place
-                    ? control("hearthVisit" + id, "Visit", () => this.locate(place))
+                    ? control("hearthVisit" + id, "Visit", () => this.locate(place)) +
+                        land(to)
                     : "", !pop[id] || !villageDoor(s, to));
             }
             markup +=
@@ -917,17 +1020,24 @@ export class FrostView {
         }
         else if (this.tab === "food") {
             markup =
-                '<p class="tip">Every 20s, a full meal restores one flame. A shortage costs one. Porters bring 3 grain per trip. Visit the cottages to see their stores.</p>';
+                '<p class="tip">A full meal every 20s restores a flame. Missing one costs a flame. Estimates count loads due before the bell and subtract grain promised to porters.</p>';
             markup += f.homes
                 .map((h, id) => {
                 const i = id;
                 const store = i ? h.store : s.grain;
-                const stock = inTransit(s, i);
+                const loads = onTheWay(s, i);
+                const stock = inTransit(s, i, loads);
+                const net = store + loads.soon - loads.promised - need[i];
+                const balance = net < 0
+                    ? -net + " short"
+                    : net > 0
+                        ? net + " left after meal"
+                        : "Just enough";
                 const home = villageDoor(s, i);
                 const label = villageNames[i] +
                     " · " +
-                    store +
-                    " stored / " +
+                    shelf(i, store) +
+                    " · " +
                     need[i] +
                     " needed";
                 const cause = !pop[i]
@@ -941,14 +1051,17 @@ export class FrostView {
                                 : store < need[i]
                                     ? "No load coming"
                                     : pop[i] + " residents";
-                return row(label, icon.repeat(h.fire) + " " + cause, control("hearthVisit" + i, home ? "Visit" : "Find route", () => {
+                return row(label, icon.repeat(h.fire) +
+                    " " +
+                    (pop[i] && home ? balance + " · " : "") +
+                    cause, control("hearthVisit" + i, home ? "Visit" : "Find route", () => {
                     if (home)
                         this.locate(home);
                     else {
                         this.plan.close();
                         this.ui.preview({ x: banks[i - 1].center, z: -48 });
                     }
-                }), !home || !pop[i] || store + onTheWay(s, i).soon < need[i], history(h));
+                }) + land(i), !home || !pop[i] || net < 0, history(h));
             })
                 .join("");
             const running = protectedFields(s);
@@ -1228,7 +1341,7 @@ export class FrostView {
             else {
                 markup = row("Porters · " + f.hands + " of " + s.workers.length, "Up to " +
                     maxPorters +
-                    " at a time. Active porters finish their trips.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
+                    " at a time · 3 grain each. Current trips finish.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
                     "<strong>" +
                     f.hands +
                     "</strong>" +
@@ -1239,20 +1352,18 @@ export class FrostView {
                             .map((name, i) => control("first" + i, name, () => this.order({ type: "winterPriority", to: i }, i ? "Favoring " + name : "Balancing deliveries"), false, f.priority === i))
                             .join("") +
                         "</div>";
-                markup +=
-                    '<p class="tip">Each trip carries 3 grain or rye. Favor one village or balance deliveries.</p>';
                 markup += sharing();
-                markup += bridges();
                 for (const r of f.runs) {
                     const w = s.workers[r.worker - 1];
                     const eta = deliveryTime(s, r);
+                    const route = porterWay(s, r);
                     markup += row(resident(w.name) +
                         " · " +
                         (r.from ? villageNames[r.from] + " → " : "") +
                         (r.to ? villageNames[r.to] : "Toll bridge"), w.blocked
                         ? "Blocked"
                         : w.phase +
-                            (w.cargo ? " · " + w.cargo + " grain" : "") +
+                            (route ? " · " + route : "") +
                             (eta === undefined
                                 ? ""
                                 : " · " +
@@ -1272,6 +1383,7 @@ export class FrostView {
                                         ? "Too little grain at the mill for another load."
                                         : "Porters help elsewhere between trips.") +
                             "</p>";
+                markup += bridges();
                 markup += row("Northern road", "Pave dirt roads to shorten trips through snow.", control("winterMap", "Map", () => {
                     this.plan.close();
                     this.ui.home();
@@ -1310,9 +1422,17 @@ export class FrostView {
                     ? "Gale next winter"
                     : t < crosswind
                         ? "Drifts in " + clock(crosswind - t)
-                        : "Snowdrifts · +4s per trip";
+                        : "Drifting · Check travel times";
             markup =
-                row(b.name + " bridge", msg, control("firstBridge", "Bridges", () => el("showroads").click()), !job) + markup;
+                row(b.name + " bridge", msg, control("firstBridge", "Bridges", () => {
+                    el("showroads").click();
+                    const miles = this.plan.querySelector(".winterMiles");
+                    if (miles)
+                        el("snowDeck").scrollTop +=
+                            miles.getBoundingClientRect().top -
+                                el("snowTabs").getBoundingClientRect().bottom -
+                                5;
+                }), !job) + markup;
         }
         if (this.tab === "food" || this.tab === "trade") {
             markup +=
@@ -1426,6 +1546,7 @@ export class FrostView {
                                 " grain for the valley";
         el("winterNotice").hidden = false;
         say("winterNotice", this.message || overview);
+        this.paging();
     }
 }
 function protectedFields(s) {

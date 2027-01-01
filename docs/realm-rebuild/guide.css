@@ -478,7 +478,7 @@ body:has(#plotTag[data-blocked]:not([hidden])) canvas {
 }
 
 /* Survey from the world view. The player can still pan, pause and save. */
-#controls:has(#riverWorks:not([hidden])) > :not(#riverWorks) {display:none}
+#controls:has(#riverWorks:not([hidden])) > :not(#riverWorks,#frostStrip) {display:none}
 #riverWorks:not([hidden]) {
   color:var(--vellum); background:linear-gradient(132deg,#24443df7,#0b2222fb);
   border:1px solid #cfa769; border-radius:14px; box-shadow:0 8px 28px #06151199;

@@ -33,6 +33,8 @@ import {
   edge,
   available,
   bakeTicks,
+  bays,
+  unloadTicks,
   northernBonus,
   isolated,
   approach,
@@ -636,10 +638,10 @@ export function winterOrder(s: State, c: WinterOrder) {
 export function deliveryTime(s: State, r: WinterRun) {
   const w = s.workers[r.worker - 1];
   const door = r.to ? s.sites.find((h) => h.id === r.site) : undefined;
-  const travel = loadedWalk(s, w, door);
+  const travel = loadedWalk(s, w, door ? approach(door) : [mill]);
   if (travel !== undefined) return travel + 1;
 }
-function loadedWalk(s: State, w: Worker, door?: Site) {
+function loadedWalk(s: State, w: Worker, goals: Point[]) {
   if (!w.cargo || w.blocked || w.revision !== s.revision) return;
   if (
     w.path.length &&
@@ -650,12 +652,14 @@ function loadedWalk(s: State, w: Worker, door?: Site) {
   )
     return;
   const end = w.path.at(-1) ?? { x: w.x / 5, z: w.z / 5 };
-  if (
-    !(door ? approach(door) : [mill]).some(
-      (p) => p.x === end.x && p.z === end.z,
-    )
-  )
-    return;
+  if (!goals.some((p) => p.x === end.x && p.z === end.z)) return;
+  return walkTicks(s, w);
+}
+export function walkTicks(
+  s: State,
+  w: Pick<Worker, "id" | "path" | "x" | "z">,
+  steady = false,
+) {
   let x = w.x,
     z = w.z,
     t = 0;
@@ -669,8 +673,9 @@ function loadedWalk(s: State, w: Worker, door?: Site) {
     else
       for (let n = 0; n < distance;) {
         t++;
-        if (road && !iceUnderfoot(s, p.x, p.z, now + t)) n += 2;
-        else if (now + t < firstSnow || (s.tick + t + w.id) % 3 !== 0) n++;
+        const at = steady ? now : now + t;
+        if (road && !iceUnderfoot(s, p.x, p.z, at)) n += 2;
+        else if (at < firstSnow || (s.tick + t + w.id) % 3 !== 0) n++;
       }
     x = p.x * 5;
     z = p.z * 5;
@@ -685,12 +690,46 @@ export function ovenDelivery(s: State, to: Destination) {
   const oven = s.sites.find((h) => h.id === w.oven);
   const farm = s.sites.find((h) => h.id === w.job);
   if (!oven || !farm || !reachable(s, oven) || !villageDoor(s, to)) return;
-  const travel = w.time ? 0 : loadedWalk(s, w, oven);
+  const travel = w.time ? 0 : loadedWalk(s, w, approach(oven));
   if (travel === undefined) return;
   return {
     amount: w.cargo + northernBonus(s, farm),
     ticks: travel + bakeTicks - w.time,
   };
+}
+// Only count a cut basket or a loaded cart. A farmer who still has to
+// reach the field can lose a crop to a breach. A cart needs a free hoist.
+export function millDelivery(s: State, w: Worker) {
+  if (!w.cargo || w.oven || w.phase !== "Hauling grain") return;
+  const h = s.sites.find((q) => q.id === w.job);
+  if (!h) return;
+  const amount = w.cargo + northernBonus(s, h);
+  if (w.cart && w.time) return { amount, ticks: unloadTicks - w.time };
+  const travel = loadedWalk(s, w, w.cart ? bays : [mill]);
+  if (travel === undefined) return;
+  if (w.cart) {
+    const here = { x: w.x / 5, z: w.z / 5 };
+    const end = w.path.at(-1) ?? here;
+    // Drivers also stop at the first earlier bay that opens on their way.
+    const bay = (p: Point) => p.z === mill.z && bays.some((b) => b.x === p.x);
+    if (
+      w.path.length &&
+      (bay(here) || w.path.some((p, i) => i + 1 < w.path.length && bay(p)))
+    )
+      return;
+    // A cart can claim a different bay when two drivers converge.
+    // Keep it out of the meal total until their destinations separate.
+    if (
+      s.workers.some((other) => {
+        if (other === w || !other.cart || other.phase !== "Hauling grain")
+          return false;
+        const p = other.path.at(-1) ?? { x: other.x / 5, z: other.z / 5 };
+        return p.x === end.x && p.z === end.z;
+      })
+    )
+      return;
+  }
+  return { amount, ticks: travel + (w.cart ? unloadTicks : 1) };
 }
 export function onTheWay(s: State, to: Destination) {
   const left = bellEvery - (age(s) % bellEvery);
@@ -698,23 +737,27 @@ export function onTheWay(s: State, to: Destination) {
     late = 0,
     waiting = 0,
     first = Infinity;
-  for (const r of s.frost!.runs) {
-    if (r.to !== to) continue;
-    const ticks = deliveryTime(s, r);
-    if (ticks === undefined) waiting += winterPack;
+  const add = (ticks: number | undefined, amount: number) => {
+    if (ticks === undefined) waiting += amount;
     else if (ticks <= left) {
-      soon += winterPack;
+      soon += amount;
       first = Math.min(first, ticks);
-    } else late += winterPack;
+    } else late += amount;
+  };
+  let promised = 0;
+  for (const r of s.frost!.runs) {
+    if (r.to && (r.from ?? 0) === to && !s.workers[r.worker - 1].cargo)
+      promised += winterPack;
+    if (r.to === to) add(deliveryTime(s, r), winterPack);
   }
   const batch = ovenDelivery(s, to);
-  if (batch) {
-    if (batch.ticks <= left) {
-      soon += batch.amount;
-      first = Math.min(first, batch.ticks);
-    } else late += batch.amount;
-  }
-  return { soon, late, waiting, first, batch };
+  if (batch) add(batch.ticks, batch.amount);
+  if (to === 0)
+    for (const w of s.workers) {
+      const load = millDelivery(s, w);
+      if (load) add(load.ticks, load.amount);
+    }
+  return { soon, late, waiting, first, batch, promised };
 }
 export function winterDue(s: State, to: Destination) {
   return s.frost!.runs.reduce(
