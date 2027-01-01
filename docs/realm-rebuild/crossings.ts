@@ -35,6 +35,7 @@ export function plots(b: Bank) {
 }
 export type Clearing = { center: number; work: number; builder?: number };
 export const clearingWork = 180;
+export const lodgeCost = { crowns: 84, grain: 32 } as const;
 export const landCost = { crowns: 36, grain: 16, stone: 3 } as const;
 export function clearing(s: State, b: Bank) {
   return s.clearings?.find((c) => c.center === b.center);
@@ -117,7 +118,7 @@ export function roadCell(s: State, x: number, z: number) {
   return meadowCell(x, z) || northCell(s, x, z);
 }
 
-export type RiverPage = "village" | "bridge" | "road" | "land";
+export type RiverPage = "village" | "bridge" | "road" | "land" | "lodge";
 export function neighbor(b: Bank) {
   return b === banks[0] ? banks[1] : banks[0];
 }

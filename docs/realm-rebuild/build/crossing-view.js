@@ -1,5 +1,5 @@
-import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
-import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, riverRoadQuote, residents, edge, same, } from "./sim.js";
+import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
+import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
 function write(id, copy) {
     const el = button(id);
@@ -32,8 +32,11 @@ export class CrossingView {
     actions;
     bank;
     page = "village";
+    index = 0;
+    preview;
     open(s, b, page) {
         this.bank = b;
+        this.index = 0;
         const other = neighbor(b);
         const work = clearing(s, b);
         this.page =
@@ -66,6 +69,7 @@ export class CrossingView {
         const root = button("riverWorks");
         if (root.hidden === !!b)
             root.hidden = !b;
+        this.preview = undefined;
         if (!b)
             return;
         if (!this.last ||
@@ -165,6 +169,49 @@ export class CrossingView {
             if (!here.length)
                 description =
                     "Plan a cottage, croft and market together, or pick your own buildings.";
+            const lodge = lodgeAt(s, b);
+            if (expanded(s, b) && count && !lodge && free > 0)
+                set(option, "Guild lodge", () => this.actions.show(b, "lodge"));
+            if (lodge && complete(lodge) && !pending && count)
+                description +=
+                    guild(s) && reachable(s, lodge)
+                        ? " Lodge · +2 crew limit."
+                        : " Reconnect the lodge and guildhall.";
+        }
+        else if (page === "lodge") {
+            const lots = lodgeLots(s, b);
+            const lot = lots.length ? lots[this.index % lots.length] : undefined;
+            this.preview = lot;
+            const error = lot
+                ? lodgeNeed(s, b)
+                : "No free plot with a route to the mill";
+            title = b.name + " · Guild lodge · 2 beds and +2 crew limit";
+            description =
+                lodgeCost.crowns +
+                    " crowns · " +
+                    lodgeCost.grain +
+                    " grain · " +
+                    (error ||
+                        "When connected, crew limit rises to " + (guildLimit(s) + 2) + ".");
+            set(option, "Village", () => this.actions.show(b, "village"));
+            if (!guild(s)) {
+                const hall = s.sites.find((h) => h.kind === "hall");
+                set(extra, hall ? "Find guildhall" : "Plan guildhall", () => hall ? this.actions.visit(hall) : this.actions.build("hall"));
+            }
+            else if (lots.length > 1)
+                set(extra, "Next plot", () => {
+                    this.index = (this.index + 1) % lots.length;
+                });
+            set(job, "Build lodge", error || !lot
+                ? undefined
+                : () => this.actions.order({
+                    type: "lodge",
+                    center: b.center,
+                    lot: { x: lot.x, z: lot.z },
+                    revision,
+                    next,
+                    tick: s.tick,
+                }));
         }
         else if (works) {
             const percent = Math.floor((100 * works.work) / goal);
@@ -317,7 +364,7 @@ export class CrossingView {
         write("crossTitle", title);
         write("crossNote", description);
         const bar = button("crossBar");
-        bar.hidden = !works || page === "village";
+        bar.hidden = !works || page === "village" || page === "lodge";
         if (works)
             bar.style.setProperty("--work", String(works.work / goal));
     }

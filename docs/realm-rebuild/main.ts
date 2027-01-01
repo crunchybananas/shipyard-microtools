@@ -16,7 +16,7 @@ import {
   type Bank,
 } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
-import { localPrice, northernBonus, receiptPrice } from "./sim.js";
+import { localPrice, northernBonus, receiptPrice, lodgeAt } from "./sim.js";
 import { ferryPose } from "./ferry.js";
 import {
   sluice,
@@ -508,6 +508,7 @@ function showCrossing(b: Bank, page?: RiverPage) {
   crossings.open(s, b, page);
   target = undefined;
   if (crossings.page === "village") return visitBank(b);
+  if (crossings.page === "lodge") return visitBank(b, true);
   if (crossings.page === "road") {
     Object.assign(cam, {
       x: 9,
@@ -569,7 +570,8 @@ function updateCrossings() {
     page = crossings.page;
   if (
     b &&
-    ((page === "road" && openBank(s, b)) ||
+    ((page === "lodge" && lodgeAt(s, b)) ||
+      (page === "road" && openBank(s, b)) ||
       (page === "land" && expanded(s, b)) ||
       (page === "bridge" && hasBridge(s, b)))
   ) {
@@ -673,9 +675,11 @@ $("map").onclick = () => {
   }
 };
 let message = "",
-  until = 0;
-function note(m: string) {
+  until = 0,
+  pausedNotice = false;
+function note(m: string, whilePaused = false) {
   message = m;
+  pausedNotice = whilePaused;
   until = performance.now() + 2300;
 }
 $("reset").onclick = reset;
@@ -2889,7 +2893,7 @@ function refreshRoster() {
         ? "Mill ›"
         : (bankAt(home)?.name ?? "Oakmoot") +
           " · " +
-          designs[home.paint & 3] +
+          (home.lodge ? "Guild lodge" : designs[home.paint & 3]) +
           " #" +
           home.id +
           " ›"
@@ -3512,6 +3516,10 @@ function ui(now: number) {
   if ($("stores").textContent !== stockText)
     $("stores").textContent = stockText;
   const village = localBank();
+  const vacantPlots = village
+    ? plotCount(s, village) -
+      s.sites.filter((h) => !edge(h) && bankAt(h) === village).length
+    : 0;
   $("status").textContent =
     now < until
       ? message
@@ -3547,10 +3555,8 @@ function ui(now: number) {
               : village
                 ? village.name +
                   " · " +
-                  (plotCount(s, village) -
-                    s.sites.filter((h) => !edge(h) && bankAt(h) === village)
-                      .length) +
-                  " plots free"
+                  vacantPlots +
+                  (vacantPlots === 1 ? " plot free" : " plots free")
                 : "Choose something to build";
   $("hint").textContent = mode
     ? finger
@@ -3659,7 +3665,9 @@ function ui(now: number) {
             ? "Fitting gate"
             : h.repair
               ? "Repairing"
-              : labels[h.kind];
+              : h.lodge
+                ? "Guild lodge"
+                : labels[h.kind];
     const state =
       h.schedule === "Hold"
         ? "On hold"
@@ -3834,7 +3842,11 @@ function ui(now: number) {
     const residents = s.workers.filter((w) => w.home === h.id);
     if (now >= until)
       $("status").textContent =
-        "Cottage · Complete · " +
+        (h.lodge
+          ? guild(s) && reachable(s, h)
+            ? "Guild lodge · +2 crew · "
+            : "Guild lodge · Inactive · "
+          : "Cottage · Complete · ") +
         designs[h.paint & 3] +
         " · " +
         residents.length +
@@ -4015,9 +4027,7 @@ function ui(now: number) {
       connectedBeds(s) +
       " connected beds · Crew limit " +
       guildLimit(s) +
-      (guildLimit(s) < 20
-        ? " · Connect outposts for +2 each"
-        : " · Both outposts connected");
+      " · +2 per outpost or lodge";
   if (h && complete(h) && outpost(h) && quote)
     $("hint").textContent =
       outpost(h)!.name +
@@ -4026,6 +4036,9 @@ function ui(now: number) {
   if (follow && now >= until) {
     const w = s.workers.find((w) => w.id === follow)!;
     const crossing = s.crossings?.find((c) => c.builder === w.id);
+    const roadWorksite =
+      s.riverRoad?.builder === w.id ? s.riverRoad : undefined;
+    const woodland = s.clearings?.find((c) => c.builder === w.id);
     const cutOff = isolated(s, w);
     const job = s.sites.find((h) => h.id === w.job);
     const cargo = w.bread
@@ -4052,22 +4065,35 @@ function ui(now: number) {
     $("hint").textContent = [
       trip && w.path.length && destination(w)
         ? destination(w)
-        : crossing
-          ? banks.find((b) => b.x === crossing.x)?.name +
-            " bridge · " +
-            Math.floor((100 * crossing.work) / spanLength) +
+        : roadWorksite
+          ? "North road · " +
+            Math.floor((100 * roadWorksite.work) / roadWork) +
             "%"
-          : job
-            ? job.bakery === "ready"
-              ? "Bakehouse"
-              : labels[job.kind]
-            : !residence(s, w)
-              ? "Needs a bed"
-              : w.phase === "At home" || w.phase === "Going home"
-                ? w.id === 1
-                  ? "Mill"
-                  : designs[residence(s, w)!.paint & 3]
-                : "",
+          : woodland
+            ? banks.find((b) => b.center === woodland.center)?.name +
+              " woodland · " +
+              Math.floor((100 * woodland.work) / clearingWork) +
+              "%"
+            : crossing
+              ? banks.find((b) => b.x === crossing.x)?.name +
+                " bridge · " +
+                Math.floor((100 * crossing.work) / spanLength) +
+                "%"
+              : job
+                ? job.bakery === "ready"
+                  ? "Bakehouse"
+                  : job.lodge
+                    ? "Guild lodge"
+                    : labels[job.kind]
+                : !residence(s, w)
+                  ? "Needs a bed"
+                  : w.phase === "At home" || w.phase === "Going home"
+                    ? w.id === 1
+                      ? "Mill"
+                      : residence(s, w)!.lodge
+                        ? "Guild lodge"
+                        : designs[residence(s, w)!.paint & 3]
+                    : "",
       cargo,
       cutOff
         ? "Find route to reconnect"
@@ -4697,7 +4723,11 @@ function ui(now: number) {
     frameSection(top + space * (mode || street ? 0.45 : 0.47));
     if (
       nearBank &&
-      (mode || street || !crossings.bank || crossings.page === "village")
+      (mode ||
+        street ||
+        !crossings.bank ||
+        crossings.page === "village" ||
+        crossings.page === "lodge")
     )
       cam.dist = Math.max(
         cam.dist,
@@ -4856,7 +4886,7 @@ function ui(now: number) {
   animate(
     s,
     now / 1000,
-    list,
+    crossings.preview ? [crossings.preview] : list,
     !why,
     clearArch || visiting || (priorView && h?.kind === "mill") ? 0 : selected,
     lesson || visiting || (priorView && h?.kind === "mill")
@@ -5105,6 +5135,10 @@ let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const elapsed = Math.max(0, Math.min(250, now - last));
+  if (pausedNotice && !watchGame.planning) {
+    until = 0;
+    pausedNotice = false;
+  }
   const held =
     watchGame.planning ||
     forecasts.dialog.open ||
@@ -5149,10 +5183,14 @@ function frame(now: number) {
       $("orderLabel").textContent =
         "✓ " + (command.link ? group.length + 1 + " jobs" : name) + " queued";
       if (watchGame.planning && !mode)
-        note("✓ " + name + " queued · Resume to build");
+        note("✓ " + name + " queued · Resume to build", true);
       else if (command.link)
         note(group.length + " new sites + 1 gate conversion queued");
       else if (innerHeight <= 500 && !mode) note("✓ " + name + " queued");
+    }
+    if (command?.type === "lodge" && !error) {
+      accepted = { lot: s.sites.at(-1)!, end: now + 2600 };
+      $("orderLabel").textContent = "✓ Guild lodge queued";
     }
     if (command?.type === "street" && !error) note("✓ Street paved");
     if (storm && !error) squall.strike(now / 1000);

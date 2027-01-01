@@ -276,6 +276,24 @@ function towerPennant(time: number, front: number) {
     }
   }
 }
+// Twin festival ribbons on the lodge's central ridgepole.
+function lodgePennants(x: number, y: number, z: number, t: number) {
+  const top = y + 2.65;
+  beam([x, y - 0.62, z], [x, top, z], 0.105, dark);
+  box(x, top, z, 0.2, 0.25, 0.2, 0xfcb64b);
+  for (const side of [-1, 1]) {
+    const cloth = (u: number, v: number): V => [
+      x + u * side * 1.94,
+      top - 0.22 - u * 0.48 - v * (1 - u) + Math.sin(6 * u - t * 3) * u * 0.13,
+      z + Math.sin(u * 5 - t * 4 + v * 0.5) * u * 0.31,
+    ];
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8, b = (i + 1) / 8;
+      const dye = i === 1 || i >= 6 ? 0xffd76f : side < 0 ? 0x007b80 : 0xc63729;
+      quad(cloth(a, 0), cloth(b, 0), cloth(b, 1), cloth(a, 1), dye);
+    }
+  }
+}
 export const hills = new Mesh(),
   land = new Mesh(),
   moving = new Mesh();
@@ -727,9 +745,9 @@ await Promise.all(
 );
 // Join the shared clothing to each named head before upload. One body draw
 // per worker keeps a moving villager and their roster portrait identical.
-// The four outpost settlers use existing face meshes with different
+// Later settlers use existing face meshes with different
 // clothes, hair, skin and dyes. No additional model downloads.
-heads.push(heads[2], heads[6], heads[13], heads[11]);
+heads.push(heads[2], heads[6], heads[13], heads[11], heads[3], heads[7], heads[0], heads[14]);
 for (const [j, head] of heads.entries()) {
   firstHead[j] = clothes[j % 3].length / 9;
   const body = clothes[j % 3].concat(head);
@@ -2102,7 +2120,7 @@ export function animate(
       box(x, y, z, 0.46, 0.07, 1.24, 0x1ffcd60);
     }
   }
-  if (crossing) {
+  if (crossing && page !== "lodge") {
     for (const p of page === "land"
       ? newPlots(crossing)
       : villagePlots(s, crossing)) {
@@ -2485,6 +2503,7 @@ export function animate(
         kind === "home" && !occupied(s, h.id),
       );
     if (kind === "home" && complete(h)) {
+      if (h.lodge) lodgePennants(x, houses[h.paint].ridge, z, t);
       const hanging = washLine(s, h, t);
       if (hanging.length) model("linenrail", x, z, angle);
       for (const { id, ...pose } of hanging)

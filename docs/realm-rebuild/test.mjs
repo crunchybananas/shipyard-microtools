@@ -609,7 +609,7 @@ import {
 } from "./build/crowd.js";
 {
   const s = initial();
-  s.workers = Array.from({ length: 20 }, (_, i) => ({
+  s.workers = Array.from({ length: 24 }, (_, i) => ({
     ...s.workers[0],
     id: i + 1,
     x: mill.x * 5,
@@ -617,7 +617,7 @@ import {
   }));
   const saved = JSON.stringify(s);
   const positions = standing(s);
-  assert.equal(new Set(dyes).size, 20);
+  assert.equal(new Set(dyes).size, 24);
   for (const [i, p] of positions.entries()) {
     assert.ok(room(s, p.x, p.z));
     for (const q of positions.slice(0, i))
@@ -628,7 +628,7 @@ import {
   assert.deepEqual(crowd.update(restore(saved), 17), positions);
   assert.equal(JSON.stringify(s), saved);
   console.log(
-    "Twenty mill visitors have distinct positions and coats without mutating the saved town",
+    "Twenty-four mill visitors have distinct positions and coats without mutating the saved town",
   );
 }
 
@@ -7792,12 +7792,75 @@ await import("./soak.mjs");
     assert(
       S.route(s, { x: to.x, z: -10 }, [{ x: to.x, z: -44 }]).length === 34,
     );
+    // Use the valley's production, never inject currency or settlers.
+    assert.match(S.lodgeNeed(s, from), /guildhall/);
+    send("build", {
+      plans: [S.snap({ x: 0, z: 12 }, "hall"), S.snap({ x: -24, z: 6 }, "wood")],
+    });
+    until(() => s.sites.every(complete));
+    assert.equal(S.guildLimit(s), 20);
+    for (const b of [from, to]) {
+      until(() => !S.lodgeNeed(s, b), 12000);
+      const center = b.center,
+        lot = S.lodgeLots(s, b)[1];
+      const before = S.guildLimit(s);
+      const stamp = {
+        type: "lodge",
+        center,
+        lot,
+        tick: s.tick,
+        next: s.next,
+        revision: s.revision,
+      };
+      const refused = restore(JSON.stringify(s));
+      assert(step(refused, { ...stamp, lot: S.mill }));
+      assert(!S.lodgeAt(refused, b));
+      const refund = restore(JSON.stringify(s));
+      assert.equal(step(refund, stamp), "");
+      const h = S.lodgeAt(refund, b);
+      assert.equal(h.x, lot.x);
+      assert.equal(h.z, lot.z);
+      assert(S.lodgeNeed(refund, b));
+      assert.equal(
+        step(refund, { type: "remove", id: h.id, tick: refund.tick }),
+        "",
+      );
+      assert(!S.lodgeAt(refund, b));
+      assert.equal(S.guildLimit(refund), before);
+      send("lodge", { center, lot });
+      assert.equal(S.guildLimit(s), before);
+      assert(!S.lodgeLots(s, b).length);
+      until(() => S.lodgeAt(s, b).work > 0);
+      assert.deepEqual(restore(JSON.stringify(s)), s);
+      until(() => s.sites.every(complete));
+      assert.equal(S.guildLimit(s), before + 2);
+    }
+    const homes = [from, to]
+      .flatMap((b) => C.villagePlots(s, b))
+      .map((p) => S.snap(p, "home"))
+      .filter((p) => !S.reason(s, p))
+      .slice(0, 6);
+    send("build", { plans: homes });
+    until(() => s.sites.every(complete) && s.workers.length === 24, 12000);
+    assert.equal(S.capacity(s), 24);
+    assert.equal(new Set(s.workers.map((w) => w.name)).size, 24);
+    const copy = restore(JSON.stringify(s));
+    assert.equal(
+      step(copy, {
+        type: "remove",
+        tick: copy.tick,
+        id: S.lodgeAt(copy, from).id,
+      }),
+      "",
+    );
+    assert.equal(S.guildLimit(copy), 22);
+    assert.equal(restore(JSON.stringify(copy)).workers.length, 24);
     if (reload) assert(saves > 500);
     return restore(JSON.stringify(s));
   }
   for (const bank of C.banks)
     assert.deepEqual(grow(bank, true), grow(bank, false));
   console.log(
-    "Empty meadow, both overland directions, two settled villages, both clearings, extra bridge and per-tick reloads passed",
+    "Empty meadow, both overland directions, two settled villages, both clearings, extra bridge, two guild lodges, 24 workers and per-tick reloads passed",
   );
 }

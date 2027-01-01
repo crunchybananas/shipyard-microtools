@@ -50,13 +50,19 @@ export function steer(s, x, z, angle, previous = angle) {
     return angle;
 }
 const slots = [{ x: 0, z: 0 }];
-for (let ring = 1; ring <= 3; ring++) {
+// Only the last arrivals in a full mill queue need the outer arc.
+const overflow = [];
+for (let ring = 1; ring <= 4; ring++) {
     const n = 6 * ring;
     for (let i = 0; i < n; i++) {
         const a = (2 * Math.PI * (i + 0.5 * (ring % 2))) / n;
-        slots.push({ x: Math.sin(a) * 0.64 * ring, z: Math.cos(a) * 0.64 * ring });
+        (ring === 4 ? overflow : slots).push({
+            x: Math.sin(a) * 0.64 * ring,
+            z: Math.cos(a) * 0.64 * ring,
+        });
     }
 }
+const overflowSlots = [...slots, ...overflow];
 // Local animation within a reserved croft. The entry cell is always the
 // endpoint for the return trip, so reloading needs no extra navigation state.
 export function reaping(s, w, fraction = 0) {
@@ -194,7 +200,7 @@ export function standing(s, previous) {
         const dz = heading === undefined ? 0 : -shaftReach * Math.cos(heading);
         let best = { x, z }, clearance = -Infinity;
         const prior = previous?.[index];
-        for (const delta of slots) {
+        for (const delta of placed.length >= 20 ? overflowSlots : slots) {
             const u = x + delta.x, v = z + delta.z;
             // An endpoint across a wall is never a valid place to stand.
             if (delta !== slots[0] &&
@@ -360,7 +366,8 @@ export class Crowd {
 export const dyes = [
     0x246361, 0xb64331, 0x344f89, 0x8c452e, 0x794070, 0x2f8180, 0x715599,
     0x487046, 0xb87629, 0x465b7e, 0xa45261, 0x597a91, 0x59642c, 0xa26339,
-    0x813343, 0x326d85, 0x9c5024, 0x1c7562, 0x685593, 0xc09241,
+    0x813343, 0x326d85, 0x9c5024, 0x1c7562, 0x685593, 0xc09241, 0x256c91,
+    0xa63256, 0x577939, 0x826097,
 ];
 // One full cycle advances four half-strides. During the planted half,
 // retreat at walking speed relative to the hips. Return on a raised arc.
@@ -422,4 +429,8 @@ export const features = [
     [0xffce9c, 0x8b4e36],
     [0xb57647, 0x312727],
     [0xe2ab86, 0x463026],
+    [0xb67848, 0x23252b],
+    [0xf1c29d, 0x8d4527],
+    [0x964d32, 0x351b22],
+    [0xecab83, 0xd6b382],
 ];

@@ -1,4 +1,4 @@
-import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, saleGrain, stoneTarget, } from "./sim.js";
+import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, saleGrain, stoneTarget, } from "./sim.js";
 import { banks, bridgeFee, bridgeStone, openBank, expanded, clearing, clearingWork, bankAt, plotCount, roadWork, spanLength, } from "./crossings.js";
 const seals = {
     grain: "M12 22V8Q7 5 12 1Q17 5 12 8M12 14Q4 14 4 6Q12 7 12 14Q20 14 20 6Q12 7 12 14M12 20Q4 20 4 13Q12 14 12 20Q20 20 20 13Q12 14 12 20",
@@ -149,7 +149,17 @@ export class Supplies {
             const more = work && !expanded(s, b)
                 ? "Clearing " + Math.floor((100 * work.work) / clearingWork) + "%."
                 : free + (free === 1 ? " plot free." : " plots free.");
-            show(title, hint + " " + more, "Visit", b);
+            const lodge = sites.find((h) => h.lodge);
+            const labor = lodge
+                ? !complete(lodge)
+                    ? " Lodge planned."
+                    : guild(s) && reachable(s, lodge)
+                        ? " +2 crew limit."
+                        : " Lodge offline."
+                : expanded(s, b) && free > 0
+                    ? " Room for a guild lodge."
+                    : "";
+            show(title, hint + " " + more + labor, "Visit", b);
         }
     }
 }

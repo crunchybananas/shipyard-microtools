@@ -26,6 +26,7 @@ export function plots(b) {
     return [-48, -54].flatMap((z) => [b.center, b.center - 6, b.center + 6].map((x) => ({ x, z })));
 }
 export const clearingWork = 180;
+export const lodgeCost = { crowns: 84, grain: 32 };
 export const landCost = { crowns: 36, grain: 16, stone: 3 };
 export function clearing(s, b) {
     return s.clearings?.find((c) => c.center === b.center);

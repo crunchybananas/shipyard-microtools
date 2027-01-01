@@ -20,7 +20,9 @@ export function projectTitle(h: Site) {
         ? "Fit gate"
         : h.repair || h.request === "Repair"
           ? "Repair " + labels[h.kind].toLowerCase()
-          : labels[h.kind];
+          : h.lodge
+            ? "Guild lodge"
+            : labels[h.kind];
   return kind + " · " + h.id;
 }
 export function workList(

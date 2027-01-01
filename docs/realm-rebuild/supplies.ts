@@ -7,6 +7,7 @@ import {
   cartLoad,
   complete,
   harvestOpen,
+  guild,
   hz,
   incomingGrain,
   residents,
@@ -226,7 +227,17 @@ export class Supplies {
         work && !expanded(s, b)
           ? "Clearing " + Math.floor((100 * work.work) / clearingWork) + "%."
           : free + (free === 1 ? " plot free." : " plots free.");
-      show(title, hint + " " + more, "Visit", b);
+      const lodge = sites.find((h) => h.lodge);
+      const labor = lodge
+        ? !complete(lodge)
+          ? " Lodge planned."
+          : guild(s) && reachable(s, lodge)
+            ? " +2 crew limit."
+            : " Lodge offline."
+        : expanded(s, b) && free > 0
+          ? " Room for a guild lodge."
+          : "";
+      show(title, hint + " " + more + labor, "Visit", b);
     }
   }
 }

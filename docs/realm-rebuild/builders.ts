@@ -17,7 +17,9 @@ export const task = (h: Site) =>
         ? "Repair"
         : h.bakery
           ? "Bakehouse"
-          : labels[h.kind];
+          : h.lodge
+            ? "Guild lodge"
+            : labels[h.kind];
 export function currentBuild(s: State, w: Worker) {
   if (!w.job || w.phase === "Clearing" || w.phase === "Returning" || w.blocked)
     return;

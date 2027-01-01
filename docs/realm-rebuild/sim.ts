@@ -16,6 +16,8 @@ import {
   clearing,
   clearingWork,
   landCost,
+  lodgeCost,
+  expanded,
   villagePlots,
   hasBridge,
   riverRoadZ,
@@ -95,6 +97,7 @@ export type Site = Plan & {
   open: boolean;
   closing?: true;
   growth?: true;
+  lodge?: true;
   cart?: true;
   swing?: number;
   work: number;
@@ -148,6 +151,10 @@ const names = [
   "Caspian",
   "Arden",
   "Nessa",
+  "Corin",
+  "Esme",
+  "Robin",
+  "Morwen",
 ];
 export const priorities = ["General", "Build", "Harvest", "Trade"] as const;
 export type Priority = (typeof priorities)[number];
@@ -262,6 +269,13 @@ export type Order = (
       type: "crossing";
       x: number;
       part: "road" | "bridge";
+      revision: number;
+      next: number;
+    }
+  | {
+      type: "lodge";
+      center: number;
+      lot: Point;
       revision: number;
       next: number;
     }
@@ -1267,6 +1281,50 @@ export function landQuote(s: State, b: Bank) {
   if (s.stone < landCost.stone) needs.push(landCost.stone - s.stone + " stone");
   return needs.length ? "Need " + needs.join(" · ") : "";
 }
+export function lodgeAt(s: State, b: Bank) {
+  return s.sites.find((h) => h.lodge && bankAt(h) === b);
+}
+export function lodgeLots(s: State, b: Bank) {
+  if (!expanded(s, b) || lodgeAt(s, b)) return [];
+  return villagePlots(s, b)
+    .sort((a, d) => a.z - d.z)
+    .map((p) => ({
+      ...snap(p, "home"),
+      paint: b === banks[0] ? 1 : 2,
+      facing: 0,
+    }))
+    .filter(
+      (p) =>
+        !reason(s, p) &&
+        approach(site(0, p)).some((cell) => connected(s, cell)),
+    );
+}
+export function lodgeNeed(s: State, b: Bank) {
+  if (s.siege || !expanded(s, b)) return "Clear the woodland first";
+  if (lodgeAt(s, b)) return "One lodge per village";
+  if (!guild(s)) return "Connect a guildhall first";
+  if (!residents(s, b).length) return "Settle a cottage here first";
+  const missing = [];
+  if (s.coins < lodgeCost.crowns)
+    missing.push(lodgeCost.crowns - s.coins + " crowns");
+  if (saleGrain(s) < lodgeCost.grain)
+    missing.push(lodgeCost.grain - saleGrain(s) + " spare grain");
+  return missing.length ? "Need " + missing.join(" and ") : "";
+}
+function orderLodge(s: State, c: Extract<Order, { type: "lodge" }>) {
+  const b = banks.find((b) => b.center === c.center);
+  if (!b || !c.lot || c.next !== s.next || c.revision !== s.revision)
+    return "Review the lodge site";
+  const error = lodgeNeed(s, b);
+  if (error) return error;
+  const lot = lodgeLots(s, b).find((p) => same(p, c.lot));
+  if (!lot) return "Choose a free, connected plot";
+  s.coins -= lodgeCost.crowns;
+  s.grain -= lodgeCost.grain;
+  s.seed = nextSeed(s.seed);
+  s.sites.push({ ...site(s.next++, lot, lot.paint, 0), lodge: true });
+  return "";
+}
 function orderClearing(s: State, c: Extract<Order, { type: "clearLand" }>) {
   const b = banks.find((b) => b.center === c.center);
   if (!b || s.next !== c.next || s.revision !== c.revision)
@@ -1378,6 +1436,7 @@ function command(s: State, c: Order) {
     c.type === "convoy"
   )
     return actSiege(s, c);
+  if (c.type === "lodge") return orderLodge(s, c);
   if (c.type === "clearLand") return orderClearing(s, c);
   if (c.type === "riverRoad") return orderRiverRoad(s, c);
   if (c.type === "crossing") return crossingOrder(s, c);
@@ -1591,6 +1650,10 @@ function command(s: State, c: Order) {
     if (s.siege?.guards.some((g) => g.site === h.id))
       return "Recall the watch before dismantling";
     for (const w of s.workers) if (w.post === h.id) delete w.post;
+    if (h.lodge && !complete(h)) {
+      s.coins += lodgeCost.crowns;
+      s.grain += lodgeCost.grain;
+    }
     if (h.bakery === "ordered") s.coins += ovenCost;
     if (h.upgrade === "reserved") s.stone++;
     for (const w of s.workers)
@@ -1961,7 +2024,9 @@ export function guildLimit(s: State) {
   return (
     16 +
     2 *
-      s.sites.filter((h) => outpost(h) && complete(h) && reachable(s, h)).length
+      s.sites.filter(
+        (h) => (h.lodge || outpost(h)) && complete(h) && reachable(s, h),
+      ).length
   );
 }
 export function connectedBeds(s: State) {
@@ -3268,6 +3333,12 @@ export function restore(raw: string): State {
       !Object.hasOwn(labels, h.kind) ||
       (h.kind === "mill" && h.id !== 1) ||
       (h.kind === "hall" && ++halls > 1) ||
+      (h.lodge !== undefined &&
+        (h.lodge !== true ||
+          h.kind !== "home" ||
+          !bankAt(h) ||
+          !expanded(s, bankAt(h)!) ||
+          lodgeAt(s, bankAt(h)!) !== h)) ||
       !same(snap(h, h.kind, h.vertical), h) ||
       !onLand(s, h) ||
       typeof h.vertical !== "boolean" ||
