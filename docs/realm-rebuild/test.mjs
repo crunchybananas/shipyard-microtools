@@ -7902,6 +7902,8 @@ await import("./soak.mjs");
             .filter((h) => !F.windbreak(s, h))
             .map(F.wallCell),
         });
+      } else if (strategy === "grow" && s.tick === F.firstSnow + 150) {
+        issue({ type: "repair", id: F.windbreak(s, farm).id });
       } else if (strategy === "shut" && !s.tick) issue({ type: "toggle", id });
       if (bus.pending) orders.push(structuredClone(bus.pending));
       assert.equal(bus.advance(s), "");
@@ -7911,7 +7913,12 @@ await import("./soak.mjs");
         if (strategy === "grow")
           assert(F.winterFields(s).every((h) => F.canReap(s, h)));
       }
-      if (s.tick === F.whiteout) assert.equal(F.windbreak(s, farm).hp, 0);
+      if (s.tick <= 20) {
+        assert.equal(s.grain, 18);
+        assert.equal(s.frost.runs.length, 0);
+      }
+      if (s.tick === F.whiteout)
+        assert.equal(F.windbreak(s, farm).hp, strategy === "grow" ? 1 : 0);
       if (replay && (s.tick % 29 === 0 || s.tick % F.bellEvery <= 2)) {
         const raw = JSON.stringify(s);
         s = S.restore(raw);

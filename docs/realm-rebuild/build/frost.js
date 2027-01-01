@@ -250,7 +250,9 @@ function unloaded(w) {
 }
 export function sendPorters(s) {
     const f = s.frost;
-    if (f.runs.length >= f.hands)
+    // Muster at the start of each year before loading the first cart.
+    // The first few planning orders should not appear to cost three grain.
+    if (age(s) <= 20 || f.runs.length >= f.hands)
         return;
     const free = s.workers.filter((w) => unloaded(w) && available(w) && !(w.x % 5 || w.z % 5) && !isolated(s, w));
     if (!free.length)

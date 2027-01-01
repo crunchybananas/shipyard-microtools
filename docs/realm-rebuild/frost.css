@@ -1,0 +1,447 @@
+/* Winter ledger and in-world hearth strip */
+#frostStrip,
+#winterPlanner {
+  --ice: #b7e0de;
+  --honey: #ffd284;
+  --line: #efce8f48;
+  --rimFrost: #b6d6ca70;
+  --ink: #0d2327;
+  color: #fff2d2;
+  font:
+    500 14px/1.43 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--rimFrost);
+  background: #11292af7;
+  box-shadow:
+    0 7px 35px #00191762,
+    inset 0 1px #fbf5cc12;
+}
+#frostStrip:not([hidden]) {
+  display: flex;
+  gap: 3px;
+  border-radius: 13px;
+  padding: 4px;
+  pointer-events: auto;
+  width: min(96vw, 590px);
+}
+#frostStrip button {
+  display: grid;
+  min-width: 0;
+  justify-content: center;
+  align-content: center;
+  padding: 4px 7px;
+  gap: 1px;
+  flex: 1 1 0;
+}
+#frostStrip button:is(:hover, :focus-visible) {
+  background: #39605a;
+}
+#frostStrip button#openWinter {
+  flex: 0 0 auto;
+  background: #326260;
+  padding-inline: 13px;
+}
+#frostStrip #winterPlan {
+  flex: 1.56;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  color: var(--honey);
+}
+#winterPlan svg {
+  width: 30px;
+}
+#winterPlan span {
+  display: grid;
+  gap: 1px;
+}
+#frostStrip b {
+  font-size: 13px;
+  font-weight: 680;
+}
+#frostStrip em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ice);
+}
+.hearth span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+.hearth i {
+  height: 13px;
+  display: flex;
+  align-items: center;
+}
+.hearth svg {
+  width: 11px;
+  height: 13px;
+}
+#frostStrip .short {
+  background: #5a4026;
+  border-color: #f8c07580;
+}
+#frostStrip .lastFlame {
+  border-color: #ff9e76;
+  background: #692f23;
+}
+#winterPlanner {
+  max-height: 94dvh;
+  width: min(94vw, 586px);
+  padding: 0;
+  border-radius: 17px;
+  background: linear-gradient(145deg, #204341, #0e2529 72%);
+}
+#winterPlanner[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#winterPlanner::backdrop {
+  background: linear-gradient(#0a23264d, #00131aba);
+}
+#winterIntro:not([hidden]) {
+  height: 116px;
+  flex: none;
+}
+#snowHills {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#snowHead,
+#snowFoot,
+#snowTabs,
+.snowStories,
+.snowChoice,
+.snowRow {
+  display: flex;
+  gap: 7px;
+}
+#snowHead {
+  padding: 18px 21px 10px;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+}
+#winterIntro:not([hidden]) + #snowHead {
+  padding-top: 6px;
+}
+#winterPlanner small {
+  color: var(--honey);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+}
+#winterTitle {
+  font:
+    34px/1.12 Georgia,
+    serif;
+  margin: 5px 0 0;
+}
+#snowClose {
+  width: 44px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+#snowDeck {
+  padding: 0 21px 12px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#winterPlanner p {
+  font-size: 15px;
+  line-height: 1.52;
+  margin: 4px 0 12px;
+}
+#winterPlanner :is(.muted, .tip) {
+  font-size: 13px;
+  color: #c9dfda;
+  margin: 10px 0 6px;
+}
+.snowStories div {
+  background: #09212285;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px;
+  flex: 1;
+}
+.snowStories b {
+  display: block;
+  font: 19px Georgia;
+  color: var(--honey);
+  margin-bottom: 7px;
+}
+.snowStories span,
+.snowRow span {
+  font-size: 13px;
+  color: #c1dfd9;
+  display: block;
+}
+#snowSummary {
+  font-size: 13px;
+  font-weight: 610;
+  margin: 2px 0 10px;
+  color: var(--ice);
+}
+#snowTabs,
+.snowChoice {
+  flex: none;
+  padding: 3px;
+  border-radius: 10px;
+  background: #091c1c94;
+}
+#winterPlanner button {
+  min-height: 42px;
+  padding: 6px 11px;
+  font-size: 13px;
+  color: #f6f0d7;
+}
+#winterPlanner button:hover:not(:disabled) {
+  background: #416050;
+}
+#winterPlanner #snowClose {
+  font-size: 24px;
+}
+#winterPlanner button[aria-pressed="true"] {
+  background: #325653;
+  border-color: var(--honey);
+  color: var(--honey);
+}
+.snowChoice {
+  margin: 10px 0;
+}
+#snowTabs button,
+.snowChoice button {
+  flex: 1;
+  min-width: 0;
+}
+#snowTabs button {
+  font-size: 14px;
+}
+.snowRow {
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.snowRow > div {
+  flex: 1;
+}
+.snowRow b {
+  display: block;
+  color: #fff0d4;
+  font-size: 14px;
+}
+.snowRow span {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 3px;
+}
+.snowRow svg {
+  width: 12px;
+  height: 14px;
+}
+.snowRow svg:last-child {
+  margin-right: 4px;
+}
+.snowRow strong {
+  font-size: 18px;
+  padding: 0 3px;
+}
+#moreWinter,
+#lessWinter {
+  font-size: 19px;
+  min-width: 40px;
+}
+.snowRow.scarce :is(b, span) {
+  color: #ffbc93;
+}
+#snowFoot {
+  border-top: 1px solid var(--line);
+  padding: 11px 21px;
+  background: #071d218c;
+  flex: none;
+}
+#winterPlanner #snowGo {
+  flex: 1;
+  min-height: 46px;
+  border-color: #ebbb68;
+  background: linear-gradient(#ffe4a2, #eabb64);
+  color: var(--ink);
+  font-weight: bold;
+}
+#winterPlanner #snowGo:hover {
+  background: #fff1bd;
+}
+#winterNotice {
+  background: #285451;
+  color: #f9edbf;
+  padding: 6px 16px;
+  text-align: center;
+  font-size: 13px;
+}
+@media (max-width: 620px), (max-height: 480px) {
+  #frostStrip {
+    font-size: 11px;
+  }
+  #frostStrip b {
+    font-size: 12px;
+  }
+  #frostStrip em {
+    font-size: 11px;
+  }
+  #frostStrip button {
+    padding: 3px;
+  }
+  #frostStrip #winterPlan {
+    flex: 1.42;
+  }
+  #winterPlan svg {
+    display: none;
+  }
+  #chapterChoice button {
+    padding: 3px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 470px) {
+  #frostStrip:not([hidden]) {
+    padding: 2px;
+    gap: 2px;
+  }
+  #frostStrip #winterPlan {
+    flex: 1.48;
+  }
+  #frostStrip button#openWinter {
+    flex: 0 0 37px;
+    padding: 3px;
+    font-size: 11px;
+  }
+  .hearth span {
+    gap: 3px;
+  }
+  .hearth svg {
+    width: 8px;
+    height: 11px;
+  }
+  #frostStrip b,
+  #frostStrip em {
+    font-size: clamp(9px, 2.77vw, 11.6px);
+  }
+  #chapterChoice:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #winterPlanner {
+    width: 97vw;
+  }
+  #snowDeck {
+    padding: 0 12px 6px;
+  }
+  #snowHead,
+  #snowFoot {
+    padding: 11px 12px;
+  }
+  #winterPlanner button {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  #snowFoot {
+    flex-wrap: wrap;
+  }
+  #winterTitle {
+    font-size: 29px;
+  }
+  #winterPlanner p {
+    font-size: 14px;
+  }
+  .snowRow b {
+    font-size: 13px;
+  }
+  .snowStories div {
+    padding: 9px;
+  }
+  .snowStories b {
+    font-size: 17px;
+  }
+  .snowStories span,
+  .snowRow span {
+    font-size: 12px;
+  }
+  #winterPlanner :is(.muted, .tip) {
+    font-size: 12px;
+  }
+  #snowSummary {
+    font-size: 12px;
+  }
+  .snowRow {
+    padding: 8px 0;
+  }
+}
+@media (max-height: 490px) {
+  #winterPlanner[open] {
+    width: min(97vw, 770px);
+    max-height: 96dvh;
+  }
+  #winterIntro {
+    display: none;
+  }
+  #snowDeck {
+    padding: 0 13px 8px;
+  }
+  #snowHead,
+  #snowFoot {
+    padding: 5px 13px;
+  }
+  #winterTitle {
+    font-size: 23px;
+    display: inline;
+    margin: 0;
+  }
+  #winterTag {
+    display: inline;
+    margin-right: 10px;
+  }
+  #snowSummary {
+    margin: 0 0 5px;
+  }
+  #winterPlanner p {
+    font-size: 13px;
+  }
+  #winterPlanner :is(.tip, .muted) {
+    font-size: 12px;
+    margin: 5px 0;
+  }
+  .snowRow {
+    padding: 4px 0;
+  }
+  .snowRow b,
+  .snowRow span {
+    font-size: 12px;
+    display: inline;
+    margin-right: 6px;
+  }
+  #winterPlanner button {
+    min-height: 36px;
+  }
+  #winterPlanner #snowGo {
+    min-height: 38px;
+  }
+  #frostStrip button {
+    min-height: 36px;
+    padding-block: 2px;
+  }
+  #frostStrip:not([hidden]) {
+    padding: 2px;
+  }
+  #frostStrip:not([hidden]) ~ aside #hint {
+    display: none;
+  }
+}

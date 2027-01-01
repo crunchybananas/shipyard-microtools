@@ -1451,6 +1451,7 @@
   <link rel="stylesheet" href="./nightfall.css" />
   <link rel="stylesheet" href="./guide.css" />
   <link rel="stylesheet" href="./supplies.css" />
+  <link rel="stylesheet" href="./frost.css" />
   <section id="arrival" role="status">
     <small>Realm</small><strong>Oakmoot Vale</strong
     ><span>Preparing the valley…</span>
@@ -1562,6 +1563,7 @@
     <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Choose Woodyard → Scout grove or Quarry → Scout ridge to reach the two resource sites beyond it.</p>
     <p>A guildhall raises the crew limit from 10 to 16. Each connected outpost adds two more places. After clearing woodland, you can build one guild lodge per river village. It adds two beds and two places, up to 24 workers across the valley. Each arrival uses 4 grain.</p>
     <p>Choose Map → Cross river to found a village. A market earns crowns for paving and a quarry supplies stone. After you build a bridge, settle a cottage to improve harvests in Alderbank or local sales in Eastmere.</p>
+    <p>First Frost starts with three villages. Choose Scenarios → First Frost or open Supplies → Saves to play with your own valley. Keep all three hearths lit. A wall on the north side protects a croft from frost.</p>
     <p>From a settled village you can build the north road to its neighbor without a second bridge. Choose More land to turn woodland into six new plots. Check the resource totals for Supplies and the cost of each new arrival.</p>
     <p>Open Markets to plan a new district. You can also sign a charter to earn an extra crown on each local sale. You can expand without signing.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
@@ -1591,7 +1593,7 @@
   </dialog>
   <button id="scenario" hidden aria-haspopup="dialog">
     <svg viewBox="0 0 30 35" width="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h26v15q-2 9-13 14Q4 27 2 18Z" fill="#263934"/><path stroke="#fcdc96" d="M8 11h14l-1 12H9Zm0 3h14M8 8v3m7-3v3m7-3v3m-9 12v-4a2 2 0 0 1 4 0v4"/></svg>
-    <span><small>Play scenario</small>Before Nightfall</span>
+    <span><small>Play a story</small>Scenarios</span>
   </button>
   <div id="landmarks" hidden>
     <button id="alderPin" hidden><span>Alderbank</span><small></small></button>
@@ -1613,6 +1615,7 @@
       <button id="villageStory">Before Nightfall</button>
       <button id="convoyStory">The Winter Road</button>
       <button id="tideStory">High Water</button>
+      <button id="frostStory">First Frost</button>
     </div>
     <h1 id="chapter"></h1>
     <p id="account"></p>
@@ -1884,7 +1887,7 @@
         const order = [
           "ward", "mesh", "surfaces", "ruts", "exchange", "staging", "gate", "passroad", "crags",
           "sim", "terrain", "fields", "houses", "trace", "coppice", "quarry",
-          "lighting", "layout", "projects", "flora", "clocktower", "foliage",
+          "crossings", "frost", "snow", "frost-view", "lighting", "layout", "projects", "flora", "clocktower", "foliage",
           "avenue", "cartroad", "cart", "picking", "crowd", "engine",
           "annex", "timeline", "overview", "survey", "forecast", "builders", "harvest-watch", "trade-watch", "traffic", "saves", "birds", "gate-map", "flow",
           "freight", "crew", "itinerary", "audio", "lesson", "banners",

@@ -1,3 +1,5 @@
+import { FrostView, frostStore } from "./frost-view.js";
+import { canReap, cold, frostEntry, sheltered } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -38,7 +40,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, marketGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -1489,7 +1491,10 @@ $("save").onclick = () => {
     if (bus.pending)
         return;
     try {
-        checkpoint(localStorage, s, { paused: watchGame.planning, speed });
+        checkpoint(s.frost ? frostStore(localStorage) : localStorage, s, {
+            paused: watchGame.planning,
+            speed,
+        });
         watchGame.remember(s);
         if (follow ||
             priorView ||
@@ -1502,7 +1507,9 @@ $("save").onclick = () => {
             savedTimer = window.setTimeout(clearSaved, 1500);
         }
         else
-            note("Vale saved · Worker count → Saves");
+            note(s.frost
+                ? "Winter saved · Supplies → Saves"
+                : "Vale saved · Worker count → Saves");
     }
     catch {
         clearSaved();
@@ -1536,8 +1543,19 @@ function openWorld(next) {
         else
             until = 0;
     }
+    else if (s.frost) {
+        Object.assign(cam, {
+            x: -2,
+            z: -3,
+            yaw: 0.22,
+            pitch: 0.68,
+            dist: Math.max(40, (22 * innerHeight) / innerWidth),
+        });
+        until = 0;
+    }
     else
         note("Vale restored");
+    winter.reset(s);
     const saved = clocks.get(s);
     if (saved && !s.siege?.result) {
         pace(saved.speed);
@@ -1549,7 +1567,7 @@ $("load").onclick = () => {
     if (bus.pending)
         return;
     try {
-        const raw = localStorage.getItem(currentKey);
+        const raw = (s.frost ? frostStore(localStorage) : localStorage).getItem(currentKey);
         if (!raw)
             return note("No save yet");
         openWorld(loadSave(raw));
@@ -1804,7 +1822,7 @@ $("helpOpen").onclick = showHelp;
 $("helpClose").onclick = () => help.close();
 $("moreWays").onclick = () => help.close();
 window.onkeydown = (e) => {
-    if (watchGame.paused || watchGame.replaying)
+    if (winter.paused || watchGame.paused || watchGame.replaying)
         return;
     if (e.code === "Space" &&
         !e.repeat &&
@@ -1883,9 +1901,10 @@ const firstSteps = new FirstSteps((act) => {
         return;
     clear();
     selected = h.id;
-}, (siege) => note(siege
-    ? "Ready for the raid · Council shows the way in"
-    : "Village founded · A quarry and market can fund a crossing"));
+}, (siege) => !s.frost &&
+    note(siege
+        ? "Ready for the raid · Council shows the way in"
+        : "Village founded · A quarry and market can fund a crossing"));
 $("stepsAgain").onclick = () => {
     firstSteps.show(true);
     help.close();
@@ -2050,7 +2069,7 @@ function showGrain() {
     const due = incomingGrain(s);
     $("grainHeld").textContent = String(s.grain);
     $("grainDue").textContent = String(due);
-    $("grainSale").textContent = String(saleGrain(s));
+    $("grainSale").textContent = String(marketGrain(s));
     $("grainTrack").hidden = !target;
     if (target) {
         const held = Math.min(s.grain, target);
@@ -2670,14 +2689,15 @@ $("savesTab").onclick = () => {
     $("savesTab").setAttribute("aria-pressed", "true");
     $("guildTitle").textContent = "Saved valleys";
     $("capacity").textContent =
-        "This browser · One save and three earlier versions";
+        (s.frost ? "First Frost" : "This browser") +
+            " · One save and three earlier versions";
     $("helpCrew").textContent =
         "Open any version without replacing your saves. Undo load stays available until you refresh.";
     const list = [];
     if (beforeLoad)
         list.push({ label: "Undo load", world: beforeLoad });
     try {
-        list.push(...entries(localStorage));
+        list.push(...entries(s.frost ? frostStore(localStorage) : localStorage));
     }
     catch {
         $("helpCrew").textContent = "Browser storage unavailable.";
@@ -2693,6 +2713,18 @@ $("savesTab").onclick = () => {
             watchGame.brief();
         };
         $("members").append(start);
+        if (!s.frost) {
+            const frost = document.createElement("button");
+            frost.id = "playWinter";
+            frost.textContent = frostEntry(s)
+                ? "Play First Frost"
+                : "First Frost · Use this valley";
+            frost.onclick = () => {
+                roster.close();
+                winter.brief(s);
+            };
+            $("members").append(frost);
+        }
     }
     refreshRoster();
     $("ledgerBody").scrollTop = 0;
@@ -2925,7 +2957,7 @@ function ui(now) {
             !mode &&
             !follow &&
             (queuedDelivery !== undefined ||
-                (h ? localStall(h) || h.kind === "farm" : firstMarket(s))),
+                (h ? localStall(h) || h.kind === "farm" : !s.frost && firstMarket(s))),
         found: (s.next === 3 || gateStart?.open) && availableStart,
         visitTown: s.next === 3 && availableStart,
         tour: (s.next === 3 || !!gateStart) && availableStart,
@@ -3386,7 +3418,7 @@ function ui(now) {
                     s.grain +
                     (priorView
                         ? " grain stored"
-                        : " grain · " + saleGrain(s) + " for trade") +
+                        : " grain · " + marketGrain(s) + " for trade") +
                     (!priorView && s.sites.some((p) => p.cart)
                         ? " · " + s.workers.filter(unloading).length + "/3 bays busy"
                         : "");
@@ -3449,11 +3481,13 @@ function ui(now) {
                             ? s.siege?.tide && wetPlot(s.siege.tide, h)
                                 ? "Flooded · Growth paused"
                                 : "Ripe in " + remaining + "s"
-                            : s.grainTarget === 0
-                                ? "Harvest paused"
-                                : !harvestOpen(s)
-                                    ? "Target covered"
-                                    : "Ready for harvest") +
+                            : !canReap(s, h)
+                                ? "Frozen · Needs a north wall"
+                                : s.grainTarget === 0
+                                    ? "Harvest paused"
+                                    : !harvestOpen(s)
+                                        ? "Target covered"
+                                        : "Ready for harvest") +
                     " · " +
                     h.output +
                     " grain delivered";
@@ -3476,7 +3510,7 @@ function ui(now) {
                             ? "Sold 2 grain for " + receiptPrice(h) + " crowns"
                             : s.grain < 2
                                 ? "Awaiting grain"
-                                : saleGrain(s) < 2
+                                : marketGrain(s) < 2
                                     ? "Mill reserve"
                                     : "Open") +
                     " · " +
@@ -4050,7 +4084,8 @@ function ui(now) {
         !lesson &&
         !target &&
         !crossings.bank;
-    const wanted = firstSteps.draw(s, !surveying &&
+    const wanted = firstSteps.draw(s, !s.frost &&
+        !surveying &&
         !crossings.bank &&
         !localBank() &&
         !mode &&
@@ -4270,6 +4305,27 @@ function ui(now) {
         !raising &&
         cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
     updateCrossings();
+    if (s.frost && !mode && !follow && !street && now >= until) {
+        if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
+            $("hint").textContent = sheltered(s, h)
+                ? "North windbreak · Grows through frost"
+                : cold(s)
+                    ? "Frozen · Plan → Crofts to restore growth"
+                    : "Exposed · Plan → Crofts for a windbreak";
+        }
+        else if (visible.crossRiver &&
+            !h &&
+            !crossings.bank &&
+            !bridgeView &&
+            !localBank() &&
+            !jobs.length &&
+            !blocked.length) {
+            const report = winter.report();
+            $("status").textContent = report[0];
+            $("hint").textContent = report[1];
+        }
+    }
+    winter.draw();
     // Reserve the real control heights. In landscape the two plot rows
     // otherwise land under the palette when the enclosure editor opens.
     const nearBank = localBank();
@@ -4610,6 +4666,29 @@ const watchGame = new Nightfall((next) => {
         ? "Open gate keeps the route clear · Tap to edit"
         : "Wall plan · Build, then resume time");
 });
+const winter = new FrostView({
+    world: () => s,
+    busy: () => !!bus.pending,
+    open: (world, restoreClock) => {
+        openWorld(world);
+        if (world.frost) {
+            if (!restoreClock) {
+                pace(1);
+                watchGame.freeze(true);
+            }
+        }
+    },
+    send: (c) => bus.send(c),
+    focus: inspectSite,
+    follow: track,
+    home: () => {
+        clear();
+        overview();
+    },
+    pause: (on) => watchGame.freeze(on),
+    paused: () => watchGame.planning,
+    preview: (p) => aimFront(p, false),
+});
 let last = performance.now(), acc = 0;
 function frame(now) {
     const elapsed = Math.max(0, Math.min(250, now - last));
@@ -4618,6 +4697,7 @@ function frame(now) {
         pausedNotice = false;
     }
     const held = watchGame.planning ||
+        winter.paused ||
         forecasts.dialog.open ||
         projectBook.dialog.open ||
         watchGame.paused ||
@@ -4625,7 +4705,7 @@ function frame(now) {
     // A paused orders panel still owes one simulation tick per command.
     if (held && bus.pending)
         acc = 1000 / hz;
-    if (!held && !s.siege?.result)
+    if (!held && !s.siege?.result && !s.frost?.outcome)
         acc +=
             (slowChoice &&
                 ((trip && !trip.resumeSpeed) || (lesson && !lesson.resumeSpeed))
@@ -4633,7 +4713,9 @@ function frame(now) {
                 : speed) * elapsed;
     last = now;
     steer(elapsed);
-    while (acc >= 1000 / hz && !s.siege?.result) {
+    while (acc >= 1000 / hz &&
+        !s.siege?.result &&
+        (!s.frost?.outcome || bus.pending?.type === "anotherWinter")) {
         if (watchGame.replaying) {
             const next = watchGame.next(s);
             if (next)
@@ -4642,6 +4724,13 @@ function frame(now) {
         const command = bus.pending;
         const storm = command?.type === "weather";
         const error = bus.advance(s);
+        if (s.frost) {
+            winter.tick(s);
+            if (s.frost.outcome) {
+                bus = new LocalTransport();
+                acc = 1000 / hz;
+            }
+        }
         if (s.siege) {
             watchGame.tick(s, command);
             if (s.siege.result) {
@@ -4823,7 +4912,9 @@ function frame(now) {
         arrival.remove();
     requestAnimationFrame(frame);
 }
-if (new URLSearchParams(location.search).has("town"))
+if (new URLSearchParams(location.search).has("frost"))
+    winter.brief();
+else if (new URLSearchParams(location.search).has("town"))
     await visitTown();
 else if (new URLSearchParams(location.search).has("nightfall"))
     watchGame.brief();

@@ -1,4 +1,5 @@
-import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, saleGrain, stoneTarget, } from "./sim.js";
+import { canReap } from "./frost.js";
+import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, marketGrain, stoneTarget, } from "./sim.js";
 import { banks, bridgeFee, bridgeStone, openBank, expanded, clearing, clearingWork, bankAt, plotCount, roadWork, spanLength, } from "./crossings.js";
 const seals = {
     grain: "M12 22V8Q7 5 12 1Q17 5 12 8M12 14Q4 14 4 6Q12 7 12 14Q20 14 20 6Q12 7 12 14M12 20Q4 20 4 13Q12 14 12 20Q20 20 20 13Q12 14 12 20",
@@ -81,18 +82,24 @@ export class Supplies {
         const growing = harvestOpen(s);
         const harvest = s.grainTarget === 0
             ? "Harvest paused"
-            : !growing
-                ? `Target covered · ${s.grainTarget} grain`
-                : farm
-                    ? `${status(s, farm) || "Ripe"} · ${load} per harvest`
-                    : "A croft brings 3 grain per harvest.";
+            : farm && !canReap(s, farm)
+                ? "Frozen · Check Crofts in Winter plan."
+                : !growing
+                    ? `Target covered · ${s.grainTarget} grain`
+                    : farm
+                        ? `${status(s, farm) || "Ripe"} · ${load} per harvest`
+                        : "A croft brings 3 grain per harvest.";
         this.grain(`${s.grain} grain` + (due ? ` · ${due} in progress` : ""), harvest, !growing ? "Target" : farm ? `Croft #${farm.id}` : "Add croft", !growing ? "grain" : (farm?.id ?? "farm"));
         const beds = capacity(s);
         const check = Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz);
         const room = s.workers.length < beds;
-        const policy = s.reserveGrain
-            ? `Keep ${arrivalGrain} from sales.`
-            : "No trade reserve.";
+        const policy = s.frost?.trade === "hold"
+            ? "Sales stopped."
+            : s.frost?.trade === "surplus"
+                ? "Keep 12 from sales."
+                : s.reserveGrain
+                    ? `Keep ${arrivalGrain} from sales.`
+                    : "No trade reserve.";
         this.settlers(`${s.workers.length}/${beds} workers` +
             (room ? ` · check in ${check}s` : ""), `${arrivalGrain} grain per arrival. ${policy}`, "Mill rules", 1);
         const market = source(s, "market");
@@ -103,7 +110,7 @@ export class Supplies {
             : status(s, market) ||
                 (market.exporting && !bridgeOpen(s)
                     ? "Export blocked"
-                    : saleGrain(s) < 2
+                    : marketGrain(s) < 2
                         ? "Need 2 free grain"
                         : market.exporting
                             ? "Export"

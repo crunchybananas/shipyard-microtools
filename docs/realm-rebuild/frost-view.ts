@@ -1,0 +1,778 @@
+import {
+  frostTown,
+  firstFrost,
+  frostEntry,
+  age,
+  firstSnow,
+  bellEvery,
+  whiteout,
+  thaw,
+  villageNames,
+  weatherName,
+  windbreak,
+  wallCell,
+  winterFields,
+  sheltered,
+  winterPopulation,
+  winterDue,
+  winterNeeds,
+  winterPrice,
+  winterLot,
+  maxPorters,
+  villageDoor,
+  ryeReason,
+  cold,
+  type Destination,
+  type WinterOrder,
+} from "./frost.js";
+import {
+  complete,
+  reason,
+  reachable,
+  restore,
+  phase,
+  mill,
+  strength,
+  type Order,
+  type State,
+  type Site,
+  type Point,
+} from "./sim.js";
+import { bankAt, banks } from "./crossings.js";
+import { loadSave, currentKey } from "./saves.js";
+
+type Actions = {
+  world: () => State;
+  open: (s: State, restoreClock?: boolean) => void;
+  send: (order: Order) => void;
+  busy: () => boolean;
+  pause: (value: boolean) => void;
+  paused: () => boolean;
+  focus: (h: Site) => void;
+  follow: (id: number) => void;
+  home: () => void;
+  preview: (a: Point) => void;
+};
+type Pane = "food" | "fields" | "roads";
+const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
+function say(id: string, msg: string) {
+  const node = el(id);
+  if (node.textContent !== msg) node.textContent = msg;
+}
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+function clock(t: number) {
+  const seconds = Math.ceil(Math.max(t, 0) / 20);
+  return Math.floor(seconds / 60) + ":" + pad(seconds % 60);
+}
+function next(s: State) {
+  const t = age(s);
+  return t < firstSnow
+    ? "Frost in " + clock(firstSnow - t)
+    : t < whiteout
+      ? "Blizzard in " + clock(whiteout - t)
+      : "Thaw in " + clock(thaw - t);
+}
+export const frostKey = currentKey + ".frost";
+// Reuse the small rolling save format with an isolated storage namespace.
+export function frostStore(store: Pick<Storage, "getItem" | "setItem">) {
+  const slot = (key: string) => key.replace(currentKey, frostKey);
+  return {
+    getItem: (key: string) => store.getItem(slot(key)),
+    setItem: (key: string, raw: string) => store.setItem(slot(key), raw),
+  };
+}
+function latest() {
+  try {
+    const raw = localStorage.getItem(frostKey);
+    if (raw) {
+      const world = loadSave(raw);
+      if (world.frost) return world;
+    }
+  } catch {}
+}
+const icon = `<svg viewBox="0 0 44 48" aria-hidden="true" fill="none"><path fill="#733c27" stroke="#ebbd75" stroke-width="1.6" d="M22 2c5 14-6 14-2 20q8-6 10-13c14 26 4 34-8 34C2 43 1 25 11 14q-1 8 4 9C10 10 21 12 22 2Z"/><path fill="#ffb954" d="M24 13c-6 9-1 13-9 16l-3-5C4 47 39 46 31 22q-1 5-6 7c4-10-2-9-1-16Z"/><path fill="#fff4c3" d="M21 28c3 7-9 7-1 12 9 2 8-8 1-12Z"/><path stroke="#efc370" stroke-width="2.5" d="m6 46 32-5M6 41l32 5"/></svg>`;
+const hills = `<svg id="snowHills" viewBox="0 0 590 130" preserveAspectRatio="xMidYMax slice" fill="none" aria-hidden="true">
+ <defs><linearGradient id="mist" x2="0" y2="1"><stop stop-color="#112f3a"/><stop offset="1" stop-color="#c7ae84"/></linearGradient></defs>
+ <path fill="url(#mist)" d="M0 0H590V130H0Z"/><circle cx="394" cy="52" r="32" fill="#f6d495"/>
+ <path fill="#759196" d="M0 91 75 29 104 65 144 34 192 82 218 42 236 55 266 16 321 78 344 44 399 83 426 61 454 12 481 51 510 25 534 74 590 7V130H0Z"/>
+ <path fill="#c7ded9" d="m236 55 30-39 37 42-31-20-1 10-7-13-24 30 13-27Zm191 5 27-48 27 39-29-21-3 13-4-7Zm83-35-22 25 20-11 17 18ZM104 65l40-31 23 24-25-12Zm-50-17 21-19 15 19-16-10Z"/>
+ <path fill="#355c62" d="M0 45Q125 83 304 99Q482 99 590 33V130H0Z"/>
+ ${Array.from({ length: 62 }, (_, i) => {
+   const x = i * 10 - 7,
+     h = 10 + ((i * i * 23 + 17) % 37);
+   return (
+     '<path fill="#214347" transform="translate(' +
+     x +
+     " " +
+     (107 - Math.abs(x - 295) * 0.17) +
+     ") scale(" +
+     h / 50 +
+     ')" d="M0-50-7-29-4-31-11-14-6-16-15 2H15L6-16 11-14 4-31 7-29Z"/>'
+   );
+ }).join("")}
+ <path fill="#132e31" d="M0 63Q340 149 590 61V131H0Z"/>
+ ${[146, 188, 233, 288, 334, 389, 446].map((x, i) => '<g transform="translate(' + x + " " + (105 - Math.abs(x - 295) * 0.12) + ") scale(" + (i === 3 ? 1.3 : 0.7) + ')"><path d="M-13 0V-15L0-26 13-15V0Z" fill="#0f292d"/><path d="m-17-13 17-16 17 16-2 2L0-23-15-11Z" fill="#dae7d7"/><path fill="#ffbc62" d="M-8-11h5v7h-5zm10 0h5v7h-5Z"/><path stroke="#d2e9dd" opacity=".5" stroke-width="2" d="M9-19q8-10-4-17T9-52"/></g>').join("")}
+ </svg>`;
+export class FrostView {
+  private ui: Actions;
+  private plan: HTMLDialogElement;
+  private strip: HTMLElement;
+  private tab: Pane = "food";
+  private mode: "brief" | "council" | "result" = "brief";
+  private recall?: State;
+  private last?: State;
+  private drawn = -1;
+  private dirty = true;
+  private rolling: string[] = [];
+  private beginning = "";
+  private lastResult = false;
+  private offer?: State;
+  private message = "";
+  constructor(ui: Actions) {
+    this.ui = ui;
+    const strip = (this.strip = document.createElement("section"));
+    strip.id = "frostStrip";
+    strip.hidden = true;
+    strip.innerHTML = `<button id="winterPlan">${icon}<span><b id="winterClock"></b><em id="winterBell"></em></span></button>
+ ${villageNames.map((name, i) => `<button class="hearth" id="hearth${i}"><b>${name}</b><span><i></i><em></em></span></button>`).join("")}
+ <button id="openWinter">Plan</button>`;
+    el("controls").prepend(strip);
+    const room = (this.plan = document.createElement("dialog"));
+    room.id = "winterPlanner";
+    room.setAttribute("aria-labelledby", "winterTitle");
+    room.innerHTML = `
+ <section id="winterIntro">${hills}</section>
+ <div id="snowHead"><div><small id="winterTag"></small><h2 id="winterTitle"></h2></div><button id="snowClose" aria-label="Close">×</button></div>
+ <div id="snowDeck">
+ <div id="winterPitch">
+ <p>Three villages share one mill. Get every hearth through the blizzard. A missed meal costs one flame. A full meal restores one. Lose all three at any hearth and the valley falls.</p>
+ <div class="snowStories">
+ <div><b>Raise windbreaks</b><span>Only crofts with a wall to the north grow through frost.</span></div>
+ <div><b>Trade for rye</b><span>Sell grain before the snow and send porters to the toll bridge.</span></div>
+ </div>
+ <p class="muted">Meals every 20s · Snow at 2 minutes · Thaw at 5 minutes. You start paused. This story has its own saves.</p>
+ </div>
+ <div id="snowAdvice"><div id="snowSummary"></div>
+ <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button></div>
+ <section id="winterBody"></section>
+ </div>
+ <section id="winterEnd"></section>
+ </div>
+ <div id="winterNotice" role="status" hidden></div>
+ <div id="snowFoot"><button id="snowBack"></button><button id="snowAgain"></button><button id="snowLoad"></button><button class="sun" id="snowGo"></button></div>`;
+    document.body.append(room);
+    el("frostStory").onclick = () => {
+      (document.querySelector("#warRoom") as HTMLDialogElement).close();
+      this.brief();
+    };
+    el("openWinter").onclick = el("winterPlan").onclick = () =>
+      this.council("food");
+    for (const [i] of villageNames.entries())
+      el("hearth" + i).onclick = () => {
+        this.council("food");
+      };
+    for (const k of ["food", "fields", "roads"] as const)
+      el("show" + k).onclick = () => {
+        this.tab = k;
+        this.message = "";
+        this.dirty = true;
+        this.draw();
+      };
+    el("snowClose").onclick = () => room.close();
+    room.oncancel = (e) => {
+      if (this.mode === "result") e.preventDefault();
+    };
+    this.strip.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") this.plan.close();
+    });
+  }
+  get paused() {
+    return this.plan.open;
+  }
+  private action(id: string, label: string, fn: () => void, disabled = false) {
+    const button = el(id);
+    button.hidden = !label;
+    button.disabled = disabled;
+    say(id, label);
+    button.onclick = fn;
+  }
+  private display(title: string, sub: string) {
+    say("winterTag", sub);
+    say("winterTitle", title);
+    el("winterPitch").hidden = this.mode !== "brief";
+    el("winterEnd").hidden = this.mode !== "result";
+    el("snowAdvice").hidden = this.mode !== "council";
+    el("winterIntro").hidden = this.mode === "council";
+    el("snowClose").hidden = this.mode === "result";
+    el("snowDeck").scrollTop = 0;
+    this.plan.dataset.screen = this.mode;
+    this.message = "";
+    el("winterNotice").hidden = true;
+    if (!this.plan.open) this.plan.showModal();
+  }
+  brief(town?: State) {
+    this.mode = "brief";
+    this.recall = latest();
+    this.offer = town && !frostEntry(town) ? town : undefined;
+    this.display("First Frost", "Oakmoot Vale  /  A winter story");
+    this.action("snowBack", "Back", () => this.plan.close());
+    this.action("snowAgain", this.offer ? "Use my valley" : "", () =>
+      this.start(true),
+    );
+    this.action("snowLoad", this.recall ? "Load winter" : "", () => {
+      this.plan.close();
+      this.ui.open(this.recall!, true);
+    });
+    this.action("snowGo", "Begin story", () => this.start(false));
+  }
+  private start(local: boolean) {
+    const start = local ? restore(JSON.stringify(this.offer)) : frostTown();
+    if (local) start.frost = firstFrost(start.tick);
+    this.plan.close();
+    this.ui.open(start);
+    this.council("food");
+  }
+  private council(page: Pane) {
+    const s = this.ui.world();
+    if (!s.frost || s.frost.outcome) return;
+    this.tab = page;
+    this.mode = "council";
+    this.display("Winter plan", "Paused");
+    this.dirty = true;
+    this.draw();
+  }
+  private order(c: WinterOrder, message: string) {
+    this.issue({ ...c, tick: this.ui.world().tick } as Order, message);
+  }
+  private issue(c: Order, message: string) {
+    if (this.ui.busy()) return;
+    this.message = message;
+    this.dirty = true;
+    this.ui.send(c);
+  }
+  private locate(h: Site) {
+    this.plan.close();
+    this.ui.focus(h);
+  }
+  private follow(id: number) {
+    this.plan.close();
+    this.ui.follow(id);
+  }
+  private end(s: State) {
+    const f = s.frost!,
+      ok = f.outcome === "spring";
+    const empty = f.homes.flatMap((h, i) => (h.fire ? [] : [villageNames[i]]));
+    const broken = winterFields(s).filter(
+      (h) => windbreak(s, h)?.hp === 0,
+    ).length;
+    const cause = f.homes
+      .slice(1)
+      .findIndex((h, i) => !h.fire && !villageDoor(s, (i + 1) as Destination));
+    const advice =
+      cause >= 0
+        ? "Reopen a gate or clear the route to " + villageNames[cause + 1] + "."
+        : f.homes[0].fire && s.grain
+          ? "The mill still had grain. Check the roads and assign more porters."
+          : broken
+            ? broken +
+              (broken === 1
+                ? " windbreak broke. Repair it"
+                : " windbreaks broke. Repair them") +
+              " to bring frozen crofts back into production."
+            : f.trade === "hold"
+              ? "Shelter more crofts or buy rye before the mill runs dry."
+              : "Stop market sales sooner or bring in rye.";
+    const misses = f.homes.reduce((n, h) => n + h.misses, 0);
+    this.mode = "result";
+    this.display(
+      ok ? "Spring in the vale" : "A hearth went dark",
+      "Year " + f.year + "  /  " + clock(age(s)) + " elapsed",
+    );
+    el("winterEnd").innerHTML =
+      `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + (f.homes[0].fire && s.grain ? "Food was still at the mill. Check the road and assign more porters." : "Protect more crofts or keep grain back from the markets.")}</p>
+ <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span></div>`).join("")}</div>
+ <p class="muted">${f.delivered} grain carried north · ${f.landed} rye brought home · ${s.coins} crowns left.</p>`;
+    this.action(
+      "snowLoad",
+      this.rolling.length && !ok ? "Rewind 40s" : "",
+      () => this.retry(this.rolling[0]),
+    );
+    this.action("snowAgain", "", () => {});
+    this.action("snowBack", "Free build", () => this.leave(s));
+    this.action("snowGo", ok ? "Next winter" : "Try again", () => {
+      if (ok) {
+        this.plan.close();
+        this.order({ type: "anotherWinter" }, "");
+        this.ui.pause(true);
+      } else this.retry(this.beginning);
+    });
+  }
+  private retry(raw: string) {
+    this.plan.close();
+    this.ui.open(restore(raw));
+    this.council("food");
+  }
+  private leave(s: State) {
+    const copy = restore(JSON.stringify(s));
+    for (const run of copy.frost!.runs) {
+      const w = copy.workers[run.worker - 1];
+      phase(w, "Returning");
+    }
+    delete copy.frost;
+    this.plan.close();
+    this.ui.open(copy);
+  }
+  reset(s: State) {
+    this.last = s;
+    this.lastResult = false;
+    this.drawn = -1;
+    this.dirty = true;
+    this.rolling = [];
+    this.beginning = s.frost ? JSON.stringify(s) : "";
+    this.strip.hidden = !s.frost;
+    if (s.frost?.outcome) this.beginning = JSON.stringify(frostTown());
+  }
+  tick(s: State) {
+    if (!s.frost) return;
+    if (age(s) === 1) {
+      this.rolling = [];
+      this.beginning = JSON.stringify(s);
+      this.lastResult = false;
+    }
+    if (!s.frost.outcome && age(s) % bellEvery === 0) {
+      this.rolling.push(JSON.stringify(s));
+      if (this.rolling.length > 2) this.rolling.shift();
+    }
+  }
+
+  report() {
+    const s = this.ui.world(),
+      f = s.frost!,
+      t = age(s),
+      need = winterNeeds(s);
+    const cargo = f.runs.reduce((n, r) => n + s.workers[r.worker - 1].cargo, 0);
+    const warning = f.homes.findIndex(
+      (h, i) => (i ? h.store : s.grain) < need[i],
+    );
+    const farms = winterFields(s),
+      ready = protectedFields(s);
+    const activity = cargo
+      ? cargo + " grain in transit · " + f.runs.length + " porters at work"
+      : t <= 20
+        ? "Porters take 3 grain from the mill per trip"
+        : ready + " of " + farms.length + " crofts sheltered";
+    const last = f.homes.flatMap((h, i) =>
+      h.fire < 3 && h.last < winterNeeds(s, t - (t % bellEvery))[i]
+        ? [villageNames[i]]
+        : [],
+    );
+    if (t >= bellEvery && t % bellEvery < 106 && last.length)
+      return [
+        "Missed meal · " + last.join(" & "),
+        "A full meal restores one flame",
+      ];
+    if (warning !== -1)
+      return [
+        villageNames[warning] + " needs grain",
+        warning && !villageDoor(s, warning as Destination)
+          ? "Road blocked · Open the gate"
+          : activity,
+      ];
+    if (t >= whiteout)
+      return ["Blizzard · One extra grain per village", activity];
+    if (t >= firstSnow && ready < farms.length)
+      return [
+        (farms.length - ready === 1
+          ? "One croft frozen"
+          : farms.length - ready + " crofts frozen") + " · Plan → Crofts",
+        activity,
+      ];
+    const title =
+      t >= firstSnow
+        ? "Frost · All crofts sheltered"
+        : this.ui.paused()
+          ? "Harvest · Resume when ready"
+          : "Harvest · " + ready + " of " + farms.length + " crofts sheltered";
+    return [
+      title,
+      !cargo && t > 20
+        ? (f.trade === "hold"
+            ? "Market sales stopped"
+            : f.trade === "sell"
+              ? "Selling freely"
+              : "Market retains 12 grain") +
+          " · " +
+          f.hands +
+          " porters"
+        : activity,
+    ];
+  }
+  draw() {
+    const s = this.ui.world();
+    if (this.last !== s) this.reset(s);
+    const f = s.frost;
+    if (!f) return;
+    if (f.outcome) {
+      this.strip.hidden = true;
+      if (!this.lastResult && !document.querySelector("dialog[open]")) {
+        this.end(s);
+        this.lastResult = true;
+      }
+      return;
+    }
+    this.strip.hidden = false;
+    if (!this.dirty && this.drawn === s.tick) return;
+    this.drawn = s.tick;
+    this.dirty = false;
+    const t = age(s),
+      due = bellEvery - (t % bellEvery);
+    const need = winterNeeds(s);
+    const now = weatherName(s);
+    const first = t < firstSnow;
+    this.strip.dataset.weather = now;
+    say("winterClock", next(s));
+    say("winterBell", "Meal in " + clock(due));
+    const pop = winterPopulation(s);
+    for (const [i, h] of f.homes.entries()) {
+      const button = el("hearth" + i);
+      const food = i ? h.store : s.grain;
+      const line = button.querySelector("em")!;
+      const text = food + " / " + need[i];
+      if (line.textContent !== text) line.textContent = text;
+      const fire = button.querySelector("i")!;
+      if (fire.dataset.fire !== String(h.fire)) {
+        fire.dataset.fire = String(h.fire);
+        fire.innerHTML = icon.repeat(h.fire);
+      }
+      const danger = food < need[i] || !pop[i];
+      button.classList.toggle("short", danger);
+      button.classList.toggle("lastFlame", h.fire === 1);
+      const label =
+        villageNames[i] +
+        " · " +
+        h.fire +
+        " flames · " +
+        food +
+        " grain here · " +
+        need[i] +
+        " needed at the next meal";
+      if (button.title !== label) button.title = label;
+    }
+    if (!this.plan.open || this.mode !== "council") return;
+    say("winterTitle", "Winter plan");
+    say("winterTag", "Year " + f.year + " · " + now + " · Paused");
+    say(
+      "snowSummary",
+      next(s) +
+        "  ·  Meal in " +
+        clock(due) +
+        "  ·  " +
+        s.grain +
+        " grain  ·  " +
+        s.coins +
+        " crowns",
+    );
+    this.action("snowLoad", "", () => {});
+    this.action("snowAgain", "", () => {});
+    this.action(
+      "snowBack",
+      this.ui.paused() ? "Keep paused" : "Pause & view",
+      () => {
+        this.ui.pause(true);
+        this.plan.close();
+      },
+    );
+    this.action("snowGo", this.ui.paused() ? "Resume" : "Back to play", () => {
+      this.ui.pause(false);
+      this.plan.close();
+    });
+    for (const k of ["food", "fields", "roads"])
+      el("show" + k).setAttribute("aria-pressed", String(k === this.tab));
+    let markup = "";
+    const bind: Record<string, () => void> = {};
+    const control = (
+      id: string,
+      caption: string,
+      click: () => void,
+      disabled = false,
+      pressed?: boolean,
+    ) => {
+      bind[id] = click;
+      return (
+        '<button id="' +
+        id +
+        '" ' +
+        (disabled ? "disabled" : "") +
+        (pressed === undefined ? "" : ' aria-pressed="' + pressed + '"') +
+        ">" +
+        caption +
+        "</button>"
+      );
+    };
+    const row = (
+      label: string,
+      description: string,
+      button: string,
+      risk = false,
+    ) =>
+      '<div class="snowRow' +
+      (risk ? " scarce" : "") +
+      '"><div><b>' +
+      label +
+      "</b><span>" +
+      description +
+      "</span></div>" +
+      button +
+      "</div>";
+    if (this.tab === "food") {
+      markup =
+        '<p class="tip">Every 20s, a full meal restores one flame. A shortage costs one. Porters take 3 grain per trip from the mill to the villages.</p>';
+      markup += f.homes
+        .map((h, id) => {
+          const i = id as Destination;
+          const store = i ? h.store : s.grain;
+          const stock = winterDue(s, i);
+          const home = villageDoor(s, i);
+          const label =
+            villageNames[i] +
+            " · " +
+            store +
+            " stored / " +
+            need[i] +
+            " needed";
+          const cause = !pop[i]
+            ? "No residents"
+            : !home
+              ? "Road cut off"
+              : stock
+                ? stock + " on the road"
+                : i === 0
+                  ? "Mill stores"
+                  : store < need[i]
+                    ? "No load coming"
+                    : pop[i] + " residents";
+          return row(
+            label,
+            icon.repeat(h.fire) + " " + cause,
+            control("hearthVisit" + i, home ? "Visit" : "Find route", () => {
+              if (home) this.locate(home);
+              else {
+                this.plan.close();
+                this.ui.preview({ x: banks[i - 1].center, z: -48 });
+              }
+            }),
+            !home || !pop[i] || store < need[i],
+          );
+        })
+        .join("");
+      const choices = [
+        ["sell", "Sell freely"],
+        ["surplus", "Keep 12"],
+        ["hold", "Stop sales"],
+      ] as const;
+      markup +=
+        '<div class="snowChoice">' +
+        choices
+          .map(([trade, title]) =>
+            control(
+              "policy" + trade,
+              title,
+              () =>
+                this.order(
+                  { type: "winterTrade", trade },
+                  "Market policy · " + title,
+                ),
+              false,
+              f.trade === trade,
+            ),
+          )
+          .join("") +
+        "</div>";
+      const left = f.bought - f.landed;
+      const error = ryeReason(s);
+      markup += row(
+        "Toll bridge · " + winterLot + " rye for " + winterPrice + " crowns",
+        (left ? left + " awaiting delivery. " : "") +
+          (error || "Your porters must fetch it."),
+        control(
+          "orderRye",
+          "Buy rye",
+          () =>
+            this.order(
+              { type: "barge" },
+              "Rye paid for · Check Porters for deliveries",
+            ),
+          !!error,
+        ),
+      );
+      const running = protectedFields(s);
+      markup +=
+        '<p class="tip">' +
+        (first
+          ? "Only sheltered fields grow in frost. "
+          : "Dirt roads are slow in snow. ") +
+        running +
+        (running === 1
+          ? " croft ready for winter · "
+          : " crofts ready for winter · ") +
+        f.hands +
+        " porters.</p>";
+    } else if (this.tab === "fields") {
+      markup =
+        '<p class="tip">A north wall keeps a croft growing in frost. Two gales hit these walls, once at frost and again in the blizzard. Repair cracks or upgrade to stone.</p>';
+      const crops = winterFields(s);
+      if (!crops.length) markup += "<p>Build a croft to grow grain.</p>";
+      for (const h of crops) {
+        const wall = windbreak(s, h);
+        const covered = sheltered(s, h);
+        const label = (bankAt(h)?.name ?? "Oakmoot") + " · Croft #" + h.id;
+        const why = !reachable(s, h)
+          ? "Route blocked"
+          : !wall
+            ? cold(s)
+              ? "Frozen · Needs a north wall"
+              : "Exposed to frost"
+            : !complete(wall)
+              ? "Crew building the windbreak"
+              : !wall.hp
+                ? "Breached · No protection"
+                : !covered
+                  ? "Open gate lets in frost"
+                  : wall.hp < strength(wall)
+                    ? "Cracked · Still sheltered"
+                    : wall.masonry
+                      ? "Stone windbreak"
+                      : "Sheltered by timber";
+        const proposal = wallCell(h);
+        const busy = !!wall && (!!wall.request || !complete(wall));
+        const upgrade = wall?.hp === 2 && !wall.masonry;
+        const cmd =
+          wall && !busy && covered && upgrade && s.stone && reachable(s, wall)
+            ? "masonry"
+            : wall && !busy && wall.hp < strength(wall) && reachable(s, wall)
+              ? "repair"
+              : undefined;
+        const act = wall
+          ? cmd
+            ? control(
+                "protect" + h.id,
+                cmd === "masonry" ? "Stone · 1" : "Repair",
+                () =>
+                  this.issue(
+                    { type: cmd, id: wall.id, tick: s.tick },
+                    "Order sent · A builder will visit the wall",
+                  ),
+              )
+            : ""
+          : control(
+              "protect" + h.id,
+              "Build wall",
+              () =>
+                this.issue(
+                  { type: "build", plans: [proposal], tick: s.tick },
+                  "Windbreak queued north of croft #" + h.id,
+                ),
+              !!reason(s, proposal),
+            );
+        markup += row(
+          label,
+          why,
+          act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)),
+          !covered && !busy,
+        );
+      }
+      markup +=
+        '<p class="tip">' +
+        s.stone +
+        " stone at the mill. Timber walls need a builder. Crops ripen more slowly under snow.</p>";
+    } else {
+      markup = row(
+        "Porters · " + f.hands + " of " + s.workers.length,
+        "Finish current trips before changing crews.",
+        control(
+          "lessWinter",
+          "−",
+          () =>
+            this.order(
+              { type: "porters", hands: f.hands - 1 },
+              "Porter limit lowered",
+            ),
+          !f.hands,
+        ) +
+          "<strong>" +
+          f.hands +
+          "</strong>" +
+          control(
+            "moreWinter",
+            "+",
+            () =>
+              this.order(
+                { type: "porters", hands: f.hands + 1 },
+                "Porter limit raised",
+              ),
+            f.hands >= maxPorters,
+          ),
+      );
+      markup +=
+        '<div class="snowChoice">' +
+        ["Balance", "Alderbank", "Eastmere"]
+          .map((name, i) =>
+            control(
+              "first" + i,
+              name,
+              () =>
+                this.order(
+                  { type: "winterPriority", to: i as Destination },
+                  i ? "Favoring " + name : "Balancing deliveries",
+                ),
+              false,
+              f.priority === i,
+            ),
+          )
+          .join("") +
+        "</div>";
+      markup +=
+        '<p class="tip">Porters carry three grain per trip. They also collect rye. Give one village a head start or balance both. Paving shortens the journey.</p>';
+      for (const r of f.runs) {
+        const w = s.workers[r.worker - 1];
+        markup += row(
+          w.name + " · " + (r.to ? villageNames[r.to] : "Toll bridge"),
+          w.blocked
+            ? "Blocked"
+            : w.phase + (w.cargo ? " · " + w.cargo + " grain" : ""),
+          control("followPorter" + w.id, "Follow", () => this.follow(w.id)),
+          w.blocked,
+        );
+      }
+      if (!f.runs.length)
+        markup +=
+          '<p class="tip">' +
+          (!f.hands
+            ? "No porters assigned. The villages will run out of food."
+            : s.grain < need[0] + 3
+              ? "Too little grain at the mill for another load."
+              : "No trips right now. Porters help elsewhere between loads.") +
+          "</p>";
+      markup += row(
+        "Northern road",
+        "Both villages depend on routes from the mill.",
+        control("winterMap", "Map", () => {
+          this.plan.close();
+          this.ui.home();
+        }),
+      );
+    }
+    const scroll = el("snowDeck").scrollTop;
+    el("winterBody").innerHTML = markup;
+    for (const [id, fn] of Object.entries(bind)) el(id).onclick = fn;
+    el("snowDeck").scrollTop = scroll;
+    el("winterNotice").hidden = !this.message;
+    say("winterNotice", this.message);
+  }
+}
+function protectedFields(s: State) {
+  return winterFields(s).filter((h) => sheltered(s, h) && reachable(s, h))
+    .length;
+}
