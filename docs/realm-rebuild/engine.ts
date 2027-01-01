@@ -656,6 +656,12 @@ void main(){
   float dampBank=1.-smoothstep(-.52,-.15,P.y-bankNoise);
   gravel*=mix(vec3(1.),vec3(.62,.696,.719),dampBank);
   albedo=mix(gravel,albedo,smoothstep(-.47,-.015,P.y-bankNoise));
+  // Fresh limestone fines trail down from the exposed quarry face.
+  if(P.z < -8. && P.z > -18. && P.x>7. && P.x<19.){
+    vec2 bench = (P.xz-vec2(12.3,-13.1))/vec2(3.68,3.5);
+    float chips = 1.-smoothstep(.56,1.18,length(bench)+.18*(grain-.5)+.14*(pasture-.5));
+    albedo=mix(albedo,vec3(.65,.592,.48)*(.73+.47*grain),chips*(1.-wear));
+  }
   if(P.x>84. && P.x<99.){
     vec2 entrance=P.xz-vec2(93.,-32.46);
     float worn=1.-smoothstep(.62,1.,length(entrance/vec2(5.7,3.5))+.21*(grain-.5));

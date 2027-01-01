@@ -1,6 +1,6 @@
 import { passAt, passDistance } from "./passroad.js";
 import { bareRock } from "./crags.js";
-import { groundAt } from "./terrain.js";
+import { groundAt, shelfDistance } from "./terrain.js";
 const { sin, cos, PI, abs, sqrt } = Math;
 const turn = 2 * PI;
 const polar = (p, a, r, y) => [
@@ -48,8 +48,14 @@ export function planting(seed = 8321) {
     }
     function plant(group, x, z, size, tint = 1, warmth = 0) {
         const a = random() * turn;
+        // Cull after the random draw so clearing a plot doesn't shift the
+        // forest. Keep the crane sweep and the approaches free of branches.
+        if (shelfDistance(x, z) < (group.ground ? 2.84 : 4.25))
+            return;
         const y = groundAt(x, z);
         if (!group.ground) {
+            if (x > 8 && x < 22 && z < -11 && z > -18)
+                return;
             if (x > 80 && x < 101 && z > -39 && z < -26)
                 return;
             if (bareRock(x, z) || passDistance(x, z) < 2.25)
@@ -453,6 +459,21 @@ export function planting(seed = 8321) {
             (x > 87.9 && z > -36.1 && z < -28.8))
             continue;
         plant(j % 21 === 0 ? heather : j % 14 === 0 ? fern : blades[j % 3], x, z, range(0.52, 1.24), range(0.63, 1.12), range(-0.08, 0.057));
+    }
+    // A dark stand behind the sawyers and lighter birch at the edge of the
+    // coppice frame the clearing from the mill. Reuse the existing batches.
+    plant(spruces[1], -28.39, 6.91, 7.37, 0.93);
+    plant(canopies[0], -28.65, 3.32, 5.46, 1.04);
+    plant(canopies[2], -25.34, 10.63, 3.76, 1.08);
+    plant(canopies[2], -24.07, 11.19, 2.89, 1.02);
+    plant(spruces[0], -27.83, 10.93, 5.61, 0.98);
+    for (let i = 0; i < 54; i++) {
+        const a = i * 2.4;
+        const x = -24 - 4.53 * abs(cos(a)) + range(-0.54, 0.54);
+        const z = 6 + 4.41 * sin(a) + range(-0.6, 0.6);
+        if (x > -23.5 || shelfDistance(x, z) < 3.26)
+            continue;
+        plant(i % 5 ? fern : heather, x, z, range(0.57, 1.25), range(0.82, 1.09));
     }
     return stands;
 }
