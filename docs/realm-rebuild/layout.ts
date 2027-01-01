@@ -1,6 +1,7 @@
 import {
   edge,
   linkError,
+  outpost,
   type Site,
   paved,
   trackAt,
@@ -282,6 +283,7 @@ export class Layout {
     if (kind === "home" || kind === "market")
       Object.assign(lot, { paint, facing });
     if (kind === "farm" && paint) lot.crop = paint;
+    if (outpost(lot)) return "Choose this outpost outside Plan several";
     const why = reason(s, lot);
     if (why) return why;
     const lots = draft.lots.slice();

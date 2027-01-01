@@ -522,11 +522,12 @@
     #charterBook svg{display:block;border-radius:8px;background:#0e2224;width:100%}
     #charterBook small{text-transform:none;letter-spacing:0;font:12px system-ui;display:block;margin-top:6px;line-height:1.35;color:#e0dec6}
     #charterBook p{font:14px/1.4 system-ui;margin:8px 0}
+    #charterBook #charterNext{color:#a8ecd4;border-left:3px solid #76c5a5;padding:3px 9px;background:#183935;border-radius:3px}
     #charterBook menu{margin:0;padding:0}
     #charterBook menu button{display:block;width:100%;text-align:left;padding:6px;color:#ffbb84;background:transparent;border-width:0 0 1px;border-radius:0}
     #charterBook menu button.met{color:#a4f1ce}
     #charterBook menu button:disabled{cursor:default;opacity:1}
-    #charterBook form{display:flex;gap:6px;margin-top:10px}
+    #charterBook form{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     #charterBook form button{flex:1;padding:6px}
     #extendWard{width:100%;margin-top:7px;color:#ffe7a9;border-color:#c59d61;background:#163837}
     #wardEdit{color:#17302c;background:#ffdb91}
@@ -1557,7 +1558,9 @@
     <h2 id="helpTitle">How to play</h2>
     <section id="toolGuide" hidden><h3>Current controls</h3><dl id="toolNotes"></dl></section>
     <p>Choose a building and pick a spot. A worker collects timber and builds it. Press Resume if the clock is paused.</p>
-    <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Map shows the whole meadow.</p>
+    <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Choose Woodyard → Scout grove or Quarry → Scout ridge to reach the two resource sites beyond it.</p>
+    <p>A guildhall raises the crew limit from 10 to 16. Each connected outpost adds two more places with a guildhall. New workers still need a bed and 4 grain.</p>
+    <p>Markets lets you plan a new district. Its charter is optional and only boosts local sales.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
     <dl class="keys">
       <dt>Move</dt><dd>Drag, or arrow keys</dd>
@@ -1587,6 +1590,10 @@
     <svg viewBox="0 0 30 35" width="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h26v15q-2 9-13 14Q4 27 2 18Z" fill="#263934"/><path stroke="#fcdc96" d="M8 11h14l-1 12H9Zm0 3h14M8 8v3m7-3v3m7-3v3m-9 12v-4a2 2 0 0 1 4 0v4"/></svg>
     <span><small>Play scenario</small>Before Nightfall</span>
   </button>
+  <div id="landmarks" hidden>
+    <button id="grovePin"><span>West grove</span><small>Scout for timber</small></button>
+    <button id="ridgePin"><span>North ridge</span><small>Scout for stone</small></button>
+  </div>
   <div id="defencePins"></div>
   <div id="siegeBar" hidden>
     <button id="council" aria-haspopup="dialog" title="Pause and view objectives"><span id="health"></span><span id="targets"></span><small id="riverAlert" hidden></small></button>
@@ -1650,7 +1657,7 @@
       <button id="roadOrder" hidden></button>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>
-      <button id="milestone" aria-haspopup="dialog" hidden>Charter</button>
+      <button id="milestone" aria-haspopup="dialog" hidden>Markets</button>
       <button id="fill" hidden>Fill</button>
       <button id="inspect" hidden>Inspect</button>
     </aside>
@@ -1660,6 +1667,8 @@
       ><button id="quarry">Quarry</button><button id="market">Market</button
       ><button id="hall" aria-label="Guildhall">Guild<span>hall</span></button
       ><button id="wall">Wall</button><button id="gate">Gate</button>
+      <button id="resource" hidden>Scout</button>
+      <button id="resettle" hidden></button>
       <button id="layout" title="Lay out several plots before building any">Plan several</button><button id="trace" title="Draw a wall around corners">Trace</button
       ><button id="undo">Undo</button><button id="gates">Gates</button>
       <button id="boundary">Enclose</button><button id="enclose" title="Wall in the whole village">Enclose</button
@@ -1721,21 +1730,22 @@
   <dialog id="charterBook" aria-labelledby="charterState">
     <h2 id="charterState">Market charter</h2>
     <div id="wardChoice" hidden>
-      <select id="wardSide" aria-label="Choose expansion direction"></select>
+      <select id="wardSide" aria-label="Choose a district and its neighboring market"></select>
       <svg id="wardMap" role="img" viewBox="-22 -10 44 32" aria-label="Expansion and routes through the shared and outer gates"></svg>
       <p id="wardSummary"></p>
       <p id="wardSupply"></p>
       <p id="wardVia"></p>
       <p id="wardOuter"></p>
-      <p id="wardCost">Each route is priced separately. Build first and pave later.</p>
+      <p id="wardCost">Build now and pave either route later. Editing a plan is free.</p>
       <form method="dialog">
-        <button id="wardBack" type="button">Back</button>
-        <button id="wardEdit" type="button">Edit plan</button>
+        <button id="wardBack" type="button">Markets</button>
+        <button id="wardEdit" type="button">Preview buildings</button>
       </form>
     </div>
     <div id="existingWard">
     <select id="charterMarkets" aria-label="Choose a market"></select>
     <p id="charterPay"></p>
+    <p id="charterNext"></p>
     <section>
       <div>
         <svg id="charterMap" role="img" viewBox="-22 -10 44 32" aria-label="Market ring and mill road"></svg>
@@ -1759,7 +1769,7 @@
       <button id="seeBanner" type="button" hidden>Gate view</button>
       <button id="signCharter" type="button">Sign</button>
     </form>
-    <button id="extendWard" hidden>Next ward</button>
+    <button id="extendWard" hidden>Plan a new district</button>
     </div>
   </dialog>
   <dialog id="staffBook" aria-labelledby="staffTitle">
