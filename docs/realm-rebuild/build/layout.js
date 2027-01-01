@@ -1,4 +1,4 @@
-import { edge, linkError, paved, trackAt, enclosure, forecastTown, reachable, reason, same, snap, } from "./sim.js";
+import { edge, linkError, outpost, paved, trackAt, enclosure, forecastTown, reachable, reason, same, snap, } from "./sim.js";
 export function withLink(s, link) {
     return link
         ? {
@@ -219,6 +219,8 @@ export class Layout {
             Object.assign(lot, { paint, facing });
         if (kind === "farm" && paint)
             lot.crop = paint;
+        if (outpost(lot))
+            return "Choose this outpost outside Plan several";
         const why = reason(s, lot);
         if (why)
             return why;

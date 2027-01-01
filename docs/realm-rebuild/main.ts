@@ -49,6 +49,8 @@ import {
 import { Traffic, gatePins } from "./traffic.js";
 import {
   checkpoint,
+  clocks,
+  loadSave,
   siteMap,
   currentKey,
   entries,
@@ -127,6 +129,13 @@ import {
   guild,
   workplace,
   growthNeeds,
+  guildLimit,
+  connectedBeds,
+  outpost,
+  hinterland,
+  recoveryTicks,
+  newResident,
+  site as plannedSite,
   grains,
   grainTargets,
   incomingGrain,
@@ -460,7 +469,14 @@ function overview() {
 // From the map, the same button leads back to the valley.
 $("map").onclick = () => {
   if (cam.pitch > 1.2 && !mode && !layout && !street) reset();
-  else overview();
+  else {
+    overview();
+    if (!mode && !street && !selected && !s.siege) {
+      frameTown = true;
+      const count = s.sites.filter((a) => !edge(a) && !outpost(a)).length;
+      note(`Meadow · ${35 - count} of 35 plots free · Map to return`);
+    }
+  }
 };
 let message = "",
   until = 0;
@@ -661,7 +677,7 @@ const palette = document.querySelector("footer")!;
 $("layout").onclick = () => {
   if (!mode || mode === "wall" || mode === "gate" || mode === "mill") return;
   layout = new Layout();
-  if (touched)
+  if (touched && !outpost(snap(lot, mode, vertical)))
     layout.tap(s, lot, mode, mode === "farm" ? crop : paint, facing, vertical);
   until = 0;
   overview();
@@ -713,7 +729,7 @@ $("enclose").onclick = () => {
     length = 1;
     return;
   }
-  const lots = s.sites.filter((h) => !edge(h));
+  const lots = s.sites.filter((h) => !edge(h) && !outpost(h));
   const xs = lots.map((h) => h.x),
     zs = lots.map((h) => h.z);
   district = {
@@ -930,10 +946,104 @@ let hover: { x: number; y: number } | undefined,
 const placing = () =>
   !!mode && !layout && !trace && !district && !street && !lesson;
 const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
+$("resource").onclick = () => {
+  if (!placing() || (mode !== "wood" && mode !== "quarry")) return;
+  const site = hinterland[mode];
+  const returning = same(snap(lot, mode), site);
+  hover = undefined;
+  touched = false;
+  until = 0;
+  if (returning) {
+    $(mode).click();
+    overview();
+    return;
+  }
+  const existing = s.sites.find((h) => same(h, site));
+  if (existing) {
+    inspectSite(existing);
+    return;
+  }
+  foundingView ??= { ...cam };
+  lot = { x: site.x, z: site.z };
+  const yaw = mode === "wood" ? 1.04 : -0.23;
+  target = {
+    x: site.x,
+    z: site.z,
+    yaw: cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+    pitch: 0.64,
+    dist: Math.max(
+      innerHeight < 500 ? 22 : 16,
+      (11.5 * innerHeight) / innerWidth,
+    ),
+  };
+};
+const landmarks = [
+  { el: $("grovePin"), site: hinterland.wood, material: "timber" },
+  { el: $("ridgePin"), site: hinterland.quarry, material: "stone" },
+];
+for (const { el, site } of landmarks)
+  el.onclick = () => {
+    // Open a preview only. No simulation command until the player builds.
+    $(site.kind).click();
+    lot = { x: 0, z: 0 };
+    $("resource").click();
+  };
+function showLandmarks(visible: boolean) {
+  const panel = $("landmarks");
+  if (panel.hidden === visible) panel.hidden = !visible;
+  if (!visible) return;
+  const project = groundProjector();
+  const top =
+    Math.max(
+      ...Array.from(upperPanels, (el) => el.getBoundingClientRect().bottom),
+    ) + 5;
+  const base = $("controls").getBoundingClientRect().top - 5;
+  for (const { el, site, material } of landmarks) {
+    const h = s.sites.find((a) => same(a, site));
+    const desc = el.querySelector("small")!;
+    const label = !h
+      ? "Scout for " + material
+      : !complete(h)
+        ? "Under construction"
+        : reachable(s, h)
+          ? "Visit " + labels[site.kind].toLowerCase()
+          : "Route blocked";
+    if (desc.textContent !== label) desc.textContent = label;
+    const p = project(site.x, site.z);
+    const w = el.offsetWidth,
+      height = el.offsetHeight;
+    const left = Math.min(
+      innerWidth - w - 6,
+      Math.max(6, p.x - (site.kind === "wood" ? w - 15 : 15)),
+    );
+    const below = p.y - height - 9 < top;
+    const y = below ? p.y + 9 : p.y - height - 9;
+    el.style.visibility =
+      p.scale > 0 &&
+      p.x >= 8 &&
+      p.x <= innerWidth - 8 &&
+      y >= top &&
+      y + height <= base
+        ? ""
+        : "hidden";
+    el.classList.toggle("below", below);
+    el.style.setProperty("--tip", Math.round(p.x - left) + "px");
+    el.style.transform = `translate(${Math.round(left)}px,${Math.round(y)}px)`;
+  }
+}
+$("resettle").onclick = () => {
+  const house = s.sites.find((a) => a.id === selected);
+  const w = house && newResident(s, house);
+  if (!house || !w || bus.pending) return;
+  bus.send({ type: "resettle", tick: s.tick, worker: w.id, id: house.id });
+  note(w.name + " now lives in cottage #" + house.id);
+};
 let described: (typeof kinds)[number] | undefined;
 for (const kind of kinds) {
   $(kind).title = labels[kind] + " · " + about[kind];
-  $(kind).onpointerenter = $(kind).onfocus = () => (described = kind);
+  $(kind).onpointerenter = $(kind).onfocus = () => {
+    if (!lastExit) described = kind;
+  };
   $(kind).onpointerleave = $(kind).onblur = () => (described = undefined);
 }
 $("design").onclick = () => {
@@ -949,7 +1059,14 @@ $("design").onclick = () => {
   paint = (paint + 1) % designs.length;
 };
 function rotate() {
-  if (trace || district || filling || editGates) return;
+  if (
+    trace ||
+    district ||
+    filling ||
+    editGates ||
+    (mode && !layout && outpost(snap(spot(), mode, vertical)))
+  )
+    return;
   if (mode === "home" || mode === "market") facing = (facing + 1) % 4;
   else if (
     mode === "gate" ||
@@ -962,6 +1079,40 @@ function rotate() {
 $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
+// Closing a plan replaces the whole palette. A second press at the
+// same point can otherwise land on a brand new building command.
+let lastExit: { x: number; y: number; until: number } | undefined;
+function releasePalette() {
+  lastExit = undefined;
+  palette.removeAttribute("data-returned");
+}
+function samePress(e: MouseEvent) {
+  return (
+    !!lastExit &&
+    Math.hypot(e.clientX - lastExit.x, e.clientY - lastExit.y) <= 12
+  );
+}
+window.addEventListener("pointermove", (e) => {
+  if (lastExit && !samePress(e)) releasePalette();
+});
+palette.addEventListener(
+  "click",
+  (e) => {
+    if (
+      e.detail &&
+      lastExit &&
+      performance.now() < lastExit.until &&
+      samePress(e) &&
+      (e.target as Element).closest(".lot")
+    ) {
+      lastExit.until = performance.now() + 700;
+      e.stopImmediatePropagation();
+      return;
+    }
+    releasePalette();
+  },
+  true,
+);
 function back() {
   if (raising) {
     const old = raising;
@@ -982,8 +1133,19 @@ function back() {
     return;
   }
   const entry = returnGate;
-  if (foundingView) target = foundingView;
+  const cancelled = !lesson && (mode || street);
+  if (foundingView) {
+    if (foundingView.pitch > 1.2) {
+      Object.assign(cam, foundingView);
+      target = undefined;
+    } else target = foundingView;
+  }
   clear();
+  if (cancelled) {
+    hover = undefined;
+    described = undefined;
+    note("Plan cancelled · Choose a building");
+  }
   if (!entry || !s.sites.some((h) => h.id === entry.id && edge(h))) return;
   selected = entry.id;
   priorView = entry.prior;
@@ -991,7 +1153,13 @@ function back() {
   if (entry.auto) watchSection();
   else Object.assign(cam, entry.view);
 }
-$("cancel").onclick = back;
+$("cancel").onclick = (e) => {
+  if (e.detail && !lesson && (mode || street)) {
+    lastExit = { x: e.clientX, y: e.clientY, until: performance.now() + 700 };
+    palette.toggleAttribute("data-returned", true);
+  }
+  back();
+};
 $("ride").onclick = () => {
   const w = journeys.worker;
   if (!w || !traffic || !priorView || !selected) return;
@@ -1248,7 +1416,7 @@ function clearSaved() {
 $("save").onclick = () => {
   if (bus.pending) return;
   try {
-    checkpoint(localStorage, s);
+    checkpoint(localStorage, s, { paused: watchGame.planning, speed });
     watchGame.remember(s);
     if (
       follow ||
@@ -1270,6 +1438,7 @@ $("save").onclick = () => {
 function openWorld(next: typeof s) {
   if (bus.pending) return;
   clearSaved();
+  clocks.set(s, { paused: watchGame.planning, speed });
   beforeLoad = s;
   s = next;
   watchGame.reset(s);
@@ -1289,13 +1458,19 @@ function openWorld(next: typeof s) {
     if (watchGame.planning) note("Paused · Give orders, then resume");
     else until = 0;
   } else note("Vale restored");
+  const saved = clocks.get(s);
+  if (saved && !s.siege?.result) {
+    pace(saved.speed);
+    watchGame.freeze(saved.paused);
+    note(saved.paused ? "Vale restored · Paused" : "Vale restored");
+  }
 }
 $("load").onclick = () => {
   if (bus.pending) return;
   try {
     const raw = localStorage.getItem(currentKey);
     if (!raw) return note("No save yet");
-    openWorld(restore(raw));
+    openWorld(loadSave(raw));
   } catch {
     note("Cannot open save · Worker count → Saves");
   }
@@ -1425,7 +1600,7 @@ canvas.onpointerup = (e) => {
   points.delete(e.pointerId);
   if (drag) return;
   if (e.button !== 2) tap(e.clientX, e.clientY, e.shiftKey);
-  else if (mode) back();
+  else if (mode || street || selected || follow) back();
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 // Held keys move the camera a little on every frame.
@@ -1468,10 +1643,87 @@ function nudge(across: number, down: number) {
     x: lot.x - 6 * (across * c + down * a),
     z: lot.z - 6 * (down * c - across * a),
   };
-  if (Math.abs(next.x) <= 22 && next.z >= -10 && next.z <= 22) lot = next;
+  if (
+    (Math.abs(next.x) <= 22 && next.z >= -10 && next.z <= 22) ||
+    (mode && outpost(snap(next, mode, vertical)))
+  )
+    lot = next;
 }
 const help = document.querySelector<HTMLDialogElement>("#help")!;
+// Use the visible actions and their current labels. Touch players can
+// open the same descriptions without hovering or spending resources.
+const toolNotes: Record<string, string> = {
+  resource:
+    "Preview a site beyond the meadow. Resources recover in half the time, but the return journey is longer.",
+  resettle:
+    "Move one resident from a shared cottage. They finish their current work first.",
+  trace:
+    "Draw a wall through several posts. Connect the last post to the first to close it.",
+  boundary: "Surround these planned buildings with a wall and a gate.",
+  enclose: "Preview walls around the village. Redraw to choose two corners.",
+  redraw: "Mark two opposite corners, then choose a gate position.",
+  undo: "Remove only the last change to this plan.",
+  gates: "Tap a wall segment to switch between gate and wall.",
+  place: "Queue the preview for construction. Builders start when time runs.",
+  layout: "Arrange several plots, then build them as one order.",
+  rotate: "Turn the preview a quarter turn.",
+  design: "Cycle through the available styles before building.",
+  fill: "Choose two corners to fill the empty plots between them.",
+  inspect:
+    "Move the camera close to the selected structure. Return restores your view.",
+  wallCrew: "Order repairs or stone upgrades along connected walls.",
+  fitGate: "Replace this wall with a gate so workers can pass.",
+  weather: "Strike this section for 1 damage. At zero, a breach opens.",
+  traffic: "Show who is heading through this gate and their route.",
+  cross: "Ask a nearby worker to test the route across the wall.",
+  plaza: "Choose an empty plot for villagers to meet on a paved square.",
+  streets: "Connect stops with a paved path for faster journeys.",
+  reserveGrain: "Keep grain back from sales so the next settler can move in.",
+  harvestPlan: "Set how much grain workers should stock at the mill.",
+  charter: "Check how this market can earn an extra crown per local sale.",
+  milestone:
+    "Compare markets and check what each one needs for a local sales bonus.",
+  bakehouse: "Upgrade the market to sell baked bread for more crowns.",
+  tradeRoute:
+    "Switch between quick local sales and longer trips across the toll bridge.",
+  staff: "Give one worker first choice of jobs here.",
+  orders: "Review queued construction and change what gets built first.",
+  remove: "Select twice to demolish the building or cancel its construction.",
+};
+for (const [id, copy] of Object.entries(toolNotes)) {
+  const button = $(id);
+  if (!button.title) button.title = copy;
+}
 function showHelp() {
+  const list = $("toolNotes");
+  list.replaceChildren();
+  const active = document.querySelectorAll<HTMLButtonElement>(
+    "#controls button[id]:not([hidden]), #siegeBar button[id]:not([hidden])",
+  );
+  for (const el of active) {
+    if (el.classList.contains("lot") || !el.offsetWidth) continue;
+    const copy =
+      el.id === "cancel"
+        ? mode || street
+          ? "Discard this preview. Past building orders stay queued."
+          : "Leave this view."
+        : el.id === "trace" ||
+            el.id === "station" ||
+            el.id === "cross" ||
+            el.id === "tradeRoute" ||
+            el.id === "boundary"
+          ? el.title
+          : el.id === "place" && street
+            ? "Spend the quoted crowns to pave these streets."
+            : toolNotes[el.id] || el.title;
+    if (!copy) continue;
+    const dt = document.createElement("dt"),
+      dd = document.createElement("dd");
+    dt.textContent = el.innerText.trim().split("\n")[0];
+    dd.textContent = copy;
+    list.append(dt, dd);
+  }
+  $("toolGuide").hidden = !list.childElementCount;
   help.showModal();
   help.scrollTop = 0;
 }
@@ -2115,7 +2367,7 @@ function refreshRoster() {
     $("growth").setAttribute("aria-pressed", String(!!hall.growth));
     $("growth").disabled = !!bus.pending;
     $("nextResident").textContent = full
-      ? "Crew at capacity"
+      ? "Crew limit · " + guildLimit(s)
       : !space
         ? "Needs a connected bed"
         : s.grain < arrivalGrain
@@ -2126,7 +2378,9 @@ function refreshRoster() {
             Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz) +
             "s";
     $("foodAndBeds").textContent = full
-      ? s.grain + " grain in store"
+      ? guildLimit(s) < 20
+        ? "Connect a grove or ridge outpost for +2"
+        : "Both outposts connected"
       : space +
         (space === 1 ? " free bed" : " free beds") +
         " · " +
@@ -2143,10 +2397,14 @@ function refreshRoster() {
     ? s.workers.length +
       " workers · " +
       beds +
-      (beds === 1 ? " connected bed · " : " connected beds · ") +
+      " crew capacity · " +
       count +
       (count === 1 ? " project" : " projects")
-    : report.counts + " · " + beds + (beds === 1 ? " bed" : " beds");
+    : report.counts +
+      " · " +
+      connectedBeds(s) +
+      " connected beds · Limit " +
+      (hall ? guildLimit(s) : 10);
   if ($("capacity").textContent !== details)
     $("capacity").textContent = details;
   if (report.detail && !report.target)
@@ -2329,6 +2587,8 @@ $("light").onclick = () => {
   );
 };
 let accepted: { lot: import("./sim.js").Plan; end: number } | undefined;
+const statusPanel = $("status").parentElement!;
+const upperPanels = document.querySelectorAll("header,nav,#siegeBar");
 function orderMarker(now: number) {
   const box = $("orderMark");
   if (!accepted || now >= accepted.end || mode || selected || follow) {
@@ -2358,10 +2618,25 @@ function orderMarker(now: number) {
     "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
   const label = $("orderLabel");
   label.style.left = Math.min(innerWidth - x - 76, Math.max(76 - x, 0)) + "px";
+  // The footprint is always visible. Give a duplicate receipt to the
+  // status strip when there is no unobstructed room below the plot.
+  const r = label.getBoundingClientRect();
+  const blocked = [statusPanel, $("firstSteps"), $("siegeBar")].some(
+    (panel) => {
+      const b = panel.getBoundingClientRect();
+      return (
+        b.width &&
+        b.left < r.right &&
+        b.right > r.left &&
+        b.top < r.bottom &&
+        b.bottom > r.top
+      );
+    },
+  );
+  label.style.visibility = blocked || r.bottom > innerHeight ? "hidden" : "";
   box.style.opacity = String(Math.min(1, (accepted.end - now) / 300));
 }
 function ui(now: number) {
-  orderMarker(now);
   const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
   if ($("vista").textContent !== vista) $("vista").textContent = vista;
   const minutes = Math.floor(localTick(s.tick) / 20);
@@ -2504,7 +2779,27 @@ function ui(now: number) {
   const availableStart =
     !bus.pending && !street && !mode && !selected && !follow;
   const cue = lesson?.update(s, (passage?.length ?? 1) - 1);
+  const frontier = placing() && list[0] ? outpost(list[0]) : undefined;
+  const resource =
+    placing() && (mode === "wood" || mode === "quarry")
+      ? hinterland[mode]
+      : undefined;
+  const fixedSite = !!resource && same(snap(lot, resource.kind), resource);
+  const resident = h && newResident(s, h);
+  if (resident) $("resettle").textContent = "Move " + resident.name + " here";
+  if (resource) {
+    const existing = s.sites.some((a) => same(a, resource));
+    const name = resource.kind === "wood" ? "grove" : "ridge";
+    $("resource").textContent = existing
+      ? "Visit " + name
+      : fixedSite
+        ? "Back to meadow"
+        : "Scout " + name;
+    $("resource").setAttribute("aria-pressed", String(!!frontier));
+  }
   const visible: Record<string, boolean | undefined> = {
+    resource: !!resource,
+    resettle: !!resident,
     divert: !!alternative,
     trail: !!follow && !showing,
     watch:
@@ -2533,7 +2828,8 @@ function ui(now: number) {
     refocus: !!follow && !tracking,
     trace: mode === "wall" && !district,
     undo: !!street || !!trace || !!layout,
-    layout: !!mode && !layout && mode !== "gate" && mode !== "wall",
+    layout:
+      !!mode && !layout && !fixedSite && mode !== "gate" && mode !== "wall",
     boundary: !!layout,
     inspect:
       barrier ||
@@ -2565,6 +2861,7 @@ function ui(now: number) {
         mode === "market" ||
         mode === "gate"),
     rotate:
+      !fixedSite &&
       !editGates &&
       !trace &&
       !district &&
@@ -2628,7 +2925,7 @@ function ui(now: number) {
         ? "Back to gate"
         : mode || street
           ? "Cancel"
-          : "Back";
+          : "Done";
   $("traffic").textContent = traffic ? "Close-up" : "Traffic";
   if (cue)
     for (const key of Object.keys(visible))
@@ -2641,7 +2938,10 @@ function ui(now: number) {
   $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
-  $("trace").textContent = trace ? "Line" : "Trace";
+  $("trace").textContent = trace ? "Straight wall" : "Trace";
+  $("trace").title = trace
+    ? "Discard the traced path and place a straight wall"
+    : "Join posts to draw a wall around corners";
   $("inspect").textContent = priorView
     ? "Return"
     : h?.kind === "mill"
@@ -2649,13 +2949,13 @@ function ui(now: number) {
       : "Inspect";
   $("inspect").setAttribute("aria-pressed", String(!!priorView));
   $("fill").setAttribute("aria-pressed", String(filling));
-  $("fill").textContent = filling ? "Stop" : "Fill";
+  $("fill").textContent = filling ? "Stop fill" : "Fill area";
   $("fill").title = filling
     ? "Cancel area selection"
     : mode === "home"
       ? "Fill empty plots with mixed cottages"
       : "Fill empty plots with crofts";
-  $("rotate").disabled = filling;
+  $("rotate").disabled = filling || !!frontier;
   $("design").disabled = filling;
   $("undo").disabled = !(
     corner ||
@@ -2665,11 +2965,14 @@ function ui(now: number) {
   );
   $("boundary").disabled = filling || !layout?.draft.lots.length;
   $("boundary").setAttribute("aria-pressed", String(!!layout?.draft.enclosed));
-  $("boundary").textContent = layout?.draft.enclosed ? "No wall" : "Enclose";
+  $("boundary").textContent = layout?.draft.enclosed ? "Walled ✓" : "Enclose";
+  $("boundary").title = layout?.draft.enclosed
+    ? "Remove planned walls"
+    : toolNotes.boundary;
   $("gates").disabled = !trace?.draft.sections.length;
   $("gates").setAttribute("aria-pressed", String(!!trace?.gates));
   $("gates").textContent = trace?.gates ? "Posts" : "Gates";
-  $("enclose").textContent = district ? "Line" : "Enclose";
+  $("enclose").textContent = district ? "Straight wall" : "Enclose";
   $("design").textContent =
     mode === "farm"
       ? layout
@@ -2734,7 +3037,14 @@ function ui(now: number) {
   $("cart").textContent = "Handcart · " + cartCost + " crowns";
   $("bakehouse").disabled = s.coins < ovenCost || !!bus.pending;
   $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
-  $("tradeRoute").textContent = h?.exporting ? "Trade locally" : "Export";
+  $("tradeRoute").textContent = h?.exporting
+    ? "Trade locally"
+    : "Export +" + (h?.bakery === "ready" ? breadExport : 7);
+  if (visible.tradeRoute)
+    $("tradeRoute").title = h?.exporting
+      ? "Sell at the local counter without the journey to the bridge"
+      : "Collect payment on the return trip" +
+        (h?.charter !== undefined ? " · Pauses the local bonus" : "");
   $("square").textContent = "Square · " + (court?.cost ?? 0) + " crowns";
   $("square").disabled = !court || s.coins < court.cost || !!bus.pending;
   $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
@@ -2937,10 +3247,14 @@ function ui(now: number) {
       const wait = Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz);
       const forecast =
         s.workers.length >= beds
-          ? "No free beds"
+          ? s.workers.length >= (guild(s) ? guildLimit(s) : 10)
+            ? "Crew limit reached"
+            : "No free beds"
           : s.grain < arrivalGrain
             ? arrivalGrain - s.grain + " more grain needed"
-            : s.siege?.tide && s.siege.tide.passengers.length < 2 && s.workers.length >= 7
+            : s.siege?.tide &&
+                s.siege.tide.passengers.length < 2 &&
+                s.workers.length >= 7
               ? "Two beds reserved for the ferry"
               : "Next arrival in " + wait + "s";
       $("status").textContent =
@@ -3085,14 +3399,15 @@ function ui(now: number) {
     const lane = rearView ? "Front door" : "Back lane";
     if ($("laneView").textContent !== lane) $("laneView").textContent = lane;
     const household = residents.map((w) => w.name).join(" & ") || "Vacant";
-    $("hint").textContent =
-      household +
-      " · " +
-      (!quote
-        ? "No route to the mill"
-        : quote.cost
-          ? "Pave to shorten walks"
-          : "Paved road to the mill");
+    $("hint").textContent = resident
+      ? "Vacant · " + resident.name + " can move from cottage #" + resident.home
+      : household +
+        " · " +
+        (!quote
+          ? "No route to the mill"
+          : quote.cost
+            ? "Pave to shorten walks"
+            : "Paved road to the mill");
   }
   if (h?.kind === "farm" && complete(h) && quote) {
     const farmer = s.workers.find((w) => w.job === h.id);
@@ -3108,10 +3423,10 @@ function ui(now: number) {
   if (visible.charter)
     $("charter").textContent =
       h?.charter === undefined
-        ? "Charter"
-        : activeCharter
-          ? "Chartered"
-          : "Suspended";
+        ? "Local bonus"
+        : activeCharter && !h.exporting
+          ? "Bonus +1"
+          : "Bonus paused";
   if (h?.kind === "market" && complete(h) && quote) {
     const carrier = s.workers.find((w) => w.job === h.id);
     if (carrier?.blocked)
@@ -3143,7 +3458,7 @@ function ui(now: number) {
     ) {
       const bonus = Number(activeCharter);
       $("hint").textContent =
-        (bonus ? "Charter active" : "Charter suspended") +
+        (bonus ? "Bonus +1" : "Bonus paused") +
         " · " +
         ((h.bakery === "ready" ? breadPrice : 3) + bonus) +
         " crowns per local sale";
@@ -3200,7 +3515,8 @@ function ui(now: number) {
       if (impact.lots) {
         const before = capacity(forecastTown(s));
         const after = capacity(forecastTown(s, list));
-        if (after < before) bedWarning = "Connected beds " + before + " → " + after;
+        if (after < before)
+          bedWarning = "Connected beds " + before + " → " + after;
       }
     }
     const lostPlots = impact.lots
@@ -3238,7 +3554,17 @@ function ui(now: number) {
       "Assign crew priorities and raise the worker limit to 16";
   if (h?.kind === "hall" && guild(s))
     $("hint").textContent =
-      "Crew sets job priorities · " + capacity(s) + " beds available";
+      connectedBeds(s) +
+      " connected beds · Crew limit " +
+      guildLimit(s) +
+      (guildLimit(s) < 20
+        ? " · Connect outposts for +2 each"
+        : " · Both outposts connected");
+  if (h && complete(h) && outpost(h) && quote)
+    $("hint").textContent =
+      outpost(h)!.name +
+      " · Half the wait · " +
+      (guild(s) ? "+2 crew limit" : "Build a guildhall for +2 crew limit");
   if (follow && now >= until) {
     const w = s.workers.find((w) => w.id === follow)!;
     const cutOff = isolated(s, w);
@@ -3370,7 +3696,12 @@ function ui(now: number) {
     const gateCount =
       list.filter((p) => p.kind === "gate").length + Number(!!link);
     const status = [
-      editGates ? "Gate" : brush,
+      annex ? annex.name + " district" : "",
+      editGates
+        ? "Gate"
+        : annex && (mode === "market" || mode === "home")
+          ? "Facing " + ["south", "west", "north", "east"][facing]
+          : brush,
       n + " " + (n === 1 ? "plot" : "plots"),
       report?.walls ? report.walls + " walls" : "",
       gateCount ? gateCount + (gateCount === 1 ? " gate" : " gates") : "",
@@ -3462,7 +3793,7 @@ function ui(now: number) {
                 : "Tap the line to branch · gold is new · mint is free";
   }
   // Hovering over a building explains it before you choose.
-  if (described && !mode && !$(described).hidden) {
+  if (described && now >= until && !mode && !$(described).hidden) {
     $("status").textContent = labels[described];
     $("hint").textContent = $(described).disabled
       ? "One guildhall is enough for the valley"
@@ -3500,6 +3831,17 @@ function ui(now: number) {
           ? "Close to drain crops · Lose 1 crown per 8s of flood"
           : "Open to earn 1 crown per 8s · Crops risk flooding";
   }
+  if (frontier && !why && now >= until) {
+    const accessible = reachable(s, plannedSite(0, list[0]));
+    const seconds = recoveryTicks(frontier) / hz;
+    const material = frontier.kind === "wood" ? "Timber" : "Stone";
+    $("status").textContent =
+      frontier.name +
+      (accessible
+        ? ` · ${material} replenishes in ${seconds}s instead of ${seconds * 2}s`
+        : " · Route blocked · Open a gate");
+    $("hint").textContent = "Longer haul · +2 crew limit with a guildhall";
+  }
   const tag = $("plotTag");
   tag.hidden = !placing() || !list.length;
   if (!tag.hidden) {
@@ -3509,24 +3851,47 @@ function ui(now: number) {
       why ||
       (finger || !hover
         ? finger
-          ? "Tap to build"
+          ? "Tap plan to build"
           : "Build here?"
         : "Click to build" + (count > 1 ? " all " + count : ""));
     if (tag.textContent !== text) tag.textContent = text;
     tag.toggleAttribute("data-blocked", !!why);
-    const side = tag.offsetWidth / 2 + 8;
-    const left = Math.max(side, Math.min(innerWidth - side, x));
-    tag.style.transform =
-      "translate(-50%,-100%) translate(" +
-      left +
-      "px," +
-      Math.max(44, y) +
-      "px)";
-    if (scale <= 0) tag.hidden = true;
+    const half = tag.offsetWidth / 2,
+      side = half + 8;
+    let left = Math.max(side, Math.min(innerWidth - side, x));
+    let min = tag.offsetHeight + 5;
+    for (const panel of upperPanels) {
+      const b = panel.getBoundingClientRect();
+      if (b.width && b.left < left + half && b.right > left - half)
+        min = Math.max(min, b.bottom + tag.offsetHeight + 4);
+    }
+    const max = $("controls").getBoundingClientRect().top - 12;
+    // A raid banner can cover the top of the building. Put the pointer
+    // beside its footprint and keep the centre of the plan tappable.
+    if (y < min && min <= max) {
+      const right = x < innerWidth / 2;
+      const foot = groundProjector()(p.x, p.z);
+      left = Math.max(
+        side,
+        Math.min(innerWidth - side, foot.x + (right ? 1 : -1) * (half + 23)),
+      );
+      tag.dataset.side = right ? "right" : "left";
+      tag.style.transform = `translate(-50%,-100%) translate(${left}px,${Math.min(max, Math.max(min, foot.y + tag.offsetHeight / 2))}px)`;
+    } else {
+      delete tag.dataset.side;
+      tag.style.transform = `translate(-50%,-100%) translate(${left}px,${Math.min(max, y)}px)`;
+    }
+    if (scale <= 0 || min > max) tag.hidden = true;
   }
+  const flat = cam.pitch > 1.2 && !mode && !street && !layout;
+  const surveying =
+    flat && !s.siege && !selected && !follow && !lesson && !target;
   const wanted = firstSteps.draw(
     s,
-    !lesson &&
+    !surveying &&
+      !mode &&
+      !selected &&
+      !lesson &&
       !layout &&
       !street &&
       !trace &&
@@ -3539,7 +3904,6 @@ function ui(now: number) {
   );
   for (const k of kinds) $(k).toggleAttribute("data-next", k === wanted);
   $("moreWays").hidden = !visible.tour && !visible.found && !visible.visitTown;
-  const flat = cam.pitch > 1.2 && !mode && !street && !layout;
   if ($("map").ariaPressed !== String(flat))
     $("map").ariaPressed = String(flat);
   $("anchor").hidden = !corner;
@@ -3774,7 +4138,16 @@ function ui(now: number) {
       ),
     );
     const bottom = $("controls").getBoundingClientRect().top;
-    Object.assign(cam, townView(s, innerWidth, innerHeight, top, bottom));
+    const markers = surveying
+      ? [
+          ...landmarks.map(({ site }) => ({ x: site.x, z: site.z })),
+          { x: 18, z: 18 },
+        ]
+      : [];
+    Object.assign(
+      cam,
+      townView(s, innerWidth, innerHeight, top, bottom, markers),
+    );
   }
   watchGame.draw(
     s,
@@ -3783,6 +4156,7 @@ function ui(now: number) {
       !s.stone &&
       !s.coins &&
       availableStart &&
+      !surveying &&
       !lesson,
     h,
     !!s.siege &&
@@ -3797,6 +4171,8 @@ function ui(now: number) {
     !showing ? follow : 0,
     now >= until && !trip,
   );
+  showLandmarks(surveying);
+  orderMarker(now);
   const project = groundProjector();
   routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
   if (trip && cam.pitch > 1) {
@@ -4167,7 +4543,7 @@ const watchGame = new Nightfall(
 let last = performance.now(),
   acc = 0;
 function frame(now: number) {
-  const elapsed = Math.min(250, now - last);
+  const elapsed = Math.max(0, Math.min(250, now - last));
   const held =
     watchGame.planning ||
     forecasts.dialog.open ||
@@ -4209,8 +4585,13 @@ function frame(now: number) {
       const name =
         group.length > 1 ? group.length + " sites" : labels[group[0].kind];
       accepted = { lot: group[Math.floor(group.length / 2)], end: now + 2600 };
-      $("orderLabel").textContent = "✓ " + name + " queued";
-      if (watchGame.planning && !mode) note(name + " queued · Resume to build");
+      $("orderLabel").textContent =
+        "✓ " + (command.link ? group.length + 1 + " jobs" : name) + " queued";
+      if (watchGame.planning && !mode)
+        note("✓ " + name + " queued · Resume to build");
+      else if (command.link)
+        note(group.length + " new sites + 1 gate conversion queued");
+      else if (innerHeight <= 500 && !mode) note("✓ " + name + " queued");
     }
     if (storm && !error) squall.strike(now / 1000);
     hoists.observe(s, now);

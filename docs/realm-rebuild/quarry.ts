@@ -1,5 +1,5 @@
 import {
-  ripenTicks,
+  recoveryTicks,
   yardPoint,
   type Plan,
   type Site,
@@ -43,6 +43,6 @@ export function crane(s: State, h: Site, subtick = 0) {
     (w) => w.job === h.id && w.phase === "Cutting stone",
   );
   if (cutter) return cranePose(h, cutter.time + subtick);
-  const elapsed = s.tick + subtick + ripenTicks - h.ready;
+  const elapsed = s.tick + subtick + recoveryTicks(h) - h.ready;
   return elapsed < 41 ? cranePose(h, elapsed, true) : cranePose(h);
 }

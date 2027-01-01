@@ -1,4 +1,4 @@
-import { ripenTicks, yardPoint, } from "./sim.js";
+import { recoveryTicks, yardPoint, } from "./sim.js";
 // The end of the arm is over the cut shelf at rest and over the hand
 // straps when turned forward. See models/quarry.py for the axle positions.
 const arc = Math.atan2(1, 1.334);
@@ -31,6 +31,6 @@ export function crane(s, h, subtick = 0) {
     const cutter = s.workers.find((w) => w.job === h.id && w.phase === "Cutting stone");
     if (cutter)
         return cranePose(h, cutter.time + subtick);
-    const elapsed = s.tick + subtick + ripenTicks - h.ready;
+    const elapsed = s.tick + subtick + recoveryTicks(h) - h.ready;
     return elapsed < 41 ? cranePose(h, elapsed, true) : cranePose(h);
 }

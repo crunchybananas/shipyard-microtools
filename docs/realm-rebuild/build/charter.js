@@ -1,6 +1,6 @@
 import { device, colors, overGate } from "./banners.js";
 import { annexes } from "./annex.js";
-import { charterReport, banners, charterCost, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
+import { charterReport, outpost, banners, charterCost, breadPrice, breadExport, capacity, guild, guildLimit, newResident, forecastTown, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
 function map(s, h, r, expansion) {
     const elements = [];
     const tile = (x, z, half, c) => elements.push(`<rect x="${x - half}" y="${z - half}" width="${2 * half}" height="${2 * half}" rx=".5" fill="${c}"/>`);
@@ -155,15 +155,34 @@ export class CharterBook {
         const h = this.current, s = this.get();
         if (!h)
             return;
-        const choices = annexes(s, h), revision = s.revision, next = s.next;
+        // A shared ward has several shops but only one boundary. Scan each
+        // district once, with the selected market's own options first.
+        const seen = new Set();
+        const choices = [h, ...s.sites].flatMap((market) => {
+            if (market.kind !== "market" || !complete(market) || seen.has(market.id))
+                return [];
+            const area = charterReport(s, market);
+            for (const a of area.buildings)
+                seen.add(a.id);
+            return annexes(s, market).map((plan) => ({ market, plan }));
+        });
+        const forecast = forecastTown(s);
+        const before = capacity(forecast);
+        const revision = s.revision, next = s.next;
         const side = document.querySelector("#wardSide");
         const text = (id, value) => (this.button(id).textContent = value);
         this.button("existingWard").hidden = true;
         this.button("wardChoice").hidden = false;
-        text("charterState", "Next ward");
-        side.replaceChildren(...choices.map((a) => new Option(a.name + " · " + a.draft.lots.length + " plots · 2 gates", a.name)));
+        text("charterState", "Expand the settlement");
+        side.replaceChildren(...choices.map(({ market, plan: a }, i) => new Option(a.name +
+            (market.bakery === "ready" ? " of bakehouse #" : " of market #") +
+            market.id +
+            " · " +
+            a.draft.lots.length +
+            " plots", String(i))));
         const draw = () => {
-            const a = choices[side.selectedIndex];
+            const option = choices[side.selectedIndex];
+            const a = option?.plan;
             for (const el of [
                 side,
                 ...[
@@ -177,23 +196,35 @@ export class CharterBook {
             ])
                 el.hidden = !a;
             if (!a) {
-                text("wardSummary", "No space for a connected ward here. Try another market or lay out plots by hand.");
+                text("wardSummary", "No connected district fits yet. Enclose a market and leave at least four empty plots in a square outside its wall, or plan buildings individually.");
                 return;
             }
-            this.button("wardMap").innerHTML = map(s, h, charterReport(s, h), a);
+            this.button("wardMap").innerHTML = map(s, option.market, charterReport(s, option.market), a);
             const counts = new Map();
             for (const lot of a.draft.lots) {
                 const label = labels[lot.kind];
                 counts.set(label, (counts.get(label) ?? 0) + 1);
             }
             text("wardSummary", Array.from(counts, ([label, n]) => n === 1 ? label : n + " " + label.toLowerCase() + "s").join(" · "));
-            text("wardSupply", a.beds +
-                " beds · +" +
-                a.places +
-                " crew capacity · " +
-                (a.plans.length + Number(!!a.draft.link)) +
-                " timber runs");
-            const via = (r) => " · " + r.path.length + " m · " + r.cost + " crowns";
+            text("wardSupply", `+${a.beds} beds · ` +
+                (a.places
+                    ? `Crew capacity ${before} → ${before + a.places}. `
+                    : `Crew capacity stays at ${before}. `) +
+                a.plans.length +
+                " new sites" +
+                (a.draft.link ? " and one gate conversion." : ".") +
+                (a.places >= a.beds
+                    ? ""
+                    : !guild(forecast)
+                        ? " Build a guildhall for a higher crew limit."
+                        : guildLimit(forecast) < 20
+                            ? " Move a resident to fill a bed. A connected outpost adds 2 crew places."
+                            : " Move a resident into an empty cottage."));
+            const via = (r) => " · " +
+                r.path.length +
+                " m · " +
+                r.cost +
+                (r.cost === 1 ? " crown" : " crowns");
             text("wardVia", (a.draft.link ? "Fit gate in wall" : "Use gate") +
                 " #" +
                 a.shared.id +
@@ -216,12 +247,7 @@ export class CharterBook {
         const s = this.get();
         this.markets.replaceChildren(...s.sites
             .filter((a) => a.kind === "market" && complete(a))
-            .map((a) => new Option((a.bakery === "ready" ? "Bakehouse" : "Market") +
-            " #" +
-            a.id +
-            " · " +
-            a.output +
-            " earned", String(a.id))));
+            .map((a) => new Option((a.bakery === "ready" ? "Bakehouse" : "Market") + " #" + a.id, String(a.id))));
         if (!this.markets.options.length)
             return;
         if (site)
@@ -266,8 +292,14 @@ export class CharterBook {
                 " #" +
                 a.id +
                 " · " +
-                a.output +
-                " earned";
+                (a.charter === undefined
+                    ? "Unsigned"
+                    : a.exporting
+                        ? "Bonus paused"
+                        : (a === h ? r : charterReport(s, a)).active
+                            ? "+1 local"
+                            : "Suspended") +
+                (a.exporting ? " · Export" : "");
             if (option.text !== name)
                 option.text = name;
         }
@@ -279,6 +311,8 @@ export class CharterBook {
             el.onclick = () => this.visit(site);
         };
         const gap = r.gap;
+        const vacancy = !r.home && r.homes.find((a) => newResident(s, a));
+        const move = vacancy && newResident(s, vacancy);
         row("charterWall", r.sealed, !r.enclosed
             ? "Enclose this market"
             : gap
@@ -292,12 +326,17 @@ export class CharterBook {
                 ? "Open a gate"
                 : "Add a gate", r.gate ?? r.gates[0] ?? r.rim.find((a) => a.kind === "wall"));
         row("charterHome", !!r.home, r.home
-            ? r.people.length + " district residents"
+            ? r.people.length +
+                (r.people.length === 1
+                    ? " district resident"
+                    : " district residents")
             : r.homes.length
-                ? r.people.length
-                    ? "Reconnect residents"
-                    : "Settle a resident"
-                : "Build a cottage", r.home ?? r.homes[0]);
+                ? move
+                    ? "Settle a resident"
+                    : r.people.length
+                        ? "Reconnect residents"
+                        : "Settle a resident"
+                : "Build a cottage", r.home ?? (vacancy || r.homes[0]));
         row("charterFarm", !!r.croft, r.croft
             ? "Croft #" + r.croft.id + " · " + r.croft.output + " grain"
             : r.farms.length
@@ -310,6 +349,12 @@ export class CharterBook {
             : r.street.cost
                 ? "Pave the mill route"
                 : "Mill road paved");
+        const bounds = s.sites.some(outpost) ? "-27 -15 50 38" : "-22 -10 44 32";
+        for (const id of ["charterMap", "wardMap"]) {
+            const diagram = this.button(id);
+            if (diagram.getAttribute("viewBox") !== bounds)
+                diagram.setAttribute("viewBox", bounds);
+        }
         const drawing = map(s, h, r);
         if (drawing !== this.drawing) {
             this.drawing = drawing;
@@ -322,22 +367,49 @@ export class CharterBook {
             : staff
                 ? staff.name + " · first choice"
                 : "Next available worker");
+        const base = h.bakery === "ready" ? breadPrice : 3;
+        const overseas = h.bakery === "ready" ? breadExport : 7;
+        const bonus = signed && r.active && !h.exporting;
+        const missing = !r.enclosed
+            ? "Build walls around the market, a cottage and a croft. Include a gate."
+            : !r.sealed
+                ? "Finish the wall and mend any breaches."
+                : !r.gate
+                    ? "Open a gate with a path to the mill."
+                    : move
+                        ? `Choose Settle a resident, then Move ${move.name} here.`
+                        : !r.home
+                            ? "Connect an occupied cottage inside these walls."
+                            : !r.croft
+                                ? "Bring in a harvest from a croft inside these walls."
+                                : !r.street
+                                    ? "Restore the route to the mill."
+                                    : r.street.cost
+                                        ? "Pave the marked route to the mill."
+                                        : "";
         text("charterState", signed
-            ? (r.active ? "Chartered" : "Suspended") +
-                " · +" +
-                h.charter +
-                " earned"
-            : "Market charter");
-        text("charterPay", h.exporting
-            ? "Switch to local trade for the bonus."
-            : "Earn 1 extra crown per local sale while all five conditions hold.");
-        text("charterFunds", s.coins + " crowns");
+            ? bonus
+                ? "Local bonus active"
+                : "Local bonus paused"
+            : "Local sales bonus");
+        text("charterPay", signed
+            ? `Bonus · +${h.charter} of ${h.output} crowns earned here`
+            : `Local price · ${base} → ${base + 1} crowns. The fee pays for itself in ${charterCost} local sales.`);
+        text("charterNext", h.exporting
+            ? `Exports pay ${overseas} on return with no bonus. Choose Visit → Trade locally to earn it.`
+            : missing ||
+                (!signed && s.coins < charterCost
+                    ? `Earn ${charterCost - s.coins} more crowns to sign.`
+                    : signed
+                        ? `Earning ${base + 1} per sale while all five conditions hold.`
+                        : "Optional. The bonus pauses if a requirement lapses."));
+        text("charterFunds", `Treasury · ${s.coins}`);
         this.paving = r.street?.cost ?? 0;
         this.revision = s.revision;
         const flags = signed ? overGate(s, h) : [];
         this.button("seeBanner").hidden = !flags.length;
         this.button("seeBanner").disabled = this.pending();
-        this.button("standards").hidden = !signed;
+        this.button("standards").hidden = !flags.length;
         if (signed) {
             for (const name of banners) {
                 const b = this.button("banner" + name);
@@ -348,18 +420,21 @@ export class CharterBook {
         const button = this.button("signCharter");
         const pave = this.button("paveCharter");
         text("charterFee", signed
-            ? device(h) +
-                (!flags.length
-                    ? " · No gate"
-                    : r.active && !h.exporting
-                        ? " · Flying"
-                        : " · Furled")
-            : "Fee · " + charterCost + " crowns");
-        this.button("extendWard").hidden = !r.sealed;
+            ? flags.length
+                ? device(h) + (bonus ? " · Flying" : " · Furled")
+                : r.gates.length
+                    ? "Shared banner"
+                    : "Banner needs a gate"
+            : `One-time fee · ${charterCost}`);
+        this.button("extendWard").hidden = false;
         button.hidden = signed;
         button.disabled =
-            this.pending() || signed || !r.active || s.coins < charterCost;
-        text("signCharter", "Sign");
+            this.pending() ||
+                signed ||
+                !!h.exporting ||
+                !r.active ||
+                s.coins < charterCost;
+        text("signCharter", "Sign · " + charterCost);
         pave.hidden = !this.paving;
         pave.disabled = this.pending() || s.coins < this.paving;
         text("paveCharter", "Pave · " + this.paving);

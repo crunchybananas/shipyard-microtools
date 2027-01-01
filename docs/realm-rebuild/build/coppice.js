@@ -1,4 +1,4 @@
-import { yardPoint, regrowTicks } from "./sim.js";
+import { yardPoint, recoveryTicks } from "./sim.js";
 export { yardPoint };
 // Local anchors match the three root stools in the shed model. Rotated
 // lots use the same frame for the worker, picking volumes and meshes.
@@ -10,7 +10,7 @@ export const stools = [
 export function coppice(s, h, subtick = 0) {
     const worker = s.workers.find((w) => w.job === h.id && w.phase === "Cutting poles");
     const t = worker ? worker.time + subtick : 0;
-    const age = Math.min(1, Math.max(0, 1 - (h.ready - s.tick - subtick) / regrowTicks));
+    const age = Math.min(1, Math.max(0, 1 - (h.ready - s.tick - subtick) / recoveryTicks(h)));
     const trees = stools.map(({ name, x, z, height }, i) => {
         const cut = Math.max(0, Math.min(1, (t - 9 - 14 * i) / 6));
         const grown = Math.min(1, age * (1 + 0.05 * i));

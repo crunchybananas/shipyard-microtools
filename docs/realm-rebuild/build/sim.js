@@ -70,6 +70,10 @@ const names = [
     "Merek",
     "Dahlia",
     "Lilian",
+    "Elowen",
+    "Caspian",
+    "Arden",
+    "Nessa",
 ];
 export const priorities = ["General", "Build", "Harvest", "Trade"];
 function worker(id, x, z) {
@@ -148,7 +152,15 @@ export const same = (a, b) => a.x === b.x && a.z === b.z;
 export const center = (n) => Math.round(n / 6) * 6;
 export function snap(p, kind, vertical = false) {
     const dx = edge({ ...p, kind, vertical }) && vertical ? 3 : 0, dz = edge({ ...p, kind, vertical }) && !vertical ? 3 : 0;
-    return { x: center(p.x - dx) + dx, z: center(p.z - dz) + dz, kind, vertical };
+    const plan = {
+        x: center(p.x - dx) + dx,
+        z: center(p.z - dz) + dz,
+        kind,
+        vertical,
+    };
+    if ((kind === "wood" || kind === "quarry") && same(plan, hinterland[kind]))
+        plan.vertical = hinterland[kind].vertical;
+    return plan;
 }
 export function line(p, n) {
     return Array.from({ length: n }, (_, i) => ({
@@ -195,6 +207,31 @@ export function enclosure(s, a, b, entrance) {
 export const canopies = ["Madder", "Jade", "Sunburst", "Plum"];
 export const designs = ["Hearth", "Slate loft", "Gallery", "Porch"];
 export const nextSeed = (seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+// These two sites sit beyond the meadow, with the working face on its
+// existing path network. Only the indicated industry fits each shelf.
+export const hinterland = {
+    wood: { x: -24, z: 6, vertical: false, kind: "wood", name: "West grove" },
+    quarry: {
+        x: 12,
+        z: -12,
+        vertical: true,
+        kind: "quarry",
+        name: "North ridge",
+    },
+};
+export function outpost(h) {
+    if (h.kind !== "wood" && h.kind !== "quarry")
+        return;
+    const place = hinterland[h.kind];
+    if (same(h, place) && h.vertical === place.vertical)
+        return place;
+}
+export function recoveryTicks(h) {
+    return (h.kind === "wood" ? regrowTicks : ripenTicks) / (outpost(h) ? 2 : 1);
+}
+function onLand(p) {
+    return (Math.abs(p.x) <= 21 && p.z >= -9 && p.z <= 21) || !!outpost(p);
+}
 export function reason(s, p) {
     if (!validCrop(p) ||
         !Object.hasOwn(labels, p.kind) ||
@@ -206,8 +243,13 @@ export function reason(s, p) {
         [p.paint, p.facing].some((n) => n !== undefined && (!Number.isInteger(n) || n < 0 || n > 3)) ||
         !same(p, snap(p, p.kind, p.vertical)))
         return "Invalid plan";
-    if (Math.abs(p.x) > 21 || p.z < -9 || p.z > 21)
+    if (!onLand(p)) {
+        if (same(p, hinterland.wood))
+            return "West grove · Woodyard only";
+        if (same(p, hinterland.quarry))
+            return "North ridge · Quarry only";
         return "Too far out · Stay on the meadow";
+    }
     if (p.kind === "hall" && s.sites.some((h) => h.kind === "hall"))
         return "A guildhall is already planned";
     if (s.sites.some((h) => same(h, p)))
@@ -252,6 +294,8 @@ export function approach(h) {
         return [yardPoint(h, 0, 2)];
     if (h.kind === "quarry" && complete(h))
         return [yardPoint(h, 2, 1)];
+    if (outpost(h))
+        return [yardPoint(h, 2, 0)];
     if (edge(h))
         return [offset(h, 0, 1), offset(h, 0, -1)];
     return [offset(h, 0, 2), offset(h, 2, 0), offset(h, -2, 0), offset(h, 0, -2)];
@@ -591,7 +635,7 @@ export function premium(s, h) {
 // The sixteen walkable cells around a 3 by 3 foundation. A square
 // survives demolition in the same way as any other piece of street.
 export function square(s, h) {
-    if (edge(h) || !complete(h))
+    if (edge(h) || !complete(h) || outpost(h))
         return null;
     const cells = [];
     for (let i = -2; i <= 2; i++)
@@ -672,9 +716,8 @@ export function streetPlan(s, pins, wide = false) {
             if (!p ||
                 !Number.isInteger(p.x) ||
                 !Number.isInteger(p.z) ||
-                Math.abs(p.x) > 22 ||
-                p.z < -10 ||
-                p.z > 22) {
+                ((Math.abs(p.x) > 22 || p.z < -10 || p.z > 22) &&
+                    !town.sites.some((a) => same(p, a) && outpost(a)))) {
                 error = "Choose a stop inside the meadow";
                 break;
             }
@@ -996,6 +1039,19 @@ function command(s, c) {
         return "";
     }
     const h = s.sites.find((a) => a.id === c.id);
+    if (c.type === "resettle") {
+        const resident = h && newResident(s, h);
+        if (!resident || resident.id !== c.worker)
+            return "Choose a vacant, connected cottage";
+        resident.home = c.id;
+        // A courier keeps the current job and cargo. At rest the new
+        // doorstep becomes the worker's destination immediately.
+        if (resident.phase === "At home")
+            phase(resident, "Going home");
+        else if (heading(resident))
+            resident.revision = -1;
+        return "";
+    }
     if (c.type === "square") {
         const q = h && square(s, h);
         if (!q)
@@ -1468,9 +1524,29 @@ export function walk(s, w, goals) {
 export function guild(s) {
     return s.sites.find((h) => h.kind === "hall" && complete(h) && reachable(s, h));
 }
-export function capacity(s) {
+// Leave a resident in the old home so relocating never closes a market.
+export function newResident(s, h) {
+    if (h.kind !== "home" ||
+        !complete(h) ||
+        s.workers.some((w) => w.home === h.id) ||
+        !reachable(s, h))
+        return;
+    return s.workers.find((w, i) => w.home &&
+        s.workers.slice(0, i).some((mate) => mate.home === w.home) &&
+        !isolated(s, w) &&
+        reachable(s, residence(s, w)));
+}
+export function guildLimit(s) {
+    return (16 +
+        2 *
+            s.sites.filter((h) => outpost(h) && complete(h) && reachable(s, h)).length);
+}
+export function connectedBeds(s) {
     const homes = s.sites.filter((h) => h.kind === "home" && complete(h) && reachable(s, h)).length;
-    return Math.min(guild(s) ? names.length : 10, 1 + 2 * homes);
+    return 1 + 2 * homes;
+}
+export function capacity(s) {
+    return Math.min(guild(s) ? guildLimit(s) : 10, connectedBeds(s));
 }
 // Home addresses are stable site IDs. Closing a gate cuts the journey,
 // not the family's claim on a bed. Refill vacancies in crew order.
@@ -1732,7 +1808,7 @@ export function growthNeeds(s) {
     const crops = harvests.length;
     const building = (kind) => s.sites.filter((h) => h.kind === kind && !complete(h) && jobs.some((w) => w.job === h.id)).length;
     const homes = capacity(s) + 2 * building("home");
-    const target = Math.min(names.length, s.workers.length + 2);
+    const target = Math.max(s.workers.length, Math.min(guildLimit(s), s.workers.length + 2));
     const grain = s.grain + harvests.reduce((n, w) => n + cropLoad(w), 0);
     return {
         target,
@@ -1746,7 +1822,7 @@ export function growthNeeds(s) {
     };
 }
 function grow(s) {
-    if (s.workers.length >= names.length || !s.sites.some(projectDue))
+    if (!s.sites.some(projectDue) || s.workers.length >= guildLimit(s))
         return;
     const free = s.workers.filter((w) => w.priority === "General" &&
         !w.job &&
@@ -2057,7 +2133,7 @@ function update(s, w) {
             break;
         case "Cutting stone":
             if (++w.time >= 50) {
-                h.ready = s.tick + ripenTicks;
+                h.ready = s.tick + recoveryTicks(h);
                 w.stone = 1;
                 phase(w, "Hauling stone");
             }
@@ -2227,7 +2303,7 @@ function update(s, w) {
             if (++w.time >= 50) {
                 h.stock += 3;
                 h.output += 3;
-                h.ready = s.tick + regrowTicks;
+                h.ready = s.tick + recoveryTicks(h);
                 phase(w, "Idle");
             }
             break;
@@ -2403,7 +2479,9 @@ export function step(s, c) {
         }
     }
     else if (s.tick % arrivalTicks === 0) {
-        const limit = tide && tide.passengers.length < 2 ? Math.min(7, capacity(s)) : capacity(s);
+        const limit = tide && tide.passengers.length < 2
+            ? Math.min(7, capacity(s))
+            : capacity(s);
         if (s.grain >= arrivalGrain && s.workers.length < limit) {
             s.grain -= arrivalGrain;
             s.workers.push(worker(s.workers.length + 1, mill.x, mill.z));
@@ -2598,9 +2676,7 @@ export function restore(raw) {
             (h.kind === "mill" && h.id !== 1) ||
             (h.kind === "hall" && ++halls > 1) ||
             !same(snap(h, h.kind, h.vertical), h) ||
-            Math.abs(h.x) > 21 ||
-            h.z < -9 ||
-            h.z > 21 ||
+            !onLand(h) ||
             typeof h.vertical !== "boolean" ||
             typeof h.open !== "boolean" ||
             typeof h.repair !== "boolean" ||

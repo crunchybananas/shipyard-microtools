@@ -9,6 +9,8 @@ const seams = [
     [50, -9, 13, 5, 3, -0.91],
     [47, -12, 10, 4, 2, -0.69],
     [54, -14, 7, 3, 1.5, -1.1],
+    // The stone ridge dips into the working ledge at the head of the quarry.
+    [20.9, -15.05, 7.2, 2.18, 2.14, 0.37],
 ];
 export function bareRock(x, z) {
     return seams.some(([u, v, w, d, , a]) => {

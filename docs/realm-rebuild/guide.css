@@ -1,5 +1,6 @@
 /* First steps, the label on a plan, and help. */
 #firstSteps {
+  pointer-events: auto;
   position: fixed;
   z-index: 1;
   left: 16px;
@@ -270,7 +271,7 @@ body:has(#plotTag[data-blocked]:not([hidden])) canvas {
 #orderMark {
   position:fixed;
   inset:0 auto auto 0;
-  z-index:1;
+  z-index:0;
   pointer-events:none;
 }
 #orderMark svg { overflow:visible; display:block }
@@ -302,4 +303,164 @@ body:has(#plotTag[data-blocked]:not([hidden])) canvas {
   width:2px;
   height:17px;
   background:#bdfada;
+}
+
+/* A single row above the palette reserves space for both the next step
+   and the live order, even when a builder portrait joins the order. */
+@media (max-height: 500px) and (min-width: 500px) {
+  #controls:has(#firstSteps:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 212px) minmax(0, 1fr);
+    align-items: end;
+    padding-inline: 6px;
+  }
+  #firstSteps {
+    position: relative;
+    left: 0;
+    width: auto;
+  }
+  #stepList .next > * {
+    padding-block: 6px;
+    column-gap: 6px;
+  }
+  #stepList b { font-size: 13px }
+  #controls:has(#firstSteps:not([hidden])) aside {
+    width: 100%;
+    max-width: 100%;
+    text-wrap: balance;
+    align-self: stretch;
+    align-content: center;
+    padding: 5px;
+  }
+  #controls:has(#firstSteps:not([hidden])) footer {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  #builders {flex-wrap:wrap}
+  #builders button {min-width:0}
+}
+#plotTag[data-side]::after {
+  top: calc(50% - 7px);
+  left: auto;
+  right: 100%;
+  border-color: transparent currentColor transparent transparent;
+}
+#plotTag[data-side="left"]::after {
+  right: auto;
+  left: 100%;
+  border-color: transparent transparent transparent currentColor;
+}
+#plotTag[data-side] { --flag: #ffe2a0 }
+#plotTag[data-side][data-blocked] { --flag: #ffc0a4 }
+#plotTag[data-side]::after { color: var(--flag) }
+#help #toolNotes {padding-block:0 12px;margin-top:4px;border-top:0;grid-template-columns:minmax(70px, 32%) 1fr;gap:9px}
+#help #toolNotes dd {line-height:1.36}
+#helpOpen {font:600 13px system-ui}
+#cancel {border-color:#e6c18c82;color:#ffe4be}
+@media (max-width:600px) {#helpOpen {font-size:11px}}
+@media (max-height:500px) {
+  #stepList .next>button {min-height:44px}
+  #controls:has(#firstSteps:not([hidden])) #builders {margin-top:3px}
+}
+
+#resource, #resettle {
+  color:#b3ffda;
+  background:#214f3e;
+  border-color:#73c3a0;
+}
+#resource[aria-pressed=true] {
+  background:#193633;
+  color:#f6e3bd;
+}
+@media (max-width:480px) {
+  footer:has(#resource:not([hidden])) button {
+    min-width:0;
+    padding:4px;
+    font-size:11px;
+  }
+}
+
+/* Named sites appear only while surveying the valley from Map. */
+#landmarks button {
+  position:fixed;
+  left:0;
+  top:0;
+  padding:5px 10px;
+  min-width:114px;
+  font:16px/1.2 Georgia,serif;
+  color:#fff0c4;
+  background:linear-gradient(#254b3df7,#0e2d2cef);
+  border:1px solid #ecc780;
+  box-shadow:0 2px 8px #09171380;
+}
+#landmarks button:hover {background:#305f4e}
+#landmarks small {
+  display:block;
+  color:#adf3da;
+  font:600 11px/1.4 system-ui;
+  letter-spacing:normal;
+  text-transform:none;
+}
+#landmarks button::after {
+  content:"";
+  position:absolute;
+  left:var(--tip,50%);
+  top:100%;
+  transform:translateX(-50%);
+  border:6px solid transparent;
+  border-top-color:#ecc780;
+}
+#landmarks button.below::after {top:auto;bottom:100%;border-color:transparent transparent #ecc780}
+@media (max-height:500px),(max-width:500px) {
+  #landmarks button {font-size:14px;padding:3px 6px;min-width:96px}
+  #landmarks small {font-size:10px}
+}
+
+/* In landscape, keep the price, decision and route visible together. */
+@media (min-width: 530px) and (max-height: 520px) {
+  #charterBook {
+    width: min(97vw, 840px);
+    max-height: 96dvh;
+    padding: 8px 10px;
+  }
+  #charterBook h2 {
+    font-size: 19px;
+    margin-bottom: 5px;
+  }
+  #existingWard:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(230px, 42%) minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: center;
+  }
+  #existingWard > :not(section) { grid-column: 1 }
+  #existingWard > section {
+    grid-area: 1 / 2 / 8 / 3;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 7px;
+  }
+  #charterBook #existingWard p {
+    font-size: 12px;
+    line-height: 1.35;
+    margin: 0;
+  }
+  #charterBook #existingWard #charterNext { padding: 4px 7px }
+  #charterBook select, #charterBook button {
+    font-size: 12px;
+    min-height: 36px;
+    padding: 4px;
+  }
+  #charterBook menu button { min-height: 41px }
+  #charterBook form, #extendWard { margin-top: 0 }
+  #charterBook #standards img { height: 28px; width: 26px }
+  #charterFunds, #charterBook small { font-size: 11px }
+  #wardChoice svg { width: min(37%, 33vh); margin: 8px 8px 0 0 }
+  #wardChoice form { padding-top: 4px }
+}
+@media (min-width: 530px) and (max-width: 670px) and (max-height: 520px) {
+  #existingWard:not([hidden]) { gap: 3px 8px; grid-template-columns: 48% 1fr }
+  #charterBook #existingWard p { font-size: 11.5px }
+  #charterBook #existingWard button { font-size: 11.5px; padding: 3px 2px }
+  #charterBook #standards img { height: 20px; width: 18px }
+  #existingWard #charterFee { font-size: 11px }
 }

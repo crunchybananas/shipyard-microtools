@@ -1,10 +1,21 @@
-import { restore, complete, projectDue, edge, strength, } from "./sim.js";
+import { restore, outpost, complete, projectDue, edge, strength, } from "./sim.js";
 import { localTick } from "./lighting.js";
 export const currentKey = "oakmoot.v2";
 export const previousKey = currentKey + ".previous";
+export const clocks = new WeakMap();
+export function loadSave(raw) {
+    const s = restore(raw);
+    const clock = s.localClock;
+    delete s.localClock;
+    if (clock &&
+        typeof clock.paused === "boolean" &&
+        [1, 3, 6].includes(clock.speed))
+        clocks.set(s, clock);
+    return s;
+}
 function valid(raw) {
     try {
-        return restore(raw);
+        return loadSave(raw);
     }
     catch {
         return undefined;
@@ -24,10 +35,10 @@ function history(store) {
         return [];
     }
 }
-// Keep the v2 slot readable by earlier builds. Write the history first so
+// Preserve the v2 state shape. Write the history first so
 // that a quota failure never replaces the last good manual save.
-export function checkpoint(store, s) {
-    const next = JSON.stringify(s);
+export function checkpoint(store, s, clock) {
+    const next = JSON.stringify(clock ? { ...s, localClock: clock } : s);
     restore(next);
     const prior = store.getItem(currentKey);
     if (prior === next)
@@ -81,7 +92,10 @@ function stamp(s) {
 export function siteMap(s, highlight, path) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "-23 -11 46 34");
+    const expanded = s.sites.some(outpost);
+    const west = expanded ? -27 : -23;
+    const north = Math.min(expanded ? -15 : -11, ...(path ?? []).map((p) => p.z - 2));
+    svg.setAttribute("viewBox", [west, north, 23 - west, 23 - north].join(" "));
     svg.setAttribute("aria-hidden", "true");
     function rect(x, z, w, d, color) {
         const r = document.createElementNS(ns, "rect");
@@ -125,9 +139,7 @@ export function siteMap(s, highlight, path) {
         }
     }
     if (path?.length) {
-        const north = Math.min(-11, ...path.map((p) => p.z - 2));
-        svg.setAttribute("viewBox", "-23 " + north + " 46 " + (23 - north));
-        if (north < -11)
+        if (path.some((p) => p.z < -10))
             rect(-16, (-10 + north) / 2, 2.6, -10 - north, "#286471");
         for (const [stroke, width] of [
             ["#102023", "1.04"],
@@ -177,11 +189,16 @@ export function saveRows(parent, items, load) {
             const shut = world.sites.filter((h) => h.kind === "gate" && !h.open && h.hp).length;
             text.textContent = [
                 world.siege
-                    ? (world.siege.convoy ? "Winter Road" : "Before Nightfall") +
+                    ? (world.siege.tide
+                        ? "High Water"
+                        : world.siege.convoy
+                            ? "Winter Road"
+                            : "Before Nightfall") +
                         " · Mill " +
                         world.siege.millHP +
                         "/4"
                     : "",
+                clocks.get(world)?.paused ? "Paused" : "",
                 world.workers.length + " workers",
                 world.sites.length + " sites",
                 jobs ? jobs + (jobs === 1 ? " project" : " projects") : "",

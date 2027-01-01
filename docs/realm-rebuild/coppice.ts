@@ -1,4 +1,4 @@
-import { type Site, type State, yardPoint, regrowTicks } from "./sim.js";
+import { type Site, type State, yardPoint, recoveryTicks } from "./sim.js";
 
 export { yardPoint };
 // Local anchors match the three root stools in the shed model. Rotated
@@ -15,7 +15,7 @@ export function coppice(s: State, h: Site, subtick = 0) {
   const t = worker ? worker.time + subtick : 0;
   const age = Math.min(
     1,
-    Math.max(0, 1 - (h.ready - s.tick - subtick) / regrowTicks),
+    Math.max(0, 1 - (h.ready - s.tick - subtick) / recoveryTicks(h)),
   );
   const trees = stools.map(({ name, x, z, height }, i) => {
     const cut = Math.max(0, Math.min(1, (t - 9 - 14 * i) / 6));

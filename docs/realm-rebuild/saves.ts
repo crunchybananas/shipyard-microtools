@@ -1,5 +1,6 @@
 import {
   restore,
+  outpost,
   complete,
   projectDue,
   edge,
@@ -13,9 +14,25 @@ export const currentKey = "oakmoot.v2";
 export const previousKey = currentKey + ".previous";
 type Store = Pick<Storage, "getItem" | "setItem">;
 export type Entry = { label: string; world?: State };
+// Keep local playback controls beside a manual save, never in the
+// deterministic state, the command stream or a replay's initial state.
+type Clock = { paused: boolean; speed: number };
+export const clocks = new WeakMap<State, Clock>();
+export function loadSave(raw: string) {
+  const s = restore(raw) as State & { localClock?: Clock };
+  const clock = s.localClock;
+  delete s.localClock;
+  if (
+    clock &&
+    typeof clock.paused === "boolean" &&
+    [1, 3, 6].includes(clock.speed)
+  )
+    clocks.set(s, clock);
+  return s;
+}
 function valid(raw: string) {
   try {
-    return restore(raw);
+    return loadSave(raw);
   } catch {
     return undefined;
   }
@@ -33,10 +50,10 @@ function history(store: Store): string[] {
   }
 }
 
-// Keep the v2 slot readable by earlier builds. Write the history first so
+// Preserve the v2 state shape. Write the history first so
 // that a quota failure never replaces the last good manual save.
-export function checkpoint(store: Store, s: State) {
-  const next = JSON.stringify(s);
+export function checkpoint(store: Store, s: State, clock?: Clock) {
+  const next = JSON.stringify(clock ? { ...s, localClock: clock } : s);
   restore(next);
   const prior = store.getItem(currentKey);
   if (prior === next) return;
@@ -92,7 +109,13 @@ function stamp(s: State) {
 export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "-23 -11 46 34");
+  const expanded = s.sites.some(outpost);
+  const west = expanded ? -27 : -23;
+  const north = Math.min(
+    expanded ? -15 : -11,
+    ...(path ?? []).map((p) => p.z - 2),
+  );
+  svg.setAttribute("viewBox", [west, north, 23 - west, 23 - north].join(" "));
   svg.setAttribute("aria-hidden", "true");
   function rect(x: number, z: number, w: number, d: number, color: string) {
     const r = document.createElementNS(ns, "rect");
@@ -142,9 +165,8 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
     }
   }
   if (path?.length) {
-    const north = Math.min(-11, ...path.map((p) => p.z - 2));
-    svg.setAttribute("viewBox", "-23 " + north + " 46 " + (23 - north));
-    if (north < -11) rect(-16, (-10 + north) / 2, 2.6, -10 - north, "#286471");
+    if (path.some((p) => p.z < -10))
+      rect(-16, (-10 + north) / 2, 2.6, -10 - north, "#286471");
     for (const [stroke, width] of [
       ["#102023", "1.04"],
       ["#6cffe2", ".55"],
@@ -202,11 +224,16 @@ export function saveRows(
       ).length;
       text.textContent = [
         world.siege
-          ? (world.siege.convoy ? "Winter Road" : "Before Nightfall") +
+          ? (world.siege.tide
+              ? "High Water"
+              : world.siege.convoy
+                ? "Winter Road"
+                : "Before Nightfall") +
             " · Mill " +
             world.siege.millHP +
             "/4"
           : "",
+        clocks.get(world)?.paused ? "Paused" : "",
         world.workers.length + " workers",
         world.sites.length + " sites",
         jobs ? jobs + (jobs === 1 ? " project" : " projects") : "",

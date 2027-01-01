@@ -609,7 +609,7 @@ import {
 } from "./build/crowd.js";
 {
   const s = initial();
-  s.workers = Array.from({ length: 16 }, (_, i) => ({
+  s.workers = Array.from({ length: 20 }, (_, i) => ({
     ...s.workers[0],
     id: i + 1,
     x: mill.x * 5,
@@ -617,7 +617,7 @@ import {
   }));
   const saved = JSON.stringify(s);
   const positions = standing(s);
-  assert.equal(new Set(dyes).size, 16);
+  assert.equal(new Set(dyes).size, 20);
   for (const [i, p] of positions.entries()) {
     assert.ok(room(s, p.x, p.z));
     for (const q of positions.slice(0, i))
@@ -628,7 +628,7 @@ import {
   assert.deepEqual(crowd.update(restore(saved), 17), positions);
   assert.equal(JSON.stringify(s), saved);
   console.log(
-    "Sixteen mill visitors have distinct positions and coats without mutating the saved town",
+    "Twenty mill visitors have distinct positions and coats without mutating the saved town",
   );
 }
 
@@ -2719,6 +2719,16 @@ import { TownSounds, spatial, riverSource, synth } from "./build/audio.js";
     assert.throws(() => checkpoint(store, invalid));
     assert.deepEqual(ticks(), [9]);
   }
+  const { loadSave, clocks } = await import("./build/saves.js");
+  const clock = { paused: true, speed: 3 };
+  checkpoint(store, s, clock);
+  const held = loadSave(store.getItem(currentKey));
+  assert.deepEqual(held, s);
+  assert.deepEqual(clocks.get(held), clock);
+  checkpoint(store, s, { paused: false, speed: 6 });
+  const ring = entries(store);
+  assert.deepEqual(clocks.get(ring[1].world), clock);
+  assert.equal(clocks.has(ring[2].world), false);
   console.log(
     "Four manual saves, quota failures on either write, broken history and 12 invalid snapshots passed",
   );
@@ -7371,3 +7381,80 @@ await import("./visit.mjs");
 }
 
 await import("./soak.mjs");
+
+// A shared home can seed a second ward without losing its own resident.
+// Both outpost work faces are on the existing road grid. They extend
+// hiring only while reachable, and do not enable arbitrary off-grid sites.
+{
+  const {
+    initial,
+    step,
+    snap,
+    complete,
+    restore,
+    road,
+    square,
+    streetPlan,
+    reason,
+    newResident,
+    capacity,
+    connectedBeds,
+    guildLimit,
+  } = await import("./build/sim.js");
+  const remote = [
+    snap({ x: -24, z: 6 }, "wood"),
+    snap({ x: 12, z: -12 }, "quarry"),
+  ];
+  const runOutposts = (reload) => {
+    let s = initial(717);
+    const order = (type, options) =>
+      assert.equal(step(s, { tick: s.tick, type, ...options }), "");
+    assert(reason(s, { ...remote[1], vertical: false }));
+    assert(reason(s, { ...remote[0], kind: "home" }));
+    assert(reason(s, { ...remote[0], x: -30 }));
+    const plans = [...remote, snap({ x: 0, z: 0 }, "hall")];
+    for (let x = -18; x <= 18; x += 6) plans.push(snap({ x, z: 12 }, "home"));
+    for (let x of [-6, 0, 6]) plans.push(snap({ x, z: 18 }, "home"));
+    for (let x of [-12, -6, 0, 6, 12]) plans.push(snap({ x, z: 6 }, "farm"));
+    order("build", { plans });
+    let relocated = false;
+    const phases = new Set();
+    for (let tick = 1; tick < 13000; tick++) {
+      for (const w of s.workers)
+        if (w.job === 3 || w.job === 4) phases.add(w.phase);
+      if (!relocated && s.workers.length >= 16) {
+        const cottage = s.sites.find((h) => newResident(s, h));
+        if (cottage) {
+          const w = newResident(s, cottage);
+          const original = w.home;
+          order("resettle", { id: cottage.id, worker: w.id });
+          assert.equal(w.home, cottage.id);
+          assert(s.workers.some((a) => a.home === original));
+          relocated = true;
+        } else step(s);
+      } else step(s);
+      if (reload && tick % 53 === 0) s = restore(JSON.stringify(s));
+    }
+    for (const h of s.sites.slice(2, 4)) {
+      assert(complete(h) && h.output > 0);
+      assert(road(s, h));
+      assert.equal(square(s, h), null);
+      assert(!streetPlan(s, [{ x: h.x, z: h.z }]).error);
+    }
+    assert(
+      phases.has("Hauling stone") && phases.has("Cutting poles") && relocated,
+    );
+    assert.equal(s.workers.length, 20);
+    assert.equal(new Set(s.workers.map((w) => w.name)).size, 20);
+    assert.equal(connectedBeds(s), 23);
+    assert.equal(capacity(s), 20);
+    order("remove", { id: 3 });
+    assert.equal(guildLimit(s), 18);
+    assert.equal(s.workers.length, 20);
+    return restore(JSON.stringify(s));
+  };
+  assert.deepEqual(runOutposts(true), runOutposts(false));
+  console.log(
+    "Grove, ridge, 20 workers, resident transfer and removal passed with 245 reloads",
+  );
+}

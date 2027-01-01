@@ -4,6 +4,11 @@ const smooth = (n) => {
     const f = Math.min(1, Math.max(0, n));
     return f * f * (3 - 2 * f);
 };
+// Both shelves open onto a path at the edge of the meadow. Leave room for
+// scaffolding and the crane's full sweep, including the four corner samples.
+export function shelfDistance(x, z) {
+    return Math.min(Math.max(Math.abs(x + 24), Math.abs(z - 6)), Math.max(Math.abs(x - 12), Math.abs(z + 12)));
+}
 const lowlands = (x, z) => {
     // Preserve the surveyed meadow and river width, with a short, shallow
     // bank where the south bridge abutment meets the town.
@@ -26,6 +31,17 @@ const lowlands = (x, z) => {
             0.39 * Math.sin(z * 0.61 - x * 0.74));
     const raw = fade * Math.max(0, distance * relief + terrace);
     const apron = smooth(Math.min((14 - Math.abs(x + 16)) / 6, (15 - Math.abs(z + 34)) / 7));
+    const shelf = shelfDistance(x, z);
+    if (shelf < 7) {
+        // A low, broken bed of stone behind the crane continues towards the
+        // upright outcrop. The opposite edge feathers into the wooded slope.
+        const bed = smooth((x - 5) / 5) *
+            smooth((19 - x) / 2.4) *
+            smooth((-z - 15) / 1.8) *
+            smooth((z + 19) / 1.6);
+        return (raw * smooth((shelf - 3) / 3.8) +
+            bed * (1.34 + 0.37 * Math.sin(2.42 * x) + 0.21 * Math.cos(1.13 * x)));
+    }
     return raw * (1 - apron) + Math.min(raw, 0.18) * apron;
 };
 // Broken summit ridgelines, in world coordinates. The saddles behind the
