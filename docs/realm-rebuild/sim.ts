@@ -416,8 +416,14 @@ export function outpost(h: Plan) {
   const place = hinterland[h.kind];
   if (same(h, place) && h.vertical === place.vertical) return place;
 }
-export function recoveryTicks(h: Plan) {
-  return (h.kind === "wood" ? regrowTicks : ripenTicks) / (outpost(h) ? 2 : 1);
+export function recoveryTicks(h: Plan, s?: State) {
+  const wait =
+    h.kind === "wood"
+      ? regrowTicks
+      : h.kind === "quarry" && s?.frost && !s.frost.summer
+        ? 90 * hz
+        : ripenTicks;
+  return wait / (outpost(h) ? 2 : 1);
 }
 function onLand(s: State, p: Plan) {
   return (
@@ -1474,6 +1480,7 @@ function command(s: State, c: Order) {
     c.type === "winterFair" ||
     c.type === "winterPriority" ||
     c.type === "porters" ||
+    c.type === "winterShare" ||
     c.type === "winterTrade" ||
     c.type === "villageOven" ||
     c.type === "summer" ||
@@ -2784,7 +2791,7 @@ function update(s: State, w: Worker) {
       break;
     case "Cutting stone":
       if (++w.time >= 50) {
-        h.ready = s.tick + recoveryTicks(h);
+        h.ready = s.tick + recoveryTicks(h, s);
         w.stone = 1;
         phase(w, "Hauling stone");
       }

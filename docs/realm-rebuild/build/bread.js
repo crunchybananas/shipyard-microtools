@@ -1,7 +1,7 @@
 // A bakehouse can sell at the market or feed its own village. The farmer
 // carries one basket to the oven instead of fetching a cart from Oakmoot.
 // Existing jobs finish under their original contract after a policy change.
-import { approach, bakeTicks, claimed, complete, northernBonus, ovenCost, phase, reachable, walk, } from "./sim.js";
+import { approach, bakeTicks, cartLoad, claimed, complete, northernBonus, ovenCost, phase, reachable, walk, } from "./sim.js";
 import { district, provisionArrived, villageCapacity, villageDoor, winterDue, } from "./frost.js";
 export function setOven(s, c) {
     if (!s.frost || typeof c.local !== "boolean")
@@ -62,6 +62,19 @@ export function ovenFor(s, h) {
     if (!reachable(s, oven) || !villageDoor(s, to))
         return;
     return oven;
+}
+// The assigned worker keeps the original load until that trip finishes.
+// A new handcart cannot change a basket which is already on the road.
+export function cropRoute(s, h) {
+    const crew = s.workers.find((w) => w.job === h.id &&
+        (w.phase === "Fetching cart" ||
+            w.phase === "To the croft" ||
+            w.phase === "Harvesting" ||
+            w.phase === "Hauling grain"));
+    const oven = crew ? !!crew.oven : !!ovenFor(s, h);
+    const cart = !oven && (crew ? crew.phase === "Fetching cart" || !!crew.cart : !!h.cart);
+    const extra = northernBonus(s, h);
+    return { oven, cart, amount: (cart ? cartLoad : 3) + extra };
 }
 export function divertToMill(w) {
     delete w.oven;

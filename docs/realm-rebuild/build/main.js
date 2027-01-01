@@ -1,4 +1,4 @@
-import { ovenFor } from "./bread.js";
+import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
 import { age as winterAge, fairMarket, guests, fairMeals, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, cold, frostEntry, sheltered, } from "./frost.js";
@@ -257,6 +257,24 @@ function deliveryFrame(now) {
     pace(1);
 }
 let lastBank = banks[0];
+function planVillageStreet(b, link) {
+    clear();
+    street = [];
+    visitBank(b, true);
+    if (link) {
+        for (const a of banks)
+            addStreetPin({ x: a.x, z: -44 });
+        cam.x = 9;
+        cam.z = -46;
+        cam.dist = Math.max(cam.dist, (innerHeight * 23) / innerWidth);
+        note("Faster village travel · Review before paving");
+    }
+    else {
+        for (const p of villagePlots(s, b))
+            if (s.sites.some((h) => !edge(h) && same(h, p)))
+                addStreetPin(p);
+    }
+}
 const crossings = new CrossingView({
     show: showCrossing,
     supplies: () => showSupplies(),
@@ -267,24 +285,7 @@ const crossings = new CrossingView({
         overview();
         frameTown = true;
     },
-    street: (b, link) => {
-        clear();
-        street = [];
-        visitBank(b, true);
-        if (link) {
-            for (const a of banks)
-                addStreetPin({ x: a.x, z: -44 });
-            cam.x = 9;
-            cam.z = -46;
-            cam.dist = Math.max(cam.dist, (innerHeight * 23) / innerWidth);
-            note("Faster village travel · Review before paving");
-        }
-        else {
-            for (const p of villagePlots(s, b))
-                if (s.sites.some((h) => !edge(h) && same(h, p)))
-                    addStreetPin(p);
-        }
-    },
+    street: planVillageStreet,
     close: () => {
         const b = crossings.bank;
         clear();
@@ -2122,9 +2123,13 @@ function showGrain() {
         $("grainState").textContent = stateLabel;
     $("grainHelp").textContent =
         target === 0
-            ? "Workers finish their trips. Choose a target to resume harvesting, including for new arrivals."
+            ? s.frost
+                ? "Mill harvests paused. Farmers still supply village ovens."
+                : "Workers finish their trips. Choose a target to resume harvesting, including for new arrivals."
             : target === null
-                ? "Choose a target to free workers for other jobs. Each new resident needs four grain."
+                ? s.frost
+                    ? "Harvest every ripe croft. Local ovens use baskets, carts go to the mill."
+                    : "Choose a target to free workers for other jobs. Each new resident needs four grain."
                 : "Workers finish full loads. Harvests resume when stored and expected grain fall below " +
                     target +
                     ".";
@@ -3787,6 +3792,7 @@ function ui(now) {
         const w = s.workers.find((w) => w.id === follow);
         const crossing = s.crossings?.find((c) => c.builder === w.id);
         const roof = s.frost?.roofs?.find((c) => c.builder === w.id);
+        const provisions = s.frost?.runs.find((r) => r.worker === w.id);
         const roadWorksite = s.riverRoad?.builder === w.id ? s.riverRoad : undefined;
         const woodland = s.clearings?.find((c) => c.builder === w.id);
         const cutOff = isolated(s, w);
@@ -3815,40 +3821,46 @@ function ui(now) {
         $("hint").textContent = [
             trip && w.path.length && destination(w)
                 ? destination(w)
-                : roof
-                    ? banks.find((b) => b.x === roof.span)?.name +
-                        " roof · " +
-                        Math.floor((100 * roof.work) / spanLength) +
-                        "%"
-                    : roadWorksite
-                        ? "North road · " +
-                            Math.floor((100 * roadWorksite.work) / roadWork) +
+                : provisions
+                    ? provisions.to
+                        ? villageNames[provisions.from ?? 0] +
+                            " → " +
+                            villageNames[provisions.to]
+                        : "Toll bridge → Mill"
+                    : roof
+                        ? banks.find((b) => b.x === roof.span)?.name +
+                            " roof · " +
+                            Math.floor((100 * roof.work) / spanLength) +
                             "%"
-                        : woodland
-                            ? banks.find((b) => b.center === woodland.center)?.name +
-                                " woodland · " +
-                                Math.floor((100 * woodland.work) / clearingWork) +
+                        : roadWorksite
+                            ? "North road · " +
+                                Math.floor((100 * roadWorksite.work) / roadWork) +
                                 "%"
-                            : crossing
-                                ? banks.find((b) => b.x === crossing.x)?.name +
-                                    " bridge · " +
-                                    Math.floor((100 * crossing.work) / spanLength) +
+                            : woodland
+                                ? banks.find((b) => b.center === woodland.center)?.name +
+                                    " woodland · " +
+                                    Math.floor((100 * woodland.work) / clearingWork) +
                                     "%"
-                                : job
-                                    ? job.bakery === "ready"
-                                        ? "Bakehouse"
-                                        : job.lodge
-                                            ? "Guild lodge"
-                                            : labels[job.kind]
-                                    : !residence(s, w)
-                                        ? "Needs a bed"
-                                        : w.phase === "At home" || w.phase === "Going home"
-                                            ? w.id === 1
-                                                ? "Mill"
-                                                : residence(s, w).lodge
-                                                    ? "Guild lodge"
-                                                    : designs[residence(s, w).paint & 3]
-                                            : "",
+                                : crossing
+                                    ? banks.find((b) => b.x === crossing.x)?.name +
+                                        " bridge · " +
+                                        Math.floor((100 * crossing.work) / spanLength) +
+                                        "%"
+                                    : job
+                                        ? job.bakery === "ready"
+                                            ? "Bakehouse"
+                                            : job.lodge
+                                                ? "Guild lodge"
+                                                : labels[job.kind]
+                                        : !residence(s, w)
+                                            ? "Needs a bed"
+                                            : w.phase === "At home" || w.phase === "Going home"
+                                                ? w.id === 1
+                                                    ? "Mill"
+                                                    : residence(s, w).lodge
+                                                        ? "Guild lodge"
+                                                        : designs[residence(s, w).paint & 3]
+                                                : "",
             cargo,
             cutOff
                 ? "Find route to reconnect"
@@ -4094,7 +4106,7 @@ function ui(now) {
     }
     if (frontier && !why && now >= until) {
         const accessible = reachable(s, plannedSite(0, list[0]));
-        const seconds = recoveryTicks(frontier) / hz;
+        const seconds = recoveryTicks(frontier, s) / hz;
         const material = frontier.kind === "wood" ? "Timber" : "Stone";
         $("status").textContent =
             frontier.name +
@@ -4461,7 +4473,10 @@ function ui(now) {
         else if (h?.kind === "quarry" && complete(h)) {
             $("hint").textContent = cold(s)
                 ? "Quarry opens at thaw · Timber can brace walls to 2/3"
-                : "Stock stone before the first frost";
+                : s.frost.summer
+                    ? "Stock the mill before harvest"
+                    : Math.ceil(recoveryTicks(h, s) / hz) +
+                        "s between cuts · Closes at frost";
         }
         else if (h?.villageOven &&
             h.bakery === "ready" &&
@@ -4475,16 +4490,20 @@ function ui(now) {
                     (batch ? batch.name + " · " + activity(batch) : "Feeding neighbors");
             $("hint").textContent =
                 (s.frost.homes[i].baked ?? 0) +
-                    " grain baked locally · Trade to change";
+                    " baked · Baskets only · Trade to change";
         }
         else if (h?.kind === "farm" &&
             complete(h) &&
             reachable(s, h) &&
             !showing) {
-            $("hint").textContent = s.workers.some((w) => w.job === h.id && w.oven)
-                ? "Local delivery · Basket to the village oven"
+            const route = cropRoute(s, h);
+            $("hint").textContent = route.oven
+                ? "Basket · " + route.amount + " to the oven · Carts serve the mill"
                 : sheltered(s, h)
-                    ? "North windbreak · Grows through frost"
+                    ? (route.cart ? "Cart" : "Basket") +
+                        " · " +
+                        route.amount +
+                        " to mill · Sheltered"
                     : cold(s)
                         ? "Frozen · Plan → Crofts to restore growth"
                         : "Exposed · Plan → Crofts for a windbreak";
@@ -4872,6 +4891,7 @@ const winter = new FrostView({
     },
     send: (c) => bus.send(c),
     bridge: showTradeBridge,
+    link: () => planVillageStreet(banks[0], true),
     harvest: () => $("harvestPlan").click(),
     cross: (b) => showCrossing(b, "bridge"),
     deck: (b) => {

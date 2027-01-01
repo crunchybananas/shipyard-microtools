@@ -2,7 +2,7 @@ import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.j
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
-import { banks, bankAt, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
+import { banks, bankAt, linkedBanks, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
 import { initial, connected, worker, site, complete, edge, available, bakeTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
@@ -310,7 +310,7 @@ export function frostTown(seed = 1519) {
     s.grainTarget = 24;
     s.grain = 18;
     s.coins = 15;
-    s.stone = 3;
+    s.stone = 1;
     s.crossings = [{ x: 2, work: spanLength }];
     s.riverRoad = { from: 2, work: roadWork };
     const add = (kind, x, z, paint = 0, vertical = false) => {
@@ -419,6 +419,7 @@ export function winterOrder(s, c) {
         delete f.fair;
         s.revision++;
         f.delivered = 0;
+        delete f.shared;
         for (const h of f.homes) {
             delete h.baked;
             delete h.shortage;
@@ -431,6 +432,17 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "winterShare") {
+        if (typeof c.on !== "boolean")
+            return "Choose a delivery policy";
+        if (c.on && !linkedBanks(s))
+            return "Pave the road between the villages";
+        if (c.on)
+            f.sharing = true;
+        else
+            delete f.sharing;
+        return "";
+    }
     if (c.type === "bridgeRoof") {
         const why = roofReason(s, c.x);
         if (why)
@@ -600,6 +612,53 @@ function porterRoom(s, to, need) {
         : villageCapacity(s, to);
     return supply + winterPack <= cap;
 }
+// Keep a full meal for the donor. A porter leaving to collect food
+// reserves a sack but only picks up the grain at a connected cottage.
+function spare(s, from, need) {
+    return s.frost.homes[from].store - need;
+}
+export function neighborAid(s, need = winterNeeds(s)) {
+    const f = s.frost;
+    if (!f || !linkedBanks(s))
+        return;
+    for (const to of [1, 2]) {
+        const from = to === 1 ? 2 : 1;
+        let room = spare(s, from, need[from]);
+        if (room < winterPack ||
+            f.homes[to].store + winterDue(s, to) >= need[to] ||
+            !porterRoom(s, to, need[to]))
+            continue;
+        for (const r of f.runs)
+            if (r.from === from && !s.workers[r.worker - 1].cargo)
+                room -= winterPack;
+        if (room < winterPack)
+            continue;
+        const donor = villageDoor(s, from), recipient = villageDoor(s, to);
+        if (donor && recipient)
+            return { from, to, donor, recipient };
+    }
+}
+function share(s, free, need, millAvailable) {
+    const f = s.frost;
+    if (!f.sharing)
+        return false;
+    const offer = neighborAid(s, need);
+    if (!offer)
+        return false;
+    const { donor, recipient, to, from } = offer;
+    // A porter near the mill should carry its grain north, unless doing so
+    // would eat into Oakmoot's next meal.
+    const distance = (w) => (w.post ? 5000 : 0) +
+        Math.abs(w.x - donor.x * 5) +
+        Math.abs(w.z - donor.z * 5);
+    free.sort((a, b) => distance(a) - distance(b) || a.id - b.id);
+    if (free[0].z > -27 * 5 && millAvailable >= need[0] + winterPack)
+        return false;
+    const w = free.shift();
+    f.runs.push({ worker: w.id, to, site: recipient.id, from });
+    phase(w, "Collecting provisions");
+    return true;
+}
 // Select a real idle villager at a whole cell. Reducing the crew never
 // destroys a load or changes the route of someone already on the road.
 export function sendPorters(s) {
@@ -614,8 +673,11 @@ export function sendPorters(s) {
     const need = winterNeeds(s);
     while (free.length && f.runs.length < f.hands) {
         const reserved = winterPack *
-            f.runs.filter((r) => r.to && !s.workers[r.worker - 1].cargo).length;
+            f.runs.filter((r) => r.to && !r.from && !s.workers[r.worker - 1].cargo)
+                .length;
         const stock = s.grain - reserved;
+        if (share(s, free, need, stock))
+            continue;
         const choices = [1, 2].filter((to) => stock >= winterPack + need[0] &&
             porterRoom(s, to, need[to]) &&
             villageDoor(s, to));
@@ -682,7 +744,24 @@ export function provisionTrip(s, w) {
         phase(w, w.cargo ? "Delivering provisions" : "Collecting provisions");
         return true;
     }
-    if (!w.cargo) {
+    if (!w.cargo && r.from) {
+        // A bell or a gate closure can invalidate the offer while the
+        // porter walks. Finish a fractional step before changing course.
+        if (!atNode) {
+            walk(s, w, []);
+            return true;
+        }
+        const donor = villageDoor(s, r.from);
+        if (!donor || spare(s, r.from, winterNeeds(s)[r.from]) < winterPack) {
+            release(s, w);
+        }
+        else if (walk(s, w, approach(donor))) {
+            f.homes[r.from].store -= winterPack;
+            w.cargo = winterPack;
+            phase(w, "Delivering provisions");
+        }
+    }
+    else if (!w.cargo) {
         if (walk(s, w, [mill])) {
             if (s.grain < winterPack) {
                 release(s, w);
@@ -695,7 +774,10 @@ export function provisionTrip(s, w) {
     }
     else if (walk(s, w, h ? approach(h) : [mill])) {
         provisionArrived(s, r.to, "porter", w.cargo);
-        f.delivered += w.cargo;
+        if (r.from)
+            f.shared = (f.shared ?? 0) + w.cargo;
+        else
+            f.delivered += w.cargo;
         w.cargo = 0;
         release(s, w);
     }
@@ -823,6 +905,9 @@ export function checkWinter(s) {
         !["surplus", "sell", "hold"].includes(f.trade) ||
         !nat(f.delivered) ||
         f.delivered % winterPack ||
+        (f.sharing !== undefined && (f.sharing !== true || !linkedBanks(s))) ||
+        (f.shared !== undefined &&
+            (!nat(f.shared) || f.shared % winterPack || !linkedBanks(s))) ||
         !nat(f.barges) ||
         f.barges > 3 ||
         !nat(f.bought) ||
@@ -898,6 +983,11 @@ export function checkWinter(s) {
             !nat(r.site) ||
             ![0, 1, 2].includes(r.to) ||
             !r.to !== !r.site ||
+            (r.from !== undefined &&
+                (!linkedBanks(s) ||
+                    !r.to ||
+                    ![1, 2].includes(r.from) ||
+                    r.from === r.to)) ||
             w.job ||
             w.source ||
             w.stone ||

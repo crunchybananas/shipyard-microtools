@@ -8194,12 +8194,23 @@ await import("./soak.mjs");
                   .filter((h) => !F.windbreak(s, h))
                   .map(F.wallCell),
               });
+            if (!i && !skip)
+              issue("build", {
+                plans: [{ kind: "quarry", x: -6, z: 0, vertical: false }],
+              });
             if (i) issue("porters", { hands: i + 2 });
-            if (i === 2 && !skip) issue("bridgeRoof", { x: 2 });
           } else if (t === 1700) issue("winterFair", { to: i });
           else if ((!skip || !i) && t % 120 === 60) {
             let money = s.coins,
               stone = s.stone;
+            if (i === 2 && !s.frost.roofs && stone >= 4) {
+              issue("bridgeRoof", { x: 2 });
+              stone -= 4;
+            }
+            if (i === 2 && !s.frost.barges && t > 1500 && money >= F.winterPrice) {
+              issue("barge");
+              money -= F.winterPrice;
+            }
             for (const id of planned) {
               if (
                 !s.sites.find((h) => h.id === id).cart &&
@@ -8210,12 +8221,17 @@ await import("./soak.mjs");
               }
             }
             for (const h of F.winterFields(s)) {
+              // Year three saves the first four blocks for the bridge.
+              if (i === 2 && !s.frost.roofs && t < F.firstSnow - 150) break;
               const wall = F.windbreak(s, h);
               if (!wall || !S.complete(wall) || wall.request) continue;
               if (wall.hp < S.strength(wall)) {
-                if (wall.hp <= F.blowsLeft(s,h) && (!wall.masonry||stone)){
+                if (
+                  wall.hp <= F.blowsLeft(s, h) &&
+                  (!wall.masonry || stone || (wall.hp < 2 && !s.stone))
+                ) {
                   issue("repair", { id: wall.id });
-                  if(wall.masonry)stone--;
+                  if (wall.masonry && stone) stone--;
                 }
               } else if (!wall.masonry && stone > 0) {
                 issue("masonry", { id: wall.id });
@@ -8262,6 +8278,8 @@ await import("./soak.mjs");
   }
   const journey = campaign();
   assert.equal(journey.s.frost.outcome, "spring");
+  assert.equal(journey.s.frost.roofs?.[0].work, 170);
+  assert.equal(journey.s.frost.landed, F.winterLot);
   assert.equal(F.fairCount(journey.s.frost), 3);
   {
     const {book,thirdLight,procession,eveningCamera}=await import("./build/lanterns.js");
@@ -8413,6 +8431,13 @@ await import("./soak.mjs");
       }
     }
   };
+  // The gate and six-grain bonus in these checks belong to Alderbank.
+  const westBaker = (s) =>
+    s.workers.find(
+      (w) =>
+        w.oven && w.cargo &&
+        F.district(s.sites.find((h) => h.id === w.oven)) === 1,
+    );
   function replayKitchen(orders) {
     let s = F.frostTown(),
       trace = [],
@@ -8462,7 +8487,7 @@ await import("./soak.mjs");
       if (order) trace.push(order);
       assert.equal(S.step(s, order), "");
       checkBatch();
-      const baker = s.workers.find((w) => w.oven && w.cargo);
+      const baker = westBaker(s);
       if (baker?.time > 0 && !baking) baking = JSON.stringify(s);
       if (baker && (baker.x % 5 || baker.z % 5) && !walking)
         walking = JSON.stringify(s);
@@ -8487,7 +8512,7 @@ await import("./soak.mjs");
   for (const raw of [plan.walking, plan.baking]) {
     for (const branch of ["market", "farm", "gate", "sales"]) {
       let s = S.restore(raw);
-      let w = s.workers.find((w) => w.oven && w.cargo);
+      let w = westBaker(s);
       const { id, oven, job } = w;
       const home = s.frost.homes[1],
         before = home.baked ?? 0;
@@ -8529,7 +8554,7 @@ await import("./soak.mjs");
     const s = S.restore(plan.baking);
     mutate(
       s,
-      s.workers.find((w) => w.oven && w.cargo),
+      westBaker(s),
     );
     assert.throws(() => S.restore(JSON.stringify(s)));
   }
@@ -8624,6 +8649,8 @@ await import("./soak.mjs");
     const stone = () => s.sites.filter((h) => h.masonry);
     const farms = F.winterFields(s);
     const wall = F.windbreak(s, farms[0]);
+    // Recovery fixture with three blocks banked before removing the last quarry.
+    s.stone = 3;
     assert.equal(
       send({ type: "remove", id: s.sites.find((h) => h.kind === "quarry").id }),
       "",
@@ -8668,8 +8695,10 @@ await import("./soak.mjs");
   const quarry = s.sites.find((h) => h.kind === "quarry");
   const wall = F.windbreak(s, F.winterFields(s)[0]);
   const act = (c) => S.step(s, c && { ...c, tick: s.tick });
-  assert.equal(act({ type: "winterTrade", trade: "hold" }), "");
   const full = S.stoneTarget;
+  // A valley can stockpile during summer, then spend just before the freeze.
+  s.stone = full;
+  assert.equal(act({ type: "winterTrade", trade: "hold" }), "");
   while (s.tick < F.firstSnow - 3) act();
   assert.equal(s.stone, full);
   assert.equal(
@@ -8750,8 +8779,8 @@ await import("./soak.mjs");
   const old = structuredClone(s);
   for (const h of old.frost.homes) delete h.shortage;
   S.restore(JSON.stringify(old));
-  at(3410);
-  assert.equal(s.frost.homes[2].shortage.arrival.at, 3410);
+  assert.equal(at(3241).arrival, undefined);
+  assert.equal(at(3242).arrival.at, 3242);
   while (!s.frost.outcome) next();
   next({ type: "summer" });
   assert(!s.frost.homes.some((h) => h.shortage));
@@ -8954,5 +8983,148 @@ await import("./soak.mjs");
   assert.equal(g.exhale(34, 1, 9, 1, 9, -2, 1), undefined);
   console.log(
     "Snow posture responds to direction, leaves working hands free and freezes vapor on pause",
+  );
+}
+
+{
+  const F = await import("./build/frost.js");
+  const S = await import("./build/sim.js");
+  // Same one-porter winter. Let a northern pantry send help at a short
+  // bell instead of always making the round trip to the mill.
+  function easternFair(on, reload = false) {
+    let s = F.frostTown(),
+      pending,
+      packed;
+    const walls = F.winterFields(s)
+      .filter((h) => !F.windbreak(s, h))
+      .map(F.wallCell);
+    const cmds = new Map([
+      [0, { type: "winterTrade", trade: "hold" }],
+      [1, { type: "porters", hands: 1 }],
+      [2, { type: "build", plans: walls }],
+      [43, { type: "villageOven", id: 14, local: true }],
+      [44, { type: "masonry", id: 16 }],
+      [45, { type: "winterShare", on }],
+      [363, { type: "masonry", id: 21 }],
+      [1323, { type: "masonry", id: 22 }],
+      [2444, { type: "repair", id: 23 }],
+      [2924, { type: "masonry", id: 23 }],
+      [1660, { type: "winterFair", to: 2 }],
+      ...[5, 6, 11, 15].map((id, i) => [
+        [2443, 2923, 3243, 4843][i],
+        { type: "cart", id },
+      ]),
+    ]);
+    let first = 0,
+      done = 0;
+    while (!s.frost.outcome) {
+      const c = cmds.get(s.tick);
+      const prev = s.frost.shared;
+      assert.equal(S.step(s, c && { ...c, tick: s.tick }), "");
+      const aid = s.frost.runs.find((r) => r.from);
+      if (aid) {
+        const w = s.workers[aid.worker - 1];
+        if (!first) first = s.tick;
+        if (!w.cargo) pending ??= JSON.stringify(s);
+        if (w.cargo && w.path.length) packed ??= JSON.stringify(s);
+      }
+      if (s.frost.shared !== prev && !done) done = s.tick;
+      if (reload && (aid || c || s.tick % 129 === 0))
+        s = S.restore(JSON.stringify(s));
+    }
+    return { s, first, done, pending, packed };
+  }
+  const no = easternFair(false);
+  const yes = easternFair(true, true);
+  assert.deepEqual(easternFair(true), yes);
+  assert.equal(no.s.frost.fair.served, 7);
+  assert.equal(yes.s.frost.fair.served, 8);
+  assert(!F.honored(no.s.frost, 2));
+  assert(F.honored(yes.s.frost, 2));
+  assert.equal(yes.s.frost.shared, 3);
+  assert(yes.packed && yes.pending && yes.done > yes.first);
+  for (const [raw, full] of [
+    [yes.pending, false],
+    [yes.packed, true],
+  ]) {
+    let s = S.restore(raw);
+    const gate = s.sites.find((h) => h.kind === "gate");
+    const id = s.frost.runs.find((r) => r.from).worker;
+    const carrier = () => s.workers[id - 1];
+    const before = s.frost.homes[1].store;
+    const toggle = () =>
+      assert.equal(
+        S.step(s, { type: "toggle", id: gate.id, tick: s.tick }),
+        "",
+      );
+    toggle();
+    for (let i = 0; i < 90; i++) {
+      S.step(s);
+      s = S.restore(JSON.stringify(s));
+    }
+    assert.equal(s.frost.homes[1].store, before);
+    assert.equal(carrier().cargo, full ? 3 : 0);
+    assert.equal(s.frost.shared, undefined);
+    if (full) {
+      assert(carrier().blocked);
+      toggle();
+      const stop = s.tick + 205;
+      while (!s.frost.shared && s.tick < stop) {
+        S.step(s);
+        s = S.restore(JSON.stringify(s));
+      }
+      assert.equal(s.frost.shared, 3);
+      assert.equal(carrier().cargo, 0);
+    } else assert(!s.frost.runs.some((r) => r.worker === id));
+  }
+  for (const bad of [
+    (f) => (f.sharing = 1),
+    (f) => (f.shared = 2),
+    (f) => (f.runs[0].from = 2),
+    (f) => (f.runs[0].from = 3),
+  ]) {
+    const copy = JSON.parse(yes.packed);
+    bad(copy.frost);
+    assert.throws(() => S.restore(JSON.stringify(copy)));
+  }
+  const stale = S.restore(yes.packed);
+  assert.equal(
+    S.step(stale, { tick: stale.tick, type: "winterShare", on: false }),
+    "",
+  );
+  for (let i = 0; i < 200; i++) S.step(stale);
+  assert.equal(stale.frost.shared, 3);
+  assert.equal(stale.frost.sharing, undefined);
+  console.log(
+    "One porter fed Eastmere at eight fair meals instead of seven. Gate closures, mid-route saves, opt-out and exact replay passed.",
+  );
+}
+
+{
+  const F = await import("./build/frost.js");
+  const S = await import("./build/sim.js");
+  const s = F.frostTown(),
+    ridge = s.sites.find((h) => h.kind === "quarry");
+  const act = (fields) =>
+    assert.equal(S.step(s, fields && { ...fields, tick: s.tick }), "");
+  assert.equal(s.stone, 1);
+  const near = { kind: "quarry", x: -6, z: 0, vertical: false };
+  assert.equal(S.recoveryTicks(near, s), 90 * S.hz);
+  assert.equal(S.recoveryTicks(ridge, s), 45 * S.hz);
+  act({ type: "winterTrade", trade: "hold" });
+  while (s.tick < F.firstSnow) act();
+  assert.equal(s.stone, 3);
+  // The last quarryman left before the cold. Let that cut finish.
+  assert(s.workers.some((w) => w.job === ridge.id));
+  while (!s.frost.outcome) act();
+  assert.equal(s.stone, 4);
+  act({ type: "summer" });
+  assert.equal(S.recoveryTicks(near, s), S.ripenTicks);
+  assert.equal(S.recoveryTicks(ridge, s), S.ripenTicks / 2);
+  for (let i = 0; i < 1350; i++) act();
+  assert.equal(s.stone, S.stoneTarget);
+  assert.deepEqual(S.restore(JSON.stringify(s)), s);
+  console.log(
+    "Ridge quarry delivered two blocks before frost, finished a last cut and stocked eight in summer.",
   );
 }

@@ -1,5 +1,6 @@
+import { cropRoute } from "./bread.js";
 import { canReap, cold } from "./frost.js";
-import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, marketGrain, stoneTarget, } from "./sim.js";
+import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, premium, reachable, marketGrain, stoneTarget, } from "./sim.js";
 import { banks, bridgeFee, bridgeStone, openBank, expanded, clearing, clearingWork, bankAt, plotCount, roadWork, spanLength, } from "./crossings.js";
 const seals = {
     grain: "M12 22V8Q7 5 12 1Q17 5 12 8M12 14Q4 14 4 6Q12 7 12 14Q20 14 20 6Q12 7 12 14M12 20Q4 20 4 13Q12 14 12 20Q20 20 20 13Q12 14 12 20",
@@ -78,17 +79,24 @@ export class Supplies {
     update(s) {
         const farm = source(s, "farm");
         const due = incomingGrain(s);
-        const load = (farm?.cart ? cartLoad : 3) + (farm ? northernBonus(s, farm) : 0);
+        const route = farm && cropRoute(s, farm);
         const growing = harvestOpen(s);
-        const harvest = s.grainTarget === 0
-            ? "Harvest paused"
-            : farm && !canReap(s, farm)
-                ? "Frozen · Check Crofts in Winter plan."
-                : !growing
-                    ? `Target covered · ${s.grainTarget} grain`
-                    : farm
-                        ? `${status(s, farm) || "Ripe"} · ${load} per harvest`
-                        : "A croft brings 3 grain per harvest.";
+        const harvest = route?.oven && farm && canReap(s, farm)
+            ? "Basket · " +
+                route.amount +
+                " to village oven" +
+                (s.grainTarget === 0 ? " · Mill paused" : "")
+            : s.grainTarget === 0
+                ? s.frost
+                    ? "Mill harvest paused"
+                    : "Harvest paused"
+                : farm && !canReap(s, farm)
+                    ? "Frozen · Check Crofts in Winter plan."
+                    : !growing
+                        ? `Target covered · ${s.grainTarget} grain`
+                        : farm
+                            ? `${status(s, farm) || "Ripe"} · ${route.amount} to mill`
+                            : "A croft brings 3 grain per harvest.";
         this.grain(`${s.grain} grain` + (due ? ` · ${due} in progress` : ""), harvest, !growing ? "Target" : farm ? `Croft #${farm.id}` : "Add croft", !growing ? "grain" : (farm?.id ?? "farm"));
         const beds = capacity(s);
         const check = Math.ceil((arrivalTicks - (s.tick % arrivalTicks)) / hz);

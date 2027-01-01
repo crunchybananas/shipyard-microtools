@@ -1,3 +1,4 @@
+import { cropRoute } from "./bread.js";
 import { canReap, cold } from "./frost.js";
 import {
   arrivalGrain,
@@ -5,7 +6,6 @@ import {
   breadExport,
   bridgeOpen,
   capacity,
-  cartLoad,
   complete,
   harvestOpen,
   guild,
@@ -14,7 +14,6 @@ import {
   residents,
   edge,
   localPrice,
-  northernBonus,
   premium,
   reachable,
   marketGrain,
@@ -121,19 +120,25 @@ export class Supplies {
   update(s: State) {
     const farm = source(s, "farm");
     const due = incomingGrain(s);
-    const load =
-      (farm?.cart ? cartLoad : 3) + (farm ? northernBonus(s, farm) : 0);
+    const route = farm && cropRoute(s, farm);
     const growing = harvestOpen(s);
     const harvest =
-      s.grainTarget === 0
-        ? "Harvest paused"
-        : farm && !canReap(s, farm)
-          ? "Frozen · Check Crofts in Winter plan."
-          : !growing
-            ? `Target covered · ${s.grainTarget} grain`
-            : farm
-              ? `${status(s, farm) || "Ripe"} · ${load} per harvest`
-              : "A croft brings 3 grain per harvest.";
+      route?.oven && farm && canReap(s, farm)
+        ? "Basket · " +
+          route.amount +
+          " to village oven" +
+          (s.grainTarget === 0 ? " · Mill paused" : "")
+        : s.grainTarget === 0
+          ? s.frost
+            ? "Mill harvest paused"
+            : "Harvest paused"
+          : farm && !canReap(s, farm)
+            ? "Frozen · Check Crofts in Winter plan."
+            : !growing
+              ? `Target covered · ${s.grainTarget} grain`
+              : farm
+                ? `${status(s, farm) || "Ripe"} · ${route!.amount} to mill`
+                : "A croft brings 3 grain per harvest.";
     this.grain(
       `${s.grain} grain` + (due ? ` · ${due} in progress` : ""),
       harvest,

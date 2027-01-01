@@ -31,6 +31,6 @@ export function crane(s, h, subtick = 0) {
     const cutter = s.workers.find((w) => w.job === h.id && w.phase === "Cutting stone");
     if (cutter)
         return cranePose(h, cutter.time + subtick);
-    const elapsed = s.tick + subtick + recoveryTicks(h) - h.ready;
+    const elapsed = s.tick + subtick + recoveryTicks(h, s) - h.ready;
     return elapsed < 41 ? cranePose(h, elapsed, true) : cranePose(h);
 }
