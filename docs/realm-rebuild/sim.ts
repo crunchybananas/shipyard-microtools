@@ -10,6 +10,7 @@ import {
   winterOrder,
   winterPhases,
   winterHold,
+  recoveryTrade,
   canReap,
   summerCrops,
   cold,
@@ -282,6 +283,7 @@ export type Action =
   | "square"
   | "pave"
   | "weather"
+  | "brace"
   | "repair"
   | "closeWhenClear"
   | "keepOpen"
@@ -1220,9 +1222,21 @@ export function wallTargets(s: State, parts: Site[], action: WallAction) {
 export function stoneNeeded(s: State, h: Site) {
   return h.request === "Stone" || !!(s.frost && h.masonry && h.hp >= 2);
 }
-function beginWork(s: State, h: Site, stone: boolean) {
+export function canBrace(s: State, h: Site) {
+  return (
+    !!s.frost &&
+    edge(h) &&
+    !!h.masonry &&
+    complete(h) &&
+    h.hp < 2 &&
+    !h.closing &&
+    !h.request &&
+    !claimed(s, h)
+  );
+}
+function beginWork(s: State, h: Site, stone: boolean, timberOnly = false) {
   if (s.frost && h.masonry && !stone) {
-    if (s.stone) stone = true;
+    if (s.stone && !timberOnly) stone = true;
     else h.bracing = true;
   }
   if (stone) {
@@ -1838,6 +1852,10 @@ function command(s: State, c: Order) {
         delete h.swing;
       }
       break;
+    case "brace":
+      if (!canBrace(s, h)) return "Choose a damaged stone wall below 2/3";
+      beginWork(s, h, false, true);
+      break;
     case "repair":
       if (h.hp === strength(h)) return "Already sound";
       if (s.workers.some((w) => w.job === h.id))
@@ -2356,7 +2374,11 @@ export function workplace(h: Site) {
   );
 }
 export function marketGrain(s: State) {
-  return Math.min(saleGrain(s), Math.max(0, s.grain - winterHold(s)));
+  return Math.min(
+    saleGrain(s),
+    Math.max(0, s.grain - winterHold(s)),
+    2 * recoveryTrade(s),
+  );
 }
 function service(s: State, kind?: Kind, post?: number) {
   const harvest = harvestOpen(s);
@@ -2924,6 +2946,8 @@ function update(s: State, w: Worker) {
           phase(w, "Idle");
           break;
         }
+        if (s.frost?.summer === "rebuild")
+          s.frost.recoveryLoads = recoveryTrade(s) - 1;
         s.grain -= 2;
         w.cargo = 2;
         phase(w, "Supplying market");

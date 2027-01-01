@@ -10627,3 +10627,150 @@ await import("./soak.mjs");
       " restores",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  const s = F.frostTown();
+  const field = F.winterFields(s)[0],
+    w = F.windbreak(s, field);
+  const take = (s, type) => S.step(s, { type, id: w.id, tick: s.tick });
+  assert(!S.canBrace(s, w));
+  assert(take(s, "brace"));
+  assert.equal(take(s, "masonry"), "");
+  for (let i = 0; i < 1700 && !S.complete(w); i++) S.step(s);
+  assert(w.masonry && w.hp === 3);
+  assert.equal(take(s, "weather"), "");
+  assert(!S.canBrace(s, w));
+  assert.equal(take(s, "weather"), "");
+  assert(S.canBrace(s, w));
+  assert(s.stone > 0);
+  const raw = JSON.stringify(s);
+  const run = (type, load) => {
+    let q = S.restore(raw);
+    const find = () => q.sites.find((h) => h.id === w.id);
+    const stone = q.stone;
+    assert.equal(take(q, type), "");
+    assert.equal(q.stone, stone - Number(type === "repair"));
+    assert.equal(!!find().bracing, type === "brace");
+    for (let i = 0; i < 1500 && !S.complete(find()); i++) {
+      S.step(q);
+      if (load) q = S.restore(JSON.stringify(q));
+    }
+    assert(S.complete(find()));
+    assert(!find().bracing);
+    assert.equal(find().hp, type === "brace" ? 2 : 3);
+    return JSON.stringify(q);
+  };
+  for (const type of ["repair", "brace"])
+    assert.equal(run(type, true), run(type, false));
+  console.log(
+    "Timber and stone repairs under identical funded conditions matched saves on every tick.",
+  );
+}
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    C = await import("./build/crossings.js"),
+    G = await import("./build/flock.js"),
+    { dairyForecast } = await import("./build/fold-route.js");
+  const s = F.frostTown(2027);
+  Object.assign(s.frost, {
+    year: 2,
+    summer: "peace",
+    windSeed: 124,
+    windward: 2,
+    trade: "hold",
+  });
+  Object.assign(s, { coins: 140, grain: 56, stone: 6 });
+  const send = (s, type, args = {}) => {
+    const result = S.step(
+      s,
+      type ? { type, tick: s.tick, ...args } : undefined,
+    );
+    if (result) throw Error(result + " " + [type, s.tick]);
+  };
+  const until = (s, fn, n = 3900) => {
+    while (!fn() && n-- > 0) send(s);
+    assert(fn());
+  };
+  send(s, "clearLand", { center: 0, next: s.next, revision: s.revision });
+  until(s, () => C.expanded(s, C.banks[0]));
+  send(s, "build", { plans: [S.snap(C.spring, "farm")] });
+  until(s, () => F.winterFields(s).length === 5);
+  for (let i = 0; i < 610; i++) send(s);
+  const farm = F.winterFields(s).at(-1);
+  const raw = JSON.stringify(s);
+  const before = dairyForecast(s, farm);
+  assert.equal(JSON.stringify(s), raw);
+  assert(before.milk > F.bellEvery && before.lane.ticks < F.bellEvery);
+  const lease = (town, mode = "milk") =>
+    send(town, "flock", { id: farm.id, action: mode });
+  const staff = s.workers.filter((w) => w.home === 10 || w.home === 13);
+  assert.equal(staff.length, 4);
+  for (const w of staff) {
+    const copy = S.restore(raw);
+    send(copy, "staff", { id: farm.id, worker: w.id });
+    lease(copy);
+    assert.equal(copy.frost.flock.worker, w.id);
+  }
+  const round = (pave, mode = "milk") => {
+    let t = S.restore(raw);
+    if (pave)
+      send(t, "street", {
+        next: t.next,
+        revision: t.revision,
+        pins: before.lane.pins,
+      });
+    const forecast = dairyForecast(t, farm);
+    lease(t, mode);
+    for (let i = 0; i < 320; i++) send(t);
+    send(t, "anotherWinter");
+    send(t, "porters", { hands: 2 });
+    let tally = 0,
+      work = 0;
+    while (!t.frost.outcome) {
+      const w = t.workers[t.frost.flock.worker - 1];
+      if (w.phase === "Tending sheep") work++;
+      send(t);
+      if (t.tick % 113 === 0) t = S.restore(JSON.stringify(t));
+    }
+    if (pave) assert.equal(forecast.milk, before.lane.ticks);
+    assert(work > 0);
+    return t;
+  };
+  const dirt = round(false),
+    paved = round(true);
+  assert.equal(paved.frost.dairy.batches, 15);
+  assert(dirt.frost.dairy.batches < 15);
+  const copy = (s) => S.restore(JSON.stringify(s));
+  // Rebuilding is safe for food, but waiting after a loss cannot
+  // create unlimited crowns. The count survives another defeat.
+  const failed = copy(dirt);
+  assert.equal(failed.frost.outcome, "lost");
+  send(failed, "summer");
+  send(failed, "winterTrade", { trade: "sell" });
+  until(failed, () => F.recoveryTrade(failed) === 0);
+  assert.equal(S.marketGrain(failed), 0);
+  assert(S.saleGrain(failed) >= 2);
+  for (let i = 0; i < 1800; i++) send(failed);
+  const balance = failed.coins;
+  for (let i = 0; i < 1600; i++) send(failed);
+  assert.equal(failed.coins, balance);
+  const retry = copy(failed);
+  send(retry, "anotherWinter");
+  assert.equal(F.recoveryTrade(retry), Infinity);
+  send(retry, "porters", { hands: 0 });
+  until(retry, () => !!retry.frost.outcome, 6100);
+  assert.equal(retry.frost.outcome, "lost");
+  send(retry, "summer");
+  assert.equal(F.recoveryTrade(copy(retry)), 0);
+  retry.frost.recoveryLoads = F.reliefLoads + 1;
+  assert.throws(() => copy(retry));
+  console.log(
+    "All four named croft workers got first choice. Paving advanced milk deliveries from " +
+      dirt.frost.dairy.batches +
+      " to 15. Rebuilding trade stayed finite across two losses.",
+  );
+}

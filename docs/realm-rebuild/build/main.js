@@ -5,7 +5,7 @@ import { WinterMap } from "./winter-map.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore, fairTally } from "./frost-view.js";
-import { age as winterAge, fairMarket, guests, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, frozenReason, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
+import { age as winterAge, fairMarket, guests, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, recoveryTrade, onTheWay, canReap, frozenReason, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, upland, uplandAt, spring, ledge, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -46,7 +46,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, frameLevel, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, stoneNeeded, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, marketGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, claimed, incomingGrain, harvestOpen, strength, cutsLeft, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, yardPoint, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, stoneNeeded, canBrace, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, marketGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, claimed, incomingGrain, harvestOpen, strength, cutsLeft, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, yardPoint, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -1432,6 +1432,7 @@ for (const type of [
     "masonry",
     "pave",
     "repair",
+    "brace",
     "weather",
     "toggle",
     "remove",
@@ -3248,6 +3249,7 @@ function ui(now) {
             actions &&
             !!h?.hp &&
             (!s.frost || s.workers.every((w) => isolated(s, w))),
+        brace: actions && !!s.stone && canBrace(s, h),
         repair: actions && !h.closing && !h.request && h.hp < strength(h),
         masonry: actions && !h.closing && !h.request && !h.masonry && stoneTrade,
         cross: !s.siege && !s.frost && actions && !h.closing,
@@ -3434,6 +3436,7 @@ function ui(now) {
     $("pave").title =
         "Spend " + crowns(quote?.cost ?? 0) + " now to pave the road to the mill.";
     $("pave").disabled = !quote || s.coins < quote.cost;
+    $("brace").disabled = !!bus.pending;
     if (visible.repair && h) {
         $("repair").textContent =
             s.frost && h.masonry
@@ -3782,9 +3785,11 @@ function ui(now) {
                             ? "Sold 2 grain for " + receiptPrice(h) + " crowns"
                             : s.grain < 2
                                 ? "Awaiting grain"
-                                : marketGrain(s) < 2
-                                    ? "Mill reserve"
-                                    : "Open") +
+                                : !recoveryTrade(s)
+                                    ? "Buyers return at harvest"
+                                    : marketGrain(s) < 2
+                                        ? "Mill reserve"
+                                        : "Open") +
                     " · " +
                     h.output +
                     " crowns earned";
@@ -3843,7 +3848,11 @@ function ui(now) {
                         ? "Pave to shorten walks"
                         : "Paved road to the mill");
     }
-    if (h?.kind === "farm" && complete(h) && quote) {
+    if (h?.kind === "farm" && complete(h) && pasture(s, h)) {
+        $("hint").textContent =
+            s.frost.flock.mode === "milk" ? "Milk for supper" : "Cheese for market";
+    }
+    else if (h?.kind === "farm" && complete(h) && quote) {
         const farmer = s.workers.find((w) => w.job === h.id);
         $("hint").textContent =
             (h.cart
@@ -5240,6 +5249,19 @@ const winter = new FrostView({
     send: (c) => bus.send(c),
     bridge: showTradeBridge,
     link: () => planVillageStreet(banks[0], true),
+    lane: (pins) => {
+        clear();
+        street = [];
+        for (const pin of pins)
+            addStreetPin(pin);
+        if (!streetQuote)
+            return;
+        const top = Math.max(...["header", "nav"].map((name) => document.querySelector(name).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        target = undefined;
+        Object.assign(cam, townView(s, innerWidth, innerHeight, top, bottom, [mill, ...streetQuote.cells, ...streetQuote.shared], true));
+        note("Pasture road · Review before paving");
+    },
     cross: showCrossing,
     prospect: planUpland,
     deck: (b) => {

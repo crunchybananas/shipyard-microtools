@@ -1,6 +1,6 @@
 import { staffFlock, pasture } from "./flock.js";
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
-import { sendPorters, dryLimit, staffLoft, workLoft, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, summerCrops, cold, iceUnderfoot, checkWinter, } from "./frost.js";
+import { sendPorters, dryLimit, staffLoft, workLoft, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, recoveryTrade, canReap, summerCrops, cold, iceUnderfoot, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, spring, ledge, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
@@ -996,9 +996,19 @@ export function wallTargets(s, parts, action) {
 export function stoneNeeded(s, h) {
     return h.request === "Stone" || !!(s.frost && h.masonry && h.hp >= 2);
 }
-function beginWork(s, h, stone) {
+export function canBrace(s, h) {
+    return (!!s.frost &&
+        edge(h) &&
+        !!h.masonry &&
+        complete(h) &&
+        h.hp < 2 &&
+        !h.closing &&
+        !h.request &&
+        !claimed(s, h));
+}
+function beginWork(s, h, stone, timberOnly = false) {
     if (s.frost && h.masonry && !stone) {
-        if (s.stone)
+        if (s.stone && !timberOnly)
             stone = true;
         else
             h.bracing = true;
@@ -1666,6 +1676,11 @@ function command(s, c) {
                 delete h.swing;
             }
             break;
+        case "brace":
+            if (!canBrace(s, h))
+                return "Choose a damaged stone wall below 2/3";
+            beginWork(s, h, false, true);
+            break;
         case "repair":
             if (h.hp === strength(h))
                 return "Already sound";
@@ -2145,7 +2160,7 @@ export function workplace(h) {
         h.kind === "quarry");
 }
 export function marketGrain(s) {
-    return Math.min(saleGrain(s), Math.max(0, s.grain - winterHold(s)));
+    return Math.min(saleGrain(s), Math.max(0, s.grain - winterHold(s)), 2 * recoveryTrade(s));
 }
 function service(s, kind, post) {
     const harvest = harvestOpen(s);
@@ -2671,6 +2686,8 @@ function update(s, w) {
                     phase(w, "Idle");
                     break;
                 }
+                if (s.frost?.summer === "rebuild")
+                    s.frost.recoveryLoads = recoveryTrade(s) - 1;
                 s.grain -= 2;
                 w.cargo = 2;
                 phase(w, "Supplying market");

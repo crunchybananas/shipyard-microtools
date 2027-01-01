@@ -259,9 +259,37 @@
     padding: 7px;
   }
 }
+/* Leave the stone count tappable even in a prosperous three-village town. */
+@media (max-width: 472px) {
+  body:has(:is(#scenario,#winterInvite):not([hidden])) header {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    width: calc(100vw - 119px);
+    height: 64px;
+    padding: 3px 7px;
+  }
+  body:has(:is(#scenario,#winterInvite):not([hidden])) header > :is(svg, small),
+  :is(#scenario,#winterInvite) svg { display:none }
+  body:has(:is(#scenario,#winterInvite):not([hidden])) header > strong { font-size: 15px }
+  body:has(:is(#scenario,#winterInvite):not([hidden])) #stores {
+    white-space:normal;
+    text-wrap:balance;
+    line-height:1.25;
+    font-size:11px;
+    margin:0;
+    padding:1px 0;
+  }
+  :is(#scenario,#winterInvite):not([hidden]) {
+    width: 100px;
+    padding: 4px;
+    justify-content: center;
+    text-align: center;
+  }
+  :is(#scenario,#winterInvite) small { letter-spacing: .09em }
+}
 @media (max-width: 355px) {
   :is(#scenario,#winterInvite):not([hidden]) {
-    font-size: 13px;
+    font-size: 14px;
   }
   #siegeBar button {
     font-size: 10px;

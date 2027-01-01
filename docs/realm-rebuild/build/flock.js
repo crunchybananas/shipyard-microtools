@@ -80,7 +80,9 @@ export function staffFlock(s) {
     if (!reachable(s, h) ||
         s.workers.some((w) => w.job === a.site && w.phase !== "Hauling grain"))
         return;
-    const score = (w) => (w.post ? 5000 : 0) + Math.abs(w.x - 5 * h.x) + Math.abs(w.z - 5 * h.z);
+    const score = (w) => (w.post === a.site ? -5000 : w.post ? 5000 : 0) +
+        Math.abs(w.x - 5 * h.x) +
+        Math.abs(w.z - 5 * h.z);
     let best;
     for (const w of s.workers) {
         if (!unloaded(w) || !available(w) || w.x % 5 || w.z % 5 || isolated(s, w))
@@ -109,6 +111,17 @@ export function dairyDoor(s, h, mode) {
         ? villageDoor(s, district(h))
         : fairMarket(s, district(h));
 }
+export function dairyStops(s, h, mode) {
+    // Find the closest open door on foot, not the first house by ID.
+    // An occupied cottage beside a pasture can save the walk around a wall.
+    const to = district(h);
+    return s.sites.filter((p) => (mode === "milk"
+        ? p.kind === "home" && s.workers.some((v) => v.home === p.id)
+        : p.kind === "market") &&
+        district(p) === to &&
+        complete(p) &&
+        reachable(s, p));
+}
 export function shepherdTrip(s, w) {
     const f = s.frost, a = f.flock, h = s.sites.find((h) => h.id === a.site);
     const t = age(s);
@@ -134,17 +147,7 @@ export function shepherdTrip(s, w) {
         walk(s, w, []);
         return;
     }
-    // Find the closest open door on foot, not the first house by ID.
-    // An occupied cottage beside a pasture can save the walk around a wall.
-    const to = district(h);
-    const goals = s.sites
-        .filter((p) => (a.mode === "milk"
-        ? p.kind === "home" && s.workers.some((v) => v.home === p.id)
-        : p.kind === "market") &&
-        district(p) === to &&
-        complete(p) &&
-        reachable(s, p))
-        .flatMap(approach);
+    const goals = dairyStops(s, h, a.mode).flatMap(approach);
     if (w.phase !== carrying ||
         (w.path.length && !goals.some((p) => same(p, w.path.at(-1)))))
         phase(w, carrying);

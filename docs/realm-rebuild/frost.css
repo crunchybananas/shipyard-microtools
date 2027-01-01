@@ -1072,6 +1072,15 @@ body:has(#winterPlanner[open][data-screen="tour"])
 .foldOffer .snowRow button {min-height:40px}
 .foldOffer p,.foldRelease {font:500 12px/1.4 system-ui;color:#c6ddce;margin:7px 0 0}
 .foldRelease {display:flex;gap:15px;align-items:center;justify-content:space-between}
+.foldRoad {display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:6px;color:#ffdf96;font:600 12px/1.4 system-ui}
+.foldRoad button{flex:none}
+@media(max-width:375px){
+  .foldRoad {flex-wrap:wrap}
+}
+@media(max-width:375px),(max-height:500px) and (max-width:740px) {
+  #winterBody[data-page="fields"] .snowRow:has(button[id^=brace]) {flex-wrap:wrap}
+  #winterBody[data-page="fields"] .snowRow:has(button[id^=brace])>div {flex-basis:100%}
+}
 #winterPlanner .foldRelease button {min-height:36px;flex:none;font-size:12px;background:#302d29;color:#ffdca8}
 @media(max-width:580px){
  .foldOffer { padding: 8px }

@@ -31,7 +31,7 @@ export function book(f) {
         .join("");
     const stone = years.reduce((sum, a) => sum + stoneEarned(a), 0);
     const total = years.length === 3
-        ? '<p class="feasts">' +
+        ? '<p class="feasts">First lanterns · ' +
             years.reduce((sum, a) => sum + a.served, 0) +
             " of " +
             fairMeals * 3 +
@@ -39,7 +39,7 @@ export function book(f) {
             years.reduce((sum, a) => sum + (a.masons ? 0 : a.served * guests[a.to].reward), 0) +
             " crowns" +
             (stone ? " & " + stone + " stone" : "") +
-            " from the first lantern at each market</p>"
+            " across the three fairs</p>"
         : "";
     return '<div class="litMarkets">' + list + "</div>" + total;
 }

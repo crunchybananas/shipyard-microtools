@@ -15,6 +15,7 @@ import {
   villageDoor,
   villageCapacity,
   winterNeeds,
+  recoveryTrade,
   onTheWay,
   canReap,
   frozenReason,
@@ -164,6 +165,7 @@ import {
   restorationLoss,
   wallTargets,
   stoneNeeded,
+  canBrace,
   projectDue,
   type WallAction,
   nextSeed,
@@ -1738,6 +1740,7 @@ for (const type of [
   "masonry",
   "pave",
   "repair",
+  "brace",
   "weather",
   "toggle",
   "remove",
@@ -3640,6 +3643,7 @@ function ui(now: number) {
       actions &&
       !!h?.hp &&
       (!s.frost || s.workers.every((w) => isolated(s, w))),
+    brace: actions && !!s.stone && canBrace(s, h!),
     repair: actions && !h!.closing && !h!.request && h!.hp < strength(h!),
     masonry: actions && !h!.closing && !h!.request && !h!.masonry && stoneTrade,
     cross: !s.siege && !s.frost && actions && !h!.closing,
@@ -3827,6 +3831,7 @@ function ui(now: number) {
   $("pave").title =
     "Spend " + crowns(quote?.cost ?? 0) + " now to pave the road to the mill.";
   $("pave").disabled = !quote || s.coins < quote.cost;
+  $("brace").disabled = !!bus.pending;
   if (visible.repair && h) {
     $("repair").textContent =
       s.frost && h.masonry
@@ -4179,9 +4184,11 @@ function ui(now: number) {
             ? "Sold 2 grain for " + receiptPrice(h) + " crowns"
             : s.grain < 2
               ? "Awaiting grain"
-              : marketGrain(s) < 2
-                ? "Mill reserve"
-                : "Open") +
+              : !recoveryTrade(s)
+                ? "Buyers return at harvest"
+                : marketGrain(s) < 2
+                  ? "Mill reserve"
+                  : "Open") +
         " · " +
         h.output +
         " crowns earned";
@@ -4240,7 +4247,10 @@ function ui(now: number) {
             ? "Pave to shorten walks"
             : "Paved road to the mill");
   }
-  if (h?.kind === "farm" && complete(h) && quote) {
+  if (h?.kind === "farm" && complete(h) && pasture(s, h)) {
+    $("hint").textContent =
+      s.frost!.flock!.mode === "milk" ? "Milk for supper" : "Cheese for market";
+  } else if (h?.kind === "farm" && complete(h) && quote) {
     const farmer = s.workers.find((w) => w.job === h.id);
     $("hint").textContent =
       (h.cart
@@ -5866,6 +5876,32 @@ const winter = new FrostView({
   send: (c) => bus.send(c),
   bridge: showTradeBridge,
   link: () => planVillageStreet(banks[0], true),
+  lane: (pins) => {
+    clear();
+    street = [];
+    for (const pin of pins) addStreetPin(pin);
+    if (!streetQuote) return;
+    const top = Math.max(
+      ...["header", "nav"].map(
+        (name) => document.querySelector(name)!.getBoundingClientRect().bottom,
+      ),
+    );
+    const bottom = $("controls").getBoundingClientRect().top;
+    target = undefined;
+    Object.assign(
+      cam,
+      townView(
+        s,
+        innerWidth,
+        innerHeight,
+        top,
+        bottom,
+        [mill, ...streetQuote.cells, ...streetQuote.shared],
+        true,
+      ),
+    );
+    note("Pasture road · Review before paving");
+  },
   cross: showCrossing,
   prospect: planUpland,
   deck: (b) => {

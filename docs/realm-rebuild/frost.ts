@@ -244,6 +244,7 @@ export type Frost = {
   reserve?: true;
   pony?: { working: boolean; trips: number; delivered: number };
   loft?: number[];
+  recoveryLoads?: number;
   flock?: Flock;
   dairy?: Dairy;
   homes: [Hearth, Hearth, Hearth];
@@ -321,6 +322,14 @@ export function weatherName(s: State) {
 }
 export function cold(s: State) {
   return age(s) >= firstSnow && s.frost?.outcome !== "spring";
+}
+// After a defeat the valley can grow food without a summer limit.
+// Buyers still take only six cartloads until the next successful thaw.
+// Count at pickup so two markets cannot promise the last load.
+export const reliefLoads = 6;
+export function recoveryTrade(s: State) {
+  const f = s.frost;
+  return f?.summer === "rebuild" ? (f.recoveryLoads ?? reliefLoads) : Infinity;
 }
 export function winterHold(s: State) {
   const f = s.frost;
@@ -750,6 +759,7 @@ export function winterOrder(s: State, c: WinterOrder) {
     // quota. An interrupted preorder rides in on the next boat. Anything
     // already carried by a worker still belongs to that worker.
     if (won) {
+      delete f.recoveryLoads;
       f.year++;
       f.windSeed ??= s.seed;
       f.windward = forecastIce(s);
@@ -758,6 +768,7 @@ export function winterOrder(s: State, c: WinterOrder) {
       f.landed = 0;
     } else if (f.inbound) f.hoistAt = docksAt;
     if (c.type === "summer") f.summer = won ? "peace" : "rebuild";
+    if (!won) f.recoveryLoads ??= reliefLoads;
     delete f.fair;
     delete f.missedPledge;
     s.revision++;
@@ -1645,6 +1656,10 @@ export function checkWinter(s: State) {
         ))) ||
     !nat(f.start) ||
     f.start > s.tick ||
+    (f.recoveryLoads !== undefined &&
+      (!nat(f.recoveryLoads) ||
+        f.recoveryLoads > reliefLoads ||
+        f.summer === "peace")) ||
     (f.summer !== undefined &&
       (!["peace", "rebuild"].includes(f.summer) ||
         (f.summer === "peace" && f.year < 2) ||
