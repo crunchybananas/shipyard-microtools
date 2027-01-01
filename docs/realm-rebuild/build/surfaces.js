@@ -10,6 +10,7 @@ export const finish = {
     lintel: 6,
     rail: 7,
     brace: 8,
+    runoff: 9,
 };
 const blocks = new Set([
     0xa49983, 0x978e82, 0xb1a48d, 0x978775, 0x8e8882, 0x8d8475, 0x716860,

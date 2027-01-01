@@ -246,8 +246,7 @@ export function height(x: number, z: number) {
       // A wooded ledge wraps around the western bluff and trails off into
       // the saddle. A shallower one carries the stand of firs to the east.
       const rise = smooth(Math.hypot(side, back) / rim);
-      const bench =
-        0.88 * smooth((11 - x) / 6) + 0.59 * smooth((x - 18) / 10);
+      const bench = 0.88 * smooth((11 - x) / 6) + 0.59 * smooth((x - 18) / 10);
       const ledge = rise * bench * smooth((-58 - z) / 6);
       const cut = (1 - rise) * (1 + ledge) * smooth((lip - z) / 0.22);
       const bank = Math.max(0, (z + 44) / (lip + 44 + 0.75 * east));
@@ -388,6 +387,13 @@ crags(groundAt, (a, b, c) => {
 });
 export function skyline(x: number, z: number) {
   const floor = groundAt(x, z);
+  if (z < -69.84 && z > -78.5) {
+    // A smooth camera envelope for the two outcrops behind the north path.
+    const margin = Math.min(Math.abs(x + 6), Math.abs(x - 24));
+    const rim =
+      6.84 * smooth((5.94 - margin) / 2.34) * smooth((-69.84 - z) / 4.05);
+    return Math.max(floor, rim);
+  }
   if (x < 16 || z > 4) return floor;
   return Math.max(floor, ledges[ledgeIndex(x, z)] ?? -Infinity);
 }

@@ -1,5 +1,6 @@
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
+import { uplands } from "./upland-art.js";
 import { snowfall } from "./snow.js";
 import {larder} from "./pantry.js";
 import {villageCapacity,villageDoor} from "./frost.js";
@@ -94,7 +95,7 @@ import {
   edge,
   reachable,
   lookoutLit,
-  ripenTicks,
+  cropWait,
   residence,
   complete,
   duration,
@@ -2322,6 +2323,7 @@ export function animate(
       t,
     );
   }
+  uplands(s,subtick);
   if (linkedBanks(s)) drawWaystone(t);
   const north = s.riverRoad;
   if (north && north.work < roadWork) {
@@ -3041,9 +3043,9 @@ export function animate(
         model(corner.frame, x, z, yaw);
         if (h.output) model(corner.load, x, z, yaw);
       }
-      // Winter crops take two ripening cycles. Keep their bases above
+      // Warm spring water keeps one croft growing at the summer rate. Keep bases above
       // soil and turn the exposed plots to short frozen stubble.
-      const ripening = cold(s) ? 2 * ripenTicks : ripenTicks;
+      const ripening = cropWait(s, h);
       const age = canReap(s, h)
         ? Math.max(0, Math.min(1, 1 - (h.ready - s.tick - subtick) / ripening))
         : -1;

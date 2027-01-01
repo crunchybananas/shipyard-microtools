@@ -35,6 +35,8 @@ import {
   lodgeCost,
   expanded,
   villagePlots,
+  spring,
+  ledge,
   hasBridge,
   riverRoadZ,
   roadCrewX,
@@ -419,7 +421,11 @@ export function outpost(h: Plan) {
 // Each thaw exposes a new layer at a quarry. The limit belongs to the
 // stone beneath the lot, so changing owners or rebuilding cannot reset it.
 // A defeated settlement may rebuild without rationing stone.
-export const seasonalYield = (h: Point) => (same(h, hinterland.quarry) ? 3 : 2);
+export const seasonalYield = (h: Point) =>
+  same(h, ledge) ? 4 : same(h, hinterland.quarry) ? 3 : 2;
+export function cropWait(s: State, h: Point) {
+  return cold(s) && !same(h, spring) ? 2 * ripenTicks : ripenTicks;
+}
 export function cutsLeft(s: State, h: Plan) {
   const f = s.frost;
   if (!f || f.summer === "rebuild") return Infinity;
@@ -440,6 +446,8 @@ export function recoveryTicks(h: Plan, s?: State) {
       : h.kind === "quarry" && s?.frost && !s.frost.summer
         ? 90 * hz
         : ripenTicks;
+  if (h.kind === "quarry" && same(h, ledge))
+    return s?.frost && !s.frost.summer ? 30 * hz : ripenTicks / 2;
   return wait / (outpost(h) ? 2 : 1);
 }
 function onLand(s: State, p: Plan) {
@@ -2862,7 +2870,7 @@ function update(s: State, w: Worker) {
       break;
     case "Harvesting":
       if (++w.time >= harvestTicks) {
-        h.ready = s.tick + ripenTicks * (cold(s) ? 2 : 1);
+        h.ready = s.tick + cropWait(s, h);
         w.cargo = w.cart ? cartLoad : 3;
         phase(w, "Hauling grain");
       }

@@ -318,6 +318,12 @@ crags(groundAt, (a, b, c) => {
 });
 export function skyline(x, z) {
     const floor = groundAt(x, z);
+    if (z < -69.84 && z > -78.5) {
+        // A smooth camera envelope for the two outcrops behind the north path.
+        const margin = Math.min(Math.abs(x + 6), Math.abs(x - 24));
+        const rim = 6.84 * smooth((5.94 - margin) / 2.34) * smooth((-69.84 - z) / 4.05);
+        return Math.max(floor, rim);
+    }
     if (x < 16 || z > 4)
         return floor;
     return Math.max(floor, ledges[ledgeIndex(x, z)] ?? -Infinity);

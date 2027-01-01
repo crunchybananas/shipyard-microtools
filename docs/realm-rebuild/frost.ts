@@ -12,6 +12,8 @@ import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 import {
   banks,
   bankAt,
+  spring,
+  uplandAt,
   linkedBanks,
   plotCount,
   openBank,
@@ -294,6 +296,7 @@ export function windbreak(s: State, croft: Point) {
   );
 }
 export function sheltered(s: State, croft: Point) {
+  if (uplandAt(croft) === spring) return true;
   const wall = windbreak(s, croft);
   return (
     !!wall &&

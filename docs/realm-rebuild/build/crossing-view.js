@@ -1,4 +1,4 @@
-import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
+import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, upland, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
 import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, saleGrain, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
 function write(id, copy) {
@@ -159,7 +159,16 @@ export class CrossingView {
             else if (lots.length)
                 set(job, here.length ? "Plan missing buildings" : "Plan hamlet", () => this.actions.plan(b));
             else {
-                set(job, "Build freely", this.actions.close);
+                const resource = upland(b);
+                if (expanded(s, b) && !here.some((h) => same(h, resource))) {
+                    set(job, "Plan " + resource.name.toLowerCase(), () => this.actions.prospect(b));
+                    description =
+                        b === banks[0]
+                            ? "Warm spring · One croft grows through frost without a wall."
+                            : "Slate ledge · Up to 4 blocks a year, far from the mill.";
+                }
+                else
+                    set(job, "Build freely", this.actions.close);
                 const link = openBank(s, other) && !linkedBanks(s);
                 if (!openBank(s, other) && count)
                     set(extra, "Road to " + other.name, () => this.actions.show(other));
@@ -292,7 +301,10 @@ export class CrossingView {
                     " grain · " +
                     landCost.stone +
                     " stone" +
-                    (error ? " · " + error : " · A worker will bring timber back.");
+                    (error ? " · " + error : "") +
+                    (b === banks[0]
+                        ? " · Warm spring shelters one croft from frost."
+                        : " · Slate ledge supplies 4 stone each winter.");
             set(job, "Clear land", error
                 ? undefined
                 : () => this.actions.order({

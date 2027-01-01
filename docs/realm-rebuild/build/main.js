@@ -5,7 +5,7 @@ import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
 import { age as winterAge, fairMarket, guests, fairMeals, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
 import { Supplies } from "./supplies.js";
-import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
+import { banks, bankAt, openBank, villagePlots, upland, uplandAt, spring, ledge, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
 import { localPrice, northernBonus, receiptPrice, lodgeAt } from "./sim.js";
 import { ferryPose } from "./ferry.js";
@@ -288,6 +288,7 @@ const crossings = new CrossingView({
         frameTown = true;
     },
     street: planVillageStreet,
+    prospect: planUpland,
     close: () => {
         const b = crossings.bank;
         clear();
@@ -322,6 +323,32 @@ const crossings = new CrossingView({
     },
     resume: () => $("holdTime").click(),
 });
+// Use the normal movable ghost and its one confirmation. Looking at a
+// discovery never sends a building order or displaces an existing lot.
+function planUpland(b) {
+    if (!expanded(s, b))
+        return;
+    const p = upland(b), used = s.sites.find((h) => same(h, p));
+    if (used)
+        return inspectSite(used);
+    clear();
+    lastBank = b;
+    frameTown = false;
+    mode = p.kind;
+    bellGate = false;
+    vertical = false;
+    length = 1;
+    hover = undefined;
+    lot = { x: p.x, z: p.z };
+    target = undefined;
+    Object.assign(cam, {
+        x: p.x,
+        z: p.z - 1.85,
+        pitch: 0.69,
+        yaw: b === banks[0] ? -0.38 : 0.36,
+        dist: Math.max(innerHeight < 490 ? 30 : 19, (13 * innerHeight) / innerWidth),
+    });
+}
 function visitBank(b, planning = false) {
     lastBank = b;
     target = undefined;
@@ -969,6 +996,13 @@ for (const kind of kinds)
             visitBank(bank, true);
             hover = undefined;
             length = 1;
+            const special = upland(bank);
+            if (expanded(s, bank) &&
+                special.kind === kind &&
+                !s.sites.some((h) => same(h, special))) {
+                planUpland(bank);
+                return;
+            }
             lot = villagePlots(s, bank)[0];
             for (const p of villagePlots(s, bank)) {
                 lot = kind === "wall" || kind === "gate" ? { x: p.x, z: p.z + 3 } : p;
@@ -2416,6 +2450,19 @@ function inspectSite(h) {
     roster.close();
     clear();
     selected = h.id;
+    const special = uplandAt(h);
+    if (special && special.kind === h.kind) {
+        const angle = special === spring ? 0.45 : -0.51;
+        target = {
+            x: h.x,
+            z: h.z - 2.75,
+            yaw: cam.yaw +
+                Math.atan2(Math.sin(angle - cam.yaw), Math.cos(angle - cam.yaw)),
+            pitch: 0.46,
+            dist: Math.max(innerHeight < 500 ? 19 : 14, (10.7 * innerHeight) / innerWidth),
+        };
+        return;
+    }
     // A visit from a bridge or a rotated map must still show the front of
     // the actual stall. Centre the guests in the lane outside the awning.
     if (s.frost && complete(h) && h.kind === "market") {
@@ -3545,7 +3592,7 @@ function ui(now) {
         if (h.kind === "quarry") {
             const remaining = Math.ceil((h.ready - s.tick) / hz);
             $("status").textContent =
-                "Quarry · " +
+                (uplandAt(h) === ledge ? "Slate quarry · " : "Quarry · ") +
                     (courier
                         ? courier.phase === "Cutting stone"
                             ? courier.time < 15
@@ -3591,7 +3638,7 @@ function ui(now) {
         if (h.kind === "farm") {
             const remaining = Math.ceil((h.ready - s.tick) / hz);
             $("status").textContent =
-                "Croft · " +
+                (uplandAt(h) === spring ? "Spring croft · " : "Croft · ") +
                     grains[h.crop ?? 0] +
                     " · " +
                     (courier
@@ -4179,6 +4226,27 @@ function ui(now) {
                     " blocks left here this year · 2 per year in town"
                 : "Longer haul · +2 crew limit with a guildhall";
     }
+    if (placing() && list.length === 1 && !why && now >= until) {
+        const r = uplandAt(list[0]);
+        if (r && r.kind === list[0].kind) {
+            $("status").textContent =
+                r === spring
+                    ? "Spring croft · Warm water keeps crops growing"
+                    : "Slate quarry · Long haul to the mill";
+            $("hint").textContent =
+                r === spring
+                    ? "No winter wall needed · Ripens in 10s"
+                    : s.frost && s.frost.summer !== "rebuild"
+                        ? cutsLeft(s, list[0]) + " blocks left · 30s between harvest cuts"
+                        : "Five seconds between cuts · 4 blocks in First Frost";
+        }
+        else if (r && !edge(list[0])) {
+            $("hint").textContent =
+                "This plot suits a " +
+                    r.name.toLowerCase() +
+                    ". You can still build here.";
+        }
+    }
     const tag = $("plotTag");
     tag.hidden = !placing() || !list.length;
     if (!tag.hidden) {
@@ -4204,10 +4272,13 @@ function ui(now) {
         const max = $("controls").getBoundingClientRect().top - 12;
         // A raid banner can cover the top of the building. Put the pointer
         // beside its footprint and keep the centre of the plan tappable.
-        if (y < min && min <= max) {
-            const right = x < innerWidth / 2;
+        const feature = uplandAt(p);
+        if ((y < min || !!feature) && min <= max) {
+            const right = feature ? feature === ledge : x < innerWidth / 2;
             const foot = groundProjector()(p.x, p.z);
-            left = Math.max(side, Math.min(innerWidth - side, foot.x + (right ? 1 : -1) * (half + 23)));
+            left = Math.max(side, Math.min(innerWidth - side, foot.x +
+                (right ? 1 : -1) *
+                    (half + (feature ? Math.max(27, foot.scale * 3.3) : 23))));
             tag.dataset.side = right ? "right" : "left";
             tag.style.transform = `translate(-50%,-100%) translate(${left}px,${Math.min(max, Math.max(min, foot.y + tag.offsetHeight / 2))}px)`;
         }
@@ -4404,6 +4475,18 @@ function ui(now) {
         const bottom = $("controls").getBoundingClientRect().top;
         frameSection(top + (bottom - top) * (rearView ? 0.585 : 0.467));
     }
+    else if (h &&
+        target &&
+        uplandAt(h)?.kind === h.kind &&
+        !mode &&
+        !follow &&
+        !showing) {
+        const top = Math.max(...Array.from(upperPanels, (el) => el.getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        const space = Math.max(80, bottom - top);
+        frameLevel(top + space * 0.55, 1.08);
+        target.dist = Math.max(target.dist, (innerHeight * 9.45) / space + 0.65);
+    }
     else if (s.frost && !flat && !priorView && !layout && !district && !trace) {
         // Keep the point the player just visited in the visible window when
         // the tool palette changes height, including after leaving inspection.
@@ -4540,7 +4623,9 @@ function ui(now) {
         }
         else if (h?.kind === "quarry" && complete(h)) {
             $("hint").textContent = cold(s)
-                ? "Quarry opens at thaw · Timber can brace walls to 2/3"
+                ? uplandAt(h) === ledge
+                    ? "Slate ledge · 4 blocks at thaw"
+                    : "Quarry opens at thaw · Timber can brace walls to 2/3"
                 : s.frost.summer === "rebuild"
                     ? "Restock stone freely while rebuilding"
                     : !cutsLeft(s, h)
@@ -4570,16 +4655,23 @@ function ui(now) {
             reachable(s, h) &&
             !showing) {
             const route = cropRoute(s, h);
-            $("hint").textContent = route.oven
-                ? "Basket · " + route.amount + " to the oven · Carts serve the mill"
-                : sheltered(s, h)
-                    ? (route.cart ? "Cart" : "Basket") +
-                        " · " +
+            $("hint").textContent =
+                uplandAt(h) === spring
+                    ? "Warm spring · " +
                         route.amount +
-                        " to mill · Sheltered"
-                    : cold(s)
-                        ? "Frozen · Plan → Crofts to restore growth"
-                        : "Exposed · Plan → Crofts for a windbreak";
+                        " to " +
+                        (route.oven ? "oven" : "mill") +
+                        " · No wall needed"
+                    : route.oven
+                        ? "Basket · " + route.amount + " to the oven · Carts serve the mill"
+                        : sheltered(s, h)
+                            ? (route.cart ? "Cart" : "Basket") +
+                                " · " +
+                                route.amount +
+                                " to mill · Sheltered"
+                            : cold(s)
+                                ? "Frozen · Plan → Crofts to restore growth"
+                                : "Exposed · Plan → Crofts for a windbreak";
         }
         else if (visible.crossRiver &&
             !h &&
@@ -4621,7 +4713,16 @@ function ui(now) {
                 !crossings.bank ||
                 crossings.page === "village" ||
                 crossings.page === "lodge"))
-            cam.dist = Math.max(cam.dist, (innerHeight * (expanded(s, nearBank) ? 28.3 : 15.1)) / space + 2);
+            cam.dist = Math.max(cam.dist, (innerHeight *
+                ((mode === "farm" || mode === "quarry") &&
+                    expanded(s, nearBank) &&
+                    Math.hypot(cam.x - upland(nearBank).x, cam.z - upland(nearBank).z) < 4
+                    ? 10.5
+                    : expanded(s, nearBank)
+                        ? 28.3
+                        : 15.1)) /
+                space +
+                2);
     }
     if (visible.crossRiver) {
         const span = s.crossings?.find((c) => c.work < spanLength);
@@ -4662,7 +4763,18 @@ function ui(now) {
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
-    if (s.frost &&
+    if (h &&
+        target &&
+        uplandAt(h)?.kind === h.kind &&
+        !follow &&
+        !priorView &&
+        !showing) {
+        // A quarry boom stands between its viewer and the seam behind it.
+        // Keep the selected yard even while peering over it at the cliff.
+        obstructions = foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye);
+        obstructions.delete(h.id);
+    }
+    else if (s.frost &&
         h?.kind === "market" &&
         !follow &&
         !priorView &&
@@ -4988,6 +5100,7 @@ const winter = new FrostView({
     link: () => planVillageStreet(banks[0], true),
     harvest: () => $("harvestPlan").click(),
     cross: showCrossing,
+    prospect: planUpland,
     deck: (b) => {
         clear();
         frameTown = false;

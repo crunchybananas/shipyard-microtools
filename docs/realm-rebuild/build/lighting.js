@@ -1,3 +1,4 @@
+import { uplandAt, spring } from "./crossings.js";
 import { district, fairMarket, honored } from "./frost.js";
 import { occupied } from "./houses.js";
 import { activePlazas, edge, paved, toll, complete, } from "./sim.js";
@@ -79,6 +80,22 @@ export function lamps(s) {
                     put(k * 2.03, 2.29, j * 0.74, 2.56, j < 0);
         if (h.kind === "wood")
             put(-0.22, 1.596, 0.915, 2.94);
+        // Light the way to the wheel or the stone face after the first
+        // building goes up. The lamp stays on the ledge if the shed turns.
+        const shelf = uplandAt(h);
+        if (shelf?.kind === h.kind && complete(h)) {
+            const side = shelf === spring ? 1 : -1;
+            lights.push({
+                site: h.id,
+                x: h.x + 1.98 * side,
+                z: -70.43,
+                y: 2.295,
+                angle: Math.atan2(-1, side),
+                radius: 4.38,
+                hanging: false,
+                post: { x: h.x + 2.48 * side, z: -70.93 },
+            });
+        }
         if (h.kind === "mill")
             put(-0.837, 1.92, 1.949, 3.84);
         if (h.kind === "home") {

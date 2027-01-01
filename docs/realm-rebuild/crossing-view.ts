@@ -6,6 +6,7 @@ import {
   bridgeStone,
   spanLength,
   villagePlots,
+  upland,
   hasBridge,
   clearing,
   expanded,
@@ -81,6 +82,7 @@ type Controls = {
   map: () => void;
   order: (order: Order) => void;
   plan: (b: Bank) => void;
+  prospect: (b: Bank) => void;
   visit: (h: Site) => void;
   build: (kind: "market" | "quarry" | "hall") => void;
   resume: () => void;
@@ -225,7 +227,16 @@ export class CrossingView {
           this.actions.plan(b),
         );
       else {
-        set(job, "Build freely", this.actions.close);
+        const resource = upland(b);
+        if (expanded(s, b) && !here.some((h) => same(h, resource))) {
+          set(job, "Plan " + resource.name.toLowerCase(), () =>
+            this.actions.prospect(b),
+          );
+          description =
+            b === banks[0]
+              ? "Warm spring · One croft grows through frost without a wall."
+              : "Slate ledge · Up to 4 blocks a year, far from the mill.";
+        } else set(job, "Build freely", this.actions.close);
         const link = openBank(s, other) && !linkedBanks(s);
         if (!openBank(s, other) && count)
           set(extra, "Road to " + other.name, () => this.actions.show(other));
@@ -373,7 +384,10 @@ export class CrossingView {
         " grain · " +
         landCost.stone +
         " stone" +
-        (error ? " · " + error : " · A worker will bring timber back.");
+        (error ? " · " + error : "") +
+        (b === banks[0]
+          ? " · Warm spring shelters one croft from frost."
+          : " · Slate ledge supplies 4 stone each winter.");
       set(
         job,
         "Clear land",

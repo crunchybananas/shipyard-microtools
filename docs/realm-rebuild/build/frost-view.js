@@ -4,7 +4,7 @@ import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
 import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, bridgeOpen, restore, strength, stoneNeeded, claimed, cutsLeft, outpost, cartCost, ovenCost, } from "./sim.js";
-import { bankAt, expanded, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
+import { bankAt, expanded, upland, uplandAt, spring, ledge, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
 const pages = ["food", "fields", "roads", "trade", "fair"];
 const el = (id) => document.getElementById(id);
@@ -930,9 +930,22 @@ export class FrostView {
         };
         const shelf = (i, stock) => stock + (i ? "/" + villageCapacity(s, i) : "") + " grain";
         const land = (i) => {
-            if (!i || !villageDoor(s, i) || expanded(s, banks[i - 1]))
+            if (!i || !villageDoor(s, i))
                 return "";
             const b = banks[i - 1];
+            if (expanded(s, b)) {
+                const site = upland(b);
+                const workshop = s.sites.find((h) => uplandAt(h) === site);
+                if (workshop && workshop.kind !== site.kind)
+                    return "";
+                if (workshop)
+                    return control("hearthSite" + i, site.name, () => this.locate(workshop));
+                return control("hearthFind" + i, site.name, () => {
+                    this.ui.pause(true);
+                    this.plan.close();
+                    this.ui.prospect(b);
+                });
+            }
             return control("hearthGrow" + i, "More land", () => {
                 this.ui.pause(true);
                 this.plan.close();
@@ -1031,7 +1044,7 @@ export class FrostView {
                 '<p class="tip">Build at your pace. ' +
                     (f.summer === "rebuild"
                         ? "Recovery crews can quarry without limit."
-                        : "Each thaw exposes 3 blocks on the ridge and 2 per town quarry. Summer cuts count toward harvest.") +
+                        : "Stone per year · Slate ledge 4, north ridge 3, town 2. Summer cuts count toward harvest.") +
                     " Start harvest when ready for year " +
                     f.year +
                     ". You’ll begin paused.</p>";
@@ -1366,7 +1379,8 @@ export class FrostView {
                         ".</p>";
             const quarries = s.sites.filter((q) => q.kind === "quarry" && complete(q) && reachable(s, q));
             const left = quarries.reduce((n, h) => n + cutsLeft(s, h), 0);
-            const ridge = quarries.find((h) => outpost(h) && cutsLeft(s, h)) ??
+            const ridge = quarries.find((h) => uplandAt(h) === ledge && cutsLeft(s, h)) ??
+                quarries.find((h) => outpost(h) && cutsLeft(s, h)) ??
                 quarries.find((h) => cutsLeft(s, h)) ??
                 quarries[0];
             const ready = ridge
@@ -1388,15 +1402,15 @@ export class FrostView {
                 ? f.summer === "rebuild"
                     ? "Restock stone freely while rebuilding."
                     : cold(s)
-                        ? "Fresh stone after thaw · 3 on the ridge and 2 per town quarry."
+                        ? "Thaw opens 4 blocks at the slate ledge, 3 on the ridge and 2 per town quarry."
                         : left === 0
                             ? "Open another quarry for 2 blocks or brace walls with timber."
                             : left +
                                 (left === 1 ? " cut" : " cuts") +
-                                " left this year · Ridge 3, other quarries 2. " +
+                                " left this year · Slate ledge 4, ridge 3, town 2. " +
                                 (summer
                                     ? "Summer cuts count toward harvest."
-                                    : "45s between ridge cuts, 90s elsewhere. All close at frost.")
+                                    : "Cuts take 30s to return at the ledge, 45s on the ridge, 90s in town. All close at frost.")
                 : "The north ridge yields stone twice as fast.", ridge ? control("visitQuarry", "Quarry", () => this.locate(ridge)) : "");
             const crops = winterFields(s);
             if (!crops.length)
@@ -1406,7 +1420,8 @@ export class FrostView {
             const risk = crops
                 .flatMap((h) => {
                 const wall = windbreak(s, h);
-                return wall &&
+                return uplandAt(h) !== spring &&
+                    wall &&
                     complete(wall) &&
                     !wall.request &&
                     !wall.closing &&
@@ -1443,38 +1458,41 @@ export class FrostView {
                             : "Builders on the way") +
                         "</span></div>";
             for (const h of crops) {
-                const wall = windbreak(s, h);
+                const warm = uplandAt(h) === spring;
+                const wall = warm ? undefined : windbreak(s, h);
                 const covered = sheltered(s, h);
                 const label = (bankAt(h)?.name ?? "Oakmoot") + " · #" + h.id;
                 const why = !reachable(s, h)
                     ? "Route blocked"
-                    : !wall
-                        ? cold(s)
-                            ? "Frozen · Needs a north wall"
-                            : "Exposed to frost"
-                        : !complete(wall)
-                            ? wall.bracing
-                                ? "Bracing with timber"
-                                : wall.upgrade
-                                    ? wall.masonry
-                                        ? "Rebuilding in stone"
-                                        : "Facing in stone"
-                                    : wall.repair
-                                        ? "Under repair"
-                                        : "Building windbreak"
-                            : !wall.hp
-                                ? "Breached · No protection"
-                                : !covered
-                                    ? "Open gate lets in frost"
-                                    : (wall.masonry ? "Stone " : "Timber ") +
-                                        wall.hp +
-                                        "/" +
-                                        strength(wall) +
-                                        (wall.hp === 1 && blowsLeft(s, h) > 0
-                                            ? " · Next hit breaks"
-                                            : wall.hp <= blowsLeft(s, h)
-                                                ? " · At risk"
-                                                : " · Safe to thaw");
+                    : warm
+                        ? "Warm spring · No wall needed"
+                        : !wall
+                            ? cold(s)
+                                ? "Frozen · Needs a north wall"
+                                : "Exposed to frost"
+                            : !complete(wall)
+                                ? wall.bracing
+                                    ? "Bracing with timber"
+                                    : wall.upgrade
+                                        ? wall.masonry
+                                            ? "Rebuilding in stone"
+                                            : "Facing in stone"
+                                        : wall.repair
+                                            ? "Under repair"
+                                            : "Building windbreak"
+                                : !wall.hp
+                                    ? "Breached · No protection"
+                                    : !covered
+                                        ? "Open gate lets in frost"
+                                        : (wall.masonry ? "Stone " : "Timber ") +
+                                            wall.hp +
+                                            "/" +
+                                            strength(wall) +
+                                            (wall.hp === 1 && blowsLeft(s, h) > 0
+                                                ? " · Next hit breaks"
+                                                : wall.hp <= blowsLeft(s, h)
+                                                    ? " · At risk"
+                                                    : " · Safe to thaw");
                 const proposal = wallCell(h);
                 const busy = !!wall &&
                     (!!wall.request ||
@@ -1487,21 +1505,23 @@ export class FrostView {
                     : wall && !busy && wall.hp < strength(wall) && reachable(s, wall)
                         ? "repair"
                         : undefined;
-                let act = wall
-                    ? cmd
-                        ? control("protect" + h.id, cmd === "masonry"
-                            ? "Stone · 1"
-                            : !wall.masonry
-                                ? "Repair"
-                                : s.stone
-                                    ? "Fix · 1 stone"
-                                    : wall.hp < 2
-                                        ? "Brace · 2/3"
-                                        : "Need stone", () => this.issue({ type: cmd, id: wall.id, tick: s.tick }, cmd === "repair" && wall.masonry && !s.stone
-                            ? "Timber brace queued · Restores 2/3"
-                            : "Order sent · A builder will visit the wall"), cmd === "repair" && stoneNeeded(s, wall) && !s.stone)
-                        : ""
-                    : control("protect" + h.id, "Build wall", () => this.issue({ type: "build", plans: [proposal], tick: s.tick }, "Windbreak queued north of croft #" + h.id), !!reason(s, proposal));
+                let act = warm
+                    ? ""
+                    : wall
+                        ? cmd
+                            ? control("protect" + h.id, cmd === "masonry"
+                                ? "Stone · 1"
+                                : !wall.masonry
+                                    ? "Repair"
+                                    : s.stone
+                                        ? "Fix · 1 stone"
+                                        : wall.hp < 2
+                                            ? "Brace · 2/3"
+                                            : "Need stone", () => this.issue({ type: cmd, id: wall.id, tick: s.tick }, cmd === "repair" && wall.masonry && !s.stone
+                                ? "Timber brace queued · Restores 2/3"
+                                : "Order sent · A builder will visit the wall"), cmd === "repair" && stoneNeeded(s, wall) && !s.stone)
+                            : ""
+                        : control("protect" + h.id, "Build wall", () => this.issue({ type: "build", plans: [proposal], tick: s.tick }, "Windbreak queued north of croft #" + h.id), !!reason(s, proposal));
                 if ((!act || (wall?.masonry && wall.hp > blowsLeft(s, h))) &&
                     covered &&
                     !busy &&

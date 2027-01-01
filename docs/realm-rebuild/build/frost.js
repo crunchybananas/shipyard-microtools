@@ -2,7 +2,7 @@ import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.j
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
-import { banks, bankAt, linkedBanks, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
+import { banks, bankAt, spring, uplandAt, linkedBanks, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
 import { initial, connected, worker, site, complete, edge, available, bakeTicks, bays, unloadTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
@@ -155,6 +155,8 @@ export function windbreak(s, croft) {
     return s.sites.find((h) => edge(h) && !h.vertical && h.x === croft.x && h.z === croft.z - 3);
 }
 export function sheltered(s, croft) {
+    if (uplandAt(croft) === spring)
+        return true;
     const wall = windbreak(s, croft);
     return (!!wall &&
         !!wall.hp &&

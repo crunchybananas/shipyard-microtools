@@ -45,6 +45,26 @@ export function expanded(s, b) {
 export function newPlots(b) {
     return plots(b).map((p) => ({ ...p, z: p.z - 12 }));
 }
+// The outside lot of each upper terrace adjoins a natural resource.
+// Still an ordinary plot. Other buildings can be placed there freely.
+export const spring = {
+    x: -6,
+    z: -66,
+    kind: "farm",
+    name: "Spring croft",
+};
+export const ledge = {
+    x: 24,
+    z: -66,
+    kind: "quarry",
+    name: "Slate quarry",
+};
+export const upland = (b) => b.center === banks[0].center ? spring : ledge;
+export function uplandAt(p) {
+    if (p.z !== spring.z)
+        return;
+    return p.x === spring.x ? spring : p.x === ledge.x ? ledge : undefined;
+}
 export function villagePlots(s, b) {
     return expanded(s, b) ? [...plots(b), ...newPlots(b)] : plots(b);
 }

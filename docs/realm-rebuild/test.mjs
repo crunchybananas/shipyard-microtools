@@ -9581,3 +9581,147 @@ await import("./soak.mjs");
     "Mill map separated the toll quay and both village routes, tracked the direct bridge and hid a blocked destination",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  // These towns differ only in the chosen farm and quarry lots.
+
+  const C = await import("./build/crossings.js");
+  function valley(atSpring, atLedge, playback) {
+    let s = F.frostTown();
+    // A second-year valley with funds for clearing both banks, but
+    // only the single original crossing and no spare group of workers.
+    Object.assign(s.frost, {
+      year: 2,
+      windward: 2,
+      windSeed: 124,
+      summer: "peace",
+    });
+    Object.assign(s, { coins: 180, grain: 56, stone: 6, grainTarget: 24 });
+    let check = 0,
+      orders = [],
+      inTransit = false;
+    const quarry = atLedge ? C.ledge : { x: 18, z: -66 };
+    const farm = atSpring ? C.spring : { x: 0, z: -66 };
+    const find = (p) => s.sites.find((h) => S.same(h, p)),
+      lot = (p, kind) => ({ x: p.x, z: p.z, kind, vertical: false });
+    function send(type, p = {}) {
+      const command = type ? { ...p, type, tick: s.tick } : undefined;
+      if (command && playback)
+        assert.deepEqual(command, playback[orders.length]);
+      const next = command && playback ? playback[orders.length] : command;
+      if (command) orders.push(command);
+      let old = s.tick;
+      const msg = S.step(s, next);
+      if (msg) throw Error(JSON.stringify({ msg, command, when: s.tick }));
+      if (old === s.tick) throw Error("Ended " + s.frost.outcome);
+      const carrying = s.workers.some((w) => w.stone && w.x > 0 && w.z < -210);
+      if (carrying) inTransit = true;
+      if (
+        playback &&
+        (s.tick % 79 === 0 || command || (carrying && s.tick % 19 === 0))
+      ) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+        check++;
+      }
+    }
+    function until(pred, n = 3300) {
+      for (let i = 0; !pred() && i < n; i++) send();
+      if (!pred())
+        throw Error(
+          "time " +
+            s.tick +
+            " " +
+            pred.toString() +
+            " " +
+            [s.grain, s.coins, s.stone],
+        );
+    }
+    send("winterTrade", { trade: "hold" });
+    for (const b of C.banks) {
+      const target =
+        b === C.banks[0] ? lot(farm, "farm") : lot(quarry, "quarry");
+      assert(S.reason(s, target));
+      send("clearLand", {
+        center: b.center,
+        next: s.next,
+        revision: s.revision,
+      });
+      until(() => C.expanded(s, b));
+      send("build", { plans: [target] });
+    }
+    until(() => S.complete(find(farm)) && S.complete(find(quarry)));
+    send("villageOven", { id: 12, local: true });
+    send("anotherWinter");
+    const start = s.tick;
+    send("porters", { hands: 2 });
+    send("build", {
+      plans: F.winterFields(s)
+        .filter((h) => !S.same(h, farm) && !F.windbreak(s, h))
+        .map(F.wallCell),
+    });
+    const sample = [];
+    let n = 0,
+      before = 0;
+    while (!s.frost.outcome) {
+      if (F.age(s) === 1660) send("winterFair", { to: 2, masons: true });
+      else if (F.age(s) === 2600) {
+        for (const h of F.winterFields(s)) {
+          const wall = F.windbreak(s, h);
+          if (wall && wall.hp < S.strength(wall) && !wall.request)
+            send("repair", { id: wall.id });
+        }
+      } else send();
+      const output = find(quarry).output;
+      if (output !== n) {
+        n = output;
+        sample.push([s.tick - start, s.stone]);
+      }
+      if (F.age(s) === F.firstSnow) before = find(farm).output;
+    }
+    return {
+      s,
+      inTransit,
+      before,
+      after: find(farm).output,
+      n,
+      sample,
+      orders,
+      check,
+    };
+  }
+
+  const both = valley(true, true);
+  const offSpring = valley(false, true);
+  const byHand = valley(true, false);
+  const neither = valley(false, false);
+  const again = valley(true, true, both.orders);
+  assert.deepEqual(again.s, both.s);
+  assert(again.check > 90 && again.inTransit);
+  assert.equal(both.s.frost.outcome, "spring");
+  assert.equal(both.s.frost.fair.served, 8);
+  assert.equal(offSpring.s.frost.fair.served, 7);
+  assert.equal(byHand.s.frost.fair.served, 9);
+  assert.equal(neither.s.frost.outcome, "lost");
+  assert.equal(both.s.frost.arches, 4);
+  assert(!offSpring.s.frost.arches);
+  assert(both.after - both.before > offSpring.after - offSpring.before);
+  assert.equal(both.n, 3);
+  assert.equal(byHand.n, 2);
+  const q = both.s.sites.find((h) => S.same(h, C.ledge));
+  assert.equal(S.cutsLeft(both.s, q), 1);
+  assert.equal(S.recoveryTicks(q, both.s), 30 * S.hz);
+  const over = JSON.parse(JSON.stringify(both.s));
+  over.frost.seams.find((h) => S.same(h, C.ledge)).cuts = 5;
+  assert.throws(() => S.restore(JSON.stringify(over)));
+  assert.equal(S.step(both.s, { type: "summer", tick: both.s.tick }), "");
+  assert.equal(S.cutsLeft(both.s, q), 4);
+  console.log(
+    "Two porters, four siting choices, late slate, spring harvest, arch and loss all matched",
+    again.check,
+    "restores",
+  );
+}

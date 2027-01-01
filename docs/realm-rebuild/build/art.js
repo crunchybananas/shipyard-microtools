@@ -1,5 +1,6 @@
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
+import { uplands } from "./upland-art.js";
 import { snowfall } from "./snow.js";
 import { larder } from "./pantry.js";
 import { villageCapacity, villageDoor } from "./frost.js";
@@ -34,7 +35,7 @@ import { axle, clockwork } from "./clocktower.js";
 import { lamps, lanternFade } from "./lighting.js";
 import { groundAt, terrainMesh, height, deck, footHeight, channel, } from "./terrain.js";
 import { Mesh, cam, cameraPitch, millEmber, dustPuff, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
-import { toll, banners, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
+import { toll, banners, bakeTicks, unloading, edge, reachable, lookoutLit, cropWait, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
 const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const choose = (cs) => cs[Math.floor(rand() * cs.length)];
@@ -1784,6 +1785,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             ? Math.min(1, (grove.work + (grove.work ? subtick : 0)) / clearingWork)
             : 0, t);
     }
+    uplands(s, subtick);
     if (linkedBanks(s))
         drawWaystone(t);
     const north = s.riverRoad;
@@ -2398,9 +2400,9 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 if (h.output)
                     model(corner.load, x, z, yaw);
             }
-            // Winter crops take two ripening cycles. Keep their bases above
+            // Warm spring water keeps one croft growing at the summer rate. Keep bases above
             // soil and turn the exposed plots to short frozen stubble.
-            const ripening = cold(s) ? 2 * ripenTicks : ripenTicks;
+            const ripening = cropWait(s, h);
             const age = canReap(s, h)
                 ? Math.max(0, Math.min(1, 1 - (h.ready - s.tick - subtick) / ripening))
                 : -1;

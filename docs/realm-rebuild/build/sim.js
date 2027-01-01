@@ -1,6 +1,6 @@
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, iceUnderfoot, checkWinter, } from "./frost.js";
-import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
+import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, spring, ledge, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
@@ -235,7 +235,10 @@ export function outpost(h) {
 // Each thaw exposes a new layer at a quarry. The limit belongs to the
 // stone beneath the lot, so changing owners or rebuilding cannot reset it.
 // A defeated settlement may rebuild without rationing stone.
-export const seasonalYield = (h) => (same(h, hinterland.quarry) ? 3 : 2);
+export const seasonalYield = (h) => same(h, ledge) ? 4 : same(h, hinterland.quarry) ? 3 : 2;
+export function cropWait(s, h) {
+    return cold(s) && !same(h, spring) ? 2 * ripenTicks : ripenTicks;
+}
 export function cutsLeft(s, h) {
     const f = s.frost;
     if (!f || f.summer === "rebuild")
@@ -259,6 +262,8 @@ export function recoveryTicks(h, s) {
         : h.kind === "quarry" && s?.frost && !s.frost.summer
             ? 90 * hz
             : ripenTicks;
+    if (h.kind === "quarry" && same(h, ledge))
+        return s?.frost && !s.frost.summer ? 30 * hz : ripenTicks / 2;
     return wait / (outpost(h) ? 2 : 1);
 }
 function onLand(s, p) {
@@ -2616,7 +2621,7 @@ function update(s, w) {
             break;
         case "Harvesting":
             if (++w.time >= harvestTicks) {
-                h.ready = s.tick + ripenTicks * (cold(s) ? 2 : 1);
+                h.ready = s.tick + cropWait(s, h);
                 w.cargo = w.cart ? cartLoad : 3;
                 phase(w, "Hauling grain");
             }

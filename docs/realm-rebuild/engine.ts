@@ -736,6 +736,17 @@ void main(){
    albedo=mix(albedo,vec3(.715,.674,.491),smoothstep(.752,.81,.37*strata+.36*blotch+.27*grain)*.48);
    vec3 pit=vec3(pore-.5,grain-.5,strata-.5)*.176;
    normalLit=normalize(normalLit+pit*closeStone);
+ }else if(finishID==${finish.runoff}.){
+   // Wind streaks down the fall, then curls back in the eddy at its toe.
+   float drop=sqrt(max(.0,4.76-P.y));
+   float flow=noise(vec2(P.x*9.,drop*4.8-13.*t));
+   float pool=noise(P.xz*5.6+vec2(.8*sin(3.*t+P.z),-1.24*t));
+   float jet=smoothstep(.12,.4,1.-abs(normalLit.y));
+   float eddy=length((P.xz-vec2(-6.69,-71.61))*vec2(.66,1.));
+   float crest=smoothstep(.48,.88,cos(eddy*21.-8.9*t+pool*1.6));
+   float foam=mix((1.-smoothstep(.14,1.46,eddy))*(.47+.61*crest),smoothstep(.34,.88,flow),jet);
+   albedo=mix(C*(.66+.46*mix(pool,flow,jet)),vec3(.89,.98,.92),min(.94,foam));
+   sheen=.066+.11*jet+.24*foam*(.36+.64*day);
  }else if(finishID>=${finish.post}.){
    vec2 uv=timber;
    float range=length(P-eye);
@@ -780,7 +791,9 @@ void main(){
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
   albedo*=.84+grain*.17+wood*.16;
  }
+ if(finishID!=${finish.runoff}.){
  ${snowfields}
+ }
  vec3 ambient=mix(vec3(.215,.29,.505),vec3(.55,.63,.77),day);
  ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
