@@ -1026,7 +1026,7 @@
     }
     @media (max-height: 500px) and (min-width: 540px) and (max-width: 600px) {
       header {
-        max-width: calc(100vw - 318px);
+        max-width: calc(100vw - 355px);
       }
     }
     #ledgerTabs {
@@ -1533,7 +1533,7 @@
   </dialog>
   <nav aria-label="View and game controls">
     <button id="map" title="See the valley from above · M">Map</button><button id="speed" title="Game speed">1×</button
-    ><button id="vista">Bridge</button><button id="holdTime" title="Stop the clock while you plan · Space">Pause</button
+    ><button id="vista" title="View the toll bridge and follow exports">Trade</button><button id="holdTime" title="Stop the clock while you plan · Space">Pause</button
     ><button id="sound" aria-pressed="false">Sound: off</button
     ><button
       id="music"
@@ -1560,6 +1560,7 @@
     <p>Choose a building and pick a spot. A worker collects timber and builds it. Press Resume if the clock is paused.</p>
     <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Choose Woodyard → Scout grove or Quarry → Scout ridge to reach the two resource sites beyond it.</p>
     <p>A guildhall raises the crew limit from 10 to 16. Each connected outpost adds two more places with a guildhall. New workers still need a bed and 4 grain.</p>
+    <p>In free build, choose Map → Cross river. Pave a road from the mill, then use stone and crowns for a bridge. A worker carries timber to the bank. Settle a cottage across the river to boost nearby harvests or sales.</p>
     <p>Open Markets to plan a new district. You can also sign a charter to earn an extra crown on each local sale. You can expand without signing.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
     <dl class="keys">
@@ -1591,6 +1592,8 @@
     <span><small>Play scenario</small>Before Nightfall</span>
   </button>
   <div id="landmarks" hidden>
+    <button id="alderPin" hidden><span>Alderbank</span><small></small></button>
+    <button id="eastPin" hidden><span>Eastmere</span><small></small></button>
     <button id="grovePin"><span>West grove</span><small>Scout for timber</small></button>
     <button id="ridgePin"><span>North ridge</span><small>Scout for stone</small></button>
   </div>
@@ -1634,6 +1637,11 @@
   </dialog>
   <div id="playback" hidden><span><small>Raid replay</small><b id="timeLeft"></b></span><button id="branch">Take command</button><button id="skipRaid">End replay</button></div>
   <section id="controls" aria-label="Settlement">
+    <section id="riverWorks" hidden aria-label="Settle the north bank">
+      <div id="riverBanks"><button id="alder">Alderbank</button><button id="eastmere">Eastmere</button></div>
+      <div id="crossDetails"><strong id="crossTitle"></strong><span id="crossNote"></span><div id="crossBar" hidden></div></div>
+      <div id="riverActions"><button id="crossExtra" hidden></button><button id="crossAction"></button><button id="crossClose">Map</button></div>
+    </section>
     <section id="firstSteps" aria-labelledby="stepsTitle" hidden>
       <small id="stepsTitle">First steps</small>
       <button id="stepsClose" aria-label="Hide first steps" title="Hide · Help brings it back">×</button>
@@ -1657,6 +1665,7 @@
       <button id="roadOrder" hidden></button>
       <button id="trail" hidden title="See the worker’s route from above">Route</button>
       <button id="watch" hidden title="Follow the next local grain sale at 1×">Watch sale</button>
+      <button id="crossRiver" hidden>Cross river</button>
       <button id="milestone" aria-haspopup="dialog" hidden>Markets</button>
       <button id="fill" hidden>Fill</button>
       <button id="inspect" hidden>Inspect</button>

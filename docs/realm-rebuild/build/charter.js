@@ -1,6 +1,7 @@
+import { banks, bankAt, openBank, plots } from "./crossings.js";
 import { device, colors, overGate } from "./banners.js";
 import { annexes } from "./annex.js";
-import { charterReport, outpost, banners, charterCost, breadPrice, breadExport, capacity, guild, guildLimit, newResident, forecastTown, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
+import { charterReport, outpost, banners, charterCost, localPrice, northernBonus, breadExport, capacity, guild, guildLimit, newResident, forecastTown, complete, edge, labels, mill, trackAt, paved, } from "./sim.js";
 function map(s, h, r, expansion) {
     const elements = [];
     const tile = (x, z, half, c) => elements.push(`<rect x="${x - half}" y="${z - half}" width="${2 * half}" height="${2 * half}" rx=".5" fill="${c}"/>`);
@@ -10,6 +11,14 @@ function map(s, h, r, expansion) {
             tile(x, z, 2.84, r.lots.some((a) => a.x === x && a.z === z) && r.enclosed
                 ? "#48604a"
                 : "#233f3c");
+    for (const b of banks)
+        if (openBank(s, b)) {
+            for (const p of plots(b))
+                tile(p.x, p.z, 2.84, r.lots.some((a) => a.x === p.x && a.z === p.z) && r.enclosed
+                    ? "#48604a"
+                    : "#233f3c");
+            elements.push(`<path d="M${b.x} -10v-34" stroke="#cc9d60" stroke-width="1.2"/>`);
+        }
     for (const a of s.sites) {
         if (!edge(a)) {
             const colors = {
@@ -288,12 +297,14 @@ export class CharterBook {
                 continue;
             }
             option.disabled = false;
-            const name = (a.bakery === "ready" ? "Bakehouse" : "Market") +
+            const district = bankAt(a);
+            const name = (district ? district.name + " · " : "") +
+                (a.bakery === "ready" ? "Bakehouse" : "Market") +
                 " #" +
                 a.id +
                 " · " +
                 (a.charter === undefined
-                    ? "Unsigned"
+                    ? "Standard price"
                     : a.exporting
                         ? "Bonus paused"
                         : (a === h ? r : charterReport(s, a)).active
@@ -349,7 +360,11 @@ export class CharterBook {
             : r.street.cost
                 ? "Pave the mill route"
                 : "Mill road paved");
-        const bounds = s.sites.some(outpost) ? "-27 -15 50 38" : "-22 -10 44 32";
+        const bounds = banks.some((b) => openBank(s, b))
+            ? "-27 -59 57 82"
+            : s.sites.some(outpost)
+                ? "-27 -15 50 38"
+                : "-22 -10 44 32";
         for (const id of ["charterMap", "wardMap"]) {
             const diagram = this.button(id);
             if (diagram.getAttribute("viewBox") !== bounds)
@@ -367,7 +382,8 @@ export class CharterBook {
             : staff
                 ? staff.name + " · first choice"
                 : "Next available worker");
-        const base = h.bakery === "ready" ? breadPrice : 3;
+        const base = localPrice(s, h);
+        const region = northernBonus(s, h) ? "Eastmere +3 included · " : "";
         const overseas = h.bakery === "ready" ? breadExport : 7;
         const bonus = signed && r.active && !h.exporting;
         const missing = !r.enclosed
@@ -393,8 +409,8 @@ export class CharterBook {
                 : "Local bonus paused"
             : "Local sales bonus");
         text("charterPay", signed
-            ? `Bonus · +${h.charter} of ${h.output} crowns earned here`
-            : `Local price · ${base} → ${base + 1} crowns. The fee pays for itself in ${charterCost} local sales.`);
+            ? `${region}Charter earned ${h.charter} of ${h.output} crowns here.`
+            : `${region}Local sales · ${base} → ${base + 1} crowns. Fee recovered after ${charterCost} sales.`);
         text("charterNext", h.exporting
             ? `Exports pay ${overseas} on return with no bonus. Choose Visit → Trade locally to earn it.`
             : missing ||
