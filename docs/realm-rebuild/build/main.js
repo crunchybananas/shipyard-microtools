@@ -3,8 +3,8 @@ import { porterWay } from "./haul.js";
 import { WinterMap } from "./winter-map.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
-import { FrostView, frostStore } from "./frost-view.js";
-import { age as winterAge, fairMarket, guests, fairMeals, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, frozenReason, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
+import { FrostView, frostStore, fairTally } from "./frost-view.js";
+import { age as winterAge, fairMarket, guests, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, frozenReason, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, upland, uplandAt, spring, ledge, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -112,6 +112,7 @@ let bridgeView = false, cargoTick;
 let follow = 0, people = crowd.update(s, 0), tracking = false;
 const origin = { ...cam };
 let beforeLoad;
+let beforeFrost;
 const routeLine = document.querySelector("#routeLine");
 const reportFlow = new PassageReport();
 let aroundSection = null;
@@ -422,7 +423,7 @@ function activeCrossing() {
     return span && banks.find((b) => b.x === span.x);
 }
 $("crossRiver").onclick = () => showCrossing(activeCrossing() ?? localBank() ?? lastBank);
-$("crossFrost").onclick = () => {
+$("winterInvite").onclick = $("crossFrost").onclick = () => {
     if (!bus.pending && !frostEntry(s))
         winter.brief(s);
 };
@@ -1611,6 +1612,8 @@ function openWorld(next) {
         return;
     clearSaved();
     clocks.set(s, { paused: watchGame.planning, speed });
+    if (next.frost && !frostEntry(s))
+        beforeFrost = s;
     beforeLoad = s;
     s = next;
     watchGame.reset(s);
@@ -2168,7 +2171,7 @@ function showGrain() {
             (100 * Math.min(target - held, due)) / target + "%";
     }
     const stateLabel = s.frost?.loft && drying(s) < 2
-        ? "Calling millers · " + drying(s) + "/2 · Room for " + dryLimit(s)
+        ? "Calling millers · " + drying(s) + "/2 · Target " + dryLimit(s)
         : s.frost?.summer === "peace" &&
             target &&
             winterFields(s).every((h) => !summerCrops(s, h))
@@ -2202,10 +2205,10 @@ function showGrain() {
     if (s.frost) {
         $("grainHelp").textContent =
             (target === 48
-                ? "Two millers keep up to 48 dry. Pick 24 to free them."
+                ? "Two millers raise the target to 48. Pick 24 to free them."
                 : target === 0
                     ? "No new trips to the mill. Village ovens keep baking."
-                    : "24 fit without help. Pick 48 to put two workers in the loft.") +
+                    : "Trips stop at the target. Pick 48 to put two workers in the loft.") +
                 " Loads finish in full. Stored grain stays.";
     }
     choices.forEach((b, i) => {
@@ -2883,8 +2886,10 @@ $("savesTab").onclick = () => {
     $("helpCrew").textContent =
         "Open any version without replacing your saves. Undo load stays available until you refresh.";
     const list = [];
-    if (beforeLoad)
+    if (beforeLoad && (!s.frost || beforeLoad !== beforeFrost))
         list.push({ label: "Undo load", world: beforeLoad });
+    if (s.frost && beforeFrost)
+        list.push({ label: "Before winter · This tab", world: beforeFrost });
     try {
         const ordinary = entries(localStorage);
         const winters = entries(frostStore(localStorage));
@@ -4638,6 +4643,8 @@ function ui(now) {
         !raising &&
         cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
     updateCrossings();
+    $("winterInvite").hidden =
+        !visible.crossRiver || surveying || !!s.frost || !!frostEntry(s);
     if (s.frost && !mode && !follow && !street && now >= until) {
         if (!s.frost.summer && bridgeView && target === sailing && target) {
             const [state, details] = winter.dock();
@@ -4655,12 +4662,7 @@ function ui(now) {
                 villageNames[fair.to] +
                     " fair · " +
                     (cold(s) || s.frost.outcome
-                        ? fair.served +
-                            "/" +
-                            fairMeals +
-                            " meals · " +
-                            fairPay(fair) +
-                            " from guests"
+                        ? fairTally(fair) + " · " + fairPay(fair) + " from guests"
                         : "Guests arrive at first snow");
             $("hint").textContent =
                 !fairMarket(s, fair.to) || !villageDoor(s, fair.to)
@@ -4846,6 +4848,10 @@ function ui(now) {
     showLandmarks(surveying);
     orderMarker(now);
     const project = groundProjector();
+    const spanQuote = crossings.approach;
+    crossings.survey(s, project, spanQuote
+        ? Math.max(...Array.from(upperPanels, (el) => el.getBoundingClientRect().bottom)) + 5
+        : 0, spanQuote ? $("controls").getBoundingClientRect().top - 4 : 0);
     routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
     if (trip && cam.pitch > 1) {
         const i = s.workers.findIndex((w) => w.id === follow);

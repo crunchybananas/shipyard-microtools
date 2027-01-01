@@ -19,14 +19,14 @@ export const banks = [
         x: 2,
         center: 0,
         name: "Alderbank",
-        benefit: "Crofts deliver 3 extra grain",
+        benefit: "Alderbank crofts yield +3 grain",
         trade: "farm",
     },
     {
         x: 16,
         center: 18,
         name: "Eastmere",
-        benefit: "Local sales earn 3 extra crowns",
+        benefit: "Eastmere markets earn +3 per local sale",
         trade: "market",
     },
 ];

@@ -61,6 +61,14 @@ export function mealNote(q) {
             ? " · No residents"
             : " · " + q.mill + " at mill · " + (delay || why[q.cause])));
 }
+export function fairTally(fair, compact = false) {
+    if (fair.served >= lanternTarget)
+        return String(fair.served) + (compact ? "" : " served");
+    return (fair.served +
+        "/" +
+        lanternTarget +
+        (compact ? "" : fair.masons ? " for arch" : " for lantern"));
+}
 function history(h) {
     const note = mealNote(h.shortage);
     return note ? '<small class="lastMiss">' + note + "</small>" : "";
@@ -341,7 +349,7 @@ export class FrostView {
                 this.offer.grain +
                 " grain · " +
                 this.offer.coins +
-                " crowns. Play a copy with separate saves or try a story town.");
+                " crowns. Winter uses a copy. Find this valley in Saves → Before winter until you refresh.");
         this.action("snowBack", "Back", () => this.plan.close());
         this.action("snowAgain", this.offer ? "Use my valley" : "", () => this.start(true));
         this.action("snowLoad", this.recall
@@ -718,11 +726,11 @@ export class FrostView {
                     : activity,
             ];
         if (f.fair && t >= firstSnow && t % bellEvery < 128) {
-            const { to, served } = f.fair;
+            const { to } = f.fair;
             const blocked = marketReason(s, to);
             const loss = lastSupper(s);
             return [
-                villageNames[to] + " fair · " + served + " of " + fairMeals + " served",
+                villageNames[to] + " fair · " + fairTally(f.fair),
                 loss
                     ? missedSupper(loss)
                     : blocked ||
@@ -808,12 +816,12 @@ export class FrostView {
             const button = fairButton;
             const left = fairMeals - fairBells(s), target = lanternTarget - fair.served;
             const out = left < target;
-            const score = fair.served + "/" + (target <= 0 || out ? fairMeals : lanternTarget);
+            const score = fairTally(fair, true);
             button.dataset.left =
                 score + (target <= 0 ? " · ✓" : out ? " · ×" : " · " + left + " left");
             button.dataset.score =
-                score + (left === target ? "!" : target <= 0 ? "✓" : out ? "×" : "");
-            button.classList.toggle("tight", left === target);
+                score + (target <= 0 ? "✓" : left === target ? "!" : out ? "×" : "");
+            button.classList.toggle("tight", target > 0 && left === target);
             button.title =
                 villageNames[fair.to] +
                     " fair · " +
@@ -1334,10 +1342,8 @@ export class FrostView {
                         villageNames[fair.to] +
                         (fair.masons ? " · Masons’ fair" : " · " + guests[fair.to].name) +
                         "</b><span>" +
-                        fair.served +
-                        "/" +
-                        fairMeals +
-                        " served · " +
+                        fairTally(fair) +
+                        " · " +
                         fairPay(fair) +
                         ' earned</span><div aria-hidden="true">' +
                         ledger +
@@ -1836,11 +1842,12 @@ export class FrostView {
                     ? "Ovens still get baskets. New mill trips stop."
                     : f.loft
                         ? drying(s) < 2
-                            ? "Room for " +
-                                dryLimit(s) +
-                                " · Up to 48 when both millers arrive."
-                            : "Room for 48 · Set 24 to release both workers."
-                        : "24 fit in the mill. Two workers can dry up to 48.", this.tab === "food"
+                            ? "Target " + dryLimit(s) + " · 48 when both millers arrive."
+                            : "Target 48 · Set 24 to release both workers."
+                        : s.grain >= millGoal(s)
+                            ? s.grain +
+                                " stored · New trips resume below target. You keep the surplus."
+                            : "Trips stop at target. Two millers can raise it to 48.", this.tab === "food"
                     ? control("openHarvest", "Set target", () => el("showtrade").click())
                     : control("seeLoft", "Visit mill", () => this.locate(s.sites[0])), s.grainTarget === 0) +
                     (this.tab === "trade"

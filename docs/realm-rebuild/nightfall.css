@@ -1,4 +1,4 @@
-#scenario,
+:is(#scenario,#winterInvite),
 #siegeBar {
   position: fixed;
   left: 16px;
@@ -8,7 +8,7 @@
   box-shadow: 0 5px 18px #06120d4d;
   border-radius: 10px;
 }
-#scenario:not([hidden]) {
+:is(#scenario,#winterInvite):not([hidden]) {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -19,14 +19,14 @@
     serif;
   color: var(--vellum);
 }
-#scenario small {
+:is(#scenario,#winterInvite) small {
   font-size: 10px;
   margin-bottom: 3px;
 }
-#scenario:hover {
+:is(#scenario,#winterInvite):hover {
   border-color: #ffe892;
 }
-#scenario svg {
+:is(#scenario,#winterInvite) svg {
   color: var(--brass);
 }
 #siegeBar:not([hidden]) {
@@ -174,7 +174,7 @@
   color: #2c2316;
 }
 @media (max-width: 900px), (max-height: 500px) {
-  #scenario {
+  :is(#scenario,#winterInvite) {
     top: 86px;
     left: 6px;
   }
@@ -193,7 +193,7 @@
   }
 }
 @media (min-width: 801px) and (max-width: 900px) and (min-height: 501px) {
-  #scenario {
+  :is(#scenario,#winterInvite) {
     top: 134px;
   }
   #siegeBar:not([hidden]) {
@@ -210,7 +210,7 @@
   }
 }
 @media (max-width: 600px) {
-  #scenario:not([hidden]) {
+  :is(#scenario,#winterInvite):not([hidden]) {
     top: 6px;
     left: auto;
     right: 6px;
@@ -219,10 +219,10 @@
     padding: 5px 9px;
     gap: 7px;
   }
-  #scenario small {
+  :is(#scenario,#winterInvite) small {
     font-size: 8px;
   }
-  #scenario svg {
+  :is(#scenario,#winterInvite) svg {
     width: 21px;
   }
   #siegeBar:not([hidden]) {
@@ -247,10 +247,10 @@
   }
 }
 @media (max-width: 390px) {
-  #scenario svg {
+  :is(#scenario,#winterInvite) svg {
     display: none;
   }
-  #scenario:not([hidden]) {
+  :is(#scenario,#winterInvite):not([hidden]) {
     font-size: 15px;
     padding: 4px 6px;
   }
@@ -260,7 +260,7 @@
   }
 }
 @media (max-width: 355px) {
-  #scenario:not([hidden]) {
+  :is(#scenario,#winterInvite):not([hidden]) {
     font-size: 13px;
   }
   #siegeBar button {
@@ -533,7 +533,7 @@ body:has(#playback:not([hidden])) #defencePins {
 }
 
 @media (min-width: 540px) and (max-width: 600px) and (max-height: 500px) {
-  #scenario:not([hidden]) {
+  :is(#scenario,#winterInvite):not([hidden]) {
     left: 6px;
     right: auto;
     top: 86px;
@@ -561,7 +561,7 @@ body:has(#playback:not([hidden])) #defencePins {
   }
 }
 @media (min-width: 601px) and (max-width: 800px) {
-  #scenario:not([hidden]) {
+  :is(#scenario,#winterInvite):not([hidden]) {
     top: 93px;
   }
 }

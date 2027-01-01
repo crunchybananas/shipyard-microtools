@@ -7647,6 +7647,7 @@ await import("./soak.mjs");
   const C = await import("./build/crossings.js");
   const { proposedHamlet } = await import("./build/crossing-view.js");
   const F = await import("./build/frost.js");
+  const { northRoutes } = await import("./build/haul.js");
   function grow(from, reload) {
     const to = C.banks.find((b) => b !== from);
     let s = S.initial();
@@ -7710,10 +7711,18 @@ await import("./soak.mjs");
     assert(S.riverRoadQuote(s, from).error);
     found(from);
     until(() => !S.riverRoadQuote(s, from).error);
+    const state = JSON.stringify(s);
+    const timings = northRoutes(s, to);
+    assert.deepEqual(
+      timings,
+      to === C.banks[0] ? { via: 228, direct: 144 } : { via: 186, direct: 186 },
+    );
+    assert.equal(JSON.stringify(s), state);
     const cost = S.riverRoadQuote(s, from).cost;
     const prior = s.coins;
     send("riverRoad", { from: from.x });
     assert.equal(s.coins, prior - cost);
+    assert.equal(northRoutes(s, to), undefined);
     const reach = () => S.route(s, S.mill, [C.plots(to)[0]]);
     until(() => s.riverRoad.work >= C.roadWork / 2);
     assert(!C.openBank(s, to));

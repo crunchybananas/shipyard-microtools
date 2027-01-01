@@ -1,3 +1,4 @@
+import { northRoutes } from "./haul.js";
 import { millGoal } from "./frost.js";
 import {
   banks,
@@ -22,6 +23,8 @@ import {
   type Bank,
 } from "./crossings.js";
 import {
+  toll,
+  hz,
   crossingQuote,
   approachLabel,
   complete,
@@ -117,6 +120,7 @@ export class CrossingView {
     next: number;
     bank: Bank;
     result: ReturnType<typeof crossingQuote>;
+    routes?: ReturnType<typeof northRoutes>;
   };
   constructor(private actions: Controls) {
     button("alder").onclick = () => actions.show(banks[0]);
@@ -128,6 +132,65 @@ export class CrossingView {
     return this.bank && this.page === "bridge" && q && !q.project
       ? q.road
       : undefined;
+  }
+  // Both the tollhouse and the proposed crossing are visible in this
+  // camera. Label the actual spans, and drop the secondary tag first
+  // when the view is panned, narrow or nearly edge-on.
+  survey(
+    s: State,
+    project: (
+      x: number,
+      z: number,
+      y: number,
+    ) => { x: number; y: number; scale: number },
+    top: number,
+    bottom: number,
+  ) {
+    const b = this.bank;
+    const proposal = button("spanPlan"),
+      existing = button("spanUse");
+    if (!b || !this.approach) {
+      if (!proposal.hidden) proposal.hidden = true;
+      if (!existing.hidden) existing.hidden = true;
+      return;
+    }
+    const second = neighbor(b);
+    const built = hasBridge(s, second);
+    write("spanPlan", b.name + " · New bridge");
+    write(
+      "spanUse",
+      built ? second.name + " · Open" : "Toll bridge · Trade only",
+    );
+    const pin = (el: HTMLElement, x: number, z: number, avoid?: DOMRect) => {
+      const p = project(x, z, 1.4);
+      el.hidden = false;
+      const w = el.offsetWidth,
+        h = el.offsetHeight;
+      const left = Math.round(
+        Math.max(5, Math.min(innerWidth - w - 5, p.x - w / 2)),
+      );
+      const y = Math.round(p.y - h - 7);
+      const overlaps =
+        avoid &&
+        avoid.left < left + w + 6 &&
+        avoid.right + 6 > left &&
+        avoid.top < y + h + 9 &&
+        avoid.bottom + 9 > y;
+      el.style.visibility =
+        p.scale > 0 &&
+        p.x > left + 6 &&
+        p.x < left + w - 6 &&
+        y >= top &&
+        p.y < bottom &&
+        !overlaps
+          ? ""
+          : "hidden";
+      el.style.transform = `translate(${left}px,${y}px)`;
+      el.style.setProperty("--tip", Math.round(p.x - left) + "px");
+      return el.style.visibility ? undefined : el.getBoundingClientRect();
+    };
+    const proposed = pin(proposal, b.x, -21);
+    pin(existing, built ? second.x : toll.x, -26, proposed);
   }
   update(s: State, paused: boolean, busy: boolean) {
     const b = this.bank;
@@ -154,6 +217,7 @@ export class CrossingView {
         next: s.next,
         revision: s.revision,
         result: crossingQuote(s, b),
+        routes: northRoutes(s, b),
       };
     const { road, project, connectedEnd } = this.last.result;
     const { next, revision } = this.last;
@@ -214,11 +278,10 @@ export class CrossingView {
               : !count && vacant
                 ? "Move a resident into the cottage for the local bonus."
                 : !count
-                  ? "Settle a cottage here. " + b.benefit + " with a resident."
-                  : b.benefit +
-                    " with a connected " +
-                    (b.trade === "farm" ? "croft" : "market") +
-                    ".";
+                  ? "Settle a cottage here. " + b.benefit + "."
+                  : b.trade === "farm"
+                    ? "Build a croft here for +3 grain per harvest."
+                    : "Build a market here for +3 crowns per local sale.";
       if (!expanded(s, b) && count && linked)
         set(option, "More land", () => this.actions.show(b, "land"));
       if (vacant && !count)
@@ -355,9 +418,11 @@ export class CrossingView {
       title = other.name + " → " + b.name + " · 6 new plots";
       description =
         q.error ||
-        "Extend the road for " +
+        "Share one bridge for " +
           q.cost +
-          " crowns. Both villages will share one bridge.";
+          " crowns. " +
+          b.benefit +
+          " with a resident.";
       set(
         job,
         "Build road · " + q.cost,
@@ -490,6 +555,23 @@ export class CrossingView {
               ? this.actions.visit(source)
               : this.actions.build(short > 0 ? "market" : "quarry"),
         );
+    }
+    const routes = this.last.routes;
+    if (
+      routes &&
+      !works &&
+      (page === "road" || page === "bridge") &&
+      residents(s, other).length
+    ) {
+      const time = (ticks: number) => (ticks / hz).toFixed(1) + "s";
+      description +=
+        routes.via === routes.direct
+          ? " · Both ≈ " + time(routes.via) + " from mill"
+          : " · From mill ≈ " +
+            time(routes.via) +
+            " by road or " +
+            time(routes.direct) +
+            " by bridge";
     }
     write("crossTitle", title);
     write("crossNote", description);

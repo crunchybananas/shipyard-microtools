@@ -3,6 +3,10 @@ import {
   roofAt,
   spanLength,
   riverRoadZ,
+  neighbor,
+  hasBridge,
+  openBank,
+  roadWork,
   type Bank,
 } from "./crossings.js";
 import {
@@ -18,6 +22,8 @@ import {
   mill,
   crewRoute,
   crossingQuote,
+  riverRoadQuote,
+  route,
   key,
   paved,
   type Point,
@@ -81,6 +87,35 @@ export function withSpan(s: State, bank: Bank): State | undefined {
       { x, work: spanLength },
     ],
   };
+}
+// Compare the same endpoint at both prices before the second village
+// exists. Use the road junction rather than assuming where a home will go.
+// Use the best open path and the cost of one worker's walk in fair weather.
+export function northRoutes(s: State, b: Bank) {
+  const from = neighbor(b);
+  if (
+    s.siege ||
+    s.frost ||
+    !hasBridge(s, from) ||
+    openBank(s, b) ||
+    s.riverRoad ||
+    s.crossings?.length !== 1
+  )
+    return;
+  const tracks = { ...s.tracks };
+  const quote = riverRoadQuote(s, from);
+  for (const cell of quote.cells) tracks[key(cell.x, cell.z)] = paved;
+  const road = { ...s, tracks, riverRoad: { from: from.x, work: roadWork } };
+  const bridge = withSpan(s, b);
+  const walk = (plan: State | undefined) => {
+    if (!plan) return;
+    const path = route(plan, mill, [{ x: b.x, z: riverRoadZ }]);
+    if (!path) return;
+    return walkTicks(plan, { path, id: 1, x: mill.x * 5, z: mill.z * 5 }, true);
+  };
+  const via = walk(road),
+    direct = walk(bridge);
+  if (via && direct) return { via, direct };
 }
 export function winterRoads(s: State) {
   const f = s.frost!;

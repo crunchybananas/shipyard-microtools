@@ -529,7 +529,27 @@ aside #crossRiver:not([hidden]) {grid-column:3;grid-row:1/3; margin:0;padding:4p
 }
 
 /* Keep active builders under the status, out of the route button's column. */
-#controls aside:has(#crossRiver:not([hidden])) :is(#builders,#status,#hint) {grid-column:1 / 3;min-width:0}
+#controls aside:has(#crossRiver:not([hidden])) :is(#builders,#status,#hint) {grid-column:1;min-width:0}
+#controls aside:has(#crossRiver:not([hidden])) :is(#watch,#milestone) {align-self:end;min-height:44px;max-width:94px;white-space:normal}
+@media(max-width:540px){
+ #controls aside:has(#crossRiver:not([hidden])) :is(#watch,#milestone) {max-width:60px;padding-inline:3px;font-size:11px}
+}
+.spanTag {
+  position:fixed;left:0;top:0;pointer-events:none;
+  padding:5px 9px;border-radius:6px;white-space:nowrap;
+  font:600 12px/1.35 system-ui;background:#132e26f2;color:#ffe5a8;
+  box-shadow:0 2px 8px #04151288;border-bottom:2px solid currentColor;
+}
+.spanTag::after {
+  content:"";position:absolute;top:100%;left:var(--tip,50%);
+  transform:translateX(-50%);border:6px solid transparent;border-top-color:currentColor;
+}
+#spanUse {color:#d0ecde;background:#19343af5}
+body #winterInvite {background:linear-gradient(130deg,#16333dea,#13343afa);border-color:#bcdad9}
+body #winterInvite svg,body #winterInvite small {color:#acdfe6}
+@media(max-width:520px),(max-height:500px){
+ .spanTag {font-size:10px;padding:3px 5px}
+}
 #controls aside:has(#crossRiver:not([hidden])) #builders button {min-width:0;flex:1;max-width:155px;overflow-wrap:anywhere}
 @media(max-width:430px){
  #controls aside:has(#crossRiver:not([hidden])) #builders button {grid-template-columns:minmax(0,1fr);text-align:center;gap:0;padding:2px}
