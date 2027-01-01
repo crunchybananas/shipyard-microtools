@@ -52,6 +52,7 @@ export type Hearth = {
 };
 export type Frost = {
   year: number;
+  summer?: "peace" | "rebuild";
   fair?: WinterFair;
   lanterns?: number;
   windSeed?: number;
@@ -76,6 +77,7 @@ export type WinterOrder =
   | { type: "winterPriority"; to: Destination }
   | { type: "barge" }
   | { type: "winterFair"; to: Destination | null }
+  | { type: "summer" }
   | { type: "anotherWinter" };
 type Worker = State["workers"][number];
 const hearth = (store: number): Hearth => ({
@@ -101,9 +103,10 @@ export function firstFrost(tick: number): Frost {
   };
 }
 export function age(s: State) {
-  return s.frost ? s.tick - s.frost.start : 0;
+  return s.frost && !s.frost.summer ? s.tick - s.frost.start : 0;
 }
 export function weatherName(s: State) {
+  if (s.frost?.summer) return "Summer";
   if (s.frost?.outcome === "spring") return "Spring";
   return age(s) >= whiteout
     ? "Blizzard"
@@ -325,6 +328,7 @@ export function nextLift(s: State) {
 }
 export function ryeReason(s: State) {
   const f = s.frost!;
+  if (f.summer) return "The rye boat returns at harvest";
   if (age(s) >= lastTrade) return "The river closed for winter";
   if (f.barges >= 3) return "All three loads sold";
   if (nextLift(s) + liftTicks > lastTrade) return "No time for another lift";
@@ -336,17 +340,30 @@ export function ryeReason(s: State) {
 export function winterOrder(s: State, c: WinterOrder) {
   const f = s.frost;
   if (!f) return "No winter in progress";
-  if (c.type === "anotherWinter") {
-    if (f.outcome !== "spring") return "Reach spring first";
-    const year = f.year + 1;
+  if (c.type === "anotherWinter" && f.summer) {
     f.start = s.tick;
-    f.year = year;
-    f.windSeed ??= s.seed;
+    delete f.summer;
+    s.revision++;
+    return "";
+  }
+  if (c.type === "summer" || c.type === "anotherWinter") {
+    if (!f.outcome || (c.type === "anotherWinter" && f.outcome !== "spring"))
+      return "Reach spring first";
+    const won = f.outcome === "spring";
+    f.start = s.tick;
+    // Rebuilding after defeat replays the same year with the same barge
+    // quota. An interrupted preorder rides in on the next boat. Anything
+    // already carried by a worker still belongs to that worker.
+    if (won) {
+      f.year++;
+      f.windSeed ??= s.seed;
+      f.barges = 0;
+      f.bought -= f.landed;
+      f.landed = 0;
+    } else if (f.inbound) f.hoistAt = docksAt;
+    if (c.type === "summer") f.summer = won ? "peace" : "rebuild";
     delete f.fair;
     s.revision++;
-    f.barges = 0;
-    f.bought -= f.landed;
-    f.landed = 0;
     f.delivered = 0;
     for (const h of f.homes) {
       h.fire = 3;
@@ -357,6 +374,7 @@ export function winterOrder(s: State, c: WinterOrder) {
     return "";
   }
   if (f.outcome) return "The season has ended";
+  if (f.summer && c.type !== "winterTrade") return "Start the harvest first";
   switch (c.type) {
     case "porters":
       if (!Number.isInteger(c.hands) || c.hands < 0 || c.hands > maxPorters)
@@ -605,6 +623,13 @@ export function checkWinter(s: State) {
     s.siege ||
     !banks.every((b) => openBank(s, b)) ||
     !nat(f.start) ||
+    f.start > s.tick ||
+    (f.summer !== undefined &&
+      (!["peace", "rebuild"].includes(f.summer) ||
+        (f.summer === "peace" && f.year < 2) ||
+        f.homes?.some(
+          (h) => h?.fire !== 3 || h.misses || h.last || h.eaten,
+        ))) ||
     !nat(age(s)) ||
     age(s) > thaw ||
     !nat(f.year) ||

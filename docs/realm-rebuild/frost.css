@@ -73,7 +73,7 @@
   align-items: center;
   justify-content: center;
 }
-.hearth i {
+.hearth i:not([hidden]) {
   height: 13px;
   display: flex;
   align-items: center;
@@ -545,7 +545,7 @@
   }
 }
 
-#frostStrip button.invite,
+#frostStrip button#openWinter.invite,
 #snowTabs #showfair.invite {
   background: linear-gradient(#ffdc86, #dfa751);
   color: #1f2922;
@@ -609,5 +609,48 @@
   }
   #winterPlanner #winterBody[data-page="fair"] button {
     min-height: 37px;
+  }
+}
+
+#crossDetails:has(#crossFrost:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+}
+#crossFrost:not([hidden]) {
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+  background: #21474d;
+  border-color: #a1c6cd99;
+  color: #daf6ff;
+}
+#winterPlanner #winterCopy {
+  color: var(--ice);
+  padding: 7px 10px;
+  border-left: 2px solid var(--honey);
+  background: #081f2445;
+}
+#winterPlanner.localValley #snowAgain {
+  flex: 1;
+  color: #132c2b;
+  background: linear-gradient(#ffe7a6, #dfa856);
+}
+#winterPlanner.localValley #snowGo {
+  color: var(--ice);
+  background: #21474d;
+  border-color: #a1c6cd99;
+}
+
+#openWinter[data-left]::after {
+  content: attr(data-left);
+  display: block;
+  font: 700 11px/1.1 system-ui;
+}
+@media (max-width: 470px) {
+  #frostStrip #winterPlan {
+    flex: 1.29;
+  }
+  #frostStrip button.hearth {
+    padding-inline: 1px;
   }
 }

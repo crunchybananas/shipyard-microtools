@@ -580,6 +580,9 @@ function activeCrossing() {
 }
 $("crossRiver").onclick = () =>
   showCrossing(activeCrossing() ?? localBank() ?? lastBank);
+$("crossFrost").onclick = () => {
+  if (!bus.pending && !frostEntry(s)) winter.brief(s);
+};
 function updateCrossings() {
   const b = crossings.bank,
     page = crossings.page;
@@ -597,6 +600,10 @@ function updateCrossings() {
     Object.assign(cam, start);
   }
   crossings.update(s, watchGame.planning, !!bus.pending);
+  if (b) {
+    $("crossFrost").hidden = crossings.page !== "village" || !!frostEntry(s);
+    $("crossFrost").disabled = !!bus.pending;
+  }
 }
 
 reset();
@@ -692,6 +699,7 @@ $("map").onclick = () => {
 let message = "",
   until = 0,
   pausedNotice = false;
+const crowns = (n: number) => n + (n === 1 ? " crown" : " crowns");
 function note(m: string, whilePaused = false) {
   message = m;
   pausedNotice = whilePaused;
@@ -1792,7 +1800,10 @@ function clearSaved() {
   $("save").removeAttribute("aria-label");
 }
 $("save").onclick = () => {
-  if (bus.pending) return;
+  saveWorld();
+};
+function saveWorld() {
+  if (bus.pending) return false;
   try {
     checkpoint(s.frost ? frostStore(localStorage) : localStorage, s, {
       paused: watchGame.planning,
@@ -1813,14 +1824,16 @@ $("save").onclick = () => {
     } else
       note(
         s.frost
-          ? "Winter saved · Supplies → Saves"
+          ? (s.frost.summer ? "Summer" : "Winter") + " saved · Supplies → Saves"
           : "Vale saved · Worker count → Saves",
       );
+    return true;
   } catch {
     clearSaved();
     note("Could not save · Check storage");
+    return false;
   }
-};
+}
 function openWorld(next: typeof s) {
   if (bus.pending) return;
   clearSaved();
@@ -3016,15 +3029,19 @@ $("savesTab").onclick = () => {
   $("villagersTab").setAttribute("aria-pressed", "false");
   $("savesTab").setAttribute("aria-pressed", "true");
   $("guildTitle").textContent = "Saved valleys";
-  $("capacity").textContent =
-    (s.frost ? "First Frost" : "This browser") +
-    " · One save and three earlier versions";
+  $("capacity").textContent = "Valley and First Frost saves are separate";
   $("helpCrew").textContent =
     "Open any version without replacing your saves. Undo load stays available until you refresh.";
   const list: Entry[] = [];
   if (beforeLoad) list.push({ label: "Undo load", world: beforeLoad });
   try {
-    list.push(...entries(s.frost ? frostStore(localStorage) : localStorage));
+    const ordinary = entries(localStorage);
+    const winters = entries(frostStore(localStorage));
+    for (const group of s.frost ? [winters, ordinary] : [ordinary, winters]) {
+      const prefix = group === winters ? "First Frost" : "Valley";
+      for (const entry of group)
+        list.push({ ...entry, label: prefix + " · " + entry.label });
+    }
   } catch {
     $("helpCrew").textContent = "Browser storage unavailable.";
   }
@@ -3510,11 +3527,11 @@ function ui(now: number) {
     const q = streetQuote;
     $("place").disabled =
       !!q.error || !q.cost || s.coins < q.cost || !!bus.pending;
-    $("place").textContent = "Pave now · " + q.cost;
+    $("place").textContent = "Pave now · " + crowns(q.cost);
     $("place").title =
       "Spend " +
-      q.cost +
-      " crowns now to pave " +
+      crowns(q.cost) +
+      " now to pave " +
       q.cells.length +
       (wide ? " m²" : " m") +
       ". Paving also works while paused.";
@@ -3554,7 +3571,7 @@ function ui(now: number) {
   $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
   $("tradeRoute").textContent = h?.exporting
     ? "Trade locally"
-    : "Export for " + (h?.bakery === "ready" ? breadExport : 7);
+    : "Export for " + crowns(h?.bakery === "ready" ? breadExport : 7);
   if (visible.tradeRoute)
     $("tradeRoute").title = h?.exporting
       ? "Sell at the local counter without the journey to the bridge"
@@ -3562,9 +3579,9 @@ function ui(now: number) {
         (h?.charter !== undefined ? " · Pauses the local bonus" : "");
   $("square").textContent = "Square · " + (court?.cost ?? 0) + " crowns";
   $("square").disabled = !court || s.coins < court.cost || !!bus.pending;
-  $("pave").textContent = "Pave to mill · " + (quote?.cost ?? 0);
+  $("pave").textContent = "Pave to mill · " + crowns(quote?.cost ?? 0);
   $("pave").title =
-    "Spend " + (quote?.cost ?? 0) + " crowns now to pave the road to the mill.";
+    "Spend " + crowns(quote?.cost ?? 0) + " now to pave the road to the mill.";
   $("pave").disabled = !quote || s.coins < quote.cost;
   $("remove").textContent =
     remove && selected === remove ? "Confirm removal" : "Remove";
@@ -4787,7 +4804,7 @@ function ui(now: number) {
   );
   updateCrossings();
   if (s.frost && !mode && !follow && !street && now >= until) {
-    if (bridgeView && target === sailing && target) {
+    if (!s.frost.summer && bridgeView && target === sailing && target) {
       const [state, details] = winter.dock();
       $("status").textContent = "Rye boat · " + state;
       $("hint").textContent = details;
@@ -4804,13 +4821,13 @@ function ui(now: number) {
       $("status").textContent =
         villageNames[fair.to] +
         " fair · " +
-        (cold(s)
+        (cold(s) || s.frost.outcome
           ? fair.served +
             "/" +
             fairMeals +
             " meals · " +
-            fair.served * guestsHere.reward +
-            " crowns"
+            crowns(fair.served * guestsHere.reward) +
+            " from guests"
           : "Guests arrive at first snow");
       $("hint").textContent =
         !fairMarket(s, fair.to) || !villageDoor(s, fair.to)
@@ -4819,8 +4836,8 @@ function ui(now: number) {
             " · +" +
             guestsHere.grain +
             " grain per meal · " +
-            h.output +
-            " crowns from sales";
+            crowns(h.output) +
+            " from stall sales";
     } else if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
       $("hint").textContent = sheltered(s, h)
         ? "North windbreak · Grows through frost"
@@ -5280,6 +5297,7 @@ const watchGame = new Nightfall(
 const winter = new FrostView({
   world: () => s,
   busy: () => !!bus.pending,
+  save: saveWorld,
   open: (world, restoreClock) => {
     openWorld(world);
     if (world.frost) {
@@ -5317,7 +5335,7 @@ function frame(now: number) {
     watchGame.paused ||
     (s.siege && document.querySelector("dialog[open]"));
   // A paused orders panel still owes one simulation tick per command.
-  if (held && bus.pending) acc = 1000 / hz;
+  if ((held || s.frost?.outcome) && bus.pending) acc = 1000 / hz;
   if (!held && !s.siege?.result && !s.frost?.outcome)
     acc +=
       (slowChoice &&
@@ -5329,7 +5347,9 @@ function frame(now: number) {
   while (
     acc >= 1000 / hz &&
     !s.siege?.result &&
-    (!s.frost?.outcome || bus.pending?.type === "anotherWinter")
+    (!s.frost?.outcome ||
+      bus.pending?.type === "anotherWinter" ||
+      bus.pending?.type === "summer")
   ) {
     if (watchGame.replaying) {
       const next = watchGame.next(s);

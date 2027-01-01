@@ -1448,6 +1448,7 @@ function command(s: State, c: Order) {
     c.type === "winterPriority" ||
     c.type === "porters" ||
     c.type === "winterTrade" ||
+    c.type === "summer" ||
     c.type === "anotherWinter"
   )
     return winterOrder(s, c);
@@ -3038,6 +3039,7 @@ export function step(s: State, c?: Order) {
   if (s.siege?.result) return "The watch is over";
   if (
     s.frost?.outcome &&
+    c?.type !== "summer" &&
     !(s.frost.outcome === "spring" && c?.type === "anotherWinter")
   )
     return "The season is over";
@@ -3071,7 +3073,7 @@ export function step(s: State, c?: Order) {
       )
         phase(w, "To the watch");
     }
-  if (s.frost) sendPorters(s);
+  if (s.frost && !s.frost.summer) sendPorters(s);
   if (s.crossings) assignWorks(s);
   dispatch(s);
   admitCourier(s);
@@ -3123,7 +3125,7 @@ export function step(s: State, c?: Order) {
   }
   // A family arriving on the deadline counts toward shelter before scoring.
   if (s.siege) s.siege.result = siegeOutcome(s, s.siege);
-  if (s.frost) winterBell(s);
+  if (s.frost && !s.frost.summer) winterBell(s);
   return error;
 }
 const phases = new Set([

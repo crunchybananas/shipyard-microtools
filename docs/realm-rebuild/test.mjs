@@ -8247,7 +8247,50 @@ await import("./soak.mjs");
   assert.equal(journey.s.frost.outcome, "spring");
   assert.equal(F.fairCount(journey.s.frost), 3);
   assert.deepEqual(campaign(journey.orders), journey);
-  assert.equal(campaign(undefined, true).s.frost.outcome, "lost");
+  const neglected = campaign(undefined, true).s;
+  assert.equal(neglected.frost.outcome, "lost");
+  function offSeason(final, retry, reload) {
+    let state = S.restore(JSON.stringify(final));
+    const previous = state.frost;
+    const year = previous.year + Number(!retry);
+    const send = (command) => {
+      const order = command ? { ...command, tick: state.tick } : undefined;
+      assert.equal(S.step(state, order), "");
+      if (reload && (order || state.tick % 79 === 0))
+        state = S.restore(JSON.stringify(state));
+    };
+    send({ type: "summer" });
+    assert.equal(state.frost.summer, retry ? "rebuild" : "peace");
+    assert.equal(state.frost.year, year);
+    assert.equal(state.frost.lanterns, final.frost.lanterns);
+    assert(!state.frost.fair);
+    assert(!F.cold(state));
+    assert(!F.fairAppeal(state));
+    assert(F.ryeReason(state));
+    send({ type: "winterTrade", trade: "surplus" });
+    for (let n = 0; n < F.thaw + 500; n++) send();
+    assert.equal(F.age(state), 0);
+    assert.equal(state.frost.runs.length, 0);
+    assert(state.frost.homes.every((h) => h.fire === 3 && !h.eaten));
+    assert(state.coins > final.coins);
+    const bad = structuredClone(state);
+    bad.frost.summer = "skip";
+    assert.throws(() => S.restore(JSON.stringify(bad)));
+    send({ type: "anotherWinter" });
+    assert.equal(F.age(state), 1);
+    assert.equal(state.frost.year, year);
+    assert(!state.frost.summer);
+    assert.equal(state.frost.lanterns, final.frost.lanterns);
+    assert.equal(state.frost.barges, retry ? final.frost.barges : 0);
+    return state;
+  }
+  for (const end of [journey.s, neglected]) {
+    const retry = end.frost.outcome === "lost";
+    assert.deepEqual(offSeason(end, retry, true), offSeason(end, retry, false));
+  }
+  console.log(
+    "Summer preserved lanterns, goods and damaged land through replay, recovery and a new harvest",
+  );
   const s = F.frostTown();
   const advance = (time) => {
     while (s.tick < time) S.step(s);

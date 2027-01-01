@@ -79,6 +79,20 @@ export function entries(store) {
     return items;
 }
 function stamp(s) {
+    if (s.frost) {
+        const f = s.frost;
+        const time = Math.floor((s.tick - f.start) / 20);
+        return ("Year " +
+            f.year +
+            " · " +
+            (f.summer
+                ? "Summer"
+                : f.outcome === "spring"
+                    ? "Thaw"
+                    : f.outcome === "lost"
+                        ? "Lost"
+                        : Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0")));
+    }
     const minutes = Math.floor(localTick(s.tick) / 20);
     const day = 1 + Math.floor((s.tick + localTick(0)) / 28800);
     const pad = (n) => String(n).padStart(2, "0");
@@ -215,6 +229,10 @@ export function saveRows(parent, items, load) {
                         " · Mill " +
                         world.siege.millHP +
                         "/4"
+                    : "",
+                world.frost
+                    ? [1, 2, 4].filter((n) => n & (world.frost?.lanterns ?? 0)).length +
+                        "/3 lanterns"
                     : "",
                 clocks.get(world)?.paused ? "Paused" : "",
                 world.workers.length + " workers",
