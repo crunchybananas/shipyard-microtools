@@ -298,10 +298,15 @@ export const masonPortions = 1;
 export function stoneEarned(fair) {
     return fair.masons ? Math.floor(fair.served / 2) : 0;
 }
-export function fairPay(fair) {
+export function fairPrice(f, to) {
+    const rate = guests[to].reward;
+    return f.lastHost === to ? Math.ceil(rate / 2) : rate;
+}
+export function fairPay(fair, f) {
     return fair.masons
         ? stoneEarned(fair) + " stone"
-        : fair.served * guests[fair.to].reward + " crowns";
+        : fair.served * (f ? fairPrice(f, fair.to) : guests[fair.to].reward) +
+            " crowns";
 }
 export function slateHaul(s) {
     const f = s.frost;
@@ -555,6 +560,10 @@ export function winterOrder(s, c) {
         // quota. An interrupted preorder rides in on the next boat. Anything
         // already carried by a worker still belongs to that worker.
         if (won) {
+            if (f.lanterns === 7 && f.fair?.served && !f.fair.masons)
+                f.lastHost = f.fair.to;
+            else
+                delete f.lastHost;
             delete f.recoveryLoads;
             f.year++;
             f.windSeed ??= s.seed;
@@ -1402,7 +1411,7 @@ export function winterBell(s) {
                         f.slate = (f.slate ?? 0) + 1;
                 }
                 else
-                    s.coins += guests[f.fair.to].reward;
+                    s.coins += fairPrice(f, f.fair.to);
             }
         }
     }
@@ -1481,6 +1490,8 @@ export function checkWinter(s) {
                 (f.arches & (f.lanterns ?? 0)) !== f.arches ||
                 guests.filter((_, i) => stoneArch(f, i)).length >
                     f.year - 2 + Number(f.outcome === "spring"))) ||
+        (f.lastHost !== undefined &&
+            (f.year < 4 || f.lanterns !== 7 || ![0, 1, 2].includes(f.lastHost))) ||
         (f.missedPledge !== undefined &&
             (!f.fair?.masons ||
                 age(s) < firstSnow ||

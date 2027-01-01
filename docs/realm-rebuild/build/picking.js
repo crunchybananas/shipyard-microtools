@@ -1,3 +1,4 @@
+import { passAt } from "./passroad.js";
 import { passSide, passShelf, passUnlocked } from "./refuge.js";
 import { fieldCorner } from "./fields.js";
 import { footHeight, orbitLevel, orbitPitch } from "./terrain.js";
@@ -689,8 +690,18 @@ export function sceneTarget(s, ray, time, people, hidden) {
             const { x, z, bx, lift } = passShelf(side);
             let t = Infinity;
             if (side === passSide(f.year)) {
-                if (f.refuge)
-                    t = Math.min(hit(ray, x, z, lift - 0.4, lift + 2.57, 2.69, 1.68), hit(ray, x, z, lift + 2.5, lift + 3.9, 1.87, 1.1));
+                if (f.refuge) {
+                    t = Math.min(hit(ray, x, z, lift - 0.4, lift + 2.57, 2.69, 1.68), hit(ray, x, z, lift + 2.5, lift + 4.16, 1.87, 1.1), hit(ray, x, z, lift + 2.24, lift + 2.77, 3.04, 2.04));
+                    // Include the steps and planked apron. The east end of the pass
+                    // curves away, so stop each strip at its own verge.
+                    for (let i = 0; i < 4; i++) {
+                        const u = x + (i - 1.5) * 0.98;
+                        const end = passAt(u) - 0.48;
+                        const start = z + 1.49;
+                        const road = passAt(u, 1);
+                        t = Math.min(t, hit(ray, u, (start + end) * 0.5, Math.min(road, lift) - 0.38, Math.max(road, lift) + 0.19, 0.49, (end - start) * 0.5));
+                    }
+                }
                 else if (!f.beacons?.some((a) => passSide(a.year) === side))
                     for (const k of [-1, 1])
                         t = Math.min(t, hit(ray, x + k * 1.79, z, lift - 0.44, lift + 1.4, 0.51, 0.25));

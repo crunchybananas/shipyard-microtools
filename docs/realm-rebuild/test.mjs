@@ -8434,6 +8434,19 @@ await import("./soak.mjs");
     assert.equal(town.s.frost.outcome, "spring");
     assert.equal(over.s.frost.outcome, "lost");
     assert.equal(over.s.frost.beacons, undefined);
+    assert.equal(base.frost.lastHost, 2);
+    assert.equal(F.fairPrice(base.frost, 2), 6);
+    assert.equal(F.fairPrice(base.frost, 1), 7);
+    assert.equal(F.fairPay(over.s.frost.fair, over.s.frost),
+      over.s.frost.fair.served * 6 + " crowns");
+    const T = await import("./build/lanterns.js");
+    assert(T.newBeacon(local.s.frost));
+    const stops = T.procession(local.s);
+    assert.equal(stops.at(-1).beacon, 2);
+    for (const aspect of [0.44, 1.7]) {
+      const camera = T.eveningCamera(stops.at(-1), 0.8, aspect);
+      assert(Object.values(camera).every(Number.isFinite));
+    }
     assert.equal(town.s.frost.beacons[0].served, 9);
     assert.equal(local.s.frost.beacons[0].served, 10);
     const east = P.passShelf(2);
@@ -8444,7 +8457,12 @@ await import("./soak.mjs");
     const held = S.restore(origin);
     drive(held, new S.LocalTransport(), "refuge", { from: 2 });
     assert(aim(held, east.x).camp);
+    const apron = (x, z) => sceneTarget(held, { eye: [x, 14, z], d: [0, -1, 0] }, 0, []);
+    assert(apron(east.x, east.z + 2.4).camp);
+    assert(!apron(east.x, east.z + 4.8).camp);
+    assert(!apron(east.x + 3.5, east.z + 2.5).camp);
     for (const change of [
+      (f) => (f.lastHost = 3),
       (f) => (f.refuge.cache = 3),
       (f) => (f.refuge.from = 3),
       (f) => (f.refuge.meals[4] = 0),
@@ -8463,6 +8481,8 @@ await import("./soak.mjs");
     drive(next, bus, "summer");
     assert.equal(next.frost.refuge, undefined);
     assert.equal(next.frost.beacons[0].served, 10);
+    assert.equal(next.frost.lastHost, undefined);
+    assert.equal(F.fairPrice(next.frost, 2), 11);
     assert.equal(P.passSide(next.frost.year), 1);
     assert(aim(next, east.bx).camp);
     assert(!aim(next, east.x).camp);
@@ -8473,6 +8493,7 @@ await import("./soak.mjs");
     const rebuilt = S.restore(over.end);
     drive(rebuilt, bus, "summer");
     assert.equal(rebuilt.frost.year, 4);
+    assert.equal(rebuilt.frost.lastHost, 2);
     assert.equal(rebuilt.frost.refuge, undefined);
     assert.equal(rebuilt.frost.beacons, undefined);
     assert.equal(P.passSide(rebuilt.frost.year), 2);
@@ -11014,5 +11035,44 @@ await import("./soak.mjs");
   assert.equal(V.signalPost(s, east), undefined);
   console.log(
     "Occupied villages flew their colours on the cottage or gate, keeping closed gates visible and relocating after a breach",
+  );
+}
+
+{
+  const W = await import("./build/wayfarers.js");
+  const P = await import("./build/refuge.js");
+  const F = await import("./build/frost.js");
+  let steps = 0;
+  for (const bank of [1, 2])
+    for (const k of [-1, 1]) {
+      const spot = P.passShelf(bank);
+      let prev;
+      for (let t = F.firstSnow - 160; t <= F.thaw; t++) {
+        const g = W.traveller(bank, k, t);
+        if (!g || g.fade >= 1) {
+          prev = undefined;
+          continue;
+        }
+        steps++;
+        assert(Number.isFinite(g.pose.left.knee + g.pose.right.hip + g.y));
+        if (prev) {
+          assert(Math.hypot(prev.x - g.x, prev.z - g.z, prev.y - g.y) <= 0.078);
+          const a = g.angle - prev.angle;
+          assert(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.21);
+        }
+        if (t % F.bellEvery === 0) {
+          assert.equal(g.sit, 1);
+          assert.equal(g.party, (t - F.firstSnow) / F.bellEvery);
+          assert.equal(g.x, spot.x + k * 1.24);
+          assert.equal(g.y, spot.lift);
+          assert.deepEqual(g, W.traveller(bank, k, t));
+        }
+        prev = g;
+      }
+    }
+  assert(steps > 14000);
+  console.log(
+    steps,
+    "traveller poses checked on both grades through the last meal.",
   );
 }

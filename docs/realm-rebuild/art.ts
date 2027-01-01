@@ -1,3 +1,4 @@
+import {traveller} from "./wayfarers.js";
 import { passScenery } from "./pass-art.js";
 import {drawPasture, shepherdHand, handProp} from "./hill-flock.js";
 import {pasture} from "./flock.js";
@@ -421,20 +422,25 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
   ][to];
   broth(lodgers,side=>yardPoint(h,side*1.18,2.214),0,t,angle,missed);
 }
-function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},lift:number,t:number,angle:number,missed:boolean){
+function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},floor:number,t:number,angle:number,missed:boolean,hikers?:(side:number)=>ReturnType<typeof traveller>){
   for (const side of [-1, 1]) {
-    const face = lodgers[side < 0 ? 0 : 1];
-    const root = stand(side);
+    const guest=hikers?.(side);
+    if(hikers&&(!guest||guest.fade>=1))continue;
+    const face =guest?.face??lodgers[side < 0 ? 0 : 1];
+    const root = guest??stand(side);
+    const sit=guest?.sit??1;
+    const lift=guest?guest.y+guest.pose.lift:floor;
+    const gait=guest?.pose;
     const pulse = t * (1.16 + side * 0.085) + side * 2.1;
     const liftCup = 0.5 + 0.5 * Math.cos(0.746 * t + side * 1.94);
-    const sip = missed?0:liftCup * liftCup * liftCup;
-    const yaw = angle + side * 1.19 + 0.093 * Math.sin(pulse);
+    const sip = missed||guest&&!guest.arrived?0:sit*liftCup * liftCup * liftCup;
+    const yaw = (guest?.angle??angle+side*1.19)+sit*.093*Math.sin(pulse);
     const c = Math.cos(yaw),
       d = Math.sin(yaw);
-    const lean = (missed ? .144 : .045) + 0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
+    const lean = (missed ? .144 : .045) + (guest?.pace??0)*.062+0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
     const turn = 0.026 * Math.sin(1.37 * pulse);
     const body = {
-      lift,
+      lift,dissolve:guest?.fade,
       x: root.x + turn * c,
       z: root.z + turn * d,
       angle: yaw,
@@ -451,8 +457,8 @@ function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},lift:nu
       pivot: 0.648,
       swing: lean,
       coat: [
-        0,
-        0,
+        gait?-Math.sin(gait.left.hip):0,
+        gait?-Math.sin(gait.right.hip):0,
         firstHead[face],
         side * 0.26 + 0.128 * Math.sin(pulse + 0.5),
         0.067 * Math.cos(1.74 * pulse) - 0.22 * sip +(missed ? .26 : 0),
@@ -462,6 +468,7 @@ function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},lift:nu
     const y = lift + (missed ? .753 : .844) + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
     const reach = 0.321 - 0.068 * sip + 0.011 * Math.cos(pulse);
     const p = forward(0, reach);
+    if(sit>.59&&(!guest||guest.arrived)){
     cone(
       p.x,
       y - 0.077,
@@ -489,16 +496,18 @@ function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},lift:nu
           0.005,
         );
     }
+    }
     for (const k of [-1, 1]) {
       const stride = 0.115 * k;
+      const leg=k<0?gait?.left:gait?.right;
       instances.push({
         ...body,
         ...forward(k * 0.113 - turn, 0),
         mesh: kit.get("leg")!,
         pivot: 0.59,
-        swing: stride,
+        swing:leg?leg.hip*(1-sit)+stride*sit:stride,
         hinge: 0.324,
-        bend: 0.078,
+        bend:leg?leg.knee*(1-sit)+.078*sit:.078,
       });
       const shoulder = 0.35 * Math.sin(lean);
       const arm = grip(
@@ -511,11 +520,11 @@ function broth(lodgers:number[],stand:(side:number)=>{x:number;z:number},lift:nu
         ...body,
         ...forward(k * 0.251, shoulder),
         mesh: kit.get(k > 0 ? "mirror" : "arm")!,
-        angle: yaw + arm.yaw,
+        angle: yaw + arm.yaw*sit,
         pivot: 0.998,
         hinge: 0.786,
-        swing: arm.swing,
-        bend: arm.elbow,
+        swing: arm.swing*sit+(1-sit)*(.22+.42*k*(guest?.pace??0)*Math.cos(guest?.cycle??0)),
+        bend: arm.elbow*sit-.37*(1-sit),
       });
     }
   }
@@ -2454,8 +2463,10 @@ export function animate(
         cone(a,y+.32,b,.296,.21,linen,9,.093);
         cone(a,y+.53,b,.086,.116,0x9a5126,8,.139);
       }
-      if(r.meals.length && cam.dist<57)
-        broth([8,16],k=>({x:x+1.24*k,z:z+.536}),y,t,0,!r.meals.at(-1));
+      if(Math.hypot(x-cam.x,z-cam.z)<cam.dist+15){
+        const elapsed=winterAge(s)+(s.frost.outcome?0:subtick);
+        broth([8,16],()=>({x,z}),y,t,0,r.meals.at(-1)===false,k=>traveller(side,k,elapsed));
+      }
     }else{
       // Unfurl the tent on the cleared shelf once the player sponsors it.
       for(const k of [-1,1]){

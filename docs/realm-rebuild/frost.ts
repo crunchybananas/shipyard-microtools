@@ -243,6 +243,8 @@ export type Frost = {
   year: number;
   summer?: "peace" | "rebuild";
   fair?: WinterFair;
+  // Once all markets are lit, returning traders still have last winter's goods.
+  lastHost?: Destination;
   // Counts earned blocks until they reach the mill, including loads on foot.
   slate?: number;
   lanterns?: number;
@@ -500,10 +502,15 @@ export const masonPortions = 1;
 export function stoneEarned(fair: WinterFair) {
   return fair.masons ? Math.floor(fair.served / 2) : 0;
 }
-export function fairPay(fair: WinterFair) {
+export function fairPrice(f: Frost, to: Destination) {
+  const rate = guests[to].reward;
+  return f.lastHost === to ? Math.ceil(rate / 2) : rate;
+}
+export function fairPay(fair: WinterFair, f?: Frost) {
   return fair.masons
     ? stoneEarned(fair) + " stone"
-    : fair.served * guests[fair.to].reward + " crowns";
+    : fair.served * (f ? fairPrice(f, fair.to) : guests[fair.to].reward) +
+        " crowns";
 }
 export function slateHaul(s: State) {
   const f = s.frost!;
@@ -775,6 +782,9 @@ export function winterOrder(s: State, c: WinterOrder) {
     // quota. An interrupted preorder rides in on the next boat. Anything
     // already carried by a worker still belongs to that worker.
     if (won) {
+      if (f.lanterns === 7 && f.fair?.served && !f.fair.masons)
+        f.lastHost = f.fair.to;
+      else delete f.lastHost;
       delete f.recoveryLoads;
       f.year++;
       f.windSeed ??= s.seed;
@@ -1624,7 +1634,7 @@ export function winterBell(s: State) {
         f.fair.served++;
         if (f.fair.masons) {
           if (!(f.fair.served % 2)) f.slate = (f.slate ?? 0) + 1;
-        } else s.coins += guests[f.fair.to].reward;
+        } else s.coins += fairPrice(f, f.fair.to);
       }
     }
   }
@@ -1705,6 +1715,8 @@ export function checkWinter(s: State) {
         (f.arches & (f.lanterns ?? 0)) !== f.arches ||
         guests.filter((_, i) => stoneArch(f, i)).length >
           f.year - 2 + Number(f.outcome === "spring"))) ||
+    (f.lastHost !== undefined &&
+      (f.year < 4 || f.lanterns !== 7 || ![0, 1, 2].includes(f.lastHost))) ||
     (f.missedPledge !== undefined &&
       (!f.fair?.masons ||
         age(s) < firstSnow ||

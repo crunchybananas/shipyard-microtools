@@ -639,6 +639,14 @@
   border-left: 2px solid var(--honey);
   background: #081f2445;
 }
+#winterCopy b {display:block;font:18px Georgia,serif;color:#ffdd95}
+#winterCopy span {display:block;font:550 13px/1.48 system-ui;margin-top:5px}
+#winterCopy #winterKeep {color:#b7dad2;font-weight:450}
+@media(max-width:520px){
+ #winterPlanner.localValley #snowFoot {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-block:6px}
+ #winterPlanner.localValley #snowAgain {grid-column:1;grid-row:1}
+ #winterPlanner.localValley #snowBack {grid-column:2;grid-row:1}
+}
 #winterPlanner.localValley #snowAgain {
   flex: 1;
   color: #132c2b;
@@ -1088,6 +1096,36 @@ body:has(#winterPlanner[open][data-screen="tour"])
  .foldOffer .snowRow button { flex:auto;font-size:12px;padding-inline:6px}
 }
 
+/* Rebuilding keeps the current valley. Skipping straight to harvest is optional. */
+#winterPlanner[data-screen=result] #snowBack {flex:1;color:#252310;background:linear-gradient(#ffe8af,#dca34b);border-color:#ffda87}
+#winterPlanner[data-screen=result] #snowGo {flex:0 0 auto;color:#f7e7c7;background:#254044;border:1px solid #8c9e92}
+@media(max-width:420px) {
+  #winterPlanner[data-screen=result] #snowFoot {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-block:6px}
+  #winterPlanner[data-screen=result] #snowFoot button {min-height:40px}
+  #winterPlanner[data-screen=result] #snowBack {grid-column:1;grid-row:1}
+  #winterPlanner[data-screen=result] #snowGo {grid-column:2;grid-row:1}
+}
+#frostStrip:has(#campQuick:not([hidden])) {width:min(97vw,652px)}
+#frostStrip #campQuick {flex:0 0 62px;padding-inline:2px;color:#a9eddb;background:#174247}
+#campQuick::after {content:attr(data-fed);font:650 11px/1.1 system-ui}
+#frostStrip #campQuick.paid {color:#ffdc82;background:#51371b}
+#frostStrip #campQuick.stranded {color:#ffdbad;background:#6c3523;border-color:#eeae73}
+@media(max-width:620px) {
+ #frostStrip #campQuick, #frostStrip:has(#campQuick:not([hidden])) #openWinter {flex-basis:42px;font-size:11px;padding-inline:1px}
+ #frostStrip:has(#campQuick:not([hidden])) :is(#openWinter,#campQuick)::after {font-size:10px}
+}
+@media(min-width:501px) and (max-width:620px) {
+ #frostStrip:has(#campQuick:not([hidden])) #openWinter {flex-basis:62px}
+}
+@media(max-width:500px){
+ #frostStrip:has(#campQuick:not([hidden])) #openWinter[data-score]::after {content:attr(data-score)}
+}
+@media(max-width:350px){
+ #frostStrip:has(#campQuick:not([hidden])) button {padding-inline:0}
+ #frostStrip:has(#campQuick:not([hidden])) :is(#openWinter,#campQuick) {flex-basis:36px;font-size:10.5px}
+ #frostStrip:has(#campQuick:not([hidden])) #winterPlan {flex:1.36}
+ #frostStrip:has(#campQuick:not([hidden])) .hearth svg {width:6px}
+}
 .passRun {background:linear-gradient(135deg,#213e42,#123036);border-color:#cb996f80}
 .passFull div span:first-of-type {color:#a1e8c1}
 .passRun .ready {background:#73c9ba;border-color:#d3fcee}
@@ -1107,4 +1145,18 @@ body:has(#winterPlanner[open][data-screen="tour"])
  .passDuty {flex-wrap:wrap}
  .passDuty span {flex-basis:100%}
  .passDuty button {flex:auto}
+}
+
+/* At phone widths keep the name and its result in one scan line.
+   Put the account of a missed supper immediately below its village. */
+@media(max-width:425px){
+  #winterEnd .snowStories {display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+  #winterEnd .snowStories div {padding:7px 8px;display:grid;grid-template-columns:30% minmax(0,1fr);gap:3px;align-items:center}
+  #winterEnd .snowStories b {font-size:15px;margin:0}
+  #winterEnd .snowStories .lastMiss {grid-column:1/-1}
+  #winterEnd .snowStories span {text-align:right;font-size:11.5px}
+  #winterEnd .litMarkets span {min-width:0;padding:7px 1px}
+  #winterEnd .passRecap {padding:8px}
+  #winterEnd .passHistory span {padding:6px}
+  #winterPlanner[data-screen=result] #winterTitle {font-size:clamp(21px,6.85vw,28px)}
 }

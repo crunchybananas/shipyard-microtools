@@ -303,9 +303,7 @@ export class CrossingView {
               : "Slate ledge · Up to 4 blocks a year, far from the mill.";
         } else set(job, "Build freely", this.actions.close);
         const link = openBank(s, other) && !linkedBanks(s);
-        if (!openBank(s, other) && count)
-          set(extra, "Road to " + other.name, () => this.actions.show(other));
-        else if (!hasBridge(s, b))
+        if (!hasBridge(s, b))
           set(extra, "Direct bridge", () => this.actions.show(b, "bridge"));
         else if (link || here.some((h) => complete(h)))
           set(extra, link ? "Link villages" : "Plan streets", () =>
@@ -319,6 +317,26 @@ export class CrossingView {
       if (!here.length)
         description =
           "Plan a cottage, croft and market together, or pick your own buildings.";
+      // The first household can open the other bank on its own. A market
+      // and a croft are optional, so keep the route beside the hamlet plan.
+      if (count && !openBank(s, other)) {
+        const begun =
+          !!s.riverRoad || s.crossings?.some((c) => c.x === other.x);
+        if (lots.length && option.hidden)
+          set(option, "Build freely", this.actions.close);
+        set(extra, (begun ? "View " : "Road to ") + other.name, () =>
+          this.actions.show(other),
+        );
+      } else if (
+        count &&
+        openBank(s, other) &&
+        !residents(s, other).length &&
+        !pending
+      ) {
+        set(extra, "Settle " + other.name, () =>
+          this.actions.show(other, "village"),
+        );
+      }
       const lodge = lodgeAt(s, b);
       if (expanded(s, b) && count && !lodge && free > 0)
         set(option, "Guild lodge", () => this.actions.show(b, "lodge"));

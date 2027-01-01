@@ -71,6 +71,11 @@ export function planting(seed = 8321) {
     // forest. Keep the crane sweep and the approaches free of branches.
     if (shelfDistance(x, z) < (group.ground ? 2.84 : 4.25)) return;
     if (z < -9) {
+      // Keep the two roadside landings clear of heather under the planks.
+      if (group.ground && z > -43.32 && z < -36.19) {
+        const dx = abs(x - (x < 9 ? -6 : 24));
+        if (dx < 3.06 && z < passAt(x) - 0.24) return;
+      }
       const spread = group.ground ? 0.28 : size * 0.3;
       if (
         abs(x - 9) <= 19 + spread &&

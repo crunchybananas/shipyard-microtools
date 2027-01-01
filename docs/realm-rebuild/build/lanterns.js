@@ -1,4 +1,5 @@
 import { fairCount, stoneArch, stoneEarned, fairMarket, honored, villageNames, guests, fairMeals, } from "./frost.js";
+import { passSide, passShelf } from "./refuge.js";
 import { yardPoint } from "./sim.js";
 export function thirdLight(f) {
     return (f.outcome === "spring" &&
@@ -43,6 +44,10 @@ export function book(f) {
         : "";
     return '<div class="litMarkets">' + list + "</div>" + total;
 }
+export function newBeacon(f) {
+    return (f.outcome === "spring" &&
+        !!f.beacons?.some((record) => record.year === f.year));
+}
 // Work with the town the player actually built, including rotated markets
 // and the possibility of a demolished site. Never create a missing market.
 export function procession(s) {
@@ -58,11 +63,38 @@ export function procession(s) {
             (win ? " · Year " + win.year + " · " + win.served + " suppers" : "");
         stops.push({ site: h, to, line });
     }
+    // A new signal gets its own short celebration. The full tour starts
+    // at the markets and finishes with the latest lit beacon.
+    for (const record of f.beacons ?? []) {
+        const beacon = passSide(record.year);
+        stops.push({
+            beacon,
+            active: !!f.refuge && passSide(f.year) === beacon,
+            line: "Beacon lit · Year " +
+                record.year +
+                " · " +
+                record.served +
+                " parties fed",
+        });
+    }
     return stops;
 }
 export function eveningCamera(stop, fraction, aspect) {
-    const { site, to } = stop;
     const progress = fraction * fraction * (3 - 2 * fraction);
+    if ("beacon" in stop) {
+        const { x, z, bx } = passShelf(stop.beacon);
+        const side = stop.beacon === 2 ? 1 : -1;
+        const focus = stop.active ? 0.44 + 0.21 * progress : 1;
+        const dist = stop.active ? 13.1 + progress * 4.4 : 10.8 + progress * 4.65;
+        return {
+            x: x + (bx - x) * focus,
+            z,
+            yaw: side * (-0.47 + progress * 0.46),
+            pitch: 0.237 + progress * (stop.active ? 0.107 : 0.28),
+            dist: Math.max(dist, (stop.active ? 10 : 7) / aspect),
+        };
+    }
+    const { site, to } = stop;
     // Enter through Oakmoot's lanterns, come down to the guest table at
     // Alderbank and end on a crane shot above Eastmere's rooftops.
     const p = yardPoint(site, 0, to === 1 ? 2.18 : 1.55);

@@ -1,3 +1,5 @@
+import { plankHeight } from "./wayfarers.js";
+import { passAt } from "./passroad.js";
 import { workshop } from "./crossing-art.js";
 import { instances, type Mesh, type V } from "./engine.js";
 import { finish } from "./surfaces.js";
@@ -13,7 +15,7 @@ const tau = Math.PI * 2;
 const signs = [-1, 1];
 // An open-fronted pavilion stands on a level deck cut into the road
 // embankment. All dining positions and supplies share that elevation.
-function pavilion() {
+function pavilion(side: BankId) {
   const { timber, face, bake } = workshop();
   const stone = finish.stone,
     plain = finish.plain;
@@ -118,6 +120,43 @@ function pavilion() {
           0.066,
         );
     }
+  }
+  // Each plank follows the edge of the mountain road, even around the bend.
+  const shelf = passShelf(side);
+  const boards = side === 1 ? 15 : 6;
+  const at = (u: number, t: number): V => {
+    const x = shelf.x + u;
+    const z = shelf.z + 1.54 + t * (passAt(x) - 0.67 - shelf.z - 1.54);
+    return [u, plankHeight(side, x, z) - shelf.lift + 0.015, z - shelf.z];
+  };
+  for (let i = 0; i < boards; i++) {
+    const a = i / boards,
+      b = (i + 0.986) / boards;
+    for (let j = -2; j < 2; j++) {
+      const l = 0.972 * j,
+        r = l + 0.972;
+      face(
+        at(l, a),
+        at(l, b),
+        at(r, b),
+        at(r, a),
+        [0x994826, 0xb5653c, 0xad5b31, 0xc47b45][i % 4],
+        finish.rail,
+      );
+    }
+  }
+  for (const k of signs) {
+    const [x, y, z] = at(1.91 * k, 0.91);
+    timber([x, y - 0.45, z], [x, y + 0.69, z], 0.148, oak);
+    timber(
+      [x, y + 0.51, z],
+      [x, y + 0.61, z],
+      0.165,
+      gold,
+      0.165,
+      finish.brass,
+    );
+    timber([x, y + 0.49, z], [2.38 * k, 0.81, 1.26], 0.04, 0xe5b572);
   }
   // The tall peaks of a divided canopy. A field of dyed canvas alternates
   // with narrow cream seams, cut into scallops below the eaves.
@@ -279,7 +318,8 @@ function beacon() {
   }
   return bake();
 }
-let tent: Mesh | undefined, tower: Mesh | undefined;
+const tent: Partial<Record<BankId, Mesh>> = {};
+let tower: Mesh | undefined;
 export function passScenery(s: State, side: BankId) {
   const f = s.frost!;
   const active = side === passSide(f.year) && !!f.refuge;
@@ -289,7 +329,7 @@ export function passScenery(s: State, side: BankId) {
   const { x, z, bx, lift } = passShelf(side);
   if (active)
     instances.push({
-      mesh: (tent ??= pavilion()),
+      mesh: (tent[side] ??= pavilion(side)),
       x,
       z,
       lift,

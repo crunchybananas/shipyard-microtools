@@ -1,3 +1,4 @@
+import { passShelf, passSide, passName } from "./refuge.js";
 import { pasture, upperCroft, flockStatus } from "./flock.js";
 import { hoofTrack } from "./pony-motion.js";
 import { porterWay } from "./haul.js";
@@ -340,6 +341,7 @@ function reset() {
 }
 let target: typeof cam | undefined;
 let sailing: typeof cam | undefined;
+let passCamera: typeof cam | undefined;
 let pursuing: typeof cam | undefined;
 let raising: BuildWatch | undefined;
 const builderStrip = new Builders((worker, site) => {
@@ -5129,7 +5131,16 @@ function ui(now: number) {
     );
     const bottom = $("controls").getBoundingClientRect().top;
     const room = Math.max(60, bottom - top);
-    if (bridgeView && target && target === sailing) {
+    if (target && target === passCamera) {
+      const spot = passShelf(passSide(s.frost.year));
+      // Frame the tabletop and the mountain approach above the building palette.
+      target.dist = Math.max(
+        12.6,
+        (6.92 * innerHeight) / innerWidth,
+        (7.15 * innerHeight) / room,
+      );
+      frameLevel(top + room * 0.478, spot.lift + 1.42);
+    } else if (bridgeView && target && target === sailing) {
       frameLevel(top + room * 0.51, 1.92);
       target.dist = Math.max(target.dist, (innerHeight * 7.18) / room);
     } else frameSection(top + room * 0.53);
@@ -5218,7 +5229,7 @@ function ui(now: number) {
         villageNames[fair.to] +
         " fair · " +
         (cold(s) || s.frost.outcome
-          ? fairTally(fair) + " · " + fairPay(fair) + " from guests"
+          ? fairTally(fair) + " · " + fairPay(fair, s.frost) + " from guests"
           : "Guests arrive at first snow");
       $("hint").textContent =
         !fairMarket(s, fair.to) || !villageDoor(s, fair.to)
@@ -5916,17 +5927,18 @@ const winter = new FrostView({
     );
     note("Pasture road · Review before paving");
   },
-  pass: (door) => {
+  pass: (side) => {
     clear();
     frameTown = false;
-    target = {
-      x: door.x,
-      z: door.z + 2.96,
-      yaw: door.x > 0 ? -0.14 : 0.14,
-      pitch: 0.188,
-      dist: innerWidth < innerHeight ? 15.8 : 11.87,
+    const spot = passShelf(side);
+    target = passCamera = {
+      x: spot.x,
+      z: spot.z,
+      yaw: side === 2 ? -0.14 : 0.14,
+      pitch: 0.21,
+      dist: 12.6,
     };
-    note("The pass · Winter refuge");
+    note(passName(side) + " · Winter refuge");
   },
   cross: showCrossing,
   prospect: planUpland,

@@ -16,6 +16,8 @@ import {
   villageDoor,
   fairMeals,
   walkTicks,
+  winterPack,
+  winterNeeds,
   villageNames,
   villageCapacity,
   type Frost,
@@ -96,20 +98,34 @@ export function passResult(f: Frost) {
       : fed(r) >= lanternTarget
         ? "The beacon burns above the road. "
         : "The beacon needed " + lanternTarget + " meals. ";
+  const two = f.beacons?.length === 2 && f.outcome === "spring";
+  const total = f.beacons?.reduce((n, b) => n + b.served, 0) ?? 0;
+  const onward = two
+    ? "Both beacons will burn every winter. " +
+      (total === fairMeals * 2
+        ? "All " + total + " parties sheltered across your best winters."
+        : "Best winters · " +
+          total +
+          " of " +
+          fairMeals * 2 +
+          " parties sheltered.") +
+      " You can keep building or host another camp."
+    : result +
+      "Year " +
+      year +
+      " · " +
+      passName(passSide(year)) +
+      ". Use Camp to shelter travellers for " +
+      refugePrice +
+      " crowns before snow.";
   return (
     '<section class="passRecap"><b>' +
     title +
     "</b>" +
     history(f) +
     "<p>" +
-    result +
-    "Year " +
-    year +
-    " · " +
-    passName(passSide(year)) +
-    ". Use Camp to shelter travellers for " +
-    refugePrice +
-    " crowns before snow.</p></section>"
+    onward +
+    "</p></section>"
   );
 }
 // Warn before the buffer drains. A loaded runner has to finish the
@@ -193,6 +209,7 @@ export function passPanel(
   send: (i: 0 | BankId) => void,
   visit: () => void,
   follow: (id: number) => void,
+  release: () => void,
 ) {
   const f = s.frost!,
     r = f.refuge,
@@ -242,6 +259,7 @@ export function passPanel(
           fairMeals +
           " parties and survive to light the beacon.") +
     "</div>";
+  const meals = winterNeeds(s);
   const from = side === 1 ? ([1, 2] as const) : ([2, 1] as const);
   const choose =
     available || r
@@ -257,19 +275,28 @@ export function passPanel(
             const target = passReserve(s, i);
             const impossible = target > villageCapacity(s, i);
             const ready = store(i) >= target;
+            const extra = target - winterPack - meals[i];
+            const requirement =
+              target +
+              " required · " +
+              meals[i] +
+              " for supper" +
+              (extra > 0 ? " + " + extra + " held" : "") +
+              " + " +
+              winterPack +
+              " for camp";
             const stock = impossible
-              ? target +
-                " needed · Only " +
+              ? "Only " +
                 villageCapacity(s, i) +
-                " spaces · Release hold in Porters"
+                " spaces · " +
+                (extra > 0
+                  ? "Release hold or switch"
+                  : "Choose another village")
               : store(i) +
                 " stored · " +
                 (ready
                   ? "Can spare 3"
-                  : "Need " + (target - store(i)) + " more") +
-                " (" +
-                target +
-                " required)";
+                  : "Need " + (target - store(i)) + " more");
             const label = active
               ? "Supplying"
               : r
@@ -287,6 +314,8 @@ export function passPanel(
               "</b><span>" +
               stock +
               "</span><span>" +
+              requirement +
+              "</span><span>" +
               trip +
               (why ? " · " + why : "") +
               "</span></div>" +
@@ -297,7 +326,16 @@ export function passPanel(
                 !!why || active || impossible,
                 active,
               ) +
-              "</div>"
+              "</div>" +
+              (extra > 0
+                ? '<div class="passDuty"><span>Hold 2 meals · Release to keep just ' +
+                  meals[i] +
+                  " for the next meal in " +
+                  villageNames[i] +
+                  ".</span>" +
+                  button("passRelease", "Release hold", release) +
+                  "</div>"
+                : "")
             );
           })
           .join("")

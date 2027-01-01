@@ -4,10 +4,18 @@ import {
   passStatus,
   passWarning,
 } from "./refuge-view.js";
-import { passUnlocked, passSide, passName, passDoor, fed } from "./refuge.js";
+import {
+  passUnlocked,
+  passSide,
+  passName,
+  type BankId,
+  fed,
+  refugePrice,
+} from "./refuge.js";
 import {
   book,
   thirdLight,
+  newBeacon,
   procession,
   eveningCamera,
   type MarketStop,
@@ -42,6 +50,7 @@ import {
   missedSupper,
   lastSupper,
   fairPay,
+  fairPrice,
   stoneArch,
   masonPortions,
   slateHaul,
@@ -159,7 +168,7 @@ type Actions = {
   bridge: () => void;
   link: () => void;
   lane: (pins: Point[]) => void;
-  pass: (door: Point) => void;
+  pass: (side: BankId) => void;
   prospect: (b: Bank) => void;
   cross: (b: Bank, page: "land" | "bridge") => void;
   deck: (b: Bank) => void;
@@ -372,6 +381,7 @@ export class FrostView {
   private dirty = true;
   private rolling: string[] = [];
   private beginning = "";
+  private loadedLoss = false;
   private lastResult = false;
   private previousMill?: ReturnType<typeof millBefore>;
   private offer?: State;
@@ -384,7 +394,7 @@ export class FrostView {
     strip.hidden = true;
     strip.innerHTML = `<button id="winterPlan">${icon}<span><b id="winterClock"></b><em id="winterBell"></em></span></button>
  ${villageNames.map((name, i) => `<button class="hearth" id="hearth${i}"><b>${name}</b><span><i></i><em></em></span></button>`).join("")}
- <button id="openWinter">Plan</button><button id="winterBuild" aria-expanded="false">Build</button>`;
+ <button id="campQuick" hidden>Camp</button><button id="openWinter">Plan</button><button id="winterBuild" aria-expanded="false">Build</button>`;
     el("controls").prepend(strip);
     el("winterBuild").onclick = () => {
       const open = strip.classList.toggle("building");
@@ -399,8 +409,11 @@ export class FrostView {
  <div id="snowHead"><div><small id="winterTag"></small><h2 id="winterTitle"></h2><span id="lanternLine"></span><div id="snowSummary"></div></div><button id="snowClose" aria-label="Close">×</button></div>
  <div id="snowDeck">
  <div id="winterPitch">
- <p id="winterCopy" hidden></p>
- <p>Three villages share one mill. Get every hearth through the blizzard. A missed meal costs one flame. A full meal restores one. Lose all three at any hearth and the valley falls.</p>
+ <div id="winterCopy" hidden>
+ <b id="winterProspect"></b><span id="winterProvision"></span>
+ <span id="winterKeep">Winter uses a copy. Your original is in Saves → Before winter until you refresh.</span>
+ </div>
+ <p>Three villages share one mill. Keep every hearth burning through the blizzard. Each missed supper costs a flame. A full meal restores one. Lose all three at any hearth and the valley falls.</p>
  <div class="snowStories">
  <div><b>Raise windbreaks</b><span>Build north walls to keep crofts growing. The warm spring needs none.</span></div>
  <div><b>Trade for rye</b><span>Buy rye and send porters to the toll bridge before the blizzard.</span></div>
@@ -420,14 +433,15 @@ export class FrostView {
       (document.querySelector("#warRoom") as HTMLDialogElement).close();
       this.brief();
     };
-    el("openWinter").onclick = () =>
+    el("openWinter").onclick = () => {
+      const v = this.ui.world();
       this.council(
-        fairAppeal(this.ui.world()) || this.ui.world().frost?.fair
+        fairAppeal(v) || v.frost?.fair || (v.frost && passUnlocked(v.frost))
           ? "fair"
-          : el("openWinter").textContent === "Camp"
-            ? "pass"
-            : "food",
+          : "food",
       );
+    };
+    el("campQuick").onclick = () => this.camp();
     el("winterPlan").onclick = () => this.council("food");
     for (const [i] of villageNames.entries())
       el("hearth" + i).onclick = () => {
@@ -516,18 +530,48 @@ export class FrostView {
     this.plan.classList.toggle("localValley", !!this.offer);
     this.display("First Frost", "Oakmoot Vale  /  A winter story");
     el("winterCopy").hidden = !this.offer;
-    if (this.offer)
+    if (this.offer) {
+      const valley = this.offer;
+      const needs = winterNeeds(valley);
+      const fields = winterFields(valley).length;
+      const ready = protectedFields(valley);
+      const hands = firstFrost(valley.tick, valley).hands;
       say(
-        "winterCopy",
+        "winterProspect",
         "Your valley · " +
-          this.offer.workers.length +
+          valley.workers.length +
           " workers · " +
-          this.offer.grain +
-          " grain · " +
-          this.offer.coins +
-          " crowns. Winter uses a copy. Find this valley in Saves → Before winter until you refresh.",
+          valley.coins +
+          " crowns",
       );
-    this.action("snowBack", "Back", () => this.plan.close());
+      const harvest = !fields
+        ? "No crofts yet. Build one before frost."
+        : ready +
+          " of " +
+          fields +
+          " crofts sheltered with a route to the mill.";
+      const food =
+        valley.grain < needs[0]
+          ? "Oakmoot needs " +
+            (needs[0] - valley.grain) +
+            " more grain for supper."
+          : valley.grain +
+            " at the mill · " +
+            needs[0] +
+            " for Oakmoot’s first meal.";
+      say(
+        "winterProvision",
+        food +
+          " " +
+          harvest +
+          " " +
+          hands +
+          " porters start on the river routes.",
+      );
+    }
+    this.action("snowBack", this.offer ? "Keep building" : "Back", () =>
+      this.plan.close(),
+    );
     this.action("snowAgain", this.offer ? "Use my valley" : "", () =>
       this.start(true),
     );
@@ -623,8 +667,10 @@ export class FrostView {
     index: number;
   };
   private firstLight = false;
-  private lights(s: State) {
-    const stops = procession(s);
+  private lights(s: State, celebrate = false) {
+    const stops = procession(s).filter(
+      (h) => !celebrate || ("beacon" in h && h.active),
+    );
     if (!stops.length) return this.end(s);
     this.mode = "tour";
     this.tour = {
@@ -657,9 +703,15 @@ export class FrostView {
       p.index = frame;
       say(
         "winterTag",
-        "The Three Fires · " + (frame + 1) + " / " + p.stops.length,
+        ("beacon" in stop ? "High road" : "The Three Fires") +
+          (p.stops.length === 1
+            ? " · Lantern night"
+            : " · " + (frame + 1) + " / " + p.stops.length),
       );
-      say("winterTitle", villageNames[stop.to]);
+      say(
+        "winterTitle",
+        "beacon" in stop ? passName(stop.beacon) : villageNames[stop.to],
+      );
       say("lanternLine", stop.line);
       say("snowGo", frame + 1 === p.stops.length ? "Finish" : "Next");
     }
@@ -717,16 +769,20 @@ export class FrostView {
     this.mode = "result";
     this.display(
       ok
-        ? thirdLight(f)
-          ? "The Three Fires"
-          : "Spring in the vale"
+        ? newBeacon(f)
+          ? f.beacons?.length === 2
+            ? "Both passes alight"
+            : passName(passSide(f.year)) + " alight"
+          : thirdLight(f)
+            ? "The Three Fires"
+            : "Spring in the vale"
         : "A hearth went dark",
       "Year " + f.year + "  /  " + clock(age(s)) + " elapsed",
     );
     el("winterEnd").innerHTML =
       `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
- <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + "/" + fairMeals + " meals served · " + fairPay(fair) + " earned. " + (earned ? (fair.masons ? "Lantern lit under a stone arch. " : "Lantern lit. ") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
+ <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + "/" + fairMeals + " meals served · " + fairPay(fair, f) + " earned. " + (earned ? (fair.masons ? "Stone arch lit. " : f.lanternYears?.at(-1)?.year === f.year ? "Lantern lit. " : "") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${fair?.missed?.length ? '<p class="fairMissed">' + fair.missed.map(missedSupper).join("<br>") + "</p>" : ""}
  ${passResult(f)}
  ${ok ? book(f) : ""}
@@ -751,20 +807,24 @@ export class FrostView {
           : "Could not save · Check browser storage",
       );
     });
-    this.action("snowBack", ok ? "Summer build" : "Rebuild", () => {
+    this.action("snowBack", ok ? "Build in summer" : "Rebuild", () => {
       this.plan.close();
       this.ui.home();
       this.order({ type: "summer" }, "");
       this.ui.pause(false);
     });
-    this.action("snowGo", ok ? "Next winter" : "Try again", () => {
-      if (ok) {
-        this.plan.close();
-        this.ui.home();
-        this.order({ type: "anotherWinter" }, "");
-        this.ui.pause(true);
-      } else this.retry(this.beginning);
-    });
+    this.action(
+      "snowGo",
+      ok ? "Skip summer" : this.loadedLoss ? "New story" : "Try again",
+      () => {
+        if (ok) {
+          this.plan.close();
+          this.ui.home();
+          this.order({ type: "anotherWinter" }, "");
+          this.ui.pause(true);
+        } else this.retry(this.beginning);
+      },
+    );
     this.paging();
   }
   private retry(raw: string) {
@@ -784,6 +844,7 @@ export class FrostView {
     this.beginning = s.frost ? JSON.stringify(s) : "";
     this.strip.hidden = !s.frost;
     this.palette(false);
+    this.loadedLoss = s.frost?.outcome === "lost";
     if (s.frost?.outcome) this.beginning = JSON.stringify(frostTown());
   }
   beforeOrder(s: State) {
@@ -799,7 +860,7 @@ export class FrostView {
       this.previousMill = undefined;
     }
     if (!s.frost || s.frost.summer) return;
-    if (thirdLight(s.frost)) this.firstLight = true;
+    if (thirdLight(s.frost) || newBeacon(s.frost)) this.firstLight = true;
     if (age(s) === 1) {
       this.rolling = [];
       this.beginning = JSON.stringify(s);
@@ -970,7 +1031,7 @@ export class FrostView {
         loss
           ? missedSupper(loss)
           : blocked ||
-            fairPay(f.fair) +
+            fairPay(f.fair, f) +
               (f.slate ? " earned · Collect at toll bridge" : " earned"),
       ];
     }
@@ -1018,7 +1079,7 @@ export class FrostView {
           this.firstLight &&
           !matchMedia("(prefers-reduced-motion: reduce)").matches
         )
-          this.lights(s);
+          this.lights(s, newBeacon(f));
         else this.end(s);
         this.firstLight = false;
         this.lastResult = true;
@@ -1039,17 +1100,47 @@ export class FrostView {
     const invitation = fairAppeal(s);
     const runningFair = t >= firstSnow ? f.fair : undefined;
     const high = passUnlocked(f);
-    say(
-      "openWinter",
-      invitation || f.fair
-        ? "Fair"
-        : high && (first || f.refuge)
-          ? "Camp"
-          : "Plan",
-    );
+    say("openWinter", high || invitation || f.fair ? "Fair" : "Plan");
     el("showpass").hidden = !high;
     const campAlert = !!f.refuge && !!passWarning(s);
     el("showpass").classList.toggle("stranded", campAlert);
+    const quick = el("campQuick");
+    quick.hidden = !high;
+    if (high) {
+      const refuge = f.refuge;
+      const count = refuge ? fed(refuge) : 0;
+      const left = fairMeals - (refuge?.meals.length ?? 0);
+      const missed = !!refuge && count + left < lanternTarget;
+      const display = campAlert
+        ? "Help"
+        : refuge
+          ? first
+            ? refuge.cache + "/2"
+            : count + "/" + (count >= lanternTarget ? fairMeals : lanternTarget)
+          : first
+            ? String(refugePrice) + "c"
+            : "Closed";
+      if (quick.dataset.fed !== display) quick.dataset.fed = display;
+      quick.classList.toggle("stranded", campAlert || missed);
+      quick.classList.toggle("paid", count >= lanternTarget);
+      const title =
+        passName(passSide(f.year)) +
+        " · " +
+        (campAlert
+          ? passWarning(s)!.join(" · ")
+          : refuge
+            ? count +
+              " parties fed · " +
+              left +
+              " left · " +
+              refuge.cache +
+              " packs ready"
+            : first
+              ? refugePrice + " crowns for a winter refuge"
+              : "Sponsor next year");
+      quick.title = title;
+      quick.setAttribute("aria-label", "Camp · " + title);
+    }
     say("showpass", campAlert ? "Camp!" : "Camp");
     el("openWinter").classList.toggle("invite", invitation);
     const fairButton = el("openWinter");
@@ -1713,9 +1804,14 @@ export class FrostView {
           ),
         () => {
           this.plan.close();
-          this.ui.pass(passDoor(passSide(f.year)));
+          this.ui.pass(passSide(f.year));
         },
         (id) => this.follow(id),
+        () =>
+          this.order(
+            { type: "winterPriority", to: 0 },
+            "Hold released · The next village meal stays protected",
+          ),
       );
     } else if (this.tab === "fair") {
       const open = t >= docksAt && t < firstSnow;
@@ -1755,7 +1851,7 @@ export class FrostView {
           "</b><span>" +
           fairTally(fair) +
           " · " +
-          fairPay(fair) +
+          fairPay(fair, f) +
           ' earned</span><div aria-hidden="true">' +
           ledger +
           "</div>" +
@@ -1773,7 +1869,7 @@ export class FrostView {
             '<p class="tip">Feed ' +
             villageNames[fair.to] +
             " at each bell and keep the market connected for " +
-            guests[fair.to].reward +
+            fairPrice(f, fair.to) +
             " crowns.</p>";
         const loss = fair.missed?.at(-1);
         if (loss)
@@ -1808,6 +1904,17 @@ export class FrostView {
               fairMeals +
               " meals and survive to light a lantern.") +
           "</p>";
+        if (first && f.lastHost !== undefined) {
+          const name = villageNames[f.lastHost];
+          markup +=
+            '<p class="tip"><b>' +
+            name +
+            "</b> still has last year’s goods. Repeat sales pay " +
+            fairPrice(f, f.lastHost) +
+            " crowns per meal. Choose a different host or invite masons to restore the " +
+            guests[f.lastHost].reward +
+            " crown rate next year.</p>";
+        }
         if (offer)
           markup +=
             '<div class="fairOffer"><div><b>Crowns</b>Feed the host. Get paid each meal.</div><div><b>Stone</b>Feed all three. Keep roads open. Masons eat +' +
@@ -1893,7 +2000,7 @@ export class FrostView {
                       " · " +
                       (masons
                         ? "Masons invited · Serve all three villages"
-                        : "Guests pay " + g.reward + " crowns per meal"),
+                        : "Guests pay " + fairPrice(f, i) + " crowns per meal"),
               ),
             !cancel && !!reason,
             cancel,
@@ -1905,7 +2012,10 @@ export class FrostView {
           " extra grain per meal" +
           (active && fair!.masons
             ? " + 1 in each village"
-            : " · Earn " + g.reward + " crowns");
+            : " · Earn " +
+              fairPrice(f, i) +
+              " crowns" +
+              (i === f.lastHost ? " · Repeat booking" : ""));
         const winter =
           first && active
             ? "First snow · " +
