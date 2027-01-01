@@ -33,7 +33,10 @@ export function townView(s, width, height, top, bottom, landmarks = []) {
     const upper = (Math.max(0, top) - height / 2 + 7) / focal;
     const half = Math.max(1, width / 2 - 12);
     let dist = 44, z = 6;
-    let lo = dist, hi = 124;
+    // Keep the north shore and its bridge approaches inside the usable
+    // strip on landscape phones, even while the palette is open.
+    const limit = s.crossings?.length ? 255 : 124;
+    let lo = dist, hi = limit;
     for (let t = 0; t < 14; t++) {
         const mid = (lo + hi) / 2;
         let near = -44, far = 34, side = -44;
@@ -51,9 +54,11 @@ export function townView(s, width, height, top, bottom, landmarks = []) {
             dist = mid;
         }
     }
-    if (lo > 123.99 && dist === 44) {
-        dist = 124;
-        z = 6 + ((height - bottom - top) * dist) / (2 * focal);
+    if (dist === 44) {
+        dist = limit;
+        z =
+            (s.crossings?.length ? -18 : 6) +
+                ((height - bottom - top) * dist) / (2 * focal);
     }
     return { x, z, pitch, yaw: 0, dist };
 }

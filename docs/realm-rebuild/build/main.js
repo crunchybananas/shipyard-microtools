@@ -1,3 +1,6 @@
+import { banks, bankAt, openBank, plots, insidePlots, roadCell, spanLength, } from "./crossings.js";
+import { CrossingView, proposedHamlet } from "./crossing-view.js";
+import { localPrice, northernBonus, receiptPrice } from "./sim.js";
 import { ferryPose } from "./ferry.js";
 import { sluice, stormAt, wetPlot, shelteredPlot, ebb, } from "./tide.js";
 import { Nightfall } from "./nightfall.js";
@@ -22,7 +25,7 @@ import { freightPose, ease as approachEase } from "./freight.js";
 import { crewReport } from "./crew.js";
 import { deck } from "./terrain.js";
 import { Itinerary, frameTrip, drawTrip, destination } from "./itinerary.js";
-import { firstMarket, localStall, delivery, outcome, waiting, } from "./trade-watch.js";
+import { firstMarket, localStall, counterView, delivery, outcome, waiting, } from "./trade-watch.js";
 import { Traffic, gatePins } from "./traffic.js";
 import { checkpoint, clocks, loadSave, siteMap, currentKey, entries, saveRows, } from "./saves.js";
 import { Soundscape } from "./audio.js";
@@ -34,7 +37,7 @@ import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
 import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
-import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
+import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
 let squall = new Squall();
 let s = initial(), bus = new LocalTransport(), mode, lot = { x: 0, z: 0 };
@@ -111,6 +114,8 @@ let returnGate;
 let screened;
 const freeView = new ForegroundFade();
 function reset() {
+    if (crossings.bank)
+        clear();
     stopShow();
     returnGate = undefined;
     traffic = false;
@@ -246,9 +251,128 @@ function deliveryFrame(now) {
     showing = { trip, view, previousSpeed, origin };
     pace(1);
 }
+let lastBank = banks[0];
+const crossings = new CrossingView({
+    show: showCrossing,
+    follow: (id) => track(id),
+    map: () => {
+        clear();
+        overview();
+        frameTown = true;
+    },
+    street: (b, link) => {
+        clear();
+        street = [];
+        visitBank(b, true);
+        if (link) {
+            for (const a of banks)
+                addStreetPin({ x: a.x, z: -44 });
+            cam.x = 9;
+            cam.z = -46;
+            cam.dist = Math.max(cam.dist, (innerHeight * 23) / innerWidth);
+            note("Village road · Check the route before paving");
+        }
+        else {
+            for (const p of plots(b))
+                if (s.sites.some((h) => !edge(h) && same(h, p)))
+                    addStreetPin(p);
+        }
+    },
+    close: () => {
+        const b = crossings.bank;
+        clear();
+        if (b && openBank(s, b))
+            visitBank(b);
+        else
+            overview();
+    },
+    order: (c) => {
+        if (!bus.pending)
+            bus.send(c);
+    },
+    plan: (b) => {
+        const lots = proposedHamlet(s, b);
+        if (!lots.length)
+            return;
+        clear();
+        visitBank(b, true);
+        mode = "home";
+        vertical = false;
+        facing = 0;
+        layout = new Layout();
+        layout.extend({ lots, enclosed: false });
+        note("Hamlet preview · Edit plots or build");
+    },
+    visit: (h) => inspectSite(h),
+    build: (kind) => {
+        reset();
+        $(kind).click();
+        if (kind === "quarry")
+            $("resource").click();
+    },
+    resume: () => $("holdTime").click(),
+});
+function visitBank(b, planning = false) {
+    lastBank = b;
+    target = undefined;
+    frameTown = false;
+    Object.assign(cam, {
+        x: b.center,
+        z: -51,
+        pitch: planning ? 1.26 : 0.83,
+        yaw: planning ? 0 : -0.13,
+        dist: Math.min(100, Math.max(planning ? 31 : 25, (23 * innerHeight) / innerWidth, innerHeight < 490 ? (innerHeight < 355 ? 46 : 37) : 0)),
+    });
+}
+function localBank() {
+    return cam.z <= -39
+        ? banks.find((b) => Math.abs(cam.x - b.center) <= 10 && openBank(s, b))
+        : undefined;
+}
+function showCrossing(b) {
+    if (s.siege)
+        return;
+    clear();
+    frameTown = false;
+    crossings.bank = lastBank = b;
+    target = undefined;
+    const span = s.crossings?.find((c) => c.x === b.x);
+    const surveying = !span;
+    Object.assign(cam, {
+        x: b.x - 1,
+        z: surveying ? -25 : -30,
+        pitch: surveying ? 1.08 : 0.66,
+        yaw: surveying ? (b === banks[0] ? -0.18 : 0.23) : -0.45,
+        dist: surveying
+            ? Math.min(116, Math.max(79, innerHeight < 500 ? (innerHeight < 355 ? 108 : 92) : 0, (innerHeight * 35) / innerWidth))
+            : Math.max(53, (innerHeight * 32) / innerWidth, innerHeight < 500 ? 68 : 0),
+    });
+}
+function activeCrossing() {
+    const span = s.crossings?.find((c) => c.work < spanLength);
+    return span && banks.find((b) => b.x === span.x);
+}
+$("crossRiver").onclick = () => showCrossing(activeCrossing() ?? localBank() ?? lastBank);
+let lastOpened;
+function updateCrossings() {
+    const b = crossings.bank;
+    crossings.update(s, watchGame.planning, !!bus.pending);
+    if (b && openBank(s, b) && lastOpened !== b) {
+        const start = { ...cam };
+        visitBank(b);
+        target = { ...cam };
+        Object.assign(cam, start);
+    }
+    lastOpened = b && openBank(s, b) ? b : undefined;
+}
 reset();
 let frameTown = false;
 function overview() {
+    const northern = (mode || street || layout || trace) && localBank();
+    if (northern) {
+        visitBank(northern, true);
+        return;
+    }
     frameTown = !layout && !street && !trace && !mode && s.sites.length >= 10;
     stopShow();
     returnGate = undefined;
@@ -301,14 +425,20 @@ function overview() {
 }
 // From the map, the same button leads back to the valley.
 $("map").onclick = () => {
-    if (cam.pitch > 1.2 && !mode && !layout && !street)
+    if (crossings.bank) {
+        clear();
+        overview();
+        return;
+    }
+    if (cam.pitch > 1.2 && !localBank() && !mode && !layout && !street)
         reset();
     else {
         overview();
         if (!mode && !street && !selected && !s.siege) {
             frameTown = true;
             const count = s.sites.filter((a) => !edge(a) && !outpost(a)).length;
-            note(`Meadow · ${35 - count} of 35 plots free · Map to return`);
+            const total = 35 + 6 * banks.filter((b) => openBank(s, b)).length;
+            note(`Vale · ${total - count} of ${total} plots free`);
         }
     }
 };
@@ -319,6 +449,8 @@ function note(m) {
 }
 $("reset").onclick = reset;
 $("vista").onclick = () => {
+    if (street || mode)
+        return note("Finish or cancel this plan before changing views");
     const load = bridgeView ? s.freight.at(-1) : undefined;
     clear();
     if (load) {
@@ -339,7 +471,7 @@ $("vista").onclick = () => {
     note(bridgeOpen(s)
         ? s.freight.length
             ? "Choose Cargo to follow the latest export"
-            : "Toll bridge · open for river trade"
+            : "Toll bridge · Trade only"
         : "Toll bridge · no route from the mill");
 };
 let bellGate = false;
@@ -381,8 +513,11 @@ $("loop").onclick = () => addStreetPin({ ...mill, loop: true });
 let street;
 let streetQuote;
 $("streets").onclick = () => {
+    const start = s.sites.find((h) => h.id === selected);
     clear();
     street = [];
+    if (start && start.kind !== "mill")
+        addStreetPin({ x: start.x, z: start.z });
     overview();
 };
 let trace;
@@ -546,7 +681,13 @@ $("enclose").onclick = () => {
         length = 1;
         return;
     }
-    const lots = s.sites.filter((h) => !edge(h) && !outpost(h));
+    const north = localBank();
+    const lots = s.sites.filter((h) => !edge(h) && !outpost(h) && bankAt(h) === north);
+    if (!lots.length) {
+        district = {};
+        overview();
+        return;
+    }
     const xs = lots.map((h) => h.x), zs = lots.map((h) => h.z);
     district = {
         a: { x: Math.min(...xs), z: Math.min(...zs) },
@@ -668,6 +809,7 @@ $("laneView").onclick = () => {
     until = 0;
 };
 function clear() {
+    crossings.bank = undefined;
     if (sailing && target === sailing)
         target = undefined;
     sailing = undefined;
@@ -730,6 +872,19 @@ for (const kind of kinds)
         facing = 0;
         paint = nextSeed(s.seed) >>> 30;
         vertical = false;
+        const bank = localBank();
+        if (bank) {
+            visitBank(bank, true);
+            hover = undefined;
+            length = 1;
+            lot = plots(bank)[0];
+            for (const p of plots(bank)) {
+                lot = kind === "wall" || kind === "gate" ? { x: p.x, z: p.z + 3 } : p;
+                if (!plans().some((p) => reason(s, p)))
+                    break;
+            }
+            return;
+        }
         // Lean over the meadow without losing sight of the village.
         if (cam.pitch < 0.71 || cam.dist < 26)
             target = {
@@ -794,6 +949,11 @@ for (const { el, site } of landmarks)
         lot = { x: 0, z: 0 };
         $("resource").click();
     };
+const northPins = banks.map((bank, index) => {
+    const el = $(index ? "eastPin" : "alderPin");
+    el.onclick = () => showCrossing(bank);
+    return { el, bank };
+});
 function showLandmarks(visible) {
     const panel = $("landmarks");
     if (panel.hidden === visible)
@@ -803,11 +963,46 @@ function showLandmarks(visible) {
     const project = groundProjector();
     const top = Math.max(...Array.from(upperPanels, (el) => el.getBoundingClientRect().bottom)) + 5;
     const base = $("controls").getBoundingClientRect().top - 5;
+    // Put each label on the outer edge of its village so the road
+    // between the bridges and the jobs on both shores stay visible.
+    for (const { el, bank } of northPins) {
+        const span = s.crossings?.find((c) => c.x === bank.x);
+        el.hidden = !span;
+        if (!span)
+            continue;
+        const west = bank === banks[0];
+        const free = 6 - s.sites.filter((h) => !edge(h) && bankAt(h) === bank).length;
+        const label = span.work < spanLength
+            ? "Bridge " + Math.floor((span.work * 100) / spanLength) + "%"
+            : free === 0
+                ? "Visit village"
+                : free + (free === 1 ? " plot free" : " plots free");
+        const desc = el.querySelector("small");
+        if (desc.textContent !== label)
+            desc.textContent = label;
+        const p = project(bank.center + (west ? -6 : 6), -48);
+        const w = el.offsetWidth;
+        const lateral = p.y - el.offsetHeight - 24 < top && innerWidth >= 530;
+        el.classList.toggle("lateral", lateral);
+        const padding = lateral ? -18 : 14;
+        const left = Math.max(6, Math.min(innerWidth - w - 6, p.x - (west ? w - padding : padding)));
+        const y = Math.max(top, p.y - (lateral ? el.offsetHeight / 2 : el.offsetHeight + 24));
+        el.style.visibility =
+            p.scale > 0 &&
+                p.x >= 0 &&
+                p.x <= innerWidth &&
+                p.y >= top &&
+                y + el.offsetHeight <= base
+                ? ""
+                : "hidden";
+        el.style.transform = `translate(${Math.round(left)}px,${Math.round(y)}px)`;
+        el.style.setProperty("--tip", Math.round(p.x - left) + "px");
+    }
     for (const { el, site, material } of landmarks) {
         const h = s.sites.find((a) => same(a, site));
         const desc = el.querySelector("small");
         const label = !h
-            ? "Scout for " + material
+            ? material + " · +2 with guild"
             : !complete(h)
                 ? "Under construction"
                 : reachable(s, h)
@@ -908,6 +1103,10 @@ palette.addEventListener("click", (e) => {
     releasePalette();
 }, true);
 function back() {
+    if (crossings.bank) {
+        $("crossClose").click();
+        return;
+    }
     if (raising) {
         const old = raising;
         clear();
@@ -1108,11 +1307,18 @@ for (const type of [
             clear();
     };
 function tap(x, y, another = false) {
-    if (lesson || watchGame.replaying)
+    if (lesson || watchGame.replaying || crossings.bank)
         return;
     until = 0;
     if (street) {
         const p = pick(x, y);
+        if (!plazaBrush) {
+            const hit = sceneTarget(s, pointerRay(x, y), last / 1000, [], screened);
+            const building = s.sites.find((h) => h.id === hit.site && !edge(h)) ??
+                s.sites.find((h) => outpost(h) && Math.hypot(h.x - p.x, h.z - p.z) < 3.35);
+            if (building && building.kind !== "mill")
+                return addStreetPin({ x: building.x, z: building.z });
+        }
         const pin = plazaBrush
             ? { x: center(p.x), z: center(p.z), plaza: true }
             : { x: Math.round(p.x), z: Math.round(p.z) };
@@ -1130,8 +1336,8 @@ function tap(x, y, another = false) {
             }
             if (filling && (mode === "home" || mode === "farm")) {
                 const p = snap(point, mode);
-                if (Math.abs(p.x) > 18 || p.z < -6 || p.z > 18)
-                    return note("Tap a corner inside the meadow");
+                if (!insidePlots(s, p))
+                    return note("Tap a corner on open land");
                 if (!corner) {
                     corner = p;
                     return;
@@ -1161,8 +1367,9 @@ function tap(x, y, another = false) {
                 district.entrance = point;
                 return;
             }
-            if (Math.abs(plot.x) > 18 || plot.z < -6 || plot.z > 18) {
-                note("Choose a corner inside the meadow");
+            if (!insidePlots(s, plot) ||
+                (district.a && !!bankAt(district.a) !== !!bankAt(plot))) {
+                note("Choose a corner on the same bank");
                 return;
             }
             if (district.a)
@@ -1180,6 +1387,19 @@ function tap(x, y, another = false) {
         return;
     }
     const result = sceneTarget(s, pointerRay(x, y), last / 1000, cam.dist < 26 ? people : [], screened);
+    if (!s.siege && !result.site && result.worker < 0 && !trip) {
+        const p = pick(x, y);
+        const b = banks.find((b) => Math.abs(p.x - b.x) <= 2.7 && p.z <= -11 && p.z >= -42);
+        if (b)
+            return showCrossing(b);
+        if (Math.abs(p.x + 16) < 3 && p.z <= -11 && p.z >= -38) {
+            if (!bridgeView)
+                $("vista").click();
+            else
+                note("Toll bridge · Export goods here or choose Cross river");
+            return;
+        }
+    }
     if (result.hoist && priorView && selected === result.site)
         return;
     clear();
@@ -1313,7 +1533,7 @@ function zoom(k) {
     leaveRoute();
     stopShow();
     target = undefined;
-    cam.dist = Math.min(124, Math.max(4.1, cam.dist * k));
+    cam.dist = Math.min(Math.max(cam.dist, 124), Math.max(4.1, cam.dist * k));
 }
 canvas.onwheel = (e) => {
     e.preventDefault();
@@ -1383,7 +1603,7 @@ function pan(dx, dy) {
 function limit() {
     cam.pitch = Math.max(0.16, Math.min(1.44, cam.pitch));
     cam.x = Math.max(-34, Math.min(96, cam.x));
-    cam.z = Math.max(-44, Math.min(34, cam.z));
+    cam.z = Math.max(-61, Math.min(34, cam.z));
 }
 canvas.onpointerup = (e) => {
     points.delete(e.pointerId);
@@ -1391,7 +1611,7 @@ canvas.onpointerup = (e) => {
         return;
     if (e.button !== 2)
         tap(e.clientX, e.clientY, e.shiftKey);
-    else if (mode || street || selected || follow)
+    else if (mode || street || selected || follow || crossings.bank)
         back();
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
@@ -1436,7 +1656,7 @@ function nudge(across, down) {
         x: lot.x - 6 * (across * c + down * a),
         z: lot.z - 6 * (down * c - across * a),
     };
-    if ((Math.abs(next.x) <= 22 && next.z >= -10 && next.z <= 22) ||
+    if (roadCell(s, next.x, next.z) ||
         (mode && outpost(snap(next, mode, vertical))))
         lot = next;
 }
@@ -1446,6 +1666,7 @@ const help = document.querySelector("#help");
 const toolNotes = {
     resource: "Preview a site beyond the meadow. Resources recover in half the time, but the return journey is longer.",
     resettle: "Move one resident from a shared cottage. They finish their current work first.",
+    crossRiver: "Compare two river crossings. Previewing is free. Paving spends crowns immediately. A builder then carries timber across.",
     trace: "Draw a wall through several posts. Connect the last post to the first to close it.",
     boundary: "Surround these planned buildings with a wall and a gate.",
     enclose: "Preview walls around the village. Redraw to choose two corners.",
@@ -1498,7 +1719,7 @@ function showHelp() {
                 el.id === "boundary"
                 ? el.title
                 : el.id === "place" && street
-                    ? "Spend the quoted crowns to pave these streets."
+                    ? el.title
                     : toolNotes[el.id] || el.title;
         if (!copy)
             continue;
@@ -1555,6 +1776,13 @@ window.onkeydown = (e) => {
             held.add(e.code);
         else
             nudge(move[0], move[1]);
+        return;
+    }
+    if (crossings.bank) {
+        if (e.key === "Escape")
+            back();
+        else if (e.key === "m")
+            $("map").click();
         return;
     }
     const kind = kinds[Number(e.key) - 1];
@@ -2388,7 +2616,8 @@ function orderMarker(now) {
     box.style.opacity = String(Math.min(1, (accepted.end - now) / 300));
 }
 function ui(now) {
-    const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
+    const vista = bridgeView && s.freight.length ? "Cargo" : "Trade";
+    $("vista").disabled = !!(mode || street);
     if ($("vista").textContent !== vista)
         $("vista").textContent = vista;
     const minutes = Math.floor(localTick(s.tick) / 20);
@@ -2525,11 +2754,23 @@ function ui(now) {
         $("resource").textContent = existing
             ? "Visit " + name
             : fixedSite
-                ? "Back to meadow"
+                ? mode === "wood"
+                    ? "Place yard in town"
+                    : "Place quarry in town"
                 : "Scout " + name;
         $("resource").setAttribute("aria-pressed", String(!!frontier));
     }
     const visible = {
+        crossRiver: !s.siege &&
+            availableStart &&
+            !lesson &&
+            !crossings.bank &&
+            (bridgeView ||
+                cam.pitch > 1.2 ||
+                !!localBank() ||
+                !!s.crossings?.length ||
+                s.sites.length >= 10 ||
+                s.sites.some((h) => h.kind === "market" && complete(h))),
         resource: !!resource,
         resettle: !!resident,
         divert: !!alternative,
@@ -2714,6 +2955,7 @@ function ui(now) {
             !!why ||
             !!bus.pending ||
             !!(district && !district.b);
+    $("place").title = toolNotes.place;
     $("place").textContent =
         (placing() ? "Build here" : "Build") +
             (count > 1 ? (layout ? " " : " × ") + count : "");
@@ -2723,7 +2965,14 @@ function ui(now) {
         const q = streetQuote;
         $("place").disabled =
             !!q.error || !q.cost || s.coins < q.cost || !!bus.pending;
-        $("place").textContent = "Pave · " + q.cost;
+        $("place").textContent = "Pave now · " + q.cost;
+        $("place").title =
+            "Spend " +
+                q.cost +
+                " crowns now to pave " +
+                q.cells.length +
+                (wide ? " m²" : " m") +
+                ". Paving also works while paused.";
     }
     $("toggle").textContent = h?.closing
         ? "Keep open"
@@ -2760,7 +3009,7 @@ function ui(now) {
     $("bakehouse").textContent = "Bakehouse · " + ovenCost + " crowns";
     $("tradeRoute").textContent = h?.exporting
         ? "Trade locally"
-        : "Export +" + (h?.bakery === "ready" ? breadExport : 7);
+        : "Export for " + (h?.bakery === "ready" ? breadExport : 7);
     if (visible.tradeRoute)
         $("tradeRoute").title = h?.exporting
             ? "Sell at the local counter without the journey to the bridge"
@@ -2768,7 +3017,9 @@ function ui(now) {
                 (h?.charter !== undefined ? " · Pauses the local bonus" : "");
     $("square").textContent = "Square · " + (court?.cost ?? 0) + " crowns";
     $("square").disabled = !court || s.coins < court.cost || !!bus.pending;
-    $("pave").textContent = "Pave · " + (quote?.cost ?? 0) + " crowns";
+    $("pave").textContent = "Pave to mill · " + (quote?.cost ?? 0);
+    $("pave").title =
+        "Spend " + (quote?.cost ?? 0) + " crowns now to pave the road to the mill.";
     $("pave").disabled = !quote || s.coins < quote.cost;
     $("remove").textContent =
         remove && selected === remove ? "Confirm removal" : "Remove";
@@ -2782,6 +3033,7 @@ function ui(now) {
         (stoneTrade ? " · " + s.stone + " stone" : "");
     if ($("stores").textContent !== stockText)
         $("stores").textContent = stockText;
+    const village = localBank();
     $("status").textContent =
         now < until
             ? message
@@ -2814,11 +3066,18 @@ function ui(now) {
                                 (jobs.length === 1 ? " building" : " buildings") +
                                 (builders ? " underway" : " waiting for a worker") +
                                 (held ? " · " + held + " held" : "")
-                            : "Choose something to build";
+                            : village
+                                ? village.name +
+                                    " · " +
+                                    (6 -
+                                        s.sites.filter((h) => !edge(h) && bankAt(h) === village)
+                                            .length) +
+                                    " plots free"
+                                : "Choose something to build";
     $("hint").textContent = mode
         ? finger
             ? "Tap another lot to move · Tap the plan to build"
-            : "Click the meadow to build · Shift-click to keep building" +
+            : "Click a free plot to build · Shift-click to keep building" +
                 (mode === "farm" ? "" : " · R to turn")
         : blocked.length
             ? "Open a gate or clear a route"
@@ -3064,7 +3323,7 @@ function ui(now) {
                                 ? " " + Math.floor((courier.time * 100) / bakeTicks) + "%"
                                 : "")
                         : h.receipt !== undefined
-                            ? "Sold 2 grain for " + (h.premium ? 4 : 3) + " crowns"
+                            ? "Sold 2 grain for " + receiptPrice(h) + " crowns"
                             : s.grain < 2
                                 ? "Awaiting grain"
                                 : saleGrain(s) < 2
@@ -3138,9 +3397,9 @@ function ui(now) {
     if (visible.charter)
         $("charter").textContent =
             h?.charter === undefined
-                ? "Local bonus"
+                ? "Sales +1"
                 : activeCharter && !h.exporting
-                    ? "Bonus +1"
+                    ? "Charter +1"
                     : "Bonus paused";
     if (h?.kind === "market" && complete(h) && quote) {
         const carrier = s.workers.find((w) => w.job === h.id);
@@ -3156,7 +3415,7 @@ function ui(now) {
                     ? "Bread export · 2 grain for " + breadExport + " crowns on return"
                     : "River route cut off · open a gate"
                 : "Fresh bread · 2 grain for " +
-                    breadPrice +
+                    localPrice(s, h) +
                     " crowns · export for " +
                     breadExport;
         else if (h.exporting)
@@ -3164,7 +3423,8 @@ function ui(now) {
                 ? "River trade · 2 grain for 7 crowns on return"
                 : "River route cut off · open a gate";
         else
-            $("hint").textContent = "Local trade · 3 crowns per load · export for 7";
+            $("hint").textContent =
+                "Local trade · " + localPrice(s, h) + " crowns per load · export for 7";
         if (h.charter !== undefined &&
             !h.exporting &&
             !carrier?.blocked &&
@@ -3173,7 +3433,7 @@ function ui(now) {
             $("hint").textContent =
                 (bonus ? "Bonus +1" : "Bonus paused") +
                     " · " +
-                    ((h.bakery === "ready" ? breadPrice : 3) + bonus) +
+                    (localPrice(s, h) + bonus) +
                     " crowns per local sale";
         }
         if (!quote.cost)
@@ -3279,6 +3539,7 @@ function ui(now) {
                 (guild(s) ? "+2 crew limit" : "Build a guildhall for +2 crew limit");
     if (follow && now >= until) {
         const w = s.workers.find((w) => w.id === follow);
+        const crossing = s.crossings?.find((c) => c.builder === w.id);
         const cutOff = isolated(s, w);
         const job = s.sites.find((h) => h.id === w.job);
         const cargo = w.bread
@@ -3305,17 +3566,22 @@ function ui(now) {
         $("hint").textContent = [
             trip && w.path.length && destination(w)
                 ? destination(w)
-                : job
-                    ? job.bakery === "ready"
-                        ? "Bakehouse"
-                        : labels[job.kind]
-                    : !residence(s, w)
-                        ? "Needs a bed"
-                        : w.phase === "At home" || w.phase === "Going home"
-                            ? w.id === 1
-                                ? "Mill"
-                                : designs[residence(s, w).paint & 3]
-                            : "",
+                : crossing
+                    ? banks.find((b) => b.x === crossing.x)?.name +
+                        " bridge · " +
+                        Math.floor((100 * crossing.work) / spanLength) +
+                        "%"
+                    : job
+                        ? job.bakery === "ready"
+                            ? "Bakehouse"
+                            : labels[job.kind]
+                        : !residence(s, w)
+                            ? "Needs a bed"
+                            : w.phase === "At home" || w.phase === "Going home"
+                                ? w.id === 1
+                                    ? "Mill"
+                                    : designs[residence(s, w).paint & 3]
+                                : "",
             cargo,
             cutOff
                 ? "Find route to reconnect"
@@ -3364,7 +3630,7 @@ function ui(now) {
             const price = shop
                 ? showing.finished
                     ? shop.output - deliveryTrip.output
-                    : 3 + premium(s, shop)
+                    : localPrice(s, shop) + premium(s, shop)
                 : 3;
             $("status").textContent =
                 carrier.name +
@@ -3375,7 +3641,12 @@ function ui(now) {
                             : " · Mill to market");
             $("hint").textContent = showing.finished
                 ? "2 grain sold · " + s.coins + " crowns in town"
-                : "2 grain for " + price + " crowns · " + speed + "×";
+                : "2 grain for " +
+                    price +
+                    " crowns · " +
+                    (shop && northernBonus(s, shop)
+                        ? "3 base + 3 Eastmere" + (premium(s, shop) ? " + 1 charter" : "")
+                        : speed + "×");
         }
     }
     if (layout && mode) {
@@ -3532,6 +3803,28 @@ function ui(now) {
                     ? "Close to drain crops · Lose 1 crown per 8s of flood"
                     : "Open to earn 1 crown per 8s · Crops risk flooding";
     }
+    if (h && bankAt(h) && complete(h) && !mode && now >= until) {
+        const b = bankAt(h);
+        if (!showing &&
+            queuedDelivery === undefined &&
+            h.kind === b.trade &&
+            (h.kind !== "market" || !h.exporting)) {
+            $("hint").classList.add("access");
+            $("hint").textContent = !reachable(s, h)
+                ? "Route blocked · Reopen the road to the mill"
+                : !northernBonus(s, h)
+                    ? "Settle a cottage here · " + b.benefit
+                    : h.kind === "farm"
+                        ? (h.cart ? cartLoad : 3) + " grain + 3 Alderbank per harvest"
+                        : localPrice(s, h) -
+                            3 +
+                            " base + 3 Eastmere" +
+                            (activeCharter ? " + 1 charter" : "") +
+                            " · " +
+                            (localPrice(s, h) + Number(activeCharter)) +
+                            " crowns per sale";
+        }
+    }
     if (frontier && !why && now >= until) {
         const accessible = reachable(s, plannedSite(0, list[0]));
         const seconds = recoveryTicks(frontier) / hz;
@@ -3582,9 +3875,17 @@ function ui(now) {
         if (scale <= 0 || min > max)
             tag.hidden = true;
     }
-    const flat = cam.pitch > 1.2 && !mode && !street && !layout;
-    const surveying = flat && !s.siege && !selected && !follow && !lesson && !target;
+    const flat = cam.pitch > 1.2 && !localBank() && !mode && !street && !layout;
+    const surveying = flat &&
+        !s.siege &&
+        !selected &&
+        !follow &&
+        !lesson &&
+        !target &&
+        !crossings.bank;
     const wanted = firstSteps.draw(s, !surveying &&
+        !crossings.bank &&
+        !localBank() &&
         !mode &&
         !selected &&
         !lesson &&
@@ -3736,7 +4037,7 @@ function ui(now) {
             $("status").textContent =
                 (load.bread ? "Fresh bread" : "Grain") +
                     (s.tick - load.tick >= 1190 ? " · East granary" : " · Eastern pass");
-            $("hint").textContent = "Bridge to return · Drag to leave the cart";
+            $("hint").textContent = "Trade to return · Drag to leave the cart";
         }
         const arrive = approachEase((s.tick + (acc * hz) / 1000 - cargoTick - 1040) / 164);
         frameSection(innerHeight *
@@ -3778,12 +4079,16 @@ function ui(now) {
         const markers = surveying
             ? [
                 ...landmarks.map(({ site }) => ({ x: site.x, z: site.z })),
+                ...banks
+                    .filter((b) => s.crossings?.some((c) => c.x === b.x))
+                    .flatMap(plots),
                 { x: 18, z: 18 },
             ]
             : [];
         Object.assign(cam, townView(s, innerWidth, innerHeight, top, bottom, markers));
     }
-    watchGame.draw(s, s.next === 3 &&
+    watchGame.draw(s, !crossings.bank &&
+        s.next === 3 &&
         s.workers.length === 3 &&
         !s.stone &&
         !s.coins &&
@@ -3797,6 +4102,32 @@ function ui(now) {
         !showing &&
         !raising &&
         cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
+    updateCrossings();
+    // Reserve the real control heights. In landscape the two plot rows
+    // otherwise land under the palette when the enclosure editor opens.
+    const nearBank = localBank();
+    if ((crossings.bank ||
+        (nearBank && !selected && !follow && cam.pitch > 0.7 && !editGates)) &&
+        !priorView) {
+        const top = Math.max(...["header", "nav"].map((name) => document.querySelector(name).getBoundingClientRect().bottom));
+        const bottom = $("controls").getBoundingClientRect().top;
+        const space = Math.max(78, bottom - top);
+        frameSection(top + space * (mode || street ? 0.45 : 0.47));
+        if (nearBank && (mode || street))
+            cam.dist = Math.max(cam.dist, (innerHeight * 15.1) / space + 2);
+    }
+    if (visible.crossRiver) {
+        const span = s.crossings?.find((c) => c.work < spanLength);
+        const text = span
+            ? "Bridge · " + Math.floor((100 * span.work) / spanLength) + "%"
+            : s.crossings?.length
+                ? "River settlements"
+                : "Cross river";
+        if ($("crossRiver").textContent !== text)
+            $("crossRiver").textContent = text;
+        if (span)
+            lastBank = banks.find((b) => b.x === span.x);
+    }
     showLandmarks(surveying);
     orderMarker(now);
     const project = groundProjector();
@@ -3819,7 +4150,17 @@ function ui(now) {
                 cam.dist < 29
                 ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
                 : undefined;
-    if ((returnGate ||
+    if (showing?.counter && tracking && cam.dist < 11) {
+        // Keep both sides of the exchange visible through the receipt.
+        // The general lane cutaway can remove the entire destination stall.
+        const { site } = showing.counter;
+        const eye = pointerRay(innerWidth / 2, innerHeight / 2).eye;
+        obstructions = foreground(s, { x: site.x, z: site.z, dist: cam.dist }, eye);
+        for (const id of laneCutaway(s, cam, eye))
+            obstructions.add(id);
+        obstructions.delete(site.id);
+    }
+    else if ((returnGate ||
         (raising && !raising.atSite) ||
         (showing && (!showing.finished || showing.trip instanceof Harvest))) &&
         tracking &&
@@ -3894,7 +4235,7 @@ function ui(now) {
         ? (journeys.worker?.id ?? 0)
         : showing?.finished || raising?.finished
             ? 0
-            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, clearArch ? undefined : gateChange, screened, free || obstructions ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, crossings.approach ?? streetQuote, clearArch ? undefined : gateChange, screened, free || obstructions ? freeView.opacity : undefined, !!trip || traffic, cargoTick, crossings.bank);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.
@@ -4143,6 +4484,8 @@ function frame(now) {
             else if (innerHeight <= 500 && !mode)
                 note("✓ " + name + " queued");
         }
+        if (command?.type === "street" && !error)
+            note("✓ Street paved");
         if (storm && !error)
             squall.strike(now / 1000);
         hoists.observe(s, now);
@@ -4199,6 +4542,31 @@ function frame(now) {
         if (target) {
             target.x = p.x;
             target.z = p.z;
+            if (showing && !(showing.trip instanceof Harvest)) {
+                const w = s.workers.find((w) => w.id === follow);
+                const market = showing.trip.market;
+                const site = s.sites.find((h) => h.id === market);
+                if (site && w.path.length <= 3) {
+                    const shot = (showing.counter ??= {
+                        site,
+                        yaw: target.yaw,
+                        pitch: target.pitch,
+                    });
+                    const end = w.path.at(-1) ?? { x: w.x / 5, z: w.z / 5 };
+                    const finish = counterView(site, end, shot.yaw);
+                    const approach = approachEase(1 -
+                        (w.path.length
+                            ? w.path.length -
+                                1 +
+                                Math.hypot(w.path[0].x - p.x, w.path[0].z - p.z)
+                            : 0) /
+                            3);
+                    target.x += (finish.x - p.x) * approach;
+                    target.z += (finish.z - p.z) * approach;
+                    target.yaw = shot.yaw + (finish.yaw - shot.yaw) * approach;
+                    target.pitch = shot.pitch + (finish.pitch - shot.pitch) * approach;
+                }
+            }
         }
         else {
             const ease = 1 - Math.exp(-elapsed * 0.017);

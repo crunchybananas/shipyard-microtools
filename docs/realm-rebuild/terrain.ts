@@ -1,4 +1,4 @@
-import { grade, passDistance } from "./passroad.js";
+import { grade, passAt, passDistance } from "./passroad.js";
 import { crags } from "./crags.js";
 const smooth = (n: number) => {
   const f = Math.min(1, Math.max(0, n));
@@ -196,8 +196,9 @@ function highlands(x: number, z: number) {
       scree * (0.8 + alpine * 1.3),
   );
 }
-export const riverReach = 116;
-export function height(x: number, z: number) {
+// Carry the water past the receiving hall and into the mountain cut.
+export const riverReach = 144;
+function valley(x: number, z: number) {
   const extent = Math.max(Math.abs(x), Math.abs(z));
   if (extent <= 43) return grade(x, z, lowlands(x, z));
   const blend = smooth((extent - 43) / 26);
@@ -205,13 +206,60 @@ export function height(x: number, z: number) {
   const gorge =
     Math.abs(z + 24 + 5 * Math.sin(x * 0.12)) -
     8 +
-    smooth((Math.abs(x) - 88) / 26) * 13 +
-    smooth((Math.abs(x) - 107) / 32) * 64;
+    smooth((Math.abs(x) - 94) / 40) * 8 +
+    smooth((Math.abs(x) - 126) / 34) * 64;
   const outer =
     gorge <= 0
       ? gorge * 0.65
       : Math.min(hill, gorge * (0.66 + smooth((extent - 58) / 30) * 0.28));
   return grade(x, z, (1 - blend) * lowlands(x, z) + blend * outer);
+}
+
+const landing = (x: number) => (x < 9 ? -35 : -38);
+function arch(x: number, z: number) {
+  const t = (-10 - z) / (-10 - landing(x));
+  return (x < 9 ? 1.42 : 1.51) * t + 1.45 * Math.sin(t * Math.PI);
+}
+// Feet, planks and the approach path use the same profile. On the far
+// bank sample the actual triangles, including the camber of the pass.
+export function crossingFloor(x: number, z: number) {
+  if (z >= -10 || z <= -44 || Math.abs(x - (x < 9 ? 2 : 16)) > 2) return 0;
+  return z >= landing(x) ? arch(x, z) : groundAt(x, z);
+}
+
+export function height(x: number, z: number) {
+  let y = valley(x, z);
+  // A level river terrace for the two wards. Rise into the north woods
+  // around a scalloped rim and grade down from the existing cart track.
+  if (x > -24 && x < 42 && z > -72 && z < -35) {
+    const back = Math.max(0, -58 - z);
+    const side = Math.max(0, Math.abs(x - 9) - 19);
+    const rim = 11 + 1.7 * Math.sin(x * 0.37 + z * 0.17) + Math.cos(z * 0.71);
+    const lip = passAt(x) - 1.05;
+    if (z <= lip) {
+      // On the shorter east descent begin the grade in the road shoulder.
+      // Keep the two triangle samples under the cart wheels unchanged.
+      const east = smooth((3.5 - Math.abs(x - 16)) / 2);
+      // The steeper western bluff has a second, wooded ledge at its foot.
+      const rise = smooth(Math.hypot(side, back) / rim);
+      const ledge = 0.88 * rise * smooth((11 - x) / 6) * smooth(back);
+      const cut = (1 - rise) * (1 + ledge) * smooth((lip - z) / 0.22);
+      const bank = Math.max(0, (z + 44) / (lip + 44 + 0.75 * east));
+      y = y * (1 - cut) + cut * (passAt(x, 1) - 0.026) * bank;
+    }
+  }
+  // Excavate only the dry approaches. Preserve the channel and its
+  // submerged banks, and blend back into the hillside beyond each rail.
+  const edge = Math.abs(x - (x < 9 ? 2 : 16));
+  if (edge < 4 && z < -10 && z > landing(x) - 1 && y >= 0) {
+    const d = z - landing(x);
+    const end = arch(x, landing(x));
+    const apron = Math.min(y, arch(x, z) - Math.min(0.21, (-z - 10) * 0.14));
+    const bed = d < 0 ? y : apron;
+    const surface = end + (bed - end) * smooth(Math.abs(d));
+    y += (surface - y) * (1 - smooth((edge - 2) / 2));
+  }
+  return y;
 }
 
 // A single continuous lattice. Widen the spacing only outside the playable
@@ -245,16 +293,27 @@ function cell(x: number) {
     ),
   );
 }
-export function groundAt(x: number, z: number) {
+function sample(x: number, z: number, value: typeof elevation) {
   const i = cell(x),
     j = cell(z),
     u = (x - axis[i]) / (axis[i + 1] - axis[i]),
     v = (z - axis[j]) / (axis[j + 1] - axis[j]);
   return (
-    elevation(i, j) * (1 - Math.max(u, v)) +
-    elevation(i + 1, j + 1) * Math.min(u, v) +
-    (v > u ? (v - u) * elevation(i, j + 1) : (u - v) * elevation(i + 1, j))
+    value(i, j) * (1 - Math.max(u, v)) +
+    value(i + 1, j + 1) * Math.min(u, v) +
+    (v > u ? (v - u) * value(i, j + 1) : (u - v) * value(i + 1, j))
   );
+}
+export function groundAt(x: number, z: number) {
+  return sample(x, z, elevation);
+}
+// Alpine tree scatter depends on the original height. Sampling that field
+// only along the new terrace keeps distant stands and their seeds stable.
+const uncut = (i: number, j: number) => valley(axis[i], axis[j]);
+export function alpineHeight(x: number, z: number) {
+  return x > -25 && x < 43 && z > -74 && z < -35
+    ? sample(x, z, uncut)
+    : groundAt(x, z);
 }
 
 export function terrainMesh() {
@@ -340,10 +399,28 @@ export function orbitPitch(
     v = Math.cos(yaw);
   let angle = Math.max(pitch, 0.16 + 0.62 * smooth((dist - 33) / 89));
   const reach = dist * Math.cos(angle),
-    anticipation = 8 + 4 * smooth((x - 19) / 11) * smooth((-z - 7) / 17);
+    anticipation =
+      8 +
+      4 * smooth((x - 19) / 11) * smooth((-z - 7) / 17) +
+      6 * smooth((-z - 38) / 6);
   for (let r = 0.5; r < reach + anticipation; r += 0.5) {
     const clearance = Math.min(r * 0.55, 0.8 + 0.094 * r);
-    const top = skyline(x + r * u, z + r * v) + clearance;
+    const a = x + r * u,
+      b = z + r * v;
+    let top = skyline(a, b);
+    // A diagonal orbit out of the new terrace can skim the corner of a
+    // high cliff cell between samples. Cover the full half-metre step.
+    if (a >= 16.25 && a < 71.75 && b >= -59.75 && b < -36) {
+      const k = ledgeIndex(a - 0.25, b - 0.25);
+      top = Math.max(
+        top,
+        ledges[k],
+        ledges[k + 1],
+        ledges[k + 112],
+        ledges[k + 113],
+      );
+    }
+    top += clearance;
     if (top > level) {
       const weight = smooth((reach + anticipation - r) / (anticipation - 0.5));
       angle = Math.max(angle, Math.atan2(top - level, r) * weight);
@@ -358,6 +435,9 @@ export function deck(z: number) {
   if (z <= -32) return 0.18;
   const t = (-10 - z) / 22;
   return 0.18 * t + 1.18 * Math.sin(t * Math.PI);
+}
+export function footHeight(x: number, z: number) {
+  return x < -11 ? deck(z) : crossingFloor(x, z);
 }
 
 // These ribbons follow the same center line as the sampled terrain. Each
@@ -424,7 +504,7 @@ export function riverWindow(
 }
 
 // Follow the deck during close orbits. Ease back to the high valley view as
-// the camera pulls away, including the Bridge control's wide establishing view.
+// the camera pulls away, including the Trade control's wide establishing view.
 export function orbitLevel(x: number, z: number, dist: number) {
   return (
     1.85 -
@@ -434,10 +514,22 @@ export function orbitLevel(x: number, z: number, dist: number) {
 }
 export function focusHeight(x: number, z: number, dist: number) {
   const relief = skyline(x, z);
-  const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25));
+  const terrace =
+    1 - smooth((-z - 38) / 6) * (1 - smooth((Math.abs(x - 9) - 19) / 6));
+  const wide = Math.max(relief, Math.min(3, (-z - 14) * 0.25) * terrace);
   const road =
     (1 - smooth((dist - 10) / 11)) *
     (1 - smooth((passDistance(x, z) - 1.2) / 3));
+  const lane = x < 9 ? 2 : 16;
+  const crossing =
+    (1 - smooth((dist - 9) / 20)) *
+    (1 - smooth((Math.abs(x - lane) - 1) / 2)) *
+    smooth((-z - 9) / 2);
+  if (crossing > 0) {
+    const floor = crossingFloor(lane, z);
+    const view = relief * road + wide * (1 - road);
+    return view + (Math.max(relief, floor) - view) * crossing;
+  }
   const near =
     (1 - smooth((dist - 9) / 20)) *
     (1 - smooth((Math.abs(x + 16) - 2) / 4)) *

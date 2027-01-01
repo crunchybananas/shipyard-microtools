@@ -1,8 +1,11 @@
+import { counter } from "./exchange.js";
 import {
   complete,
   reachable,
+  receiptPrice,
   saleGrain,
   type Site,
+  type Point,
   type State,
 } from "./sim.js";
 export const localStall = (h: Site) =>
@@ -29,12 +32,35 @@ export function delivery(s: State, stall = 0) {
   }
 }
 export type Trip = NonNullable<ReturnType<typeof delivery>>;
+// Ease into a three-quarter view along the final approach. Use the
+// actual destination side, including stalls reached from a side street.
+export function counterView(h: Site, end: Point, yaw: number) {
+  const side = counter(h, end);
+  const normal = (-side * Math.PI) / 2;
+  const front = (-(h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+  const towardFront = Math.sin(front - normal);
+  const turn =
+    Math.abs(towardFront) > 0.5
+      ? Math.sign(towardFront)
+      : Math.sin(yaw - normal) >= 0
+        ? 1
+        : -1;
+  const delta = normal + turn * 0.91 - yaw;
+  return {
+    x: h.x + (end.x - h.x) * 0.74,
+    z: h.z + (end.z - h.z) * 0.74,
+    yaw: yaw + Math.atan2(Math.sin(delta), Math.cos(delta)),
+    pitch: 0.18,
+  };
+}
 export function outcome(s: State, t: Trip) {
   const market = s.sites.find((h) => h.id === t.market);
   if (!market) return "lost";
+  // Read the actual payment. A gate can close again or a resident
+  // can move after the counter recorded a successful sale.
   if (
-    market.output === t.output + (market.premium ? 4 : 3) &&
-    market.receipt !== undefined
+    market.receipt !== undefined &&
+    market.output - t.output === receiptPrice(market)
   )
     return "paid";
   const w = s.workers.find((w) => w.id === t.worker);

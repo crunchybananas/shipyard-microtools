@@ -1,6 +1,6 @@
 import { passAt, passDistance } from "./passroad.js";
 import { bareRock } from "./crags.js";
-import { groundAt, shelfDistance } from "./terrain.js";
+import { alpineHeight, groundAt, shelfDistance } from "./terrain.js";
 import type { Plan } from "./sim.js";
 import type { V } from "./engine.js";
 
@@ -70,6 +70,11 @@ export function planting(seed = 8321) {
     // Cull after the random draw so clearing a plot doesn't shift the
     // forest. Keep the crane sweep and the approaches free of branches.
     if (shelfDistance(x, z) < (group.ground ? 2.84 : 4.25)) return;
+    if (z < -9) {
+      const spread = group.ground ? 0.28 : size * 0.3;
+      if (abs(x - 9) <= 19 + spread && abs(z + 51) <= 7 + spread) return;
+      if (z >= -44 && abs(x - (x < 9 ? 2 : 16)) <= 2 + spread) return;
+    }
     const y = groundAt(x, z);
     if (!group.ground) {
       if (x > 8 && x < 22 && z < -11 && z > -18) return;
@@ -539,7 +544,7 @@ export function planting(seed = 8321) {
       const x = x0 + sin(a) * r,
         z = z0 + cos(a) * r;
       if ((abs(x) < 56 && abs(z) < 50) || Math.hypot(x, z) > 119) continue;
-      const y = groundAt(x, z);
+      const y = alpineHeight(x, z);
       if (y < 0.24 || y > range(10.5, 23)) continue;
       const f = Math.min(1, 0.51 + (20 - y) / 21);
       plant(
@@ -631,6 +636,9 @@ export function planting(seed = 8321) {
     }
   }
   // Brush along the cut and below the retaining stones, in broken drifts.
+  // The pass has its own stream so clearing northern trees and the ferns
+  // beneath them leaves the roadside and the receiving bay in place.
+  seed = (placementSeed + 799576369 - 2510239771) >>> 0;
   for (let patch = 0; patch < 124; patch++) {
     const x0 = range(-6, 58);
     const side = patch % 2 ? 1 : -1;
@@ -683,6 +691,28 @@ export function planting(seed = 8321) {
     const z = 6 + 4.41 * sin(a) + range(-0.6, 0.6);
     if (x > -23.5 || shelfDistance(x, z) < 3.26) continue;
     plant(i % 5 ? fern : heather, x, z, range(0.57, 1.25), range(0.82, 1.09));
+  }
+  // Copper birch and autumn maple frame the west terrace. Dark, taller
+  // spruce climb the east bowl behind the limestone spurs. Leave a low
+  // saddle at the join so the two rows of roofs read against the hills.
+  for (const [x, z, h, species] of [
+    [-11.8, -50.6, 4.1, 2],
+    [-8.8, -61.2, 5.1, 1], [-7.2, -60.2, 3.4, 2],
+    [-4.9, -60.9, 6.9, 0], [1.2, -60.5, 4.4, 1],
+    [4.4, -61.3, 6.2, 2], [7.4, -60.3, 4.4, 0],
+  ]) plant(canopies[species], x, z, h, 1.04, 0.04);
+  for (const [x, z, h] of [
+    [13.6, -60.2, 4.6], [15.8, -61.3, 7.5], [18.3, -60.1, 3.7],
+    [22.8, -61.7, 8.2], [26.1, -61.5, 6.8], [28.6, -60.2, 4.6],
+    [30.6, -57.3, 6.5], [30.1, -54.4, 3.2],
+  ]) plant(spruces[h > 6 ? 1 : 0], x, z, h, 0.96);
+  for (const center of [-9, -5, 1, 5, 13, 17, 21, 27]) {
+    const depth = range(-60.4, -59.35);
+    for (let j = 0; j < 14; j++) {
+      const x = center + range(-1.91, 1.91);
+      const z = depth + range(-0.66, 0.66);
+      plant(j % 4 ? fern : heather, x, z, range(0.54, 1.23), range(0.8, 1.2));
+    }
   }
   return stands;
 }

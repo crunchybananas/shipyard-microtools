@@ -7458,3 +7458,186 @@ await import("./soak.mjs");
     "Grove, ridge, 20 workers, resident transfer and removal passed with 245 reloads",
   );
 }
+
+{
+  const S = await import("./build/sim.js");
+  const C = await import("./build/crossings.js");
+  const { delivery, outcome, counterView } =
+    await import("./build/trade-watch.js");
+  const { townView } = await import("./build/overview.js");
+  const { harvest } = await import("./build/harvest-watch.js");
+  // The shot looks into, rather than through, every reachable counter.
+  for (const [x, z] of [
+    [0, 2],
+    [-2, 0],
+    [0, -2],
+    [2, 0],
+  ])
+    for (let facing = 0; facing < 4; facing++)
+      for (const yaw of [-7, -2, 0, 1, 8]) {
+        const shot = counterView({ x: 0, z: 0, facing }, { x, z }, yaw);
+        assert(Math.abs(shot.yaw - yaw) <= Math.PI);
+        assert(x * Math.sin(shot.yaw) + z * Math.cos(shot.yaw) > 1);
+      }
+  const { proposedHamlet } = await import("./build/crossing-view.js");
+  const run = (reload) => {
+    let s = restore(
+      readFileSync(new URL("./town.json", import.meta.url), "utf8"),
+    );
+    const tick = (c) => {
+      const invalid = step(s, c);
+      if (
+        reload &&
+        (s.tick % 17 === 0 || s.crossings?.some((c) => c.work < C.spanLength))
+      )
+        s = restore(JSON.stringify(s));
+      return invalid;
+    };
+    function send(type, more = {}) {
+      assert.equal(tick({ type, tick: s.tick, ...more }), "");
+    }
+    function until(ok, n = 2500) {
+      let i = 0;
+      while (!ok() && i++ < n) tick();
+      assert(ok(), "Failed to reach a northern milestone at tick " + s.tick);
+    }
+    const cross = (x, part) =>
+      send("crossing", { x, part, next: s.next, revision: s.revision });
+    const [west, east] = C.banks;
+    const first = S.snap(C.plots(west)[0], "home");
+    const last = S.snap(C.plots(east)[0], "home");
+    assert(S.reason(s, first));
+    assert(!S.route(s, S.mill, [first]));
+    const start = s.coins;
+    const quote = S.crossingQuote(s, west);
+    assert(quote.road.cost > 0);
+    const invalid = {
+      type: "crossing",
+      x: west.x,
+      part: "bridge",
+      revision: s.revision,
+      next: s.next,
+    };
+    assert(tick({ ...invalid, tick: s.tick }));
+    assert.equal(s.coins, start);
+    cross(west.x, "road");
+    assert.equal(s.coins, start - quote.road.cost);
+    assert(tick({ ...invalid, tick: s.tick }));
+    assert.equal(S.crossingQuote(s, west).road.cost, 0);
+    assert(S.reason(s, first));
+    const budget = s.coins,
+      stone = s.stone;
+    cross(west.x, "bridge");
+    assert.equal(s.coins, budget - C.bridgeFee);
+    assert.equal(s.stone, stone - C.bridgeStone);
+    until(() => s.crossings[0].work >= 84);
+    const partial = structuredClone(s);
+    assert(!S.route(s, S.mill, [first]));
+    assert.throws(() => restore(JSON.stringify({ ...partial, crossings: [] })));
+    assert.throws(() =>
+      restore(
+        JSON.stringify({
+          ...partial,
+          crossings: [{ x: west.x, work: C.spanLength }],
+        }),
+      ),
+    );
+    until(() => C.openBank(s, west));
+    assert(!S.reason(s, first));
+    assert(S.reason(s, last));
+    const route = S.route(s, S.mill, [first]);
+    assert(route.some((p) => p.x === west.x && p.z === -25));
+    assert(!S.route(s, S.mill, [last]));
+    const hamlet = (bank) => s.sites.filter((h) => C.bankAt(h) === bank);
+    const lot = (bank, kind) => hamlet(bank).find((h) => h.kind === kind);
+    function build(bank) {
+      send("build", { plans: proposedHamlet(s, bank) });
+      until(() => hamlet(bank).every(complete));
+      const h = lot(bank, "home");
+      if (!S.residents(s, bank).length) {
+        const w = S.newResident(s, h);
+        assert(w);
+        send("resettle", { worker: w.id, id: h.id });
+      }
+      const work = () => lot(bank, bank.trade);
+      const prior = work().output;
+      assert.equal(S.northernBonus(s, work()), 3);
+      let trip;
+      until(() => {
+        const site = work();
+        trip ??=
+          bank.trade === "market" ? delivery(s, site.id) : harvest(s, site);
+        return site.output > prior;
+      });
+      assert(trip);
+      if (bank.trade === "market") {
+        assert.equal(outcome(s, trip), "paid");
+        const receipt = restore(JSON.stringify(s)).sites.find(
+          (h) => h.id === work().id,
+        );
+        assert.equal(S.receiptPrice(receipt), 6);
+      } else {
+        assert.equal(trip.outcome(s), "delivered");
+        assert.equal(trip.bonus, 3);
+      }
+      assert.equal(work().output - prior, 6);
+    }
+    build(west);
+    const farm = () => lot(west, "farm");
+    const { plans } = S.enclosure(s, { x: -6, z: -48 }, { x: 6, z: -48 });
+    assert.equal(plans.length, 8);
+    send("build", { plans });
+    until(() => hamlet(west).every(complete));
+    const gate = () => lot(west, "gate");
+    assert(S.reachable(s, farm()));
+    send("closeWhenClear", { id: gate().id });
+    until(() => !gate().open);
+    assert(!S.reachable(s, farm()));
+    assert.equal(S.northernBonus(s, farm()), 0);
+    send("toggle", { id: gate().id });
+    until(() => S.reachable(s, farm()));
+    until(() => s.stone >= C.bridgeStone);
+    cross(east.x, "road");
+    cross(east.x, "bridge");
+    until(() => C.openBank(s, east));
+    build(east);
+    const markers = [{ x: 18, z: 18 }, ...C.banks.flatMap(C.plots)];
+    for (const [width, height, top, bottom] of [
+      [844, 390, 69, 259],
+      [568, 320, 71, 186],
+      [390, 844, 126, 704],
+      [1280, 720, 110, 560],
+    ]) {
+      const v = townView(s, width, height, top, bottom, markers);
+      for (const p of markers) {
+        const dz = p.z - v.z;
+        const k = (height * 1.05) / (v.dist - dz * Math.cos(v.pitch));
+        const y = height / 2 + k * dz * Math.sin(v.pitch);
+        assert(y > top && y < bottom && Math.abs(p.x - v.x) * k < width / 2);
+      }
+    }
+    const path = S.route(s, { x: 0, z: -44 }, [{ x: 18, z: -44 }]);
+    assert.equal(path.length, 18);
+    const pins = C.banks.map(({ x }) => ({ x, z: -44 }));
+    const cost = S.streetPlan(s, pins).cost;
+    assert(cost > 0);
+    send("street", { pins, revision: s.revision, next: s.next });
+    assert.equal(S.trackAt(s, 9, -44), S.paved);
+    assert.equal(S.streetPlan(s, pins).cost, 0);
+    const h = lot(east, "market"),
+      street = S.streetPlan(s, [{ x: h.x, z: h.z }]);
+    assert(!street.error);
+    if (street.cost)
+      send("street", {
+        pins: [{ x: h.x, z: h.z }],
+        revision: s.revision,
+        next: s.next,
+      });
+    assert.equal(S.road(s, h).cost, 0);
+    return restore(JSON.stringify(s));
+  };
+  assert.deepEqual(run(true), run(false));
+  console.log(
+    "Two bridges, staged crossing access, connected sales and grain, northern gates, roads and construction reloads passed",
+  );
+}

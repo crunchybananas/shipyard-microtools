@@ -1,3 +1,4 @@
+import { banks, openBank } from "./crossings.js";
 import {
   same,
   accessLoss,
@@ -15,6 +16,17 @@ export const posts = Array.from({ length: 48 }, (_, i) => ({
   x: 6 * (i % 8) - 21,
   z: 6 * Math.floor(i / 8) - 9,
 }));
+export function surveyPosts(s: State) {
+  if (!s.crossings) return posts;
+  const joined = posts.slice();
+  for (const b of banks)
+    if (openBank(s, b))
+      for (let x = b.center - 9; x <= b.center + 9; x += 6)
+        for (let z = -57; z <= -45; z += 6)
+          if (!joined.some((p) => p.x === x && p.z === z))
+            joined.push({ x, z });
+  return joined;
+}
 export type Section = Plan & { reused: boolean };
 export type Fence = { nodes: Point[]; sections: Section[] };
 export const closed = (draft: Fence) =>
@@ -83,13 +95,16 @@ export class Trace {
       return "";
     }
     const post = { x: center(point.x - 3) + 3, z: center(point.z - 3) + 3 };
-    if (!posts.some((p) => same(p, post)))
-      return "Choose a post inside the meadow";
+    if (!surveyPosts(s).some((p) => same(p, post)))
+      return s.crossings?.length
+        ? "Choose a marked post on this bank"
+        : "Choose a post inside the meadow";
     const from = nodes.at(-1);
     if (!from) {
       this.history.push({ nodes: [post], sections });
       return "";
     }
+    if (post.z < -10 !== from.z < -10) return "Trace within one bank";
     if (closed(this.draft)) return "Loop complete · choose Gates or Undo";
     if (same(from, post)) return "Choose the next post";
     const across = Math.abs(post.x - from.x) >= Math.abs(post.z - from.z);

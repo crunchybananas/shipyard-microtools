@@ -5,10 +5,14 @@ import { sawyer } from "./coppice.js";
 import { harvestTicks, toll, mill, unloading, complete, residence, edge, } from "./sim.js";
 // Keep rendering offsets out of path costs, gate occupancy and snapshots.
 export function room(s, x, z) {
-    if (z < -10)
+    if (z < -10 && z > -44 && x > -10)
+        return !!s.crossings?.some((c) => Math.abs(c.x - x) < 1.04);
+    if (z < -10 && z > -44)
         return (Math.abs(x - toll.x) < (z < toll.z + 0.55 ? 0.48 : 1.08) &&
             z >= toll.z - 0.19);
-    if (Math.abs(x) > 22.4 || z > 22.4)
+    if (z <= -44
+        ? x < -10.4 || x > 28.4 || z < -58.4
+        : Math.abs(x) > 22.4 || z > 22.4)
         return false;
     for (const h of s.sites) {
         if (!complete(h) && !h.repair && !h.work)
@@ -119,7 +123,14 @@ export function standing(s, previous) {
             continue;
         }
         const lane = Math.max(0, Math.min(1, (-w.z / 5 - 10) * 0.5, w.z / 5 - toll.z));
-        let x = w.x / 5 + lane * (w.cargo ? 0.39 : -0.39), z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
+        let x = w.x / 5 +
+            lane *
+                (w.phase === "Building bridge"
+                    ? 0
+                    : w.cargo ||
+                        (w.x !== toll.x * 5 && w.z < (w.path[0]?.z ?? -100) * 5)
+                        ? 0.39
+                        : -0.39), z = w.z / 5 + Math.max(0, line.indexOf(w)) * 0.72;
         const offset = passing(s, w);
         if (offset && room(s, offset.x, offset.z)) {
             x = offset.x;

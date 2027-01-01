@@ -1,4 +1,5 @@
-import { complete, reachable, saleGrain, } from "./sim.js";
+import { counter } from "./exchange.js";
+import { complete, reachable, receiptPrice, saleGrain, } from "./sim.js";
 export const localStall = (h) => h.kind === "market" && !h.exporting && !h.bakery;
 export function firstMarket(s) {
     return (s.sites.some(localStall) &&
@@ -17,12 +18,34 @@ export function delivery(s, stall = 0) {
             return { worker: w.id, market: market.id, output: market.output };
     }
 }
+// Ease into a three-quarter view along the final approach. Use the
+// actual destination side, including stalls reached from a side street.
+export function counterView(h, end, yaw) {
+    const side = counter(h, end);
+    const normal = (-side * Math.PI) / 2;
+    const front = (-(h.facing ?? Number(h.vertical)) * Math.PI) / 2;
+    const towardFront = Math.sin(front - normal);
+    const turn = Math.abs(towardFront) > 0.5
+        ? Math.sign(towardFront)
+        : Math.sin(yaw - normal) >= 0
+            ? 1
+            : -1;
+    const delta = normal + turn * 0.91 - yaw;
+    return {
+        x: h.x + (end.x - h.x) * 0.74,
+        z: h.z + (end.z - h.z) * 0.74,
+        yaw: yaw + Math.atan2(Math.sin(delta), Math.cos(delta)),
+        pitch: 0.18,
+    };
+}
 export function outcome(s, t) {
     const market = s.sites.find((h) => h.id === t.market);
     if (!market)
         return "lost";
-    if (market.output === t.output + (market.premium ? 4 : 3) &&
-        market.receipt !== undefined)
+    // Read the actual payment. A gate can close again or a resident
+    // can move after the counter recorded a successful sale.
+    if (market.receipt !== undefined &&
+        market.output - t.output === receiptPrice(market))
         return "paid";
     const w = s.workers.find((w) => w.id === t.worker);
     return w?.job === t.market &&

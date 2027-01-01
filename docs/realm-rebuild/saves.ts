@@ -1,3 +1,4 @@
+import { banks, plots, openBank } from "./crossings.js";
 import {
   restore,
   outpost,
@@ -112,10 +113,13 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
   const expanded = s.sites.some(outpost);
   const west = expanded ? -27 : -23;
   const north = Math.min(
-    expanded ? -15 : -11,
+    s.crossings?.length ? -60 : expanded ? -15 : -11,
     ...(path ?? []).map((p) => p.z - 2),
   );
-  svg.setAttribute("viewBox", [west, north, 23 - west, 23 - north].join(" "));
+  svg.setAttribute(
+    "viewBox",
+    [west, north, (s.crossings?.length ? 30 : 23) - west, 23 - north].join(" "),
+  );
   svg.setAttribute("aria-hidden", "true");
   function rect(x: number, z: number, w: number, d: number, color: string) {
     const r = document.createElementNS(ns, "rect");
@@ -125,6 +129,14 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
     r.setAttribute("height", String(d));
     r.setAttribute("fill", color);
     svg.append(r);
+  }
+  if (s.crossings?.length) {
+    rect(4, -24, 51, 14, "#235669");
+    for (const b of banks)
+      if (openBank(s, b))
+        for (const p of plots(b)) rect(p.x, p.z, 5.6, 5.6, "#365647");
+    for (const c of s.crossings)
+      rect(c.x, -10 - c.work / 10, 1.9, c.work / 5, "#e8c282");
   }
   for (let x = -18; x <= 18; x += 6)
     for (let z = -6; z <= 18; z += 6) rect(x, z, 5.6, 5.6, "#264641");
@@ -165,8 +177,8 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
     }
   }
   if (path?.length) {
-    if (path.some((p) => p.z < -10))
-      rect(-16, (-10 + north) / 2, 2.6, -10 - north, "#286471");
+    if (path.some((p) => p.z < -10 && p.x === -16))
+      rect(-16, -22, 2.6, 24, "#286471");
     for (const [stroke, width] of [
       ["#102023", "1.04"],
       ["#6cffe2", ".55"],
