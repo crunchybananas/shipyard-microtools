@@ -1,4 +1,5 @@
 import {traveller} from "./wayfarers.js";
+import { atTable } from "./refuge.js";
 import { passScenery } from "./pass-art.js";
 import {drawPasture, shepherdHand, handProp} from "./hill-flock.js";
 import {pasture} from "./flock.js";
@@ -2451,10 +2452,13 @@ export function animate(
       const kettle=z+.536;
       cone(x,y+.685,kettle,.161,.182,0x403636,10,.227);
       cone(x,y+.859,kettle,.228,.072,0x603d2b,10,.199);
-      cone(x,y+.931,kettle,.21,.027,0xe49234,10,.21);
+      const meal=atTable(s);
+      const hot=meal??r.cache>0;
+      cone(x,y+.931,kettle,.21,.027,hot?0xe49234:0x2c1e19,10,.21);
       for(const k of [-1,1]){
         cone(x+.424*k,y+.682,kettle,.126,.12,0x854a26,8,.168);
         cone(x+.424*k,y+.804,kettle,.168,.021,linen,8,.17);
+        cone(x+.424*k,y+.823,kettle,.135,.009,meal?0xf6aa42:0x88614b,8,.138);
       }
       // Pale canvas sacks leave the deck at the same bell as the food.
       for(let j=0;j<r.cache;j++){
@@ -2465,7 +2469,7 @@ export function animate(
       }
       if(Math.hypot(x-cam.x,z-cam.z)<cam.dist+15){
         const elapsed=winterAge(s)+(s.frost.outcome?0:subtick);
-        broth([8,16],()=>({x,z}),y,t,0,r.meals.at(-1)===false,k=>traveller(side,k,elapsed));
+        broth([8,16],()=>({x,z}),y,t,0,meal===false,k=>traveller(side,k,elapsed));
       }
     }else{
       // Unfurl the tent on the cleared shelf once the player sponsors it.

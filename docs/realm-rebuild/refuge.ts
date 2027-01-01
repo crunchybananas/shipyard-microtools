@@ -11,6 +11,7 @@ import {
 import {
   age,
   firstSnow,
+  bellEvery,
   fairBells,
   fairMeals,
   lanternTarget,
@@ -160,6 +161,13 @@ export function passTrip(s: State, w: Worker) {
   home.store -= winterPack;
   w.cargo = winterPack;
   phase(w, "Supplying the pass");
+}
+// Keep the same meal on the table while this party eats. A pack which
+// arrives after the bell belongs to the following party.
+export function atTable(s: State) {
+  const r = s.frost?.refuge;
+  if (!r?.meals.length || age(s) % bellEvery >= 114) return;
+  return r.meals.at(-1);
 }
 export function passMeal(s: State) {
   const f = s.frost!,

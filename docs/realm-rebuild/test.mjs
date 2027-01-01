@@ -8383,6 +8383,10 @@ await import("./soak.mjs");
           r = f.refuge,
           w = r.worker ? s.workers[r.worker - 1] : undefined;
         if (!elapsed) assert.equal(s.coins, base.coins - P.refugePrice);
+        const at = F.age(s);
+        if (at >= F.firstSnow && at % F.bellEvery < 114)
+          assert.equal(P.atTable(s), r.meals.at(-1));
+        else assert.equal(P.atTable(s), undefined);
         if (r.cache === 2) {
           assert(!w);
           cache++;

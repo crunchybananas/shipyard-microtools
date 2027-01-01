@@ -1,5 +1,5 @@
 import { approach, available, connected, isolated, phase, walk, same, } from "./sim.js";
-import { age, firstSnow, fairBells, fairMeals, lanternTarget, pantryGoal, unloaded, villageDoor, villageCapacity, winterNeeds, winterPack, } from "./frost.js";
+import { age, firstSnow, bellEvery, fairBells, fairMeals, lanternTarget, pantryGoal, unloaded, villageDoor, villageCapacity, winterNeeds, winterPack, } from "./frost.js";
 export const refugePrice = 76;
 export const passSide = (year) => (year % 2 ? 1 : 2);
 export const passDoor = (side) => ({ x: side === 1 ? -6 : 24, z: -44 });
@@ -134,6 +134,14 @@ export function passTrip(s, w) {
     home.store -= winterPack;
     w.cargo = winterPack;
     phase(w, "Supplying the pass");
+}
+// Keep the same meal on the table while this party eats. A pack which
+// arrives after the bell belongs to the following party.
+export function atTable(s) {
+    const r = s.frost?.refuge;
+    if (!r?.meals.length || age(s) % bellEvery >= 114)
+        return;
+    return r.meals.at(-1);
 }
 export function passMeal(s) {
     const f = s.frost, r = f.refuge;

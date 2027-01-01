@@ -4837,6 +4837,15 @@ function ui(now) {
                                 ? "Frozen · Plan → Crofts to restore growth"
                                 : "Exposed · Plan → Crofts for a windbreak";
         }
+        else if (target &&
+            target === passCamera &&
+            !h &&
+            !crossings.bank &&
+            !s.frost.outcome) {
+            const [report, details] = winter.campReport();
+            $("status").textContent = report;
+            $("hint").textContent = details;
+        }
         else if (visible.crossRiver &&
             !h &&
             !crossings.bank &&

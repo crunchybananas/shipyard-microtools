@@ -6,6 +6,7 @@ import {
 } from "./refuge-view.js";
 import {
   passUnlocked,
+  atTable,
   passSide,
   passName,
   type BankId,
@@ -614,6 +615,37 @@ export class FrostView {
       el("winterBuild").setAttribute("aria-expanded", "false");
       say("winterBuild", "Build");
     }
+  }
+  campReport(): [string, string] {
+    const s = this.ui.world(),
+      f = s.frost!,
+      r = f.refuge;
+    const title = passName(passSide(f.year)) + " · ";
+    const t = age(s);
+    if (!r)
+      return [
+        title + (t < firstSnow ? "Camp available" : "Closed for winter"),
+        t < firstSnow
+          ? "Camp · Fund the refuge before snow"
+          : "Return in summer to sponsor a camp",
+      ];
+    const meal = atTable(s);
+    if (meal !== undefined)
+      return [
+        title +
+          (meal ? "Party fed" : "No food at the bell") +
+          " · " +
+          fed(r) +
+          "/" +
+          fairMeals,
+        passStatus(s),
+      ];
+    const alert = passWarning(s);
+    if (alert) return alert;
+    const arrival = f.summer
+      ? "First party at frost"
+      : "Party in " + clock(firstSnow + r.meals.length * bellEvery - t);
+    return [title + arrival + " · " + r.cache + "/2 packs", passStatus(s)];
   }
   camp() {
     this.council("pass");
