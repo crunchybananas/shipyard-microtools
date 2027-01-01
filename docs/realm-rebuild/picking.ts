@@ -1,5 +1,5 @@
 import { fieldCorner } from "./fields.js";
-import { deck, orbitLevel, orbitPitch } from "./terrain.js";
+import { footHeight, orbitLevel, orbitPitch } from "./terrain.js";
 import { crane } from "./quarry.js";
 import { houses } from "./houses.js";
 import { coppice } from "./coppice.js";
@@ -103,7 +103,7 @@ export function streetView(
     const eye = [x + range * u, height + dist * Math.sin(pitch), z + range * v];
     let penalty = 0;
     for (const y of [0.56, 1.43]) {
-      const ray = { eye, d: [x - eye[0], deck(z) + y - eye[1], z - eye[2]] };
+      const ray = { eye, d: [x - eye[0], footHeight(x, z) + y - eye[1], z - eye[2]] };
       for (const h of plots) {
         const wall = edge(h);
         const r = wall ? 3.14 : h.kind === "home" ? 1.99 : 2.12;
@@ -133,7 +133,7 @@ export function streetView(
       for (const q of people)
         if (
           q !== p &&
-          hit(ray, q.x, q.z, deck(q.z), deck(q.z) + 1.65, 0.33) < 0.94
+          hit(ray, q.x, q.z, footHeight(q.x, q.z), footHeight(q.x, q.z) + 1.65, 0.33) < 0.94
         )
           penalty += 0.35;
     }
@@ -174,7 +174,7 @@ export function streetView(
     ];
     const ray = {
       eye,
-      d: [p.x - eye[0], deck(p.z) + 1.35 - eye[1], p.z - eye[2]],
+      d: [p.x - eye[0], footHeight(p.x, p.z) + 1.35 - eye[1], p.z - eye[2]],
     };
     if (sceneTarget(s, ray, 0, [p]).worker === 0) {
       chosen = view;
@@ -326,7 +326,7 @@ export function foreground(
   const ids = new Set<number>();
   if (!millView && focus.dist >= 18) return ids;
   const { x, z, dist } = focus;
-  const y = deck(z) + 0.62;
+  const y = footHeight(x, z) + 0.62;
   const ray = { eye, d: [x - eye[0], y - eye[1], z - eye[2]] };
   const stop = 1 - Math.min(0.36, 1.55 / dist);
   for (const h of s.sites) {
@@ -979,7 +979,7 @@ export function sceneTarget(
   let worker = -1;
   for (let i = 0; i < people.length; i++) {
     const { x, z } = people[i],
-      y = deck(z);
+      y = footHeight(x, z);
     const t = Math.min(
       hit(ray, x, z, y + 0.04, y + 0.57, 0.244),
       hit(ray, x, z, y + 0.57, y + 1.224, 0.338),

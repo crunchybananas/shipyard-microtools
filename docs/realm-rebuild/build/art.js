@@ -1,3 +1,5 @@
+import { drawCrossing, constructionStage } from "./crossing-art.js";
+import { banks, openBank, plots } from "./crossings.js";
 import { stormAt } from "./tide.js";
 import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
@@ -18,12 +20,12 @@ import { gateAxle, bellTilt, fallenArch, fallenLeaves, panels, opening, } from "
 import { coppice, stools, yardPoint, sawyer } from "./coppice.js";
 import { waves, range } from "./siege.js";
 import { bellMesh, shaft, marketMesh, wallMesh } from "./picking.js";
-import { pennant, lookouts, posts, closed, } from "./trace.js";
+import { pennant, lookouts, surveyPosts, closed, } from "./trace.js";
 import { planting } from "./flora.js";
 import { reaping, features, dyes, walkPose, strideLength } from "./crowd.js";
 import { axle, clockwork } from "./clocktower.js";
 import { lamps, lanternFade } from "./lighting.js";
-import { groundAt, terrainMesh, height, deck, channel } from "./terrain.js";
+import { groundAt, terrainMesh, height, deck, footHeight, channel, } from "./terrain.js";
 import { Mesh, cam, cameraPitch, millEmber, dustPuff, PlantMesh, setWoodland, portrait, instances, sub, unit, cross, } from "./engine.js";
 import { toll, banners, bakeTicks, unloading, edge, reachable, lookoutLit, ripenTicks, residence, complete, duration, } from "./sim.js";
 let data = [], seed = 222;
@@ -158,7 +160,7 @@ export function landscape() {
     crags(groundAt, tri);
     // Dry stone on the exposed turns. Each course steps into the bank.
     for (const [start, end] of [
-        [3, 12],
+        [4.2, 12],
         [19, 35],
         [38, 45],
         [53, 62],
@@ -1404,7 +1406,7 @@ function drawGateChange(change) {
 }
 // Draw the planning guides last. The same ground positions feed pick(), so
 // a post stays tappable under a tower even when the camera is tilted.
-function drawTrace(trace) {
+function drawTrace(trace, s) {
     const { nodes, sections } = trace.draft;
     const dark = 0x143734, teal = 0x55ffcf, gold = 0xffc944;
     for (const outline of [true, false]) {
@@ -1426,7 +1428,7 @@ function drawTrace(trace) {
         }
     }
     if (!trace.gates) {
-        for (const post of posts) {
+        for (const post of surveyPosts(s)) {
             const i = nodes.findIndex((a) => a.x === post.x && a.z === post.z);
             const end = i >= 0 && (i === 0 || i === nodes.length - 1);
             disk(post, end ? 0.59 : 0.395, dark);
@@ -1460,28 +1462,31 @@ function drawLayout(s, plans, cut) {
     const bar = (x, z, w, h, c) => {
         quad([x - w, 0, z - h], [x + w, 0, z - h], [x + w, 0, z + h], [x - w, 0, z + h], c);
     };
+    const sites = banks.flatMap((b) => (openBank(s, b) ? plots(b) : []));
     for (let x = -18; x <= 18; x += 6)
-        for (let z = -6; z <= 18; z += 6) {
-            const here = (h) => x === h.x && z === h.z;
-            if (s.sites.some(here))
-                continue;
-            const filled = plans.some(here);
-            const color = cut.some(here) ? 0xff6753 : filled ? 0x59ffdc : 0xffedbf;
-            for (const outline of [true, false]) {
-                const r = outline ? 0.168 : 0.085;
-                const tone = outline ? 0x173534 : color;
-                if (!filled) {
-                    bar(x, z, 0.66, r, tone);
-                    bar(x, z, r, 0.66, tone);
-                }
-                else
-                    for (const i of [-1, 1])
-                        for (const j of [-1, 1]) {
-                            bar(x + 2.06 * i, z + 2.46 * j, 0.4 + r, r, tone);
-                            bar(x + 2.46 * i, z + 2.06 * j, r, 0.4 + r, tone);
-                        }
+        for (let z = -6; z <= 18; z += 6)
+            sites.push({ x, z });
+    for (const { x, z } of sites) {
+        const here = (h) => x === h.x && z === h.z;
+        if (s.sites.some(here))
+            continue;
+        const filled = plans.some(here);
+        const color = cut.some(here) ? 0xff6753 : filled ? 0x59ffdc : 0xffedbf;
+        for (const outline of [true, false]) {
+            const r = outline ? 0.168 : 0.085;
+            const tone = outline ? 0x173534 : color;
+            if (!filled) {
+                bar(x, z, 0.66, r, tone);
+                bar(x, z, r, 0.66, tone);
             }
+            else
+                for (const i of [-1, 1])
+                    for (const j of [-1, 1]) {
+                        bar(x + 2.06 * i, z + 2.46 * j, 0.4 + r, r, tone);
+                        bar(x + 2.46 * i, z + 2.06 * j, r, 0.4 + r, tone);
+                    }
         }
+    }
     for (const p of plans)
         if (edge(p)) {
             const color = cut.some((h) => h.x === p.x && h.z === p.z)
@@ -1500,7 +1505,7 @@ let lastTrace;
 let editingGates = false;
 let corners = [];
 let cornerRevision = -1;
-export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false, cargoTick) {
+export function animate(s, t, plans, valid, selected, paving, passage = null, lit = false, people = [], follow = 0, subtick = 0, trace, cut, street, gateChange, hidden, opacity, routeView = false, cargoTick, crossing) {
     if (lastWorld !== s) {
         raiderPoses.clear();
         faces.clear();
@@ -1522,7 +1527,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         else if (cut)
             drawLayout(s, plans, cut);
         else if (trace)
-            drawTrace(trace);
+            drawTrace(trace, s);
         else {
             if (gateChange)
                 drawGateChange(gateChange);
@@ -1536,6 +1541,27 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         lastGuide = passage;
     }
     instances.length = 0;
+    for (const c of s.crossings ?? [])
+        drawCrossing(c.x, constructionStage(c.x, c.work), t);
+    if (crossing) {
+        const project = s.crossings?.find((c) => c.x === crossing.x);
+        if (!project)
+            drawCrossing(crossing.x, 0, t);
+        // Gold dotted line is the proposal. Completed boards take its place.
+        const x = crossing.x;
+        for (let z = -43; z < -10 - (project?.work ?? 0) / 5; z += 2) {
+            const y = footHeight(x, z) + 0.42;
+            box(x, y, z, 0.46, 0.07, 1.24, 0x1ffcd60);
+        }
+        for (const p of plots(crossing)) {
+            if (s.sites.some((h) => h.x === p.x && h.z === p.z))
+                continue;
+            for (const sign of [-1, 1]) {
+                box(p.x + sign * 2.65, 0.093, p.z, 0.11, 0.07, 5.3, 0x1fbd381);
+                box(p.x, 0.093, p.z + sign * 2.65, 5.3, 0.07, 0.11, 0x1fbd381);
+            }
+        }
+    }
     const voyage = s.siege?.tide;
     if (voyage?.launched)
         drawFerry((s.tick - voyage.launched + subtick) / 20, t, voyage.passengers.length, s.workers.length, kit, firstHead);
@@ -1556,7 +1582,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         // A lookout spans several plots. When its entire supporting
         // junction fades out, do not leave a tower across the lens.
         let dissolve = 0;
-        if (follow && opacity?.size && post.supports.length) {
+        // A receipt holds the camera after the worker marker has cleared.
+        if (opacity?.size && post.supports.length) {
             dissolve = 1;
             for (const id of post.supports)
                 dissolve = Math.min(dissolve, 1 - (opacity.get(id) ?? 1));
@@ -2267,12 +2294,12 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         if (w.id === follow && !routeView) {
             const p = (i, r) => [
                 x + r * Math.sin((i * Math.PI) / 16),
-                deck(z) + 0.08,
+                footHeight(x, z) + 0.08,
                 z + r * Math.cos((i * Math.PI) / 16),
             ];
             for (let j = 0; j < 32; j++)
                 quad(p(j, 0.41), p(j, 0.478), p(j + 1, 0.478), p(j + 1, 0.41), 0x1ffce59);
-            const y = deck(z) + 2.06 + Math.sin(3 * t) * 0.046;
+            const y = footHeight(x, z) + 2.06 + Math.sin(3 * t) * 0.046;
             for (const i of [-1, 1])
                 beam([x, y, z], [
                     x + i * 0.13 * Math.cos(cam.yaw),
@@ -2288,6 +2315,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Loading stone" ||
             w.phase === "Cutting poles" ||
             w.phase === "Loading timber" ||
+            w.phase === "Building bridge" ||
             w.phase === "Building" ||
             w.phase === "Gathering timber";
         const watch = w.phase === "On watch";
@@ -2316,6 +2344,10 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 ? { x: enemy.x / 5, z: enemy.z / 5 }
                 : undefined) ??
             w.path[0] ??
+            (w.phase === "Building bridge" ||
+                (w.phase === "Delivering" && w.job === 1)
+                ? { x, z: z - 2 }
+                : undefined) ??
             (w.phase === "At the tollhouse" || w.phase === "Waiting for scales"
                 ? { x: toll.x, z: officeZ }
                 : w.phase === "Gathering timber"
@@ -2372,7 +2404,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         const angle = pose.angle, lean = gait.lean, upper = angle + gait.twist;
         faces.set(w.id, angle);
         const c = Math.cos(angle), d = Math.sin(angle);
-        const lift = deck(z) + pose.lift;
+        const lift = footHeight(x, z) + pose.lift;
         const at = (u, y, v) => [
             x + c * u - d * v,
             y + lift,
@@ -2425,7 +2457,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 x: wagon.x,
                 z: wagon.z,
                 angle: wagon.angle,
-                lift: deck(wagon.z),
+                lift: footHeight(wagon.x, wagon.z),
                 // Rock the shafts about the axle with the wrists at each step.
                 pivot: 0.322,
                 swing: reap ? 0 : -pose.lift,
@@ -2661,16 +2693,15 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         if ((!routeView && w.id === follow) ||
             (!follow && selected && selected === w.job))
             for (const p of w.path) {
-                cone(p.x, deck(p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
-                cone(p.x, deck(p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
+                cone(p.x, footHeight(p.x, p.z) + 0.065, p.z, 0.167, 0.035, dark, 8);
+                cone(p.x, footHeight(p.x, p.z) + 0.104, p.z, 0.127, 0.04, 0x1fff4aa, 8);
             }
     }
     if (plans.length && !cut)
-        for (let x = -21; x <= 21; x += 6)
-            for (let z = -9; z <= 21; z += 6) {
-                box(x, 0.065, z, 0.67, 0.035, 0.055, linen);
-                box(x, 0.065, z, 0.055, 0.035, 0.67, linen);
-            }
+        for (const { x, z } of surveyPosts(s)) {
+            box(x, 0.065, z, 0.67, 0.035, 0.055, linen);
+            box(x, 0.065, z, 0.055, 0.035, 0.67, linen);
+        }
     // Banking swallows. Tangent to the flight arc, with a bent wrist and forked tail.
     for (let i = 0; i < 5; i++) {
         const a = t * 0.29 + i * 0.19, x = 14 * Math.cos(a), z = -20 + Math.sin(a) * 6;
