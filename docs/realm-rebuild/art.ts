@@ -1,6 +1,6 @@
 import { stormAt } from "./tide.js";
 import { drawFerry } from "./ferry.js";
-import { VillagerMotion, drawBow, reachHand } from "./motion.js";
+import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
 import { fieldBank, fieldCorner } from "./fields.js";
@@ -584,7 +584,7 @@ const models = [
   "person0",
   "person1",
   "person2",
-  ...dyes.map((_, i) => "face" + i),
+  ...Array.from({ length: 16 }, (_, i) => "face" + i),
   "mill",
   "millsails",
   "millgrain",
@@ -702,6 +702,9 @@ await Promise.all(
 );
 // Join the shared clothing to each named head before upload. One body draw
 // per worker keeps a moving villager and their roster portrait identical.
+// The four outpost settlers use existing face meshes with different
+// clothes, hair, skin and dyes. No additional model downloads.
+heads.push(heads[2], heads[6], heads[13], heads[11]);
 for (const [j, head] of heads.entries()) {
   firstHead[j] = clothes[j % 3].length / 9;
   const body = clothes[j % 3].concat(head);
@@ -3153,7 +3156,44 @@ export function animate(
         : handoff * Math.min(1, (36 - w.time - subtick) / 9));
     const gathered = reap?.cut.every((value) => value === 1);
     const push =
-      carry || w.cargo || w.stone || gathered || (cutter && w.time >= 37);
+      carry ||
+      w.cargo ||
+      w.stone ||
+      gathered ||
+      gait.loading ||
+      (cutter && w.time >= 37);
+    const extending = push && !gait.loading && w.phase !== "Delivering";
+    // The grips are authored in local mesh space. Keep the load plumb,
+    // letting each elbow absorb the roll and pitch of its own shoulder.
+    const timber =
+      carry || w.phase === "Loading timber" || w.phase === "Gathering timber";
+    const stone = w.stone || w.phase === "Loading stone";
+    const [width, palmY, palmZ] = timber
+      ? [0.292, 0.836, 0.403]
+      : stone
+        ? [0.277, 0.835, 0.342]
+        : w.bread
+          ? [0.268, 0.795, 0.31]
+          : [0.215, 0.893, 0.313];
+    const shoulderY = 0.35 * cr;
+    const lateral = gait.drift - 0.35 * sr;
+    const height =
+      0.648 + shoulderY * cp - 0.13 + gait.heave - 0.099 * gait.stoop;
+    const depth = shoulderY * sp + 0.303 - 0.047 * gait.stoop;
+    const heldX = x + ca * lateral - da * (depth - palmZ);
+    const heldZ = z + da * lateral + ca * (depth - palmZ);
+    const heldLift = lift + height - palmY;
+    function hold(name: string) {
+      instances.push({
+        mesh: kit.get(name)!,
+        x: heldX,
+        z: heldZ,
+        angle: upper,
+        lift: heldLift,
+        focus: w.id === follow,
+        limit: 500,
+      });
+    }
     const sawing = w.phase === "Cutting poles";
     const draw = Math.sin(((w.time + subtick) * Math.PI * 2) / 7);
     const sa = sawing ? -0.46 + 0.49 * draw : -0.81 + 0.44 * stroke,
@@ -3174,9 +3214,33 @@ export function animate(
         );
         continue;
       }
-      const active = (work || reap) && i === 1;
+      const active = (work || reap) && i === 1 && !gait.loading;
+      const cradle = !baking && !towing && gait.reach;
+      if (cradle) {
+        const y = shoulderY + i * 0.251 * sr;
+        const arm = grip(
+          i,
+          gait.drift + i * (width - 0.251 * cr),
+          0.648 + y * cp - height - 0.233 * reach,
+          depth - y * sp + 0.041 * reach,
+        );
+        part(
+          i > 0 ? "mirror" : "arm",
+          i * 0.251,
+          0.998,
+          (arm.swing - lean) * cradle,
+          0.786,
+          -0.32 + (arm.elbow + 0.32) * cradle,
+          arm.yaw * cradle,
+        );
+        continue;
+      }
+      const wave =
+        !work && !reap && !push && !towing && i === (w.id % 2 ? 1 : -1)
+          ? gait.greeting
+          : 0;
       const gesture =
-        (i === (w.id % 2 ? 1 : -1) ? 0.64 * gait.gesture : 0) +
+        (i === (w.id % 2 ? 1 : -1) ? 0.64 * gait.gesture * (1 - wave) : 0) +
         speaking * (i === 1 ? 1 : 0.23) * (0.89 + 0.11 * Math.cos(beat * 9));
       part(
         i > 0 ? "mirror" : "arm",
@@ -3184,22 +3248,24 @@ export function animate(
         0.998,
         towing
           ? 0.41
-          : push
+          : extending
             ? -0.79 - 0.64 * reach
             : active
               ? sa
               : leg.z * (1.32 + 0.5 * gait.pace) +
                 0.08 -
-                gesture * 0.79 +
+                gesture * 0.79 -
+                wave * 1.16 +
                 0.045 * Math.sin(w.id + gait.nod * 26),
         0.786,
         towing
           ? -0.26
-          : push
+          : extending
             ? -0.76 - 0.19 * reach
             : active
               ? ea
-              : -0.32 - 0.34 * gait.pace - gesture * 0.85,
+              : -0.32 - 0.34 * gait.pace - gesture * 0.85 - wave * 1.58,
+        -i * (0.32 * speaking + wave * (0.58 + 0.19 * Math.sin(age * 0.58))),
       );
     }
     if (bow) {
@@ -3235,8 +3301,7 @@ export function animate(
       cone(u, v + 0.134, k, 0.092, 0.057, dark, 6, 0.04);
     }
     if (w.payment) part("purse", 0, 0, 0);
-    if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
-      part("cutstone", 0, 0, 0);
+    if (w.stone && !(w.phase === "Delivering" && w.time >= 6)) hold("cutstone");
     if (!towing && (w.cargo || gathered)) {
       const basket = w.bread ? "breadtray" : "basket";
       if (baking) {
@@ -3256,18 +3321,21 @@ export function animate(
         }
       } else if (sale?.basket) {
         const b = sale.basket;
-        const [u, y, v] = upperAt(0, 0.71, 0.41);
+        const u = heldX - da * 0.41,
+          v = heldZ + ca * 0.41;
         instances.push({
           mesh: kit.get(basket)!,
           x: u + (b.x - u) * b.blend,
           z: v + (b.z - v) * b.blend - 0.41,
           angle: 0,
-          lift: b.bottom - 0.71 + (y - 0.71) * (1 - b.blend),
+          lift: b.bottom - 0.71 + heldLift * (1 - b.blend),
           limit: 500,
           focus: w.id === follow,
         });
       } else if (handoff) {
-        const [u, y, v] = upperAt(0, 0.71, 0.41);
+        const u = heldX - da * 0.41,
+          v = heldZ + ca * 0.41,
+          y = heldLift + 0.71;
         instances.push({
           mesh: kit.get(basket)!,
           x: u + (toll.x - 0.181 - u) * handoff,
@@ -3280,11 +3348,11 @@ export function animate(
             0.086 * Math.sin(Math.PI * handoff),
           limit: 500,
         });
-      } else part(basket, 0, 0, 0);
+      } else hold(basket);
     }
     if (carry) {
       const n = w.phase === "Delivering" ? 2 - Math.floor(w.time / 4) : 3;
-      if (n > 0) part("load" + n, 0, 0, 0);
+      if (n > 0) hold("load" + n);
     }
     if (work && !push) {
       // Keep the joiner's mallet anchored in the palm through both joints.
