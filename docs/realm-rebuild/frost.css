@@ -1026,3 +1026,20 @@ body:has(#winterPlanner[open][data-screen="tour"])
     line-height: 1.2;
   }
 }
+
+/* Above the safe area, below changing builder and inspection rows.
+   Keep the tap targets at the same coordinates when work finishes. */
+#controls #frostStrip {
+  order: 2;
+}
+#frostStrip button#openWinter {
+  flex-basis: 62px;
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 470px) {
+  #frostStrip button#openWinter {
+    flex-basis: 38px;
+    padding-inline: 2px;
+  }
+}

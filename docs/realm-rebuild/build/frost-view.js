@@ -2,8 +2,8 @@ import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
 import { porterWay, winterRoads } from "./haul.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
-import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, millGoal, summerCrops, drying, dryLimit, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, plannedLoaf, secondMeal, pantryGoal, porterRoom, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
-import { complete, reason, reachable, bridgeOpen, restore, strength, stoneNeeded, claimed, cutsLeft, outpost, cartCost, ovenCost, } from "./sim.js";
+import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, fairWork, marketReason, millBefore, millReceipt, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, frozenReason, millGoal, summerCrops, drying, dryLimit, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, plannedLoaf, secondMeal, pantryGoal, porterRoom, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
+import { complete, reason, reachable, bridgeOpen, restore, strength, stoneNeeded, claimed, cutsLeft, outpost, cartCost, approachLabel, crossingQuote, ovenCost, } from "./sim.js";
 import { bankAt, expanded, upland, uplandAt, spring, ledge, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
 const pages = ["food", "fields", "roads", "trade", "fair"];
@@ -193,6 +193,7 @@ export class FrostView {
     rolling = [];
     beginning = "";
     lastResult = false;
+    previousMill;
     offer;
     message = "";
     constructor(ui) {
@@ -238,7 +239,9 @@ export class FrostView {
             document.querySelector("#warRoom").close();
             this.brief();
         };
-        el("openWinter").onclick = () => this.council(fairAppeal(this.ui.world()) ? "fair" : "food");
+        el("openWinter").onclick = () => this.council(fairAppeal(this.ui.world()) || this.ui.world().frost?.fair
+            ? "fair"
+            : "food");
         el("winterPlan").onclick = () => this.council("food");
         for (const [i] of villageNames.entries())
             el("hearth" + i).onclick = () => {
@@ -258,7 +261,7 @@ export class FrostView {
         const page = () => {
             more.hidden =
                 !this.plan.open ||
-                    this.mode !== "council" ||
+                    (this.mode !== "council" && this.mode !== "result") ||
                     deck.scrollHeight <= deck.clientHeight + 2;
             if (!more.hidden)
                 say("winterMore", ended() ? "Top ↑" : "More ↓");
@@ -278,6 +281,7 @@ export class FrostView {
         const size = new ResizeObserver(page);
         size.observe(deck);
         size.observe(el("snowAdvice"));
+        size.observe(el("winterEnd"));
         el("snowClose").onclick = () => room.close();
         room.oncancel = (e) => {
             if (this.mode === "result")
@@ -307,6 +311,7 @@ export class FrostView {
         say("winterTitle", title);
         el("winterPitch").hidden = this.mode !== "brief";
         el("winterEnd").hidden = this.mode !== "result";
+        el(this.mode === "result" ? "snowHead" : "snowLine").append(el("winterMore"));
         el("snowAdvice").hidden = this.mode !== "council";
         el("snowSummary").hidden = this.mode !== "council";
         el("winterIntro").hidden = this.mode === "council" || this.mode === "tour";
@@ -527,6 +532,7 @@ export class FrostView {
             else
                 this.retry(this.beginning);
         });
+        this.paging();
     }
     retry(raw) {
         this.plan.close();
@@ -547,9 +553,19 @@ export class FrostView {
         if (s.frost?.outcome)
             this.beginning = JSON.stringify(frostTown());
     }
+    beforeOrder(s) {
+        if (this.plan.open && this.mode === "council")
+            this.previousMill = millBefore(s);
+    }
     tick(s, error) {
         if (error && this.plan.open)
             this.message = error;
+        if (this.previousMill) {
+            const note = millReceipt(s, this.previousMill);
+            if (note)
+                this.message = [this.message, note].filter(Boolean).join("  /  ");
+            this.previousMill = undefined;
+        }
         if (!s.frost || s.frost.summer)
             return;
         if (thirdLight(s.frost))
@@ -758,12 +774,20 @@ export class FrostView {
         this.strip.dataset.weather = now;
         const summer = !!f.summer;
         const invitation = fairAppeal(s);
-        say("openWinter", invitation ? "Fair" : "Plan");
+        const runningFair = f.fair && t >= firstSnow;
+        say("openWinter", invitation || f.fair ? "Fair" : "Plan");
         el("openWinter").classList.toggle("invite", invitation);
-        if (invitation) {
+        if (runningFair) {
+            const total = f.fair.served + "/" + fairMeals;
+            el("openWinter").dataset.left = total;
+            el("openWinter").setAttribute("aria-label", villageNames[f.fair.to] + " fair · " + total + " meals served · Plan");
+        }
+        else if (invitation || f.fair) {
             const left = clock(firstSnow - t);
             el("openWinter").dataset.left = left;
-            el("openWinter").setAttribute("aria-label", "Fair invitation · " + left + " left");
+            el("openWinter").setAttribute("aria-label", (invitation ? "Fair invitation · " : "Fair opens in ") +
+                left +
+                (invitation ? " left" : ""));
         }
         else if (el("openWinter").hasAttribute("data-left")) {
             delete el("openWinter").dataset.left;
@@ -952,18 +976,16 @@ export class FrostView {
                         bread.amount +
                         " in ~" +
                         clock(bread.ticks) +
-                        (next && bread.ticks > due + bellEvery
+                        (next && net < next && bread.ticks > due + bellEvery
                             ? " · Late for both meals"
                             : bread.ticks > due
                                 ? " · After bell"
                                 : " · Uncut")
                     : "",
                 hold
-                    ? "Porters aim for " +
-                        target +
-                        (target < need[i] + next
-                            ? " · Storage full at " + target
-                            : " grain")
+                    ? target < need[i] + next
+                        ? "2 meals need " + (need[i] + next) + " · Stores hold " + target
+                        : "Porters aim for " + target + " grain"
                     : "",
             ].filter(Boolean);
             return parts.length
@@ -1050,7 +1072,7 @@ export class FrostView {
                 const label = closed
                     ? link
                         ? "Building · " + Math.floor((100 * link.work) / spanLength) + "%"
-                        : "Pave an approach and build a span"
+                        : approachLabel(crossingQuote(s, b))
                     : project
                         ? done
                             ? "Sheltered through every winter"
@@ -1292,7 +1314,7 @@ export class FrostView {
                 const active = fair?.to === i;
                 const market = fairMarket(s, i);
                 const reason = fairReason(s, i);
-                const canVisit = market ?? fairMarket(s, i, false);
+                const canVisit = market ?? fairMarket(s, i, false) ?? fairWork(s, i);
                 const mark = stoneArch(f, i)
                     ? " ✦ Stone arch"
                     : honored(f, i)
@@ -1306,7 +1328,9 @@ export class FrostView {
                     const road = !door || !!(active && !market);
                     const place = active && canVisit ? canVisit : (door ?? canVisit);
                     const line = road
-                        ? "Open the road"
+                        ? active
+                            ? marketReason(s, i)
+                            : "Open the road"
                         : short && due.late
                             ? "Grain due after bell"
                             : short
@@ -1367,8 +1391,10 @@ export class FrostView {
                     (open && reason
                         ? " · " + reason
                         : active && (!market || !villageDoor(s, i))
-                            ? " · Reconnect market"
-                            : ""), (open ? invite(false) + (offer ? invite(true) : "") : "") +
+                            ? " · " + marketReason(s, i)
+                            : market?.bakery === "ordered"
+                                ? " · Closed during oven work"
+                                : ""), (open ? invite(false) + (offer ? invite(true) : "") : "") +
                     (canVisit
                         ? control("marketVisit" + i, "Visit", () => this.locate(canVisit))
                         : ""), active && (!market || !villageDoor(s, i)), winter ? '<small class="faster">' + winter + "</small>" : "");
@@ -1527,35 +1553,37 @@ export class FrostView {
                 const label = (bankAt(h)?.name ?? "Oakmoot") + " · #" + h.id;
                 const why = !reachable(s, h)
                     ? "Route blocked"
-                    : warm
-                        ? "Warm spring · No wall needed"
-                        : !wall
-                            ? cold(s)
-                                ? "Frozen · Needs a north wall"
-                                : "Exposed to frost"
-                            : !complete(wall)
-                                ? wall.bracing
-                                    ? "Bracing with timber"
-                                    : wall.upgrade
-                                        ? wall.masonry
-                                            ? "Rebuilding in stone"
-                                            : "Facing in stone"
-                                        : wall.repair
-                                            ? "Under repair"
-                                            : "Building windbreak"
-                                : !wall.hp
-                                    ? "Breached · No protection"
-                                    : !covered
-                                        ? "Open gate lets in frost"
-                                        : (wall.masonry ? "Stone " : "Timber ") +
-                                            wall.hp +
-                                            "/" +
-                                            strength(wall) +
-                                            (wall.hp === 1 && blowsLeft(s, h) > 0
-                                                ? " · Next hit breaks"
-                                                : wall.hp <= blowsLeft(s, h)
-                                                    ? " · At risk"
-                                                    : " · Safe to thaw");
+                    : !covered && cold(s)
+                        ? frozenReason(s, h)
+                        : warm
+                            ? "Warm spring · No wall needed"
+                            : !wall
+                                ? cold(s)
+                                    ? "Frozen · Needs a north wall"
+                                    : "Exposed to frost"
+                                : !complete(wall)
+                                    ? wall.bracing
+                                        ? "Bracing with timber"
+                                        : wall.upgrade
+                                            ? wall.masonry
+                                                ? "Rebuilding in stone"
+                                                : "Facing in stone"
+                                            : wall.repair
+                                                ? "Under repair"
+                                                : "Building windbreak"
+                                    : !wall.hp
+                                        ? "Breached · No protection"
+                                        : !covered
+                                            ? "Open gate lets in frost"
+                                            : (wall.masonry ? "Stone " : "Timber ") +
+                                                wall.hp +
+                                                "/" +
+                                                strength(wall) +
+                                                (wall.hp === 1 && blowsLeft(s, h) > 0
+                                                    ? " · Next hit breaks"
+                                                    : wall.hp <= blowsLeft(s, h)
+                                                        ? " · At risk"
+                                                        : " · Safe to thaw");
                 const proposal = wallCell(h);
                 const busy = !!wall &&
                     (!!wall.request ||
@@ -1582,7 +1610,9 @@ export class FrostView {
                                             ? "Brace · 2/3"
                                             : "Need stone", () => this.issue({ type: cmd, id: wall.id, tick: s.tick }, cmd === "repair" && wall.masonry && !s.stone
                                 ? "Timber brace queued · Restores 2/3"
-                                : "Order sent · A builder will visit the wall"), cmd === "repair" && stoneNeeded(s, wall) && !s.stone)
+                                : cmd === "repair" && !wall.masonry
+                                    ? "Timber repair ordered"
+                                    : "Stonework ordered · 1 stone"), cmd === "repair" && stoneNeeded(s, wall) && !s.stone)
                             : ""
                         : control("protect" + h.id, "Build wall", () => this.issue({ type: "build", plans: [proposal], tick: s.tick }, "Windbreak queued north of croft #" + h.id), !!reason(s, proposal));
                 if ((!act || (wall?.masonry && wall.hp > blowsLeft(s, h))) &&
@@ -1632,6 +1662,7 @@ export class FrostView {
                             .join("") +
                         "</div>";
                 markup += sharing();
+                markup += rewardRow();
                 for (const r of f.runs) {
                     const w = s.workers[r.worker - 1];
                     const eta = deliveryTime(s, r);
@@ -1768,8 +1799,10 @@ export class FrostView {
                                 5;
                 }), !job) + markup;
         }
-        if (["trade", "roads", "fair"].includes(this.tab))
-            markup = rewardRow() + markup;
+        if (this.tab === "trade" ||
+            this.tab === "fair" ||
+            (summer && this.tab === "roads"))
+            markup += rewardRow();
         if (this.tab === "food" || this.tab === "trade") {
             markup +=
                 '<div class="villageLoaves"><b>Village ovens</b><span>A local farmer takes the crop straight to the village oven. Carts and surplus harvests still go to the mill.</span></div>';

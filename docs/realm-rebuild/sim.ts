@@ -1249,6 +1249,21 @@ export function crossingQuote(s: State, b: Bank) {
   const connectedEnd = connected(s, end);
   return { road, project, connectedEnd };
 }
+// Use the same current quote on the river and in the winter council.
+// Future route times should not imply the player must pave twice.
+export function approachLabel({
+  road,
+  connectedEnd,
+}: ReturnType<typeof crossingQuote>) {
+  return road.error || !connectedEnd
+    ? "Road blocked · Open a gate to the mill."
+    : (road.cost ? "Road " + road.cost + " crowns" : "Road paved") +
+        " · Bridge " +
+        bridgeFee +
+        " crowns + " +
+        bridgeStone +
+        " stone";
+}
 // Each hamlet earns its speciality by housing a family. Count a bonus
 // only on delivery, so a broken supply line cannot credit phantom goods.
 export function residents(s: State, b: Bank) {

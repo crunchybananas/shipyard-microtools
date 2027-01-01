@@ -3,7 +3,7 @@ import { WinterMap } from "./winter-map.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
-import { age as winterAge, fairMarket, guests, fairMeals, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
+import { age as winterAge, fairMarket, guests, fairMeals, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, frozenReason, dryLimit, drying, summerCrops, millGoal, cold, frostEntry, sheltered, blowsLeft, windbreak, winterFields, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, upland, uplandAt, spring, ledge, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -3685,7 +3685,7 @@ function ui(now) {
                         : !canReap(s, h)
                             ? !summerCrops(s, h)
                                 ? "Summer crop cut"
-                                : "Frozen · Needs a north wall"
+                                : frozenReason(s, h)
                             : remaining > 0
                                 ? s.siege?.tide && wetPlot(s.siege.tide, h)
                                     ? "Flooded · Growth paused"
@@ -5223,6 +5223,8 @@ function frame(now) {
         }
         const command = bus.pending;
         const storm = command?.type === "weather";
+        if (command && s.frost)
+            winter.beforeOrder(s);
         const error = bus.advance(s);
         if (s.frost) {
             winter.tick(s, error);

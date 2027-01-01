@@ -35,6 +35,8 @@ import {
   complete,
   edge,
   available,
+  arrivalGrain,
+  duration,
   bakeTicks,
   harvestTicks,
   crewRoute,
@@ -313,6 +315,22 @@ export function sheltered(s: State, croft: Point) {
     (wall.kind === "wall" || !wall.open)
   );
 }
+export function frozenReason(s: State, h: Site) {
+  const wall = windbreak(s, h);
+  if (!wall) return "Frozen · Needs a north wall";
+  if (!complete(wall)) {
+    if (wall.bracing) return "Frozen · Bracing with timber";
+    if (wall.upgrade)
+      return wall.masonry
+        ? "Frozen · Rebuilding in stone"
+        : "Frozen · Facing in stone";
+    return wall.repair
+      ? "Frozen · Wall under repair"
+      : "Frozen · Building north wall";
+  }
+  if (!wall.hp) return "Frozen · Repair the breach";
+  return "Frozen · Close the north gate";
+}
 export function winterFields(s: State) {
   return s.sites.filter((h) => h.kind === "farm" && complete(h));
 }
@@ -378,13 +396,32 @@ export function fairMarket(s: State, to: Destination, connected = true) {
       (!connected || reachable(s, h)),
   );
 }
+export function fairWork(s: State, to: Destination) {
+  return s.sites.find(
+    (h) => h.kind === "market" && district(h) === to && !complete(h),
+  );
+}
+export function marketReason(s: State, to: Destination) {
+  if (!fairMarket(s, to, false)) {
+    const work = fairWork(s, to);
+    if (!work) return "Build a market here";
+    const label =
+      work.bakery === "building" ? "Fitting oven" : "Building market";
+    return (
+      label +
+      (work.work
+        ? " · " + Math.floor((100 * work.work) / duration) + "%"
+        : " · Waiting for supplies")
+    );
+  }
+  return !fairMarket(s, to) || !villageDoor(s, to)
+    ? "Open the road to the market"
+    : "";
+}
 export function fairReason(s: State, to: Destination) {
   if (age(s) < docksAt) return "Choose when the rye boat docks";
   if (age(s) >= firstSnow) return "The fair opens at first snow";
-  if (!fairMarket(s, to, false)) return "Build a market here";
-  if (!fairMarket(s, to) || !villageDoor(s, to))
-    return "Open the road to the market";
-  return "";
+  return marketReason(s, to);
 }
 export function fairCount(f: Frost) {
   return guests.filter((_, i) => ((f.lanterns ?? 0) & (1 << i)) !== 0).length;
@@ -703,6 +740,44 @@ export function winterOrder(s: State, c: WinterOrder) {
   return "";
 }
 
+// Planning orders advance a single tick. A worker can collect grain
+// or a meal can fall due on the same tick as an unrelated order.
+// Observe actual pickups rather than assigning the change to the order.
+export function millBefore(s: State) {
+  return { grain: s.grain, loads: s.workers.map((w) => w.cargo) };
+}
+export function millReceipt(s: State, prior: ReturnType<typeof millBefore>) {
+  const f = s.frost;
+  if (!f || prior.grain === s.grain) return "";
+  const diff = prior.grain - s.grain;
+  let other = diff;
+  const why: string[] = [];
+  function taken(n: number, where: string) {
+    if (!n) return;
+    why.push(n + " " + where);
+    other -= n;
+  }
+  for (const w of s.workers) {
+    if (prior.loads[w.id - 1] !== 0 || !w.cargo) continue;
+    if (w.phase === "Supplying market") taken(w.cargo, "to market");
+    if (w.phase === "Delivering provisions") {
+      const run = f.runs.find((r) => r.worker === w.id);
+      if (run && !run.from)
+        taken(
+          w.cargo + (w.cargo > winterPack ? 1 : 0),
+          "to " +
+            villageNames[run.to] +
+            (w.cargo > winterPack ? " incl. feed" : ""),
+        );
+    }
+  }
+  if (!f.summer && age(s) && age(s) % bellEvery === 0)
+    taken(f.homes[0].last, "for supper");
+  taken((s.workers.length - prior.loads.length) * arrivalGrain, "for arrivals");
+  if (other < 0) why.push("+" + -other + " delivered");
+  if (other > 0) why.push(other + " used");
+  return "Grain · " + why.join(" · ");
+}
 // Forecast only the loads already moving. walk() reaches the last
 // doorstep on one tick and hands over the sacks on the following tick.
 // A changed gate or a fractional reroute is unconfirmed until walk replans.

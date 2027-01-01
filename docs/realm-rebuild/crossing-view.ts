@@ -23,6 +23,7 @@ import {
 } from "./crossings.js";
 import {
   crossingQuote,
+  approachLabel,
   complete,
   reachable,
   newResident,
@@ -440,14 +441,7 @@ export class CrossingView {
         : hasBridge(s, other)
           ? "6 plots · Reach " + b.name + " without going through " + other.name
           : "6 plots · " + b.benefit + " with a resident";
-      description = cut
-        ? "Road blocked · Open a gate to the mill."
-        : (roadFirst ? "Road " + road.cost + " crowns" : "Road paved") +
-          " · Bridge " +
-          bridgeFee +
-          " crowns + " +
-          bridgeStone +
-          " stone";
+      description = approachLabel({ road, connectedEnd, project });
       if (!cut && short > 0) {
         const sales =
           sale && Math.ceil(short / (localPrice(s, sale) + premium(s, sale)));

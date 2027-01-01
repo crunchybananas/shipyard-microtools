@@ -10086,3 +10086,71 @@ await import("./soak.mjs");
     "restores.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  // A fair invitation and an oven conversion can overlap. The
+  // host is unavailable during work, but the market still exists.
+  let s = F.frostTown();
+  const wall = F.windbreak(s, F.winterFields(s)[0]);
+  const sequence = new Map([
+    [0, { type: "porters", hands: 3 }],
+    [1660, { type: "villageOven", id: 14, local: true }],
+    [3292, { type: "repair", id: wall.id }],
+  ]);
+  while (s.tick < 3293) {
+    const t = s.tick,
+      c = sequence.get(t);
+    const before = F.millBefore(s);
+    assert.equal(S.step(s, c && { tick: t, ...c }), "");
+    const description = F.millReceipt(s, before);
+    switch (t) {
+      case 1900:
+        assert.match(F.fairReason(s, 2), /Fitting oven · Waiting/);
+        break;
+      case 2300:
+        assert.equal(F.fairReason(s, 2), "Fitting oven · 10%");
+        assert.equal(F.fairWork(s, 2).id, 14);
+        break;
+      case 2370:
+        assert.equal(F.fairReason(s, 2), "");
+        break;
+      case 2399:
+        assert.match(description, /3 for supper/);
+        break;
+      case 2408:
+        assert.match(description, /2 to market/);
+        break;
+      case 2562:
+        assert.match(description, /\+3 delivered/);
+        break;
+      case 3292:
+        assert(wall.repair);
+        assert.equal(F.frozenReason(s, F.winterFields(s)[0]), "Frozen · Wall under repair");
+        assert.equal(description, "Grain · 3 to Alderbank");
+        assert.equal(before.grain - s.grain, 3);
+        assert.deepEqual(F.onTheWay(s, 0).promised, 0);
+    }
+  }
+  const { banks } = await import("./build/crossings.js");
+  const estimate = () => S.approachLabel(S.crossingQuote(s, banks[1]));
+  assert.match(estimate(), /^Road [0-9]+ crowns/);
+  assert.equal(
+    S.step(s, {
+      type: "crossing",
+      tick: s.tick,
+      part: "road",
+      x: 16,
+      next: s.next,
+      revision: s.revision,
+    }),
+    "",
+  );
+  assert.equal(estimate(), "Road paved · Bridge 12 crowns + 2 stone");
+  s = S.restore(JSON.stringify(s));
+  assert.match(estimate(), /Road paved/);
+  console.log(
+    "Separated market pickups, supper and a porter leaving during a timber repair. Tracked the oven upgrade through the fair window.",
+  );
+}

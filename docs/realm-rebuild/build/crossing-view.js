@@ -1,6 +1,6 @@
 import { millGoal } from "./frost.js";
 import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, upland, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
-import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, saleGrain, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
+import { crossingQuote, approachLabel, complete, reachable, newResident, localPrice, premium, landQuote, saleGrain, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
 function write(id, copy) {
     const el = button(id);
@@ -349,14 +349,7 @@ export class CrossingView {
                 : hasBridge(s, other)
                     ? "6 plots · Reach " + b.name + " without going through " + other.name
                     : "6 plots · " + b.benefit + " with a resident";
-            description = cut
-                ? "Road blocked · Open a gate to the mill."
-                : (roadFirst ? "Road " + road.cost + " crowns" : "Road paved") +
-                    " · Bridge " +
-                    bridgeFee +
-                    " crowns + " +
-                    bridgeStone +
-                    " stone";
+            description = approachLabel({ road, connectedEnd, project });
             if (!cut && short > 0) {
                 const sales = sale && Math.ceil(short / (localPrice(s, sale) + premium(s, sale)));
                 description +=

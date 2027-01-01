@@ -16,6 +16,7 @@ import {
   winterNeeds,
   onTheWay,
   canReap,
+  frozenReason,
   dryLimit,
   drying,
   summerCrops,
@@ -4080,7 +4081,7 @@ function ui(now: number) {
           : !canReap(s, h)
             ? !summerCrops(s, h)
               ? "Summer crop cut"
-              : "Frozen · Needs a north wall"
+              : frozenReason(s, h)
             : remaining > 0
               ? s.siege?.tide && wetPlot(s.siege.tide, h)
                 ? "Flooded · Growth paused"
@@ -5838,6 +5839,7 @@ function frame(now: number) {
     }
     const command = bus.pending;
     const storm = command?.type === "weather";
+    if (command && s.frost) winter.beforeOrder(s);
     const error = bus.advance(s);
     if (s.frost) {
       winter.tick(s, error);
