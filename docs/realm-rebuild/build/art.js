@@ -1,3 +1,4 @@
+import { stormAt } from "./tide.js";
 import { drawFerry } from "./ferry.js";
 import { VillagerMotion, drawBow, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -79,6 +80,69 @@ function flush(m) {
     m.upload(data);
     data = [];
 }
+// The two toll towers face the bend in the road. Each bears the ferry's
+// eight-pointed star, stitched over a folded, gold-edged hanging.
+function riverStandard(x, z, height) {
+    const tall = x < -16;
+    const bearing = tall ? 0.29 : -0.24;
+    const c = Math.cos(bearing), s = Math.sin(bearing);
+    const point = (u, y, r) => [
+        x + u * c + r * s,
+        y,
+        z + r * c - u * s,
+    ];
+    const brass = 0xd79a45, gold = 0xffdc88;
+    const rod = height - 0.48;
+    beam(point(-1.05, rod, 2.34), point(1.05, rod, 2.34), 0.085, brass);
+    for (const side of [-1, 1]) {
+        beam(point(side * 0.81, rod - 0.28, 1.64), point(side * 0.81, rod, 2.34), 0.086, dark);
+        beam(point(side * 1.01, rod, 2.34), point(side * 1.09, rod, 2.34), 0.154, gold);
+    }
+    const span = tall ? 3.96 : 2.87;
+    const cloth = (u, v, bias = 0) => point(u * 0.81 + 0.078 * v * v, rod - v * span - 0.48 * (1 - Math.abs(u)) * v ** 4, 2.34 + 0.067 * Math.cos(6.4 * u - 1.53 * v) + 0.17 * v ** 3 + bias);
+    for (let i = 0; i < 16; i++) {
+        const u = i / 8 - 1;
+        for (let j = 0; j < 12; j++) {
+            const v = j / 12;
+            const trim = i === 0 || i === 15 || j === 0 || j === 11;
+            quad(cloth(u, v), cloth(u, v + 1 / 12), cloth(u + 0.125, v + 1 / 12), cloth(u + 0.125, v), trim ? brass : tall ? 0xab2522 : 0x175565);
+        }
+    }
+    const star = (a, r) => cloth(r * Math.sin(a), 0.415 + (r * 0.85 * Math.cos(a)) / span, 0.105);
+    for (let i = 0; i < 16; i++) {
+        const a = (Math.PI * i) / 8;
+        const radius = (k) => (k % 2 ? 0.23 : k % 4 ? 0.49 : 0.76);
+        tri(star(0, 0), star(a, radius(i)), star(a + Math.PI / 8, radius(i + 1)), i % 2 ? gold : 0xffb83c);
+    }
+    for (let i = -2; i <= 2; i++) {
+        const u = i * 0.39;
+        const tip = cloth(u, 1, 0.015);
+        beam(tip, sub(tip, [0, 0.15, 0]), 0.061, gold);
+    }
+}
+// The forked pennant rides the same breeze as the field flags and
+// pulls taut as the High Water squall arrives. Keep the hoist fixed.
+function towerPennant(time, front) {
+    const phase = time * 3.8 + Math.sin(time * 2.12) * 0.33;
+    const pennant = (u, hem) => [
+        -21 + u * (2.29 + 0.14 * front),
+        17.27 - u * (0.29 - 0.21 * front) - hem * 0.91 +
+            Math.sin(u * 5.7 - phase) * u * 0.15,
+        -34 + Math.sin(u * 7.3 - phase + hem * 0.38) * u * (0.3 + 0.09 * front),
+    ];
+    for (let j = 0; j < 9; j++) {
+        const a = j / 9, b = (j + 1) / 9;
+        for (const v of [0, 1]) {
+            const notch = (t) => v + (0.5 - v) * Math.min(1, (1 - t) * 3);
+            const color = j === 1 ? 0xffce72 : red;
+            const edge = pennant(a, v), tip = pennant(b, v);
+            if (j === 8)
+                tri(edge, tip, pennant(a, notch(a)), color);
+            else
+                quad(edge, tip, pennant(b, notch(b)), pennant(a, notch(a)), color);
+        }
+    }
+}
 export const hills = new Mesh(), land = new Mesh(), moving = new Mesh();
 export const flora = [];
 export function landscape() {
@@ -151,7 +215,7 @@ export function landscape() {
                     z + Math.cos(ang) * r,
                 ];
                 const u = pt(a, r, y), v = pt(b, r, y), w = pt(b, r2, y + depth), k = pt(a, r2, y + depth);
-                const shade = choose(rock);
+                const shade = choose(rock) - (y < 0.5 ? 0x37271c : y < 1.5 ? 0x21140b : 0);
                 quad(u, v, w, k, shade);
                 const r3 = r2 - 0.48;
                 quad(k, w, pt(b, r3, y + depth), pt(a, r3, y + depth), shade);
@@ -175,31 +239,85 @@ export function landscape() {
                 z + r * Math.cos(a),
             ];
             beam(radial(1.72, h - 0.88), radial(2.27, h + 0.08), 0.256, choose(rock));
-            if (j % 2 === 1) {
-                const slit = (offset, y) => [
-                    x + 1.99 * Math.sin(a) + offset * Math.cos(a),
+            if (j % 3 === 0) {
+                // Chamfered limestone spurs spread the base into the bank.
+                const pier = (u, y, r) => [
+                    x + r * Math.sin(a) + u * Math.cos(a),
                     y,
-                    z + 1.99 * Math.cos(a) - offset * Math.sin(a),
+                    z + r * Math.cos(a) - u * Math.sin(a),
                 ];
-                quad(slit(-0.144, h - 2.61), slit(0.144, h - 2.61), slit(0.144, h - 1.4), slit(-0.144, h - 1.4), 0x211e22);
+                const foot = (y, width, r) => [
+                    pier(-width, y, 1.94),
+                    pier(-width, y, r - 0.17),
+                    pier(-width + 0.17, y, r),
+                    pier(width - 0.17, y, r),
+                    pier(width, y, r - 0.17),
+                    pier(width, y, 1.94),
+                ];
+                let prev = foot(-0.26, 0.56, 2.89);
+                for (let k = 0; k <= 7; k++) {
+                    const next = foot(k * 0.316, 0.56 - k * 0.025, k === 7 ? 2.17 : 2.89 - 0.066 * k);
+                    const shade = [
+                        0x665443, 0x605440, 0x786b59, 0x806851, 0xb49c77, 0x907962,
+                        0x8a755c, 0xccae85,
+                    ][k];
+                    for (let i = 0; i < 5; i++)
+                        quad(prev[i], prev[i + 1], next[i + 1], next[i], shade);
+                    prev = next;
+                }
+            }
+            // Leave the window bay behind the standard blind.
+            if (j % 2 === 1 && j !== (x === -21 ? 1 : 11)) {
+                const slit = (offset, y, out = 0) => {
+                    const r = 2.216 - 0.039 * y + out;
+                    return [
+                        x + r * Math.sin(a) + offset * Math.cos(a),
+                        y,
+                        z + r * Math.cos(a) - offset * Math.sin(a),
+                    ];
+                };
+                quad(slit(-0.144, h - 2.61), slit(0.144, h - 2.61), slit(0.144, h - 1.4), slit(-0.144, h - 1.4), 0xffb054);
+                for (const side of [-1, 1]) {
+                    beam(slit(side * 0.177, h - 2.61), slit(side * 0.177, h - 1.4), 0.085, dark);
+                    for (let i = 0; i < 3; i++) {
+                        const y = h - 2.6 + i * 0.395;
+                        beam(slit(side * 0.261, y), slit(side * 0.261, y + 0.384), 0.164, i === 1 ? 0xb89e80 : 0xe0c097);
+                    }
+                }
+                beam(slit(-0.14, h - 1.83, 0.015), slit(0.14, h - 1.83, 0.015), 0.044, dark);
                 for (const level of [h - 2.61, h - 1.4])
-                    beam(slit(-0.26, level), slit(0.26, level), 0.125, 0xc5b59a);
+                    beam(slit(-0.398, level), slit(0.398, level), 0.142, 0xc5b59a, 0.223);
             }
         }
         course(h, 2.19, 2.38, 0.35, 24, 0);
         course(h + 0.36, 2.39, 2.36, 0.28, 24, 0.5);
         course(h + 0.65, 2.34, 2.3, 0.68, 24, 0, true);
         cone(x, h + 0.56, z, 2.1, 0.11, 0x675249, 24, 2.1);
+        riverStandard(x, z, h);
         if (x === -21) {
-            cone(x, h + 0.62, z, 1.49, 2.01, linen, 16, 1.43);
+            cone(x, h + 0.62, z, 1.49, 2.01, 0xffba54, 16, 1.43);
+            cone(x, h + 1.86, z, 1.51, 0.073, dark, 16, 1.51);
+            cone(x, h + 2.42, z, 1.55, 0.16, dark, 16, 1.71);
+            cone(x, h + 2.55, z, 2.11, 0.072, 0xd99a45, 16, 2.11);
             for (let j = 0; j < 16; j++) {
                 const a = (Math.PI * j) / 8;
                 box(x + Math.sin(a) * 1.45, h + 0.67, z + Math.cos(a) * 1.45, 0.135, 2.03, 0.135, wood);
                 const r = 2.08 * (1 - j / 17) ** 1.26;
                 cone(x, h + 2.55 + 0.24 * j, z, r, 0.31, choose([0x224852, 0x295962, 0x305d62]), 16, Math.max(0.026, r - 0.206));
             }
+            // Tapered copper ribs follow the slate roof's curved profile.
+            for (let i = 0; i < 8; i++) {
+                const a = (Math.PI * i) / 4;
+                const rib = (j) => {
+                    const r = 0.045 + 2.08 * (1 - j / 17) ** 1.26;
+                    return [x + r * Math.sin(a), h + 2.6 + j * 0.24, z + r * Math.cos(a)];
+                };
+                for (let j = 0; j < 16; j += 4)
+                    beam(rib(j), rib(j + 4), 0.06, 0xe1b268);
+            }
+            cone(x, h + 6.25, z, 0.26, 0.58, 0xe1a647, 10, 0.077);
             box(x, h + 6.39, z, 0.096, 1.98, 0.096, wood);
-            tri([x, h + 8.36, z], [x + 2.18, h + 7.98, z], [x, h + 7.47, z], red);
+            cone(x, h + 8.36, z, 0.112, 0.29, 0xf9c165, 8);
         }
     }
     // Gravel bars with broken rims and ochre rushes on the sheltered banks.
@@ -2519,6 +2637,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             quad(point(i, 0), point(i, 0.82 - i * 0.07), point(i + 1, 0.75 - i * 0.07), point(i + 1, 0), i === 1 ? linen : 0xac3321);
         }
     }
+    towerPennant(t, s.siege?.tide ? stormAt(s).front : 0);
     flush(moving);
 }
 const raiderPoses = new Map();
