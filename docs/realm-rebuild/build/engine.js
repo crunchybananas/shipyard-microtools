@@ -1,3 +1,4 @@
+import { snowfall, flakes, snowfields, iceEdge } from "./snow.js";
 import { Volume, PlantSelection, plantBounds } from "./visibility.js";
 import { cloudBank, cloudLight, gust, rainMist, squallRiver } from "./atmosphere.js";
 import { drops, damp } from "./squall.js";
@@ -51,7 +52,7 @@ vec4 road(vec2 p){
 vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,71.5))/vec2(56.,96.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
-uniform vec2 shower;
+uniform vec2 shower,winter;
 uniform vec3 storm;
 uniform vec4 ferry;
 uniform bool overflowBank;
@@ -62,6 +63,7 @@ float floodAt(ivec2 cell){
 }
 uniform vec3 shadowOrigin;
 uniform highp sampler2D lights;
+vec2 lightUV(vec2 p){return (p+vec2(40.,78.))/vec2(80.,104.);}
 vec3 light(vec3 p){
  vec3 r=normalize(cross(L,vec3(0,1,0)));
  return vec3(dot(p,r)-shadowOrigin.x,dot(p,cross(r,L))-shadowOrigin.y,-dot(p,L)-shadowOrigin.z)/vec3(32,32,80);
@@ -93,6 +95,7 @@ out vec2 twigUV;
 const vec2 corners[6]=vec2[6](vec2(0.,1.),vec2(1.,1.),vec2(1.,0.),vec2(0.,1.),vec2(1.,0.),vec2(0.,0.));
 ${gust}
 void main(){
+ ${flakes}
  ${drops}
  mat2 rot=mat2(placement.z,placement.w,-placement.w,placement.z);
  mat2 swing=mat2(joint.x,joint.y,-joint.y,joint.x);
@@ -282,12 +285,18 @@ void main(){
    float distanceFade=1.-smoothstep(36.,76.,length(P-eye));
    // Bright wick inside a wider, amber haze. A wet evening scatters
    // more light around the crossing. Both lobes taper inside the quad.
+   lit=max(lit,winter.x*(.46+.38*winter.y));
    vec3 aureole=vec3(1.,.38,.074)*exp(-5.6*r2)*(.23+.14*shower.x);
    vec3 wick=vec3(1.,.73,.30)*exp(-54.*r2)*.72;
    frag=vec4((aureole+wick)*lit*N.z*distanceFade,0.);
    return;
  }
  if(mode==8){
+   if(winter.y>0.){
+     vec2 shift=N.xy*2.-1.;
+     frag=vec4(C,N.z*(1.-smoothstep(.03,.96,dot(shift,shift)))*(.5+.46*winter.y));
+     return;
+   }
    float taper=(1.-abs(2.*N.x-1.))*(1.-N.y*.87);
    frag=vec4(C,N.z*taper*shower.x);
    return;
@@ -317,7 +326,7 @@ void main(){
   sky+=night*step(.977,speck)*(1.-smoothstep(.04,.19,length(fract(stars)-.5)))*smoothstep(.16,.48,d.y)*.75;
   sky+=mix(vec3(1.,.7,.43),vec3(.63,.81,1.),night)*(.13*pow(starDot,100.)+smoothstep(.99958,.99975,starDot));
   vec3 overcast=mix(vec3(.124,.174,.292),vec3(.473,.574,.69),day)*(.68+.51*cloud);
-  sky=mix(sky,overcast,shower.x*.89*(1.-storm.x));
+  sky=mix(sky,overcast,max(winter.y,shower.x*.89*(1.-storm.x)));
   if(storm.x>0.)sky=stormSky(sky,d,day,glow,starDot);
   frag=vec4(sky,1);return;
  }
@@ -391,6 +400,7 @@ void main(){
  }
  vec3 albedo=C;
  vec3 normalLit=normalize(N);
+ float cleared=0.;
  float sheen=0.,occlusion=0.;
  bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
  // Terrain is a height field. Adding height to both noise axes pinches
@@ -409,6 +419,7 @@ void main(){
   // Paired wheel beds follow the curved road. The raised middle remains
   // grassy until villagers wear it down, cobbles and footprints take precedence.
   vec4 lane=road(P.xz);
+  cleared=max(max(traffic.g,wear*.68),smoothstep(.22,.76,max(lane.r,lane.a))*.76);
 
   if(max(lane.r,lane.a)>.15){
     float bank=noise(P.xz*1.54);
@@ -737,6 +748,7 @@ void main(){
   float wood=noise(vec2(P.x*6.+P.z*7.,P.y*29.+noise(P.xz*4.)*2.));
   albedo*=.84+grain*.17+wood*.16;
  }
+ ${snowfields}
  vec3 ambient=mix(vec3(.215,.29,.505),vec3(.55,.63,.77),day);
  ambient=mix(ambient,vec3(.41,.36,.52),.67*dusk);
  vec3 direct=mix(vec3(.22,.33,.59),vec3(.78,.59,.31),day);
@@ -754,6 +766,11 @@ void main(){
    direct*=1.-.82*showerShade;
  }
  ${cloudLight}
+ if(winter.x>0. && mode!=4){
+   lampsOn=max(lampsOn,winter.x*(.46+.38*winter.y));
+   ambient*=mix(vec3(1.),vec3(.818,.922,1.019),winter.x);
+   direct*=1.-winter.x*(.15+.58*winter.y);
+ }
  ambient*=1.-occlusion;
  direct*=1.-.31*occlusion;
  vec3 col=albedo*(ambient+direct*max(dot(normalLit,L),0.)*sh)+vec3(1.,.92,.78)*sheen;
@@ -846,9 +863,10 @@ void main(){
  float spec=max(0.,dot(reflect(d,normal),L));
  col+=sh*(.38+.62*day)*mix(vec3(1.,.97,.78),vec3(1.,.57,.25),dusk)*(.31*pow(spec,45.)+mix(1.1,.17,farWave)*pow(spec,280.));
  ${squallRiver}
+ ${iceEdge}
  }
  if(lampsOn>0.){
-   vec2 lamp=texture(lights,(P.xz+40.)/80.).rg;
+   vec2 lamp=texture(lights,lightUV(P.xz)).rg;
    if(P.x>78.){
      // Coach lights above the receiving dock, beyond the village light map.
      vec2 dock=vec2(P.x-90.936,abs(P.z+32.46)-3.08);
@@ -899,6 +917,10 @@ void main(){
  if(mode!=4) {
    float veil=.27*distanceFog*day*(1.-storm.x*.68);
    col=mix(col,vec3(.496,.644,.705),veil);
+ }
+ if(winter.y>0. && mode!=4){
+   haze=mix(haze,mix(vec3(.171,.258,.41),vec3(.739,.833,.903),day),winter.y);
+   fog=mix(fog,1.,winter.y*.71*smoothstep(13.,73.,length(P-eye)-overhead));
  }
  ${rainMist}
  frag=vec4(mix(col,haze,fog),1);
@@ -1598,10 +1620,10 @@ function uploadPaths(state, preview) {
 }
 // Rasterize small pools only after a topology change. RG stores light energy
 // and the height of the dominant lamp. One lookup covers the whole valley.
-const size = 320, lightMap = gl.createTexture(), radiance = new Uint8Array(size * size * 2);
+const size = 320, height = 416, lightMap = gl.createTexture(), radiance = new Uint8Array(size * height * 2);
 gl.activeTexture(gl.TEXTURE2);
 gl.bindTexture(gl.TEXTURE_2D, lightMap);
-gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, size, size);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, size, height);
 for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
     gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1624,9 +1646,11 @@ function updateLights(state, moving, people, hidden) {
         for (const { x, y, z, radius, site } of list) {
             if (site && hidden?.has(site))
                 continue;
-            const u = (x + 40) * 4 - 0.5, v = (z + 40) * 4 - 0.5, r = radius * 4;
+            const u = (x + 40) * 4 - 0.5, v = (z + 78) * 4 - 0.5, r = radius * 4;
             for (let a = Math.floor(u - r); a <= u + r; a++)
                 for (let b = Math.floor(v - r); b <= v + r; b++) {
+                    if (a < 0 || a >= size || b < 0 || b >= height)
+                        continue;
                     const i = (b * size + a) * 2;
                     const f = Math.max(0, 1 - ((a - u) ** 2 + (b - v) ** 2) / (r * r));
                     const strength = Math.round(f * f * 209);
@@ -1642,9 +1666,11 @@ function updateLights(state, moving, people, hidden) {
         for (const [index, w] of people.entries()) {
             if (state.workers[index]?.phase === "At home")
                 continue;
-            const u = (w.x + 40) * 4 - 0.5, v = (w.z + 40) * 4 - 0.5;
+            const u = (w.x + 40) * 4 - 0.5, v = (w.z + 78) * 4 - 0.5;
             for (let a = Math.floor(u - 6); a <= u + 6; a++)
                 for (let b = Math.floor(v - 6); b <= v + 6; b++) {
+                    if (a < 0 || a >= size || b < 0 || b >= height)
+                        continue;
                     const i = (b * size + a) * 2;
                     const falloff = Math.max(0, 1 - ((a - u) ** 2 + (b - v) ** 2) / 36);
                     const strength = 105 * falloff * falloff;
@@ -1656,7 +1682,7 @@ function updateLights(state, moving, people, hidden) {
         }
     }
     gl.activeTexture(gl.TEXTURE2);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RG, gl.UNSIGNED_BYTE, moving ? mobile : radiance);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, height, gl.RG, gl.UNSIGNED_BYTE, moving ? mobile : radiance);
     gl.activeTexture(gl.TEXTURE0);
 }
 // Render the build palette once with the same meshes used in the valley.
@@ -1706,7 +1732,9 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform1i(loc("overflowBank"), flooded ? 1 : 0);
     if (flooded)
         gl.uniform1fv(loc("depths[0]"), pond);
-    const rain = shower?.rain ?? 0;
+    const [cover, flakesOn] = snowfall(state);
+    gl.uniform2f(loc("winter"), cover, flakesOn);
+    const rain = flakesOn ? 0 : shower?.rain ?? 0;
     gl.uniform2f(loc("shower"), rain, shower?.wet ?? 0);
     if (watch)
         gl.uniform4f(loc("watching"), watch.x, (watch.y ?? footHeight(watch.x, watch.z)) + 0.92, watch.z, 1);
@@ -1731,7 +1759,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform3fv(loc("shadowOrigin"), centre);
     lightView.light(side, up, sun, centre);
     gl.uniform3f(loc("weather"), day, dusk, night);
-    const lit = day < 1 || dusk > 0 || front > 0.30;
+    const lit = cover > 0 || day < 1 || dusk > 0 || front > 0.30;
     updateLights(state, lit, people, hidden);
     if (lit)
         placeWicks(state, hidden);
@@ -1808,13 +1836,13 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     drawAll(meshes, mainView);
     drawWicks();
     drawSmoke(state, hidden);
-    if (rain > 0 && !still.matches) {
+    if ((rain > 0 || flakesOn > 0) && !still.matches) {
         gl.uniform1i(loc("mode"), 8);
         gl.bindVertexArray(rainArray);
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         gl.depthMask(false);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 19440);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, flakesOn ? Math.floor(2600 + 10400 * flakesOn) : 19440);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.bindVertexArray(null);

@@ -84,9 +84,9 @@ export const damp = `
          vec2 ray=bounce.xz/max(.127,bounce.y);
          // Estimate the dominant lantern height then resample its pool
          // at the projected point. Reject light far above the paving.
-         vec2 probe=texture(lights,(P.xz+40.+ray*2.24)/80.).rg;
+         vec2 probe=texture(lights,lightUV(P.xz+ray*2.24)).rg;
          float y=clamp(probe.g*5.1,.63,3.7);
-         vec2 lamp=texture(lights,(P.xz+40.+ray*y)/80.).rg;
+         vec2 lamp=texture(lights,lightUV(P.xz+ray*y)).rg;
          float streak=pow(lamp.r,7.)*smoothstep(.13,.32,lamp.g);
          float strength=wetRoad*lampsOn;
          col+=vec3(1.,.56,.204)*streak*strength*(.16+.59*(1.+d.y))*(.41+.88*grain);
