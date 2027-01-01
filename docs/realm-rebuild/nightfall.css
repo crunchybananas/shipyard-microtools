@@ -926,9 +926,29 @@ aside:has(#roadOrder:not([hidden])) {
   padding: 7px 0;
   background: linear-gradient(0deg, #112725 87%, transparent);
 }
-@media (min-width: 660px) and (max-height: 500px) {
-  #warRoom:has(#chapterChoice:not([hidden])) {
-    width: min(740px, 94vw);
+/* Keep both starting supplies and free build in reach on short screens.
+   This grid applies only before a campaign starts, never in Council. */
+@media (min-width: 540px) and (max-height: 500px) {
+  #warRoom[open]:has(#chapterChoice:not([hidden])) {
+    width: min(740px, 96vw);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 8px 12px;
+    column-gap: 8px;
+    align-items: stretch;
+  }
+  #warRoom:has(#chapterChoice:not([hidden])) > :is(#chapterChoice, #account, #tally, #advice) {
+    grid-column: 1/-1;
+  }
+  #warRoom #chapterChoice:not([hidden]) {
+    margin: 0;
+  }
+  #warRoom #levies:not([hidden]) {
+    margin: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #warRoom #resumeWatch[data-exit] {
+    max-width: 132px;
   }
   #warRoom:has(#chapterChoice:not([hidden])) #chapterTag {
     display: none;
@@ -937,6 +957,19 @@ aside:has(#roadOrder:not([hidden])) {
     line-height: 1.32;
     margin: 5px 0;
   }
+  #warRoom:has(#chapterChoice:not([hidden])) #advice {
+    margin: 8px 0;
+  }
+}
+@media (min-width: 540px) and (max-height: 355px) {
+  #warRoom:has(#chapterChoice:not([hidden])) p {
+    font-size: 12px;
+  }
+  #warRoom #levies:not([hidden]) b {
+    font-size: 16px;
+  }
+}
+@media (min-width: 660px) and (max-height: 500px) {
   #warRoom[open]:has(#river:not([hidden])) {
     width: min(930px, 97vw);
     display: grid;
