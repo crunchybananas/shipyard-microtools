@@ -14,7 +14,63 @@ export const hitch = {
 // recent metres by distance so the pony rounds the same corners, even
 // on the first frame after a reload. A short arc keeps the muzzle clear
 // when the handler doubles back after unloading.
-export function hoofTrack(r, w, hand) {
+export function hoofTrack(r, w, hand, home) {
+    const pose = followTrail(r, w, hand);
+    if (!home || r.pony.steps < 10)
+        return pose;
+    // At a tight entrance the last metre to a doorstep runs parallel to
+    // the wall. Keep the pony in the yard while the handler steps up,
+    // then wheel it about the empty side of the door. Use the stored
+    // footprints so a reload during unloading gives the same pose.
+    const trail = r.pony.trail;
+    const dx = hand.x - home.x, dz = hand.z - home.z;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) >= 5.25)
+        return pose;
+    const door = r.returning
+        ? trail.findIndex((p) => Math.abs(p.x - home.x * 5) + Math.abs(p.z - home.z * 5) === 10)
+        : -1;
+    const q = door >= 0
+        ? { x: trail[door].x / 5 - home.x, z: trail[door].z / 5 - home.z }
+        : { x: dx, z: dz };
+    const nx = Math.abs(q.x) > Math.abs(q.z) ? Math.sign(q.x) : 0, nz = nx ? 0 : Math.sign(q.z);
+    const out = dx * nx + dz * nz - 2, along = dx * nz - dz * nx;
+    if (out < -0.01 || Math.abs(along) > 1.6)
+        return pose;
+    const influence = sat((1.6 - Math.abs(along)) / 0.6) *
+        (r.returning ? sat((3.25 - out) / 1.47) : sat((2.25 - out) / 1.5));
+    if (!influence)
+        return pose;
+    const behind = Math.hypot(hand.x - w.x / 5, hand.z - w.z / 5);
+    const distance = door < 0 ? 0 : (door + 1) / 5 - behind;
+    const entered = door >= 0
+        ? trail[door + 1]
+        : Math.abs(along) < 0.2 && out < 0.2
+            ? trail[0]
+            : undefined;
+    const lane = entered
+        ? (entered.x / 5 - home.x) * nz - (entered.z / 5 - home.z) * nx
+        : along;
+    const sign = Math.abs(lane) > 0.01 ? (lane > 0 ? -1 : 1) : along > 0.01 ? -1 : 1;
+    const turn = r.returning && door < 0 && out + Math.abs(along) > 0.03
+        ? 1
+        : sat(distance / 1.9);
+    const curl = sat((1 - out - Math.abs(along)) * 1.2);
+    const arc = Math.PI * turn + 0.47 * curl * (1 - turn);
+    const heading = Math.atan2(nx, -nz) + arc * sign;
+    const gap = 1.63 + out * (1 - turn) - 0.59 * turn - 0.24 * Math.sin(Math.PI * turn);
+    const slide = sat(Math.abs(lane) * 5);
+    const start = -0.31 - sign * 0.78 * slide * curl;
+    const offset = along +
+        start * (1 - turn) +
+        sign * (0.88 * turn + 0.57 * Math.sin(Math.PI * turn));
+    return {
+        ...pose,
+        x: pose.x + influence * (home.x + (gap + 2) * nx + offset * nz - pose.x),
+        z: pose.z + influence * (home.z + (gap + 2) * nz - offset * nx - pose.z),
+        angle: pose.angle + influence * wrap(heading - pose.angle),
+    };
+}
+function followTrail(r, w, hand) {
     const { trail, steps } = r.pony;
     const behind = Math.min(2, Math.hypot(hand.x * 5 - w.x, hand.z * 5 - w.z));
     const at = (index) => {

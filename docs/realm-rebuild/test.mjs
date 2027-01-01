@@ -10774,3 +10774,87 @@ await import("./soak.mjs");
       " to 15. Rebuilding trade stayed finite across two losses.",
   );
 }
+
+{
+  // Replay the last two metres at every cottage door and both corners of the gate.
+  const M = await import("./build/pony-motion.js");
+  let count = 0;
+  for (let i = 0; i < 4; i++)
+    for (const side of [-1, 0, 1]) {
+      const home = { x: 18, z: -48 };
+      const orient = (a, b) => ({
+        x: 90 + [a, -b, -a, b][i],
+        z: -240 + [b, a, -b, -a][i],
+      });
+      const steps = [];
+      for (let a = 32; a >= 10; a--) steps.push(orient(5 * side, a));
+      if (side) for (let a = 4; a >= 0; a--) steps.push(orient(side * a, 10));
+      const end = steps.length - 1;
+      steps.push(...steps.slice(0, -1).reverse());
+      const damp = new M.PonyMotion();
+      let close = 99,
+        min = 99,
+        max = 0,
+        rear = 99;
+      for (let j = 10; j < steps.length; j++) {
+        const w = { ...steps[j], path: [steps.at(-1)] };
+        const r = {
+          returning: j >= end,
+          pony: { trail: steps.slice(j - 10, j).reverse(), steps: j },
+        };
+        const p = { x: w.x / 5, z: w.z / 5 };
+        const target = M.hoofTrack(r, w, p, home);
+        const motion = damp.update(target, j);
+        const axis = orient(0, 1);
+        for (const h of [target, motion]) {
+          const project = (x, z) =>
+            (x - home.x) * (axis.x - 90) + (z - home.z) * (axis.z + 240);
+          const nose = project(
+            h.x - 1.43 * Math.sin(h.angle),
+            h.z + 1.43 * Math.cos(h.angle),
+          );
+          const lead = Math.hypot(p.x - h.x, p.z - h.z);
+          const hip = project(
+            h.x + 0.68 * Math.sin(h.angle),
+            h.z - 0.68 * Math.cos(h.angle),
+          );
+          min = Math.min(min, nose);
+          rear = Math.min(rear, hip);
+          close = Math.min(close, lead);
+          max = Math.max(lead, max);
+          count++;
+        }
+      }
+      assert(min > 2.1 && rear > 2.1, "Muzzle and hips clear the house");
+      assert(close > 0.8 && max < 2.18, "Handler keeps control of the lead");
+    }
+  console.log(
+    "Bracken cleared all four doors from three approaches,",
+    count,
+    "poses",
+  );
+}
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    C = await import("./build/crossings.js"),
+    V = await import("./build/banners.js");
+  const s = F.frostTown(),
+    [west, east] = C.banks;
+  const gate = V.signalPost(s, west);
+  assert.equal(gate.kind, "gate");
+  assert.equal(V.signalPost(s, east).kind, "home");
+  gate.open = false;
+  assert.equal(V.signalPost(s, west), gate);
+  gate.hp = 0;
+  assert.equal(V.signalPost(s, west).kind, "home");
+  gate.hp = 2;
+  assert.equal(V.signalPost(s, west), gate);
+  for (const w of s.workers) w.home = 0;
+  assert.equal(V.signalPost(s, west), undefined);
+  assert.equal(V.signalPost(s, east), undefined);
+  console.log(
+    "Occupied villages flew their colours on the cottage or gate, keeping closed gates visible and relocating after a breach",
+  );
+}

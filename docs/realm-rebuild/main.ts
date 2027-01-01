@@ -1390,9 +1390,13 @@ function showLandmarks(visible: boolean) {
         ? "Bridge " + Math.floor((span.work * 100) / spanLength) + "%"
         : s.frost
           ? winterMap.label(bank)
-          : free === 0
-            ? "Visit village"
-            : free + (free === 1 ? " plot free" : " plots free");
+          : (villageDoor(s, west ? 1 : 2)
+              ? west
+                ? "+3 grain"
+                : "+3 per sale"
+              : "Settle here") +
+            " · " +
+            (free === 0 ? "Full" : free + " free");
     const desc = el.querySelector("small")!;
     if (desc.textContent !== label) desc.textContent = label;
     const p = project(bank.center + (west ? -6 : 6), -48);
@@ -2753,7 +2757,12 @@ function packView(id: number, p: Point) {
   const lead = s.frost.runs.find((r) => r.worker === id && r.pony);
   const hand = s.workers[id - 1];
   if (!lead || (!hand.cargo && !lead.returning)) return;
-  const horse = hoofTrack(lead, hand, p);
+  const horse = hoofTrack(
+    lead,
+    hand,
+    p,
+    s.sites.find((h) => h.id === lead.site),
+  );
   return {
     x: p.x * 0.46 + horse.x * 0.54,
     z: p.z * 0.46 + horse.z * 0.54,

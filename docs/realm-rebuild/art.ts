@@ -29,7 +29,7 @@ import { stormAt } from "./tide.js";
 import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan, stoneArch, lastSupper, lampAt, fairBells } from "./frost.js";
 import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
-import { colors, heraldry, crossbar, device } from "./banners.js";
+import { colors, heraldry, crossbar, device, signalPost } from "./banners.js";
 import { finishes } from "./surfaces.js";
 import { fieldBank, fieldCorner } from "./fields.js";
 import { decodeMesh, indexMesh } from "./mesh.js";
@@ -512,6 +512,50 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
         swing: arm.swing,
         bend: arm.elbow,
       });
+    }
+  }
+}
+
+// The upper hem falls with the weight of the cloth. The trailing edge
+// twists in the wind, taking both sides of the embroidered badge with it.
+// Use the same streamed mesh as the sails, with no draw per pennant.
+function bankPennon(x:number,y:number,z:number,grain:boolean,t:number){
+  const top=y+3.93,brass=0xffc45a,ivory=0xffeeb2;
+  const jewel=grain?0x048979:0xce3647,shadow=grain?0x07423d:0x721c31;
+  beam([x,y-1.17,z],[x,top+.16,z],.143,0x63311c);
+  for(const h of [y+.16,top-2.03,top-.04])box(x,h,z,.22,.127,.22,brass);
+  cone(x,top+.07,z,.096,.205,0xc47a2e,6,.226);
+  cone(x,top+.275,z,.226,.43,brass,6);
+  const phase=t*3.26+.07*x;
+  const weave=(u:number,v:number,side=0):V=>{
+    const bend=u*u*.012;
+    const ripple=Math.sin(u*3.5+v*.45-phase);
+    return [x+u,top-v-bend*(3.1+1.25*ripple)-.05,
+      z+side*.06+Math.min(1,u*2)*(v*(.186+.047*Math.sin(phase))+.095*ripple)+bend*1.33*Math.sin(6*u-phase-v*.38)];
+  };
+  const edge=(v:number)=>grain?2.71+.93*Math.abs(v-1):3.79-.84*Math.abs(v-1);
+  const rows=[0,.097,1,1.903,2];
+  for(let i=0;i<12;i++)for(let j=0;j<4;j++){
+    const at=(a:number,b:number)=>weave(a<=9?.07+a*.28:2.59+(a-9)*(edge(rows[b])-2.59)/3,rows[b]);
+    const c=i===0?shadow:j===0||j===3||i===11?brass:i===1?ivory:jewel;
+    quad(at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j),c);
+  }
+  // A sprig of barley on a forked tail or a pierced coin on a point.
+  for(const side of [-1,1]){
+    const stitch=(u:number,v:number)=>weave(1.67+u,1+v,side);
+    if(grain){
+      quad(stitch(-.05,-.42),stitch(-.05,.75),stitch(.05,.75),stitch(.05,-.42),brass);
+      quad(stitch(0,-.79),stitch(-.16,-.51),stitch(0,-.23),stitch(.16,-.51),ivory);
+      for(const k of [-1,1])for(let j=0;j<3;j++){
+        const v=-.08+j*.34;
+        quad(stitch(k*.045,v),stitch(k*.33,v-.042),stitch(k*.56,v-.39),stitch(k*.226,v-.315),j===2?brass:ivory);
+      }
+    }else{
+      const coin=(i:number,r:number)=>stitch(Math.cos(i*Math.PI/8)*r,Math.sin(i*Math.PI/8)*r);
+      for(let i=0;i<16;i++){
+        quad(coin(i,.69),coin(i,.423),coin(i+1,.423),coin(i+1,.69),i<8?brass:ivory);
+      }
+      quad(stitch(0,-.306),stitch(-.24,0),stitch(0,.306),stitch(.24,0),ivory);
     }
   }
 }
@@ -2639,6 +2683,13 @@ export function animate(
         lift: light.y,
         limit: 500,
       });
+  if(s.crossings?.length)for(const bank of banks){
+    const h=signalPost(s,bank);
+    if(!h || hidden?.has(h.id) || (opacity?.get(h.id)??1)<.55)continue;
+    const {x,z}=h.lodge?yardPoint(h,-1.28,0):h;
+    const ridge=h.kind==="gate"?(h.masonry?4.95:5.71):houses[h.paint&3].ridge;
+    bankPennon(x,ridge+(h.lodge?1.82:0),z,bank.trade==="farm",t);
+  }
   for (const flag of heraldry.read(s)) {
     const h = flag.gate;
     if (hidden?.has(h.id) || (!complete(h) && !h.repair)) continue;

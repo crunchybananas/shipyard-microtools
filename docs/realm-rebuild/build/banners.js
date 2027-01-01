@@ -1,4 +1,29 @@
-import { charterReport } from "./sim.js";
+import { charterReport, complete, } from "./sim.js";
+import { bankAt } from "./crossings.js";
+// One village signal per settled bank. A broken gate yields to the
+// cottage until rebuilt. A closed gate still carries the colours, so a
+// player can find it on the skyline even with the supply road cut.
+export function signalPost(s, b) {
+    let home, gate;
+    for (const h of s.sites) {
+        if ((h.kind !== "home" && h.kind !== "gate") ||
+            !complete(h) ||
+            bankAt(h) !== b)
+            continue;
+        if (h.kind === "home") {
+            if (s.workers.some((w) => w.home === h.id) &&
+                (!home || (home.lodge && !h.lodge)))
+                home = h;
+        }
+        else if (!h.vertical &&
+            h.z === -45 &&
+            h.hp &&
+            !h.belfry &&
+            (!gate || Math.abs(h.x - b.x) < Math.abs(gate.x - b.x)))
+            gate = h;
+    }
+    return home && (gate ?? home);
+}
 export const colors = {
     Sheaf: "#bb371d",
     Heron: "#096c73",

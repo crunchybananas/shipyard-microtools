@@ -249,7 +249,9 @@ export function drawPony(s, trip, people, follow, subtick) {
         return;
     const w = trip && s.workers[trip.worker - 1];
     const led = !!(w && trip && (w.cargo || trip.returning));
-    const target = led ? hoofTrack(trip, w, people[w.id - 1]) : hitch;
+    const target = led
+        ? hoofTrack(trip, w, people[w.id - 1], s.sites.find((h) => h.id === trip.site))
+        : hitch;
     const { x, z, angle, pace, metres, trot, clock, nod, bob } = ponyMotion.update(target, s.tick + subtick);
     const focus = led && follow === w.id;
     if (!focus && Math.hypot(x - cam.x, z - cam.z) > cam.dist * 1.75 + 8)

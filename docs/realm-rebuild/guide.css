@@ -486,7 +486,14 @@ body:has(#plotTag[data-blocked]:not([hidden])) canvas {
   display:grid; align-items:center; grid-template-columns:1fr auto; gap:8px;
 }
 #riverBanks,#riverActions {display:flex;gap:6px}
-#riverBanks button {flex:1}
+#riverBanks button {flex:1;white-space:nowrap}
+.villageMark {vertical-align: middle; margin:-3px 6px 0 0; filter:drop-shadow(0 1px 1px #17251966)}
+#landmarks .villageMark {width:16px;margin-right:4px}
+#landmarks #eastPin small {color:#ffbdc3}
+@media(max-width:630px){
+  #riverBanks .villageMark {width:16px;margin-right:3px}
+  #riverWorks #riverBanks button {padding-inline:4px}
+}
 #riverBanks [aria-pressed=true],#crossRiver,#riverWorks #crossAction:not(:disabled) {
   background:linear-gradient(#ffe3ac,#dfa951); color:#102523;
 }
