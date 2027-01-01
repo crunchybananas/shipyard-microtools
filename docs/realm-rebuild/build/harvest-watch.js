@@ -1,3 +1,4 @@
+import { ovenFor } from "./bread.js";
 import { bankAt } from "./crossings.js";
 import { cartLoad, northernBonus, complete, edge, grains, harvestOpen, hz, reachable, unloading, } from "./sim.js";
 export function harvestWait(s, h) {
@@ -8,7 +9,7 @@ export function harvestWait(s, h) {
     const assigned = s.workers.find((w) => w.job === h.id);
     if (assigned)
         return (assigned.name + " · " + (assigned.blocked ? "No route" : assigned.phase));
-    if (!harvestOpen(s))
+    if (!harvestOpen(s) && !ovenFor(s, h))
         return "Harvest paused at mill";
     if (h.ready > s.tick)
         return "Ripe in " + Math.ceil((h.ready - s.tick) / hz) + " s";
@@ -19,6 +20,7 @@ export class Harvest {
     farm;
     load;
     bonus = 0;
+    local = false;
     initial;
     crop;
     crossings = [];
@@ -26,6 +28,7 @@ export class Harvest {
     previous;
     entry;
     constructor(h, w) {
+        this.local = !!w.oven;
         this.worker = w.id;
         this.farm = h.id;
         this.load = w.cart ? cartLoad : 3;
@@ -43,6 +46,7 @@ export class Harvest {
         const w = s.workers.find((w) => w.id === this.worker);
         if (!w || w.job !== this.farm || w.phase !== "Hauling grain")
             return;
+        this.local = !!w.oven;
         if (this.previous.x === w.x && this.previous.z === w.z)
             return;
         for (const h of s.sites) {
@@ -90,15 +94,23 @@ export class Harvest {
             .join(" → ");
         const phase = w.phase === "Harvesting"
             ? "Harvesting " + this.crop.toLowerCase()
-            : unloading(w)
-                ? "Unloading"
-                : this.load === cartLoad
-                    ? "Handcart to mill"
-                    : "Basket to mill";
+            : this.local
+                ? w.time
+                    ? "Baking for the village"
+                    : "Basket to oven"
+                : unloading(w)
+                    ? "Unloading"
+                    : this.load === cartLoad
+                        ? "Handcart to mill"
+                        : "Basket to mill";
         return {
             title: w.name +
                 " · " +
-                (done ? "+" + (this.load + this.bonus) + " grain at mill" : phase),
+                (done
+                    ? "+" +
+                        (this.load + this.bonus) +
+                        (this.local ? " grain for neighbors" : " grain at mill")
+                    : phase),
             detail: (this.bonus
                 ? this.load + " grain + " + this.bonus + " Alderbank"
                 : done
@@ -107,7 +119,7 @@ export class Harvest {
                 " · Croft #" +
                 this.farm +
                 (route ? " → " + route : "") +
-                (done ? " → Mill" : ""),
+                (done ? (this.local ? " → Village oven" : " → Mill") : ""),
         };
     }
 }

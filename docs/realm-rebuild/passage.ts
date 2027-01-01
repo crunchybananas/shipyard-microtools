@@ -144,7 +144,9 @@ export class PassageMap {
             " #" +
             next.h.id +
             (next.flag ? " · " + next.flag.banner : "")
-          : "Mill";
+          : w.oven
+            ? "Village oven"
+            : "Mill";
     if (this.status.textContent !== label) this.status.textContent = label;
   }
 }

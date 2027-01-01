@@ -1,3 +1,4 @@
+import { setOven, breadDue, batchSize, validateOvens, } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
@@ -297,6 +298,7 @@ export function winterOrder(s, c) {
         s.revision++;
         f.delivered = 0;
         for (const h of f.homes) {
+            delete h.baked;
             h.fire = 3;
             h.misses = h.last = h.eaten = 0;
         }
@@ -306,6 +308,8 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "villageOven")
+        return setOven(s, c);
     if (f.summer && c.type !== "winterTrade")
         return "Start the harvest first";
     switch (c.type) {
@@ -356,10 +360,55 @@ export function winterOrder(s, c) {
     }
     return "";
 }
-// Select a real idle villager at a whole cell. Reducing the crew never
-// destroys a load or changes the route of someone already on the road.
+// Forecast only the loads already moving. walk() reaches the last
+// doorstep on one tick and hands over the sacks on the following tick.
+// A changed gate or a fractional reroute is unconfirmed until walk replans.
+export function deliveryTime(s, r) {
+    const w = s.workers[r.worker - 1];
+    if (!w.cargo || w.blocked || w.revision !== s.revision)
+        return;
+    const door = r.to ? s.sites.find((h) => h.id === r.site) : undefined;
+    const end = w.path.at(-1) ?? { x: w.x / 5, z: w.z / 5 };
+    if (!(door ? approach(door) : [mill]).some((p) => p.x === end.x && p.z === end.z))
+        return;
+    let x = w.x, z = w.z, t = 0;
+    const now = age(s);
+    for (const p of w.path) {
+        const road = s.tracks[key(p.x, p.z)] === paved;
+        const distance = Math.abs(p.x * 5 - x) + Math.abs(p.z * 5 - z);
+        if (road)
+            t += Math.ceil(distance / 2);
+        else
+            for (let n = 0; n < distance;) {
+                t++;
+                if (now + t < firstSnow || (s.tick + t + w.id) % 3 !== 0)
+                    n++;
+            }
+        x = p.x * 5;
+        z = p.z * 5;
+    }
+    return t + 1;
+}
+export function onTheWay(s, to) {
+    const left = bellEvery - (age(s) % bellEvery);
+    let soon = 0, late = 0, waiting = 0, first = Infinity;
+    for (const r of s.frost.runs) {
+        if (r.to !== to)
+            continue;
+        const ticks = deliveryTime(s, r);
+        if (ticks === undefined)
+            waiting += winterPack;
+        else if (ticks <= left) {
+            soon += winterPack;
+            first = Math.min(first, ticks);
+        }
+        else
+            late += winterPack;
+    }
+    return { soon, late, waiting, first };
+}
 export function winterDue(s, to) {
-    return s.frost.runs.reduce((n, r) => n + Number(r.to === to) * winterPack, 0);
+    return s.frost.runs.reduce((n, r) => n + Number(r.to === to) * winterPack, breadDue(s, to));
 }
 function unloaded(w) {
     return (!w.job &&
@@ -370,6 +419,18 @@ function unloaded(w) {
         !w.stone &&
         !w.bread);
 }
+function porterRoom(s, to, need) {
+    // Leave space for the local baker. Extra porters can still cover an
+    // emergency if the village already needs more for its next meal.
+    const supply = s.frost.homes[to].store + winterDue(s, to);
+    const local = s.sites.find((h) => h.villageOven && district(h) === to && h.bakery === "ready");
+    const cap = local && reachable(s, local) && supply >= need
+        ? hearthCapacity - batchSize(to)
+        : hearthCapacity;
+    return supply + winterPack <= cap;
+}
+// Select a real idle villager at a whole cell. Reducing the crew never
+// destroys a load or changes the route of someone already on the road.
 export function sendPorters(s) {
     const f = s.frost;
     // Muster at the start of each year before loading the first cart.
@@ -385,7 +446,7 @@ export function sendPorters(s) {
             f.runs.filter((r) => r.to && !s.workers[r.worker - 1].cargo).length;
         const stock = s.grain - reserved;
         const choices = [1, 2].filter((to) => stock >= winterPack + need[0] &&
-            f.homes[to].store + winterDue(s, to) + winterPack <= hearthCapacity &&
+            porterRoom(s, to, need[to]) &&
             villageDoor(s, to));
         // Compare bells of food left, counting loads already committed to a
         // village. A priority is one bell of head start, never total starvation.
@@ -546,6 +607,7 @@ export function winterBell(s) {
 export function checkWinter(s) {
     const f = s.frost;
     const nat = (n) => Number.isSafeInteger(n) && n >= 0;
+    validateOvens(s);
     if (f === undefined) {
         if (s.workers.some((w) => winterPhases.includes(w.phase)))
             throw Error("Missing winter");
@@ -613,6 +675,7 @@ export function checkWinter(s) {
             h.fire > 3 ||
             !nat(h.misses) ||
             h.misses > Math.floor(age(s) / bellEvery) ||
+            (h.baked !== undefined && (!i || !nat(h.baked) || h.baked % 3)) ||
             !nat(h.eaten) ||
             !nat(h.last)) ||
         !Array.isArray(f.runs) ||

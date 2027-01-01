@@ -103,6 +103,7 @@ export function drawTrip(
 }
 
 export function destination(w: Worker) {
+  if (w.oven && w.phase === "Hauling grain") return "To village oven";
   switch (w.phase) {
     case "To the mill":
     case "Collecting grain":

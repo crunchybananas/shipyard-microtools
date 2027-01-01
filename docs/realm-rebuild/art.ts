@@ -2680,7 +2680,8 @@ export function animate(
     }
     if (h.bakery === "ready") {
       const baking = s.workers.some(
-        (w) => w.job === h.id && w.phase === "Baking",
+        (w) => (w.job === h.id && w.phase === "Baking") ||
+          (w.oven === h.id && w.phase === "Hauling grain" && w.time > 0),
       );
       const at = (u: number, y: number, v: number): V => [
         x + u * Math.cos(angle) - v * Math.sin(angle),
@@ -3180,7 +3181,8 @@ export function animate(
           0x1ffce59,
         );
     }
-    const baking = w.phase === "Baking";
+    const baking = w.phase === "Baking" ||
+      (w.oven && w.phase === "Hauling grain" && w.time > 0);
     const bakeTime = w.time + subtick;
     const carry = !!w.timber;
     const reap = reaping(s, w, subtick);
@@ -3287,7 +3289,7 @@ export function animate(
     const last = faces.get(w.id) ?? (sale ? sale.angle + Math.PI : 0);
     const cutter =
       w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
-    const oven = baking ? s.sites.find((h) => h.id === w.job) : undefined;
+    const oven = baking ? s.sites.find((h) => h.id === (w.oven ?? w.job)) : undefined;
     const towing = !!w.cart && !reap;
     const target =
       pullAngle(w) ??

@@ -1,3 +1,4 @@
+import { ovenFor } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
 import {
@@ -6,6 +7,7 @@ import {
   guests,
   fairMeals,
   villageNames,
+  district as winterVillage,
   villageDoor,
   canReap,
   cold,
@@ -1854,7 +1856,7 @@ function openWorld(next: typeof s) {
     pace(1);
     look = 0;
     aimFront({ x: -5, z: -0.35 }, true);
-    if (watchGame.planning) note("Paused · Give orders, then resume");
+    if (watchGame.planning) note("Paused · Give orders, then resume", true);
     else until = 0;
   } else if (s.frost) {
     Object.assign(cam, {
@@ -1871,7 +1873,10 @@ function openWorld(next: typeof s) {
   if (saved && !s.siege?.result) {
     pace(saved.speed);
     watchGame.freeze(saved.paused);
-    note(saved.paused ? "Vale restored · Paused" : "Vale restored");
+    note(
+      saved.paused ? "Vale restored · Paused" : "Vale restored",
+      saved.paused,
+    );
   }
 }
 $("load").onclick = () => {
@@ -3073,6 +3078,8 @@ $("savesTab").onclick = () => {
   $("ledgerBody").scrollTop = 0;
 };
 function activity(w: (typeof s.workers)[number]) {
+  if (w.oven && w.phase === "Hauling grain")
+    return w.time ? "Baking for neighbors" : "Carrying grain to village oven";
   if (w.phase === "At home" && w.time >= hz) {
     const minutes = Math.floor(w.time / hz);
     return (
@@ -3374,7 +3381,7 @@ function ui(now: number) {
     reserveGrain: h?.kind === "mill",
     cart: h?.kind === "farm" && complete(h) && !h.cart,
     bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
-    tradeRoute: h?.kind === "market" && complete(h),
+    tradeRoute: h?.kind === "market" && !h.villageOven && complete(h),
     wallCrew: barrier && (actions || !!h?.repair),
     fitGate: actions && !h?.request && h?.kind === "wall",
     design:
@@ -3873,11 +3880,13 @@ function ui(now: number) {
               ? s.siege?.tide && wetPlot(s.siege.tide, h)
                 ? "Flooded · Growth paused"
                 : "Ripe in " + remaining + "s"
-              : s.grainTarget === 0
-                ? "Harvest paused"
-                : !harvestOpen(s)
-                  ? "Target covered"
-                  : "Ready for harvest") +
+              : ovenFor(s, h)
+                ? "Ready for village oven"
+                : s.grainTarget === 0
+                  ? "Harvest paused"
+                  : !harvestOpen(s)
+                    ? "Target covered"
+                    : "Ready for harvest") +
         " · " +
         h.output +
         " grain delivered";
@@ -4838,12 +4847,34 @@ function ui(now: number) {
             " grain per meal · " +
             crowns(h.output) +
             " from stall sales";
-    } else if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
-      $("hint").textContent = sheltered(s, h)
-        ? "North windbreak · Grows through frost"
-        : cold(s)
-          ? "Frozen · Plan → Crofts to restore growth"
-          : "Exposed · Plan → Crofts for a windbreak";
+    } else if (
+      h?.villageOven &&
+      h.bakery === "ready" &&
+      !showing &&
+      !priorView
+    ) {
+      const batch = s.workers.find((w) => w.oven === h.id);
+      const i = winterVillage(h);
+      $("status").textContent =
+        villageNames[i] +
+        " oven · " +
+        (batch ? batch.name + " · " + activity(batch) : "Feeding neighbors");
+      $("hint").textContent =
+        (s.frost.homes[i].baked ?? 0) +
+        " grain baked locally · Trade to change";
+    } else if (
+      h?.kind === "farm" &&
+      complete(h) &&
+      reachable(s, h) &&
+      !showing
+    ) {
+      $("hint").textContent = s.workers.some((w) => w.job === h.id && w.oven)
+        ? "Local delivery · Basket to the village oven"
+        : sheltered(s, h)
+          ? "North windbreak · Grows through frost"
+          : cold(s)
+            ? "Frozen · Plan → Crofts to restore growth"
+            : "Exposed · Plan → Crofts for a windbreak";
     } else if (
       visible.crossRiver &&
       !h &&
@@ -5359,7 +5390,7 @@ function frame(now: number) {
     const storm = command?.type === "weather";
     const error = bus.advance(s);
     if (s.frost) {
-      winter.tick(s);
+      winter.tick(s, error);
       if (s.frost.outcome) {
         bus = new LocalTransport();
         acc = 1000 / hz;

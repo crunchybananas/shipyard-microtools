@@ -2107,7 +2107,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 instances.push({ ...pose, mesh: kit.get("linen" + id), limit: 500 });
         }
         if (h.bakery === "ready") {
-            const baking = s.workers.some((w) => w.job === h.id && w.phase === "Baking");
+            const baking = s.workers.some((w) => (w.job === h.id && w.phase === "Baking") ||
+                (w.oven === h.id && w.phase === "Hauling grain" && w.time > 0));
             const at = (u, y, v) => [
                 x + u * Math.cos(angle) - v * Math.sin(angle),
                 y,
@@ -2512,7 +2513,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                     z - i * 0.13 * Math.sin(cam.yaw),
                 ], 0.067, 0x1ffce59);
         }
-        const baking = w.phase === "Baking";
+        const baking = w.phase === "Baking" ||
+            (w.oven && w.phase === "Hauling grain" && w.time > 0);
         const bakeTime = w.time + subtick;
         const carry = !!w.timber;
         const reap = reaping(s, w, subtick);
@@ -2595,7 +2597,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         const sale = sales.get(w.id);
         const last = faces.get(w.id) ?? (sale ? sale.angle + Math.PI : 0);
         const cutter = w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
-        const oven = baking ? s.sites.find((h) => h.id === w.job) : undefined;
+        const oven = baking ? s.sites.find((h) => h.id === (w.oven ?? w.job)) : undefined;
         const towing = !!w.cart && !reap;
         const target = pullAngle(w) ??
             (oven

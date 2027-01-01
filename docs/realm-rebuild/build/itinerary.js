@@ -70,6 +70,8 @@ export function drawTrip(layer, actor, path, project, level, alternate) {
     focus.setAttribute("transform", "translate(" + from.x + "," + from.y + ")");
 }
 export function destination(w) {
+    if (w.oven && w.phase === "Hauling grain")
+        return "To village oven";
     switch (w.phase) {
         case "To the mill":
         case "Collecting grain":

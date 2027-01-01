@@ -8326,3 +8326,179 @@ await import("./soak.mjs");
     "Three Fires survived 18,000 ticks, 3 connected fairs, 2 regional gales and exact replay. Neglect lost and a shut gate stopped earnings.",
   );
 }
+
+{
+  const F = await import("./build/frost.js"),
+    S = await import("./build/sim.js");
+  const choices = (s, t = s.tick) => {
+    const id = (kind, n) =>
+      s.sites.find((h) => h.kind === kind && F.district(h) === n).id;
+    const oven = (to) => ({
+      type: "villageOven",
+      local: true,
+      id: id("market", to),
+    });
+    if (!t) return { type: "porters", hands: 1 };
+    if (t === 1) return oven(1);
+    if (t === 2)
+      return {
+        type: "build",
+        plans: F.winterFields(s)
+          .filter((h) => !F.windbreak(s, h))
+          .map(F.wallCell),
+      };
+    if (t === 650) return oven(2);
+    if (t === 651) return { type: "winterTrade", trade: "hold" };
+    if ([t - 800, t - 3000, t - 4900].some((n) => n >= 0 && n < 4)) {
+      const h = F.winterFields(s)[t % 100];
+      const a = F.windbreak(s, h);
+      if (a && S.complete(a) && !a.request) {
+        if (a.hp < S.strength(a)) return { type: "repair", id: a.id };
+        if (!a.masonry && s.stone) return { type: "masonry", id: a.id };
+      }
+    }
+  };
+  function replayKitchen(orders) {
+    let s = F.frostTown(),
+      trace = [],
+      checked = 0;
+    let walking, baking;
+    while (!s.frost.outcome) {
+      const c = orders
+        ? orders[trace.length]?.tick === s.tick
+          ? orders[trace.length]
+          : undefined
+        : choices(s);
+      const order = c ? { ...c, tick: s.tick } : undefined;
+      if (order) trace.push(order);
+      assert.equal(S.step(s, order), "");
+      const baker = s.workers.find((w) => w.oven && w.cargo);
+      if (baker?.time > 0 && !baking) baking = JSON.stringify(s);
+      if (baker && (baker.x % 5 || baker.z % 5) && !walking)
+        walking = JSON.stringify(s);
+      if (orders && (order || baker || s.tick % 37 === 0)) {
+        const snap = JSON.stringify(s);
+        s = S.restore(snap);
+        assert.equal(JSON.stringify(s), snap);
+        checked++;
+      }
+    }
+    if (orders) assert(checked > 600);
+    return { s, trace, baking, walking };
+  }
+  const plan = replayKitchen();
+  assert.deepEqual(replayKitchen(plan.trace), plan);
+  assert.equal(plan.s.frost.outcome, "spring");
+  assert(plan.s.frost.homes.every((h) => !h.misses));
+  assert.equal(plan.s.frost.hands, 1);
+  const local = plan.s.frost.homes.reduce((n, h) => n + (h.baked ?? 0), 0);
+  assert(local > plan.s.frost.delivered);
+  for (const raw of [plan.walking, plan.baking]) {
+    for (const branch of ["market", "farm", "gate", "sales"]) {
+      let s = S.restore(raw);
+      let w = s.workers.find((w) => w.oven && w.cargo);
+      const { id, oven, job } = w;
+      const home = s.frost.homes[1],
+        before = home.baked ?? 0;
+      const c =
+        branch === "gate"
+          ? { type: "toggle", id: s.sites.find((h) => h.kind === "gate").id }
+          : branch === "sales"
+            ? { type: "villageOven", id: oven, local: false }
+            : { type: "remove", id: branch === "market" ? oven : job };
+      assert.equal(S.step(s, { ...c, tick: s.tick }), "");
+      let drift = 0;
+      while (s.workers[id - 1].cargo && drift++ < 600) {
+        s = S.restore(JSON.stringify(s));
+        S.step(s);
+      }
+      const after = s.frost.homes[1].baked ?? 0;
+      assert(drift < 600);
+      assert.equal(after - before, branch === "sales" ? 6 : 0);
+    }
+  }
+
+  for (const mutate of [
+    (s, w) => {
+      w.oven = s.sites[0].id;
+    },
+    (s, w) => {
+      s.frost.homes[1].store = F.hearthCapacity;
+    },
+    (s, w) => {
+      s.frost.homes[1].baked = 1;
+    },
+    (s, w) => {
+      s.sites[0].villageOven = true;
+    },
+    (s, w) => {
+      w.time = S.bakeTicks;
+    },
+  ]) {
+    const s = S.restore(plan.baking);
+    mutate(
+      s,
+      s.workers.find((w) => w.oven && w.cargo),
+    );
+    assert.throws(() => S.restore(JSON.stringify(s)));
+  }
+  console.log(
+    "Village ovens served all 15 bells on one porter, replayed each basket and rerouted after closure, removal and policy changes.",
+  );
+}
+{
+  const F = await import("./build/frost.js"),
+    S = await import("./build/sim.js");
+  let s = F.frostTown(),
+    checks = 0,
+    early = 0,
+    late = 0,
+    frozen = 0;
+  let carried = {};
+  while (!s.frost.outcome) {
+    const t = F.age(s);
+    const order =
+      t === 0
+        ? { type: "winterTrade", trade: "hold" }
+        : t === 1650
+          ? { type: "winterFair", to: 2 }
+          : undefined;
+    assert.equal(S.step(s, order ? { ...order, tick: s.tick } : undefined), "");
+    for (let key of Object.keys(carried)) {
+      const mark = carried[key];
+      if (s.revision !== mark.revision) {
+        delete carried[key];
+        continue;
+      }
+      if (!s.workers[Number(key) - 1].cargo) {
+        assert.equal(s.tick, mark.at);
+        if (mark.cold) frozen++;
+        checks++;
+        delete carried[key];
+      }
+    }
+    for (const r of s.frost.runs) {
+      const eta = F.deliveryTime(s, r);
+      if (eta === undefined) continue;
+      const left = F.bellEvery - (F.age(s) % F.bellEvery);
+      const due = F.onTheWay(s, r.to);
+      const at = s.tick + eta;
+      if (eta <= left) {
+        assert(due.soon >= 3);
+        early++;
+      } else {
+        assert(due.late >= 3);
+        late++;
+      }
+      const last = carried[r.worker];
+      if (last) assert.equal(at, last.at);
+      else carried[r.worker] = { revision: s.revision, at, cold: F.cold(s) };
+    }
+  }
+  assert(checks > 10 && early && late && frozen);
+  console.log(
+    "Provisions matched arrival forecasts on unchanged routes before and after first snow",
+    checks,
+    "loads",
+  );
+}

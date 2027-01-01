@@ -68,7 +68,7 @@ export class Nightfall {
         el("holdTime").setAttribute("aria-pressed", String(value));
         say("holdTime", value ? "Resume" : "Pause");
         if (value)
-            this.notice("Paused · You can still give orders");
+            this.notice("Paused · You can still give orders", true);
     }
     post = 1;
     fallback = "";
@@ -206,7 +206,7 @@ export class Nightfall {
     begin(levy) {
         this.load(this.flood ? highWater(levy) : foundingVale(levy, 935, this.winter));
         this.freeze(true);
-        this.notice("Paused · Plan your village, then press Resume");
+        this.notice("Paused · Plan your village, then press Resume", true);
     }
     brief(s) {
         const d = s?.siege, done = !!d?.result;

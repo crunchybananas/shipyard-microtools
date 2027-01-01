@@ -1,3 +1,4 @@
+import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
@@ -907,8 +908,10 @@ export function phase(w, p) {
     w.path = [];
     w.revision = -1;
     w.blocked = false;
-    if (p === "Idle" || p === "Returning")
+    if (p === "Idle" || p === "Returning") {
         w.source = 0;
+        delete w.oven;
+    }
     if (p === "Idle")
         w.job = 0;
 }
@@ -1255,6 +1258,7 @@ function command(s, c) {
         c.type === "winterPriority" ||
         c.type === "porters" ||
         c.type === "winterTrade" ||
+        c.type === "villageOven" ||
         c.type === "summer" ||
         c.type === "anotherWinter")
         return winterOrder(s, c);
@@ -1499,9 +1503,12 @@ function command(s, c) {
     if (c.type === "remove") {
         if (s.siege?.guards.some((g) => g.site === h.id))
             return "Recall the watch before dismantling";
-        for (const w of s.workers)
+        for (const w of s.workers) {
             if (w.post === h.id)
                 delete w.post;
+            if (w.oven === h.id)
+                divertToMill(w);
+        }
         if (h.lodge && !complete(h)) {
             s.coins += lodgeCost.crowns;
             s.grain += lodgeCost.grain;
@@ -2028,7 +2035,7 @@ export function saleGrain(s) {
 // Committed harvests count for dispatch only. Workers finish complete
 // loads and the mill never spends anything until a delivery lands.
 function cropLoad(w) {
-    if (!w.job || w.blocked)
+    if (!w.job || w.blocked || w.oven)
         return 0;
     switch (w.phase) {
         case "Fetching cart":
@@ -2082,8 +2089,10 @@ function service(s, kind, post) {
             (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
         ((h.kind === "quarry" && quarryRoom) ||
             (h.kind === "wood" && h.stock <= 1) ||
-            (h.kind === "farm" && harvest && canReap(s, h)) ||
+            (h.kind === "farm" && (harvest || ovenFor(s, h)) && canReap(s, h)) ||
             (h.kind === "market" &&
+                !h.villageOven &&
+                !s.workers.some((w) => w.oven === h.id) &&
                 available >= 2 &&
                 (!h.exporting || bridgeOpen(s)))) &&
         !claimed(s, h) &&
@@ -2131,6 +2140,11 @@ function take(s, w, h) {
     }
     if (h.request)
         beginWork(s, h, h.request === "Stone");
+    if (s.frost && complete(h)) {
+        const oven = ovenFor(s, h);
+        if (oven)
+            w.oven = oven.id;
+    }
     if (!complete(h)) {
         delete h.schedule;
         if (h.upgrade) {
@@ -2146,7 +2160,7 @@ function take(s, w, h) {
             : h.kind === "wood"
                 ? "To the grove"
                 : h.kind === "farm"
-                    ? h.cart
+                    ? h.cart && !w.oven
                         ? "Fetching cart"
                         : "To the croft"
                     : "Collecting grain");
@@ -2314,7 +2328,7 @@ function dispatch(s) {
         // Pickups for market orders and handcarts start at the mill.
         // Estimate cardinal distance cheaply and let walk() find the
         // route. Each 25 extra ticks at home offsets a metre of travel.
-        const stop = h.cart || h.kind === "market" ? mill : h;
+        const stop = (h.cart && !ovenFor(s, h)) || h.kind === "market" ? mill : h;
         const score = (w) => 25 * (Math.abs(w.x / 5 - stop.x) + Math.abs(w.z / 5 - stop.z)) -
             (w.phase === "At home" ? Math.max(0, w.time - shift) : 0);
         free.sort((a, b) => score(a) - score(b) || a.id - b.id);
@@ -2553,7 +2567,9 @@ function update(s, w) {
             }
             break;
         case "Hauling grain":
-            if (deliverGrain(s, w)) {
+            if (w.oven)
+                deliverBasket(s, w, h);
+            else if (deliverGrain(s, w)) {
                 const harvest = w.cargo + northernBonus(s, h);
                 s.grain += harvest;
                 h.output += harvest;

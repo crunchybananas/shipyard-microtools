@@ -187,7 +187,7 @@
 #snowSummary {
   font-size: 13px;
   font-weight: 610;
-  margin: 2px 0 10px;
+  margin: 2px 0 0;
   color: var(--ice);
 }
 #snowTabs,
@@ -652,5 +652,42 @@
   }
   #frostStrip button.hearth {
     padding-inline: 1px;
+  }
+}
+
+.villageLoaves {
+  display: grid;
+  gap: 5px;
+  padding: 10px 0 5px;
+  font-size: 13px;
+  color: var(--ice);
+}
+.villageLoaves b {
+  font:
+    20px Georgia,
+    serif;
+  color: var(--honey);
+}
+#frostStrip .supplied {
+  background: #204d43;
+  border-color: #6acba5;
+}
+#frostStrip .supplied em {
+  color: #c4ffde;
+}
+.snowRow svg {
+  flex-shrink: 0;
+}
+
+#winterPlanner[data-screen="council"] #winterNotice {
+  display: grid;
+  align-items: center;
+  flex: none;
+}
+@media (max-width: 500px) {
+  #winterPlanner[data-screen="council"] #winterNotice {
+    padding: 4px 8px;
+    min-height: 42px;
+    font-size: 12px;
   }
 }
