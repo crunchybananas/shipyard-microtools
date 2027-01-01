@@ -8250,6 +8250,44 @@ await import("./soak.mjs");
   const journey = campaign();
   assert.equal(journey.s.frost.outcome, "spring");
   assert.equal(F.fairCount(journey.s.frost), 3);
+  {
+    const {book,thirdLight,procession,eveningCamera}=await import("./build/lanterns.js");
+    const s=journey.s;
+    const f=s.frost;
+    assert(thirdLight(f));
+    assert.equal(f.lanternYears.length,3);
+    const count=f.lanternYears.reduce((n,h)=>n+h.served,0);
+    assert(count>=3*F.lanternTarget&&count<=3*F.fairMeals);
+    assert(book(f).includes(count+" of 30"));
+    const seen=procession(s);
+    assert.deepEqual(seen.map(a=>a.to),[0,1,2]);
+    const before=JSON.stringify(s);
+    for(const stop of seen){
+       assert.equal(stop.site.kind,"market");
+       for(const aspect of [390/844,1,844/390])for(const frame of [0,.5,1]){
+         const shot=eveningCamera(stop,frame,aspect);
+         assert(Object.values(shot).every(Number.isFinite));
+         assert(shot.dist>=9);
+       }
+    }
+    assert.equal(JSON.stringify(s),before);
+    const prior=structuredClone(s);
+    delete prior.frost.lanternYears;
+    assert.deepEqual(S.restore(JSON.stringify(prior)),prior);
+    assert.equal(procession(prior).length,3);
+    assert(!book(prior.frost).includes("winning fairs"));
+    for(const change of [
+      years=>{years[0].year=years[1].year},
+      years=>{years[1].to=years[0].to},
+      years=>{years[2].served=7},
+      years=>{years[2].served=11},
+      years=>{years.push(years[2])},
+    ]){
+      const bad=structuredClone(s);
+      change(bad.frost.lanternYears);
+      assert.throws(()=>S.restore(JSON.stringify(bad)));
+    }
+  }
   assert.deepEqual(campaign(journey.orders), journey);
   const neglected = campaign(undefined, true).s;
   assert.equal(neglected.frost.outcome, "lost");

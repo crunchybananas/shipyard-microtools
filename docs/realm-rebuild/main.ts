@@ -5593,6 +5593,13 @@ function frame(now: number) {
                   : 0.0067),
           ));
   const draft = ui(now);
+  const ceremony = winter.lanternView(now);
+  const before = ceremony ? { ...cam } : undefined;
+  if (ceremony) {
+    Object.assign(cam, ceremony);
+    frameLevel(innerHeight * 0.424, 2.24);
+  }
+  const grade = ceremony ? 3 : look;
   const storm = stormAt(s);
   setStorm(storm.front, storm.time);
   const manual = squall.sample(now / 1000);
@@ -5603,13 +5610,13 @@ function frame(now: number) {
           wet: Math.max(manual.wet, storm.wet),
         }
       : manual;
-  audio?.update(s, cam, now / 1000, look, weather.rain);
+  audio?.update(s, cam, now / 1000, grade, weather.rain);
   render(
     now / 1000,
     [hills, land, ...flora, moving],
     s,
     guide,
-    look,
+    grade,
     people,
     traffic && journeys.worker
       ? people[journeys.worker.id - 1]
@@ -5626,6 +5633,7 @@ function frame(now: number) {
     layout ? planLanes : undefined,
     weather,
   );
+  if (before) Object.assign(cam, before);
   if (arrival?.isConnected) arrival.remove();
   requestAnimationFrame(frame);
 }

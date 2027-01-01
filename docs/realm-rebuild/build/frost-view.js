@@ -1,3 +1,4 @@
+import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
 import { fairCount, fairMarket, fairMeals, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, district, hearthCapacity, winterNeeds, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
@@ -111,7 +112,7 @@ export class FrostView {
         room.setAttribute("aria-labelledby", "winterTitle");
         room.innerHTML = `
  <section id="winterIntro">${hills}</section>
- <div id="snowHead"><div><small id="winterTag"></small><h2 id="winterTitle"></h2><div id="snowSummary"></div></div><button id="snowClose" aria-label="Close">×</button></div>
+ <div id="snowHead"><div><small id="winterTag"></small><h2 id="winterTitle"></h2><span id="lanternLine"></span><div id="snowSummary"></div></div><button id="snowClose" aria-label="Close">×</button></div>
  <div id="snowDeck">
  <div id="winterPitch">
  <p id="winterCopy" hidden></p>
@@ -153,6 +154,10 @@ export class FrostView {
         room.oncancel = (e) => {
             if (this.mode === "result")
                 e.preventDefault();
+            if (this.mode === "tour") {
+                e.preventDefault();
+                this.end(this.ui.world());
+            }
         };
         this.strip.addEventListener("keydown", (ev) => {
             if (ev.key === "Escape")
@@ -176,8 +181,8 @@ export class FrostView {
         el("winterEnd").hidden = this.mode !== "result";
         el("snowAdvice").hidden = this.mode !== "council";
         el("snowSummary").hidden = this.mode !== "council";
-        el("winterIntro").hidden = this.mode === "council";
-        el("snowClose").hidden = this.mode === "result";
+        el("winterIntro").hidden = this.mode === "council" || this.mode === "tour";
+        el("snowClose").hidden = this.mode === "result" || this.mode === "tour";
         el("snowDeck").scrollTop = 0;
         this.plan.dataset.screen = this.mode;
         if (this.mode !== "brief")
@@ -264,7 +269,57 @@ export class FrostView {
         this.plan.close();
         this.ui.follow(id);
     }
+    // The simulation is over. Only the lens and the festival animate.
+    // A restored winning save opens at the result, never mid-pan.
+    tour;
+    firstLight = false;
+    lights(s) {
+        const stops = procession(s);
+        if (!stops.length)
+            return this.end(s);
+        this.mode = "tour";
+        this.tour = {
+            stops,
+            start: performance.now(),
+            reduce: matchMedia("(prefers-reduced-motion: reduce)").matches,
+            index: -1,
+        };
+        this.display("The Three Fires", "Lantern night");
+        for (const id of ["snowAgain", "snowLoad"])
+            this.action(id, "", () => { });
+        this.action("snowBack", "Results", () => this.end(s));
+        this.action("snowGo", "Next village", () => {
+            if (!this.tour)
+                return;
+            this.tour.start =
+                performance.now() - Math.max(1, this.tour.index + 1) * 4800;
+        });
+    }
+    lanternView(now) {
+        const p = this.tour;
+        if (!p)
+            return;
+        const stage = Math.max(0, (now - p.start) / 4800);
+        const frame = Math.floor(stage);
+        const stop = p.stops[frame];
+        if (!stop) {
+            this.end(this.ui.world());
+            return;
+        }
+        const phase = stage - frame;
+        if (p.index !== frame) {
+            p.index = frame;
+            say("winterTag", "The Three Fires · " + (frame + 1) + " / " + p.stops.length);
+            say("winterTitle", villageNames[stop.to]);
+            say("lanternLine", stop.line);
+            say("snowGo", frame + 1 === p.stops.length ? "Finish" : "Next");
+        }
+        const dim = p.reduce ? 0 : Math.max(0, 1 - 10 * Math.min(phase, 1 - phase));
+        this.plan.style.setProperty("--veil", String(dim * 0.9));
+        return eveningCamera(stop, p.reduce ? 0.5 : phase, innerWidth / innerHeight);
+    }
     end(s) {
+        this.tour = undefined;
         const f = s.frost, ok = f.outcome === "spring";
         const empty = f.homes.flatMap((h, i) => (h.fire ? [] : [villageNames[i]]));
         const broken = winterFields(s).filter((h) => windbreak(s, h)?.hp === 0).length;
@@ -287,7 +342,7 @@ export class FrostView {
         const misses = f.homes.reduce((n, h) => n + h.misses, 0);
         const fair = f.fair;
         const earned = fair && ok && fair.served >= lanternTarget;
-        const finished = earned && fairCount(f) === 3;
+        const finished = ok && fairCount(f) === 3;
         this.mode = "result";
         this.display(ok
             ? finished
@@ -298,9 +353,13 @@ export class FrostView {
             `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span></div>`).join("")}</div>
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fair.served * guests[fair.to].reward + " crowns earned. " + (earned ? "Lantern lit." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
- ${ok ? '<div class="litMarkets">' + villageNames.map((name, i) => '<span class="' + (honored(f, i) ? "lit" : "") + '">' + (honored(f, i) ? "✦ " : "◇ ") + name + "</span>").join("") + "</div>" : ""}
+ ${ok ? book(f) : ""}
  <p class="muted">${f.delivered} grain carried north · ${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? "Summer build gives you time to expand before the next winter." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
-        this.action("snowLoad", this.rolling.length && !ok ? "Rewind 40s" : "", () => this.retry(this.rolling[0]));
+        this.action("snowLoad", finished && procession(s).length
+            ? "Lanterns"
+            : this.rolling.length && !ok
+                ? "Rewind 40s"
+                : "", () => (finished ? this.lights(s) : this.retry(this.rolling[0])));
         this.action("snowAgain", ok ? "Save" : "", () => {
             const saved = this.ui.save();
             say("snowAgain", saved ? "Saved" : "Retry save");
@@ -331,6 +390,8 @@ export class FrostView {
         this.council("food");
     }
     reset(s) {
+        this.tour = undefined;
+        this.firstLight = false;
         this.last = s;
         this.lastResult = false;
         this.drawn = -1;
@@ -347,6 +408,8 @@ export class FrostView {
             this.message = error;
         if (!s.frost || s.frost.summer)
             return;
+        if (thirdLight(s.frost))
+            this.firstLight = true;
         if (age(s) === 1) {
             this.rolling = [];
             this.beginning = JSON.stringify(s);
@@ -496,8 +559,15 @@ export class FrostView {
             return;
         if (f.outcome) {
             this.strip.hidden = true;
+            if (this.plan.open && this.mode === "council")
+                this.plan.close();
             if (!this.lastResult && !document.querySelector("dialog[open]")) {
-                this.end(s);
+                if (this.firstLight &&
+                    !matchMedia("(prefers-reduced-motion: reduce)").matches)
+                    this.lights(s);
+                else
+                    this.end(s);
+                this.firstLight = false;
                 this.lastResult = true;
             }
             return;

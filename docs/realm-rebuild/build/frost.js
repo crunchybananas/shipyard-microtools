@@ -598,8 +598,11 @@ export function winterBell(s) {
         f.outcome = "lost";
     else if (t >= thaw) {
         f.outcome = "spring";
-        if (f.fair && f.fair.served >= lanternTarget)
+        if (f.fair && f.fair.served >= lanternTarget && !honored(f, f.fair.to)) {
             f.lanterns = (f.lanterns ?? 0) | (1 << f.fair.to);
+            (f.lanternYears ??= []).push({ ...f.fair, year: f.year });
+            s.revision++;
+        }
     }
     if (f.outcome)
         f.ended = s.tick;
@@ -681,6 +684,27 @@ export function checkWinter(s) {
         !Array.isArray(f.runs) ||
         f.runs.length > maxPorters)
         throw Error("Invalid winter stores");
+    // Save the three first-light years only. Older snapshots containing
+    // just the lantern bitset stay valid, without inventing past scores.
+    if (f.lanternYears !== undefined) {
+        const entries = f.lanternYears;
+        if (!Array.isArray(entries) ||
+            !entries.length ||
+            entries.length > 3 ||
+            entries.some((a, k) => !a ||
+                ![0, 1, 2].includes(a.to) ||
+                !honored(f, a.to) ||
+                !nat(a.year) ||
+                a.year <= (entries[k - 1]?.year ?? 0) ||
+                a.year > f.year - Number(f.outcome !== "spring") ||
+                !nat(a.served) ||
+                a.served < lanternTarget ||
+                a.served > fairMeals ||
+                entries.some((b, j) => j < k && b.to === a.to) ||
+                (a.year === f.year &&
+                    (f.fair?.to !== a.to || f.fair.served !== a.served))))
+            throw Error("Invalid lantern years");
+    }
     const ended = f.homes.some((h) => !h.fire)
         ? "lost"
         : age(s) === thaw

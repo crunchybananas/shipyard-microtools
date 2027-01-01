@@ -335,16 +335,43 @@ function lanternFair(s: State, h: Site, t: number) {
     }
   }
 }
+// Each paper light starts just above the market roof. The wind carries
+// the lighter paper with a slight lag behind the basket's pendulum.
+function skyLanterns(h:Site,t:number,bank:number){
+ for(let j=0;j<8;j++){
+  const seed=(h.id*.841+j*1.618)*4.6;
+  const pace=t*(.044+.009*Math.cos(seed*7));
+  const u=pace+seed-Math.floor(pace+seed);
+  const k=Math.max(.001,Math.min(1,u*11,(1-u)*8));
+  const x=h.x+Math.cos(seed)*3.65+u*3+.21*Math.sin(seed+t*.9);
+  const z=h.z+Math.sin(seed)*2.94+.48*Math.cos(.76*t+seed)-1.7*u;
+  const y=3.93+u*8.85+.145*Math.cos(1.44*t+seed);
+  const r=(.17+.044*Math.cos(seed*3.1))*k;
+  const tint=[0xf23d25,0x18aa87,0xb74fa4][bank];
+  cone(x,y,z,.48*r,.73*r,tint,8,.89*r);
+  const paper=[0x1ff963e,0x1ffbf60,0x1ffb288][bank];
+  cone(x,y+.71*r,z,.89*r,.82*r,paper,8,1.07*r);
+  cone(x,y+1.51*r,z,1.07*r,.79*r,0x1ffcf72,8,.91*r);
+  cone(x,y+2.29*r,z,.9*r,.52*r,tint,8,.49*r);
+  cone(x,y-.35*r,z,.47*r,.48*r,0x1ffdc6b,8,r*.42);
+  cone(x,y+1.44*r,z,1.09*r,.09*r,0xbc6131,8,1.09*r);
+  cone(x,y+2.78*r,z,.51*r,.1*r,0x1ffce52,8,.41*r);
+  const sway=.48*r*Math.sin(t*1.35+seed);
+  beam([x,y,z],[x+sway,y-1.18*r,z],r*.12,0xe8aa41);
+  cone(x+sway,y-1.64*r,z,r*.23,.67*r,tint,5,r*.08);
+ }
+}
 // Travellers at the fair face each other over bowls of broth. Their
 // hands share a moving target, so wrists stay on the rim as they sip.
 function winterGuests(s: State, h: Site, t: number, angle: number) {
-  const fair = s.frost?.fair;
-  if (!fair || !cold(s) || fairMarket(s, fair.to, false) !== h) return;
+  const festival=s.frost?.outcome==="spring" && s.frost.lanterns===7;
+  const to=festival?district(h):s.frost?.fair?.to;
+  if (to===undefined || (!festival&&!cold(s)) || fairMarket(s, to, false) !== h) return;
   const lodgers = [
     [12, 18],
     [7, 15],
     [21, 22],
-  ][fair.to];
+  ][to];
   for (const side of [-1, 1]) {
     const face = lodgers[side < 0 ? 0 : 1];
     const root = yardPoint(h, side * 1.18, 2.214);
@@ -2726,6 +2753,8 @@ export function animate(
     }
     if (kind === "market" && complete(h)) {
       if (s.frost) {
+        if(s.frost.outcome==="spring" && s.frost.lanterns===7 && fairMarket(s,district(h),false)===h)
+          skyLanterns(h,t,district(h));
         lanternFair(s, h, t);
         winterGuests(s, h, t, angle);
       }

@@ -705,3 +705,112 @@
   min-height: 40px;
   background: #234640;
 }
+
+.litMarkets small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+#winterPlanner .litMarkets small {
+  letter-spacing: 0;
+  font-size: 12px;
+  margin-top: 3px;
+  text-transform: none;
+  display: block;
+}
+#winterPlanner p.feasts {
+  color: var(--honey);
+  font-size: 14px;
+}
+#winterPlanner:not([data-screen="tour"]) #lanternLine {
+  display: none;
+}
+body:has(#winterPlanner[open][data-screen="tour"])
+  > :not(canvas, #winterPlanner) {
+  visibility: hidden;
+}
+#winterPlanner[open][data-screen="tour"] {
+  position: fixed;
+  inset: auto 0 max(16px, env(safe-area-inset-bottom));
+  margin: auto;
+  width: min(590px, 95vw);
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(105deg, #0d2c30ed, #142727f2);
+  border-color: #e2b565;
+}
+#winterPlanner[data-screen="tour"]::backdrop {
+  background:
+    linear-gradient(#0c213157, transparent 22%, transparent 66%, #00131899),
+    rgba(6, 21, 31, var(--veil, 0));
+}
+#winterPlanner[data-screen="tour"] #snowDeck {
+  display: none;
+}
+#winterPlanner[data-screen="tour"] #snowHead {
+  padding: 11px 15px;
+  display: block;
+  flex: auto;
+}
+#winterPlanner[data-screen="tour"] #winterTag {
+  display: block;
+  color: #ffca7d;
+  letter-spacing: 0.105em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+#winterPlanner[data-screen="tour"] #winterTitle {
+  display: block;
+  color: #ffdd9d;
+  font-size: clamp(22px, 4vw, 30px);
+  margin: 1px 0;
+}
+#winterPlanner[data-screen="tour"] #lanternLine {
+  display: block;
+  color: #e9f3e5;
+  font-size: 13px;
+}
+#winterPlanner[data-screen="tour"] #snowFoot {
+  background: transparent;
+  padding: 8px 11px 8px 0;
+  border: 0;
+}
+#winterPlanner[data-screen="tour"] #snowGo {
+  min-width: 65px;
+  min-height: 43px;
+}
+@media (max-width: 510px) {
+  #winterPlanner[data-screen="tour"] #snowFoot {
+    flex-direction: column;
+    gap: 3px;
+  }
+  #winterPlanner[data-screen="tour"] #snowFoot button {
+    min-height: 39px;
+  }
+  #winterPlanner[data-screen="tour"] #snowHead {
+    padding: 8px 11px;
+  }
+  #winterPlanner[data-screen="tour"] #lanternLine {
+    font-size: 12px;
+  }
+  #winterPlanner .litMarkets small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 490px) {
+  #winterPlanner[data-screen="tour"] #winterTitle {
+    font-size: 21px;
+    margin: 0;
+    display: inline;
+  }
+  #winterPlanner[data-screen="tour"] #winterTag {
+    font-size: 10px;
+    display: inline;
+  }
+  #winterPlanner[data-screen="tour"] #snowHead {
+    padding: 5px 10px;
+  }
+  #winterPlanner[open][data-screen="tour"] {
+    bottom: 7px;
+  }
+}

@@ -5036,6 +5036,13 @@ function frame(now) {
                                     ? 0.018
                                     : 0.0067)));
     const draft = ui(now);
+    const ceremony = winter.lanternView(now);
+    const before = ceremony ? { ...cam } : undefined;
+    if (ceremony) {
+        Object.assign(cam, ceremony);
+        frameLevel(innerHeight * 0.424, 2.24);
+    }
+    const grade = ceremony ? 3 : look;
     const storm = stormAt(s);
     setStorm(storm.front, storm.time);
     const manual = squall.sample(now / 1000);
@@ -5045,8 +5052,8 @@ function frame(now) {
             wet: Math.max(manual.wet, storm.wet),
         }
         : manual;
-    audio?.update(s, cam, now / 1000, look, weather.rain);
-    render(now / 1000, [hills, land, ...flora, moving], s, guide, look, people, traffic && journeys.worker
+    audio?.update(s, cam, now / 1000, grade, weather.rain);
+    render(now / 1000, [hills, land, ...flora, moving], s, guide, grade, people, traffic && journeys.worker
         ? people[journeys.worker.id - 1]
         : showing?.finished && showing.trip instanceof Harvest
             ? showing.trip.head
@@ -5055,6 +5062,8 @@ function frame(now) {
                 : cargoTick !== undefined && s.tick - cargoTick < 1250
                     ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
                     : undefined, draft, screened, screened === freeView.hidden, layout ? planLanes : undefined, weather);
+    if (before)
+        Object.assign(cam, before);
     if (arrival?.isConnected)
         arrival.remove();
     requestAnimationFrame(frame);
