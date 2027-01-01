@@ -8328,6 +8328,164 @@ await import("./soak.mjs");
       assert.throws(()=>S.restore(JSON.stringify(bad)));
     }
   }
+  {
+    const P = await import("./build/refuge.js");
+    const L = await import("./build/lighting.js");
+    const { passWarning } = await import("./build/refuge-view.js");
+    const { sceneTarget } = await import("./build/picking.js");
+    const home = journey.s;
+    const prep = new S.LocalTransport();
+    const base = S.restore(JSON.stringify(home));
+    const drive = (s, bus, type, values = {}) => {
+      if (type) bus.send({ type, tick: s.tick, ...values });
+      assert.equal(bus.advance(s), "");
+    };
+    const one = (type, args) => drive(base, prep, type, args);
+    one("summer");
+    one("winterTrade", { trade: "hold" });
+    for (const id of [16, 21, 22, 23]) one("brace", { id });
+    for (let j = 0; j < 2100; j++) one();
+    const origin = JSON.stringify(base);
+    const go = (sponsor, fair, amend = false, replay) => {
+      let s = S.restore(origin);
+      const bus = new S.LocalTransport(),
+        orders = [];
+      let saves = 0,
+        cache = 0,
+        travel = 0,
+        stalled = 0;
+      const start = s.tick;
+      const emit = (type, fields = {}) =>
+        bus.send({ type, tick: s.tick, ...fields });
+      while (!s.frost.outcome) {
+        const t = F.age(s),
+          elapsed = s.tick - start;
+        if (replay) {
+          const c = replay[orders.length];
+          if (c?.tick === s.tick) bus.send(c);
+        } else if (!bus.pending) {
+          if (!elapsed) {
+            emit("refuge", { from: sponsor });
+            emit("anotherWinter");
+            emit("porters", { hands: 4 });
+          } else if (t === 1620 && fair) emit("winterFair", { to: 2 });
+          else if (amend) {
+            if (t === 19) emit("refuge", { from: 0 });
+            if (t === 84) emit("refuge", { from: 2 });
+            if (t === 1600) emit("winterPriority", { to: 2, reserve: true });
+            if (t === 2400) emit("refuge", { from: 1 });
+            if (t === 2610) emit("winterPriority", { to: 0 });
+          }
+        }
+        if (bus.pending) orders.push(bus.pending);
+        assert.equal(bus.advance(s), "");
+        const f = s.frost,
+          r = f.refuge,
+          w = r.worker ? s.workers[r.worker - 1] : undefined;
+        if (!elapsed) assert.equal(s.coins, base.coins - P.refugePrice);
+        if (r.cache === 2) {
+          assert(!w);
+          cache++;
+        }
+        if (w?.cargo) {
+          travel++;
+          assert.equal(w.cargo, 3);
+        }
+        if (
+          f.reserve &&
+          r.from === 2 &&
+          P.passReserve(s, 2) > F.villageCapacity(s, 2) &&
+          !w?.cargo &&
+          t > 1999
+        ) {
+          stalled++;
+          if (t > 2001) assert(!w);
+          assert.match(passWarning(s)[0], /storage holds 12/);
+        }
+        if (
+          replay &&
+          (s.tick % 13 === 0 ||
+            orders.at(-1)?.tick === s.tick - 1 ||
+            s.frost.outcome ||
+            t % 400 > 397)
+        ) {
+          const raw = JSON.stringify(s);
+          s = S.restore(raw);
+          assert.equal(JSON.stringify(s), raw);
+          saves++;
+        }
+      }
+      return { end: JSON.stringify(s), s, saves, orders, cache, travel, stalled };
+    };
+    const town = go(1, false),
+      again = go(1, false, false, town.orders),
+      local = go(2, false),
+      over = go(2, true),
+      switching = go(1, true, true),
+      repaired = go(1, true, true, switching.orders);
+
+    assert.equal(again.end, town.end);
+    assert.equal(repaired.end, switching.end);
+    assert.deepEqual(again.orders, town.orders);
+    assert.deepEqual(repaired.orders, switching.orders);
+    assert(again.saves > 400 && repaired.saves > 400);
+    assert(again.travel > 0 && again.cache > 3000);
+    assert.equal(switching.stalled, 400);
+    assert.equal(town.s.frost.outcome, "spring");
+    assert.equal(over.s.frost.outcome, "lost");
+    assert.equal(over.s.frost.beacons, undefined);
+    assert.equal(town.s.frost.beacons[0].served, 9);
+    assert.equal(local.s.frost.beacons[0].served, 10);
+    const east = P.passShelf(2);
+    assert(L.lamps(local.s).some((a) => a.x === east.bx && a.z === east.z));
+    const aim = (a, x) => sceneTarget(a, {
+      eye: [x, 16, east.z], d: [0, -1, 0]
+    }, 0, []);
+    const held = S.restore(origin);
+    drive(held, new S.LocalTransport(), "refuge", { from: 2 });
+    assert(aim(held, east.x).camp);
+    for (const change of [
+      (f) => (f.refuge.cache = 3),
+      (f) => (f.refuge.from = 3),
+      (f) => (f.refuge.meals[4] = 0),
+      (f) => f.refuge.meals.pop(),
+      (f) => (f.refuge.worker = 1),
+      (f) => (f.beacons[0].year = 5),
+      (f) => (f.beacons[0].served = 9),
+      (f) => f.beacons.push({ ...f.beacons[0] }),
+    ]) {
+      const bad = JSON.parse(local.end);
+      change(bad.frost);
+      assert.throws(() => S.restore(JSON.stringify(bad)));
+    }
+    const next = S.restore(local.end),
+      bus = new S.LocalTransport();
+    drive(next, bus, "summer");
+    assert.equal(next.frost.refuge, undefined);
+    assert.equal(next.frost.beacons[0].served, 10);
+    assert.equal(P.passSide(next.frost.year), 1);
+    assert(aim(next, east.bx).camp);
+    assert(!aim(next, east.x).camp);
+    assert(L.lamps(next).some((a) => a.x === east.bx && a.z === east.z));
+    assert(
+      !L.lamps(next).some((a) => a.x === east.x + 1.89 && a.z === east.z + 1.34),
+    );
+    const rebuilt = S.restore(over.end);
+    drive(rebuilt, bus, "summer");
+    assert.equal(rebuilt.frost.year, 4);
+    assert.equal(rebuilt.frost.refuge, undefined);
+    assert.equal(rebuilt.frost.beacons, undefined);
+    assert.equal(P.passSide(rebuilt.frost.year), 2);
+    assert.match(
+      P.refugeOrder(F.frostTown(), { type: "refuge", from: 1 }),
+      /three market lanterns/,
+    );
+    console.log(
+      "Year four sponsored both supply routes. Overcommitting lost the valley.",
+      again.saves + repaired.saves,
+      "restores with runner release, mid-load orders, held meals and persistent beacon.",
+    );
+  }
   assert.deepEqual(campaign(journey.orders), journey);
   const neglected = campaign(undefined, true).s;
   assert.equal(neglected.frost.outcome, "lost");

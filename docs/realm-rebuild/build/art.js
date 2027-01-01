@@ -1,3 +1,4 @@
+import { passScenery } from "./pass-art.js";
 import { drawPasture, shepherdHand, handProp } from "./hill-flock.js";
 import { pasture } from "./flock.js";
 import { drawPony, ponyMotion } from "./pony-art.js";
@@ -293,9 +294,12 @@ function winterGuests(s, h, t, angle) {
         [7, 15],
         [21, 22],
     ][to];
+    broth(lodgers, side => yardPoint(h, side * 1.18, 2.214), 0, t, angle, missed);
+}
+function broth(lodgers, stand, lift, t, angle, missed) {
     for (const side of [-1, 1]) {
         const face = lodgers[side < 0 ? 0 : 1];
-        const root = yardPoint(h, side * 1.18, 2.214);
+        const root = stand(side);
         const pulse = t * (1.16 + side * 0.085) + side * 2.1;
         const liftCup = 0.5 + 0.5 * Math.cos(0.746 * t + side * 1.94);
         const sip = missed ? 0 : liftCup * liftCup * liftCup;
@@ -304,6 +308,7 @@ function winterGuests(s, h, t, angle) {
         const lean = (missed ? .144 : .045) + 0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
         const turn = 0.026 * Math.sin(1.37 * pulse);
         const body = {
+            lift,
             x: root.x + turn * c,
             z: root.z + turn * d,
             angle: yaw,
@@ -328,7 +333,7 @@ function winterGuests(s, h, t, angle) {
                 -0.036 * Math.cos(pulse),
             ],
         });
-        const y = (missed ? .753 : .844) + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
+        const y = lift + (missed ? .753 : .844) + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
         const reach = 0.321 - 0.068 * sip + 0.011 * Math.cos(pulse);
         const p = forward(0, reach);
         cone(p.x, y - 0.077, p.z, 0.064, 0.114, side > 0 ? 0x276173 : 0x8b4334, 9, 0.146);
@@ -352,7 +357,7 @@ function winterGuests(s, h, t, angle) {
                 bend: 0.078,
             });
             const shoulder = 0.35 * Math.sin(lean);
-            const arm = grip(k, -k * 0.116, 0.648 + 0.35 * Math.cos(lean) - y, reach - shoulder);
+            const arm = grip(k, -k * 0.116, 0.648 + 0.35 * Math.cos(lean) - y + lift, reach - shoulder);
             instances.push({
                 ...body,
                 ...forward(k * 0.251, shoulder),
@@ -1881,6 +1886,58 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     uplands(s, subtick);
     if (linkedBanks(s))
         drawWaystone(t);
+    if (s.frost?.lanterns === 7)
+        for (const side of [1, 2]) {
+            const camp = passScenery(s, side);
+            if (!camp)
+                continue;
+            const { x, z, bx, y, active, alight } = camp;
+            if (alight) {
+                // The basket holds coals all year. Taller flames lean with the wind.
+                cone(bx, y + 2.78, z, .55, .56, 0x1ff8431, 10, .46);
+                for (let k = 0; k < 6; k++) {
+                    const phase = k * 7.371 + t * 5.48;
+                    const a = bx + .28 * Math.cos(5 * k) + .09 * Math.sin(phase), b = z + .268 * Math.sin(5 * k);
+                    cone(a, y + 3.03, b, .233, 1.12 + .406 * Math.cos(phase * .94), k % 2 ? 0x1ffe877 : 0x1ff9530, 5);
+                    const age = (phase * .156) % 1;
+                    cone(a + age * .49, y + 3.94 + age * 1.51, b, .042 * (1 - age), .11, 0x1ffcc46, 4);
+                }
+            }
+            if (active) {
+                for (const k of [-1, 1]) {
+                    cone(x + 1.25 * k, y + 4.18, z, .139, .405, 0xfac554, 6);
+                    cone(x + 1.89 * k, y + 1.52, z + 1.34, .117, .28, 0x1ffc25e, 6, .117);
+                }
+                const r = s.frost.refuge;
+                const kettle = z + .536;
+                cone(x, y + .685, kettle, .161, .182, 0x403636, 10, .227);
+                cone(x, y + .859, kettle, .228, .072, 0x603d2b, 10, .199);
+                cone(x, y + .931, kettle, .21, .027, 0xe49234, 10, .21);
+                for (const k of [-1, 1]) {
+                    cone(x + .424 * k, y + .682, kettle, .126, .12, 0x854a26, 8, .168);
+                    cone(x + .424 * k, y + .804, kettle, .168, .021, linen, 8, .17);
+                }
+                // Pale canvas sacks leave the deck at the same bell as the food.
+                for (let j = 0; j < r.cache; j++) {
+                    const a = x + (j ? 1 : -1) * 1.79, b = z - .67;
+                    cone(a, y, b, .213, .32, 0xad7240, 9, .296);
+                    cone(a, y + .32, b, .296, .21, linen, 9, .093);
+                    cone(a, y + .53, b, .086, .116, 0x9a5126, 8, .139);
+                }
+                if (r.meals.length && cam.dist < 57)
+                    broth([8, 16], k => ({ x: x + 1.24 * k, z: z + .536 }), y, t, 0, !r.meals.at(-1));
+            }
+            else {
+                // Unfurl the tent on the cleared shelf once the player sponsors it.
+                for (const k of [-1, 1]) {
+                    const a = x + 1.79 * k;
+                    beam([a, y - 1.4, z], [a, y + 1.26, z], .15, wood);
+                    cone(a, y + 1.25, z, .16, .19, 0xffaf46, 7);
+                    box(a - .49, y + .66, z, .98, .37, .12, 0xaf5b2c);
+                    box(a - .45, y + .81, z + .063, .89, .065, .02, linen);
+                }
+            }
+        }
     const north = s.riverRoad;
     if (north && north.work < roadWork) {
         const end = roadFront(north);

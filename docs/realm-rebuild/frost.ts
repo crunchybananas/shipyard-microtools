@@ -1,4 +1,14 @@
 import {
+  type Refuge,
+  type RefugeOrder,
+  type Beacon,
+  checkPass,
+  refugeOrder,
+  strikeCamp,
+  passTrip,
+  passMeal,
+} from "./refuge.js";
+import {
   checkFlock,
   dairySupplied,
   pasture,
@@ -90,6 +100,8 @@ export const winterPhases = [
   "To the loft",
   "Drying grain",
   "Leading pony home",
+  "Collecting for the pass",
+  "Supplying the pass",
   "To the flock",
   "Tending sheep",
   "Carrying milk",
@@ -245,6 +257,8 @@ export type Frost = {
   pony?: { working: boolean; trips: number; delivered: number };
   loft?: number[];
   recoveryLoads?: number;
+  refuge?: Refuge;
+  beacons?: Beacon[];
   flock?: Flock;
   dairy?: Dairy;
   homes: [Hearth, Hearth, Hearth];
@@ -265,6 +279,7 @@ export type Frost = {
 export type WinterOrder =
   | OvenOrder
   | FlockOrder
+  | RefugeOrder
   | { type: "bridgeRoof"; x: number }
   | { type: "winterShare"; on: boolean }
   | { type: "porters"; hands: number }
@@ -752,6 +767,7 @@ export function winterOrder(s: State, c: WinterOrder) {
     if (!f.outcome || (c.type === "anotherWinter" && f.outcome !== "spring"))
       return "Reach spring first";
     const won = f.outcome === "spring";
+    strikeCamp(s);
     releaseFlock(s);
     delete f.dairy;
     f.start = s.tick;
@@ -786,6 +802,7 @@ export function winterOrder(s: State, c: WinterOrder) {
     return "";
   }
   if (f.outcome) return "The season has ended";
+  if (c.type === "refuge") return refugeOrder(s, c);
   if (c.type === "flock") return flockOrder(s, c);
   if (c.type === "pony") {
     if (f.year < 2) return "Pack ponies arrive in year two";
@@ -1411,6 +1428,10 @@ function lead(s: State, w: Worker, r: WinterRun, goals: Point[]) {
 }
 export function provisionTrip(s: State, w: Worker) {
   const f = s.frost!;
+  if (f.refuge?.worker === w.id) {
+    passTrip(s, w);
+    return true;
+  }
   if (f.flock?.worker === w.id) {
     shepherdTrip(s, w);
     return true;
@@ -1634,6 +1655,7 @@ export function winterBell(s: State) {
       }
     }
   }
+  if (f.refuge) passMeal(s);
   if (f.outcome) f.ended = s.tick;
 }
 export function checkWinter(s: State) {
@@ -1808,6 +1830,7 @@ export function checkWinter(s: State) {
   if (f.outcome !== ended || f.ended !== (ended ? s.tick : undefined))
     throw Error("Invalid winter result");
   const crew = new Set<number>();
+  checkPass(s, crew);
   checkFlock(s, crew);
   if (f.loft !== undefined) {
     if (

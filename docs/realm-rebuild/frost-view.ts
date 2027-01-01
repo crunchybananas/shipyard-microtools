@@ -1,4 +1,11 @@
 import {
+  passPanel,
+  passResult,
+  passStatus,
+  passWarning,
+} from "./refuge-view.js";
+import { passUnlocked, passSide, passName, passDoor, fed } from "./refuge.js";
+import {
   book,
   thirdLight,
   procession,
@@ -152,12 +159,13 @@ type Actions = {
   bridge: () => void;
   link: () => void;
   lane: (pins: Point[]) => void;
+  pass: (door: Point) => void;
   prospect: (b: Bank) => void;
   cross: (b: Bank, page: "land" | "bridge") => void;
   deck: (b: Bank) => void;
   preview: (a: Point) => void;
 };
-const pages = ["food", "fields", "roads", "trade", "fair"] as const;
+const pages = ["food", "fields", "roads", "trade", "fair", "pass"] as const;
 type Pane = (typeof pages)[number];
 const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
 function say(id: string, msg: string) {
@@ -400,7 +408,7 @@ export class FrostView {
  <p class="muted">Meals every 20s · Frost at 2 minutes · Thaw at 5 minutes. You start paused with separate saves. When the boat docks, you can invite guests to a winter fair.</p>
  </div>
  <div id="snowAdvice">
- <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button><button id="showtrade">Trade</button><button id="showfair">Fair</button></div>
+ <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button><button id="showtrade">Trade</button><button id="showfair">Fair</button><button id="showpass" hidden>Camp</button></div>
  <section id="winterBody"></section>
  </div>
  <section id="winterEnd"></section>
@@ -416,7 +424,9 @@ export class FrostView {
       this.council(
         fairAppeal(this.ui.world()) || this.ui.world().frost?.fair
           ? "fair"
-          : "food",
+          : el("openWinter").textContent === "Camp"
+            ? "pass"
+            : "food",
       );
     el("winterPlan").onclick = () => this.council("food");
     for (const [i] of villageNames.entries())
@@ -560,6 +570,9 @@ export class FrostView {
       el("winterBuild").setAttribute("aria-expanded", "false");
       say("winterBuild", "Build");
     }
+  }
+  camp() {
+    this.council("pass");
   }
   private council(page: Pane, anchor?: string) {
     const s = this.ui.world();
@@ -715,6 +728,7 @@ export class FrostView {
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + "/" + fairMeals + " meals served · " + fairPay(fair) + " earned. " + (earned ? (fair.masons ? "Lantern lit under a stone arch. " : "Lantern lit. ") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${fair?.missed?.length ? '<p class="fairMissed">' + fair.missed.map(missedSupper).join("<br>") + "</p>" : ""}
+ ${passResult(f)}
  ${ok ? book(f) : ""}
  <p class="muted">${f.delivered} grain carried north · ${f.shared ? f.shared + " shared between villages · " : ""}${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${f.dairy ? f.dairy.batches + " milk deliveries · " + f.dairy.earned + " crowns from cheese · " : ""}${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
     this.action(
@@ -909,6 +923,23 @@ export class FrostView {
                 ? "Grain waiting at the mill · Check Porters"
                 : activity,
       ];
+    if (f.refuge) {
+      const alert = passWarning(s);
+      if (alert && t % bellEvery >= 106 && !fairAppeal(s)) return alert;
+    }
+    if (f.refuge && t >= firstSnow && t % bellEvery < 106) {
+      const r = f.refuge;
+      return [
+        passName(passSide(f.year)) +
+          " · " +
+          (r.meals.at(-1) ? "Party fed" : "No pack at the bell") +
+          " · " +
+          fed(r) +
+          "/" +
+          fairMeals,
+        passStatus(s),
+      ];
+    }
     if (t >= docksAt && t < docksAt + 128)
       return ["The rye boat has docked", this.dock()[1]];
     if (fairAppeal(s))
@@ -1007,7 +1038,19 @@ export class FrostView {
     const summer = !!f.summer;
     const invitation = fairAppeal(s);
     const runningFair = t >= firstSnow ? f.fair : undefined;
-    say("openWinter", invitation || f.fair ? "Fair" : "Plan");
+    const high = passUnlocked(f);
+    say(
+      "openWinter",
+      invitation || f.fair
+        ? "Fair"
+        : high && (first || f.refuge)
+          ? "Camp"
+          : "Plan",
+    );
+    el("showpass").hidden = !high;
+    const campAlert = !!f.refuge && !!passWarning(s);
+    el("showpass").classList.toggle("stranded", campAlert);
+    say("showpass", campAlert ? "Camp!" : "Camp");
     el("openWinter").classList.toggle("invite", invitation);
     const fairButton = el("openWinter");
     if (!runningFair && fairButton.dataset.score) {
@@ -1655,6 +1698,25 @@ export class FrostView {
         f.hands +
         (f.hands === 1 ? " porter." : " porters.") +
         " Use Trade for market sales and rye.</p>";
+    } else if (this.tab === "pass") {
+      markup = passPanel(
+        s,
+        control,
+        (i) =>
+          this.order(
+            { type: "refuge", from: i },
+            !i
+              ? "Finish this load and free the worker"
+              : f.refuge
+                ? "Next collection · " + villageNames[i]
+                : "Refuge funded for this winter",
+          ),
+        () => {
+          this.plan.close();
+          this.ui.pass(passDoor(passSide(f.year)));
+        },
+        (id) => this.follow(id),
+      );
     } else if (this.tab === "fair") {
       const open = t >= docksAt && t < firstSnow;
       const fair = f.fair;
@@ -1884,6 +1946,17 @@ export class FrostView {
             ? "Light all three over successive winters. Hosting is optional."
             : "Each market can light one lantern.") +
         "</p>";
+      if (f.refuge)
+        markup += row(
+          passName(passSide(f.year)) +
+            " · " +
+            fed(f.refuge) +
+            "/" +
+            fairMeals +
+            " fed",
+          passStatus(s),
+          control("passManage", "Camp", () => el("showpass").click()),
+        );
     } else if (this.tab === "trade") {
       markup = summer
         ? '<p class="tip"><b>Grain sales</b> · The same rule stays in place at harvest.</p>'
@@ -2695,6 +2768,20 @@ export class FrostView {
         control("tradeFlock", "Manage sheep", () => this.pasture(h)),
       );
     }
+    if (
+      f.refuge &&
+      (this.tab === "fair" || this.tab === "roads" || this.tab === "food")
+    ) {
+      const alert = passWarning(s);
+      if (alert)
+        markup =
+          row(
+            alert[0],
+            alert[1],
+            control("campRisk", "Camp", () => el("showpass").click()),
+            true,
+          ) + markup;
+    }
     const scroll = el("snowDeck").scrollTop;
     el("winterBody").innerHTML = markup;
     for (const [id, fn] of Object.entries(bind)) {
@@ -2718,21 +2805,26 @@ export class FrostView {
               f.delivered +
               " grain delivered north" +
               (f.shared ? " · " + f.shared + " shared" : "")
-          : this.tab === "fair"
-            ? fairCount(f) + " of 3 lanterns lit"
-            : this.tab === "trade"
-              ? !recoveryTrade(s)
-                ? "Traders return at harvest"
-                : f.trade === "hold"
-                  ? "Grain sales stopped"
-                  : f.trade === "surplus"
-                    ? "Selling surplus above 12"
-                    : "Selling all available grain"
-              : summer
-                ? "Summer · No meal deadlines"
-                : "Next meal · " +
-                  need.reduce((a, b) => a + b, 0) +
-                  " grain for the valley";
+          : this.tab === "pass"
+            ? (f.beacons?.length ?? 0) +
+              " / 2 beacons lit · " +
+              (f.year % 2 ? "East Pass" : "Alder Pass") +
+              " next year"
+            : this.tab === "fair"
+              ? fairCount(f) + " of 3 lanterns lit"
+              : this.tab === "trade"
+                ? !recoveryTrade(s)
+                  ? "Traders return at harvest"
+                  : f.trade === "hold"
+                    ? "Grain sales stopped"
+                    : f.trade === "surplus"
+                      ? "Selling surplus above 12"
+                      : "Selling all available grain"
+                : summer
+                  ? "Summer · No meal deadlines"
+                  : "Next meal · " +
+                    need.reduce((a, b) => a + b, 0) +
+                    " grain for the valley";
     el("winterNotice").hidden = false;
     say("winterNotice", this.message || overview);
     this.paging();

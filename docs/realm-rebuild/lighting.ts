@@ -1,3 +1,4 @@
+import { passShelf, passSide } from "./refuge.js";
 import { uplandAt, spring } from "./crossings.js";
 import { district, fairMarket, honored, fairBells, lampAt } from "./frost.js";
 import { emberKey, occupied, warmth } from "./houses.js";
@@ -52,7 +53,10 @@ let heat = -1,
   next = -1;
 let lights: Lamp[] = [];
 export function lamps(s: State) {
-  const tally = emberKey(s) + 64 * (s.frost?.fair?.served ?? 0);
+  const f = s.frost;
+  const camp =
+    (f?.refuge ? passSide(f.year) : 0) + 4 * (f?.beacons?.length ?? 0);
+  const tally = emberKey(s) + 64 * (f?.fair?.served ?? 0) + 1024 * camp;
   if (
     heat === tally &&
     s === cached &&
@@ -157,6 +161,29 @@ export function lamps(s: State) {
     if (h.kind === "hall")
       for (const k of [-1, 1])
         for (const j of [-1, 1]) put(k * 0.65, 1.92, j * 2.065, 3.4, j < 0);
+  }
+  if (f?.refuge) {
+    const { x, z, lift } = passShelf(passSide(f.year));
+    for (const k of [-1, 1])
+      lights.push({
+        x: x + 1.89 * k,
+        y: lift + 1.71,
+        z: z + 1.34,
+        hanging: false,
+        angle: 0,
+        radius: 3.4,
+      });
+  }
+  for (const b of f?.beacons ?? []) {
+    const { bx, z, lift } = passShelf(passSide(b.year));
+    lights.push({
+      x: bx,
+      y: lift + 3.35,
+      z,
+      angle: 0,
+      radius: 5.1,
+      hanging: false,
+    });
   }
   streets(s, lights);
   return lights;

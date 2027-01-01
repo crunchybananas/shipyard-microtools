@@ -1,3 +1,4 @@
+import { passSide, passShelf, passUnlocked } from "./refuge.js";
 import { fieldCorner } from "./fields.js";
 import { footHeight, orbitLevel, orbitPitch } from "./terrain.js";
 import { crane } from "./quarry.js";
@@ -64,7 +65,10 @@ export function streetView(s, people, index, yaw, dist, face) {
         const eye = [x + range * u, height + dist * Math.sin(pitch), z + range * v];
         let penalty = 0;
         for (const y of [0.56, 1.43]) {
-            const ray = { eye, d: [x - eye[0], footHeight(x, z) + y - eye[1], z - eye[2]] };
+            const ray = {
+                eye,
+                d: [x - eye[0], footHeight(x, z) + y - eye[1], z - eye[2]],
+            };
             for (const h of plots) {
                 const wall = edge(h);
                 const r = wall ? 3.14 : h.kind === "home" ? 1.99 : 2.12;
@@ -677,6 +681,24 @@ export function sceneTarget(s, ray, time, people, hidden) {
         if (t < distance) {
             worker = i;
             distance = t;
+        }
+    }
+    if (s.frost && passUnlocked(s.frost)) {
+        const f = s.frost;
+        for (const side of [1, 2]) {
+            const { x, z, bx, lift } = passShelf(side);
+            let t = Infinity;
+            if (side === passSide(f.year)) {
+                if (f.refuge)
+                    t = Math.min(hit(ray, x, z, lift - 0.4, lift + 2.57, 2.69, 1.68), hit(ray, x, z, lift + 2.5, lift + 3.9, 1.87, 1.1));
+                else if (!f.beacons?.some((a) => passSide(a.year) === side))
+                    for (const k of [-1, 1])
+                        t = Math.min(t, hit(ray, x + k * 1.79, z, lift - 0.44, lift + 1.4, 0.51, 0.25));
+            }
+            if (f.beacons?.some((a) => passSide(a.year) === side))
+                t = Math.min(t, hit(ray, bx, z, lift - 1.2, lift + 4.1, 0.88));
+            if (t < Math.min(distance, opening))
+                return { site: 0, worker: -1, camp: true };
         }
     }
     if (worker < 0 && opening < distance)

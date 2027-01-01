@@ -1,3 +1,4 @@
+import { staffPass } from "./refuge.js";
 import { staffFlock, pasture } from "./flock.js";
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import {
@@ -1534,6 +1535,7 @@ function workOnRoute(s: State, w: Worker, c: Works) {
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
+    c.type === "refuge" ||
     c.type === "flock" ||
     c.type === "pony" ||
     c.type === "barge" ||
@@ -2355,6 +2357,7 @@ export function incomingGrain(s: State) {
       !w.blocked &&
       !w.bread &&
       !assigned(w) &&
+      w.phase !== "Supplying the pass" &&
       w.phase !== "Delivering provisions"
         ? w.cargo
         : 0),
@@ -3192,6 +3195,7 @@ export function step(s: State, c?: Order) {
       )
         phase(w, "To the watch");
     }
+  if (s.frost?.refuge) staffPass(s);
   if (s.frost?.flock) staffFlock(s);
   if (s.frost?.loft) staffLoft(s);
   if (s.frost && (!s.frost.summer || s.frost.slate)) sendPorters(s);

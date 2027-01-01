@@ -1,3 +1,4 @@
+import { checkPass, refugeOrder, strikeCamp, passTrip, passMeal, } from "./refuge.js";
 import { checkFlock, dairySupplied, pasture, flockOrder, releaseFlock, shepherdTrip, } from "./flock.js";
 import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
@@ -25,6 +26,8 @@ export const winterPhases = [
     "To the loft",
     "Drying grain",
     "Leading pony home",
+    "Collecting for the pass",
+    "Supplying the pass",
     "To the flock",
     "Tending sheep",
     "Carrying milk",
@@ -544,6 +547,7 @@ export function winterOrder(s, c) {
         if (!f.outcome || (c.type === "anotherWinter" && f.outcome !== "spring"))
             return "Reach spring first";
         const won = f.outcome === "spring";
+        strikeCamp(s);
         releaseFlock(s);
         delete f.dairy;
         f.start = s.tick;
@@ -583,6 +587,8 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "refuge")
+        return refugeOrder(s, c);
     if (c.type === "flock")
         return flockOrder(s, c);
     if (c.type === "pony") {
@@ -1185,6 +1191,10 @@ function lead(s, w, r, goals) {
 }
 export function provisionTrip(s, w) {
     const f = s.frost;
+    if (f.refuge?.worker === w.id) {
+        passTrip(s, w);
+        return true;
+    }
     if (f.flock?.worker === w.id) {
         shepherdTrip(s, w);
         return true;
@@ -1424,6 +1434,8 @@ export function winterBell(s) {
             }
         }
     }
+    if (f.refuge)
+        passMeal(s);
     if (f.outcome)
         f.ended = s.tick;
 }
@@ -1585,6 +1597,7 @@ export function checkWinter(s) {
     if (f.outcome !== ended || f.ended !== (ended ? s.tick : undefined))
         throw Error("Invalid winter result");
     const crew = new Set();
+    checkPass(s, crew);
     checkFlock(s, crew);
     if (f.loft !== undefined) {
         if (!Array.isArray(f.loft) ||

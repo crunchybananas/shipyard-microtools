@@ -1,3 +1,4 @@
+import { staffPass } from "./refuge.js";
 import { staffFlock, pasture } from "./flock.js";
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import { sendPorters, dryLimit, staffLoft, workLoft, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, recoveryTrade, canReap, summerCrops, cold, iceUnderfoot, checkWinter, } from "./frost.js";
@@ -1331,7 +1332,8 @@ function workOnRoute(s, w, c) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
-    if (c.type === "flock" ||
+    if (c.type === "refuge" ||
+        c.type === "flock" ||
         c.type === "pony" ||
         c.type === "barge" ||
         c.type === "bridgeRoof" ||
@@ -2145,6 +2147,7 @@ export function incomingGrain(s) {
             !w.blocked &&
             !w.bread &&
             !assigned(w) &&
+            w.phase !== "Supplying the pass" &&
             w.phase !== "Delivering provisions"
             ? w.cargo
             : 0), 0);
@@ -2931,6 +2934,8 @@ export function step(s, c) {
                 !w.payment)
                 phase(w, "To the watch");
         }
+    if (s.frost?.refuge)
+        staffPass(s);
     if (s.frost?.flock)
         staffFlock(s);
     if (s.frost?.loft)

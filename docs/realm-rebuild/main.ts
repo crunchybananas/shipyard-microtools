@@ -1871,6 +1871,11 @@ function tap(x: number, y: number, another = false) {
     cam.dist < 26 ? people : [],
     screened,
   );
+  if (result.camp && !trip) {
+    clear();
+    winter.camp();
+    return;
+  }
   if (!s.siege && !result.site && result.worker < 0 && !trip) {
     const p = pick(x, y);
     const b = banks.find(
@@ -5910,6 +5915,18 @@ const winter = new FrostView({
       ),
     );
     note("Pasture road · Review before paving");
+  },
+  pass: (door) => {
+    clear();
+    frameTown = false;
+    target = {
+      x: door.x,
+      z: door.z + 2.96,
+      yaw: door.x > 0 ? -0.14 : 0.14,
+      pitch: 0.188,
+      dist: innerWidth < innerHeight ? 15.8 : 11.87,
+    };
+    note("The pass · Winter refuge");
   },
   cross: showCrossing,
   prospect: planUpland,

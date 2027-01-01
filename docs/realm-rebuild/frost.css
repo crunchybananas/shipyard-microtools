@@ -1087,3 +1087,24 @@ body:has(#winterPlanner[open][data-screen="tour"])
  .foldOffer .snowRow>div { flex-basis:100% }
  .foldOffer .snowRow button { flex:auto;font-size:12px;padding-inline:6px}
 }
+
+.passRun {background:linear-gradient(135deg,#213e42,#123036);border-color:#cb996f80}
+.passFull div span:first-of-type {color:#a1e8c1}
+.passRun .ready {background:#73c9ba;border-color:#d3fcee}
+.passHistory {display:flex;gap:8px;margin-top:11px}
+.passHistory span {flex:1;padding:8px;border-radius:7px;background:#123239;color:#c6d3ce;font:600 12px/1.5 system-ui;text-align:center}
+.passHistory .lit {color:#ffda91;background:linear-gradient(110deg,#624525,#483324)}
+.passDuty {display:flex;align-items:center;gap:6px;padding-top:9px;color:#c4e5dc;font:550 13px/1.4 system-ui}
+.passDuty span {flex:1}
+.passRecap {margin-block:11px;border:1px solid #bb977454;border-radius:9px;padding:11px 14px;background:#0d262b}
+.passRecap b {font:19px Georgia,serif;color:#ffdb98}
+#winterPlanner .passRecap p {margin-bottom:0;color:#d8e4df;font-size:13px}
+#snowTabs #showpass {flex:.90}
+#winterPlanner #showpass.stranded {background:#663426;color:#ffd59e;border-color:#fcab69}
+#showpass:not([aria-pressed=true]) {color:#a6e2db}
+@media(max-width:480px) {
+ #snowTabs:has(#showpass:not([hidden])) #showfood {flex:1.18}
+ .passDuty {flex-wrap:wrap}
+ .passDuty span {flex-basis:100%}
+ .passDuty button {flex:auto}
+}
