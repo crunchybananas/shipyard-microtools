@@ -9,7 +9,10 @@ export function chosenBridge(path) {
 }
 export function porterWay(s, r) {
     const w = s.workers[r.worker - 1];
-    if (!r.to || !w.cargo || w.blocked || s.revision !== w.revision)
+    if (!r.to ||
+        (!w.cargo && !r.returning) ||
+        w.blocked ||
+        s.revision !== w.revision)
         return "";
     const b = chosenBridge(w.path);
     return b ? "via " + b.name + " bridge" : r.from ? "North road" : "";

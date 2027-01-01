@@ -32,7 +32,13 @@ export function chosenBridge(path: Point[]) {
 }
 export function porterWay(s: State, r: WinterRun) {
   const w = s.workers[r.worker - 1];
-  if (!r.to || !w.cargo || w.blocked || s.revision !== w.revision) return "";
+  if (
+    !r.to ||
+    (!w.cargo && !r.returning) ||
+    w.blocked ||
+    s.revision !== w.revision
+  )
+    return "";
   const b = chosenBridge(w.path);
   return b ? "via " + b.name + " bridge" : r.from ? "North road" : "";
 }

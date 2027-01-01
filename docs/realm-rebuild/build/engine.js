@@ -378,7 +378,7 @@ void main(){
  // Only the rim is stippled. Elongate it along the projected vertical axis.
  if(mode==0&&watching.w>.5&&subject==0&&!isGround&&C.r>=0.&&P.y>watching.y-.40){
    // The chevron is the one unlit object that should stay in the window.
-   bool chevron=C.r>1. && P.y>watching.y+1. && distance(P.xz,watching.xz)<.21;
+   bool chevron=C.r>1. && P.y>watching.y+1. && distance(P.xz,watching.xz)<(watching.w>1.5?1.46:.21);
    vec3 aim=watching.xyz-eye;
    float dist=dot(d,aim);
    if(!chevron && dist+1.02>length(P-eye)){
@@ -389,7 +389,7 @@ void main(){
      // Nearby eaves can occupy most of the frame on a narrow street.
      // Taper the cut towards the subject to keep the doorway and its posts.
      float proximity=smoothstep(.15,4.,dot(P-watching.xyz,-F));
-     float clear=.86+1.04*proximity*(1.-smoothstep(9.,16.,dist));
+     float clear=(watching.w>1.5?1.8:.86)+1.04*proximity*(1.-smoothstep(9.,16.,dist));
      // A boot is farther from a high eye than the crown. Test depth
      // against the matching part of the body.
      if(dist-shift*d.y+.035>length(P-eye) && (gap<clear ||
@@ -1763,7 +1763,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     const rain = flakesOn ? 0 : shower?.rain ?? 0;
     gl.uniform2f(loc("shower"), rain, shower?.wet ?? 0);
     if (watch)
-        gl.uniform4f(loc("watching"), watch.x, (watch.y ?? footHeight(watch.x, watch.z)) + 0.92, watch.z, 1);
+        gl.uniform4f(loc("watching"), watch.x, (watch.y ?? footHeight(watch.x, watch.z)) + 0.92, watch.z, watch.pair ? 2 : 1);
     else
         gl.uniform4f(loc("watching"), 0, 0, 0, 0);
     const { day, dusk, night, dir } = daylight(state.tick, look);

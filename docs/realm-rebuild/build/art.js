@@ -1,3 +1,4 @@
+import { drawPony, ponyMotion } from "./pony-art.js";
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
 import { uplands } from "./upland-art.js";
@@ -1548,6 +1549,7 @@ for (let count = 1; count <= 3; count++) {
 }
 const wheels = new Wheels();
 const faces = new Map();
+let leadRope;
 export const facingYaw = (id) => -(faces.get(id) ?? 0);
 const walks = new Map();
 let lastWorld;
@@ -1782,6 +1784,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         faces.clear();
         walks.clear();
         wheels.clear();
+        ponyMotion.reset();
         cornerRevision = -1;
         lastWorld = s;
     }
@@ -2627,6 +2630,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     if (s.siege)
         drawSiege(s, s.siege, t, subtick);
     const flurry = s.frost ? snowfall(s)[1] : 0;
+    const pack = s.frost?.runs.find(r => r.pony);
+    const bridle = drawPony(s, pack, people, follow, subtick);
     for (const [index, w] of s.workers.entries()) {
         const actorStart = instances.length;
         const { x, z } = people[index];
@@ -2735,6 +2740,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         const cutter = w.phase === "Cutting stone" && s.sites.find((h) => h.id === w.job);
         const oven = baking ? s.sites.find((h) => h.id === (w.oven ?? w.job)) : undefined;
         const towing = !!w.cart && !reap;
+        const leading = bridle && pack?.worker === w.id;
         const target = pullAngle(w) ??
             (tray ? ((w.x < -30 ? -.33 : .33) + .08 * Math.sin(tray.t * 3.902)) : undefined) ??
             (oven
@@ -2750,7 +2756,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 : last);
         const gait = walks.get(w.id) ?? new VillagerMotion(x, z, w.id);
         walks.set(w.id, gait);
-        const pose = gait.pose(s, w, x, z, t, subtick, target, last, people[index].bearing, work, !!reap, speaking, !!(carry || w.cargo || w.stone), towing, flurry);
+        // On a fresh load start facing down the path, including when paused.
+        const pose = gait.pose(s, w, x, z, t, subtick, target, faces.has(w.id) ? last : target, people[index].bearing, work, !!reap, speaking, !!(carry || (!leading && w.cargo) || w.stone), towing, flurry);
         const angle = pose.angle, lean = gait.lean, upper = angle + gait.twist;
         faces.set(w.id, angle);
         const c = Math.cos(angle), d = Math.sin(angle);
@@ -2854,7 +2861,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 : handoff * Math.min(1, (36 - w.time - subtick) / 9));
         const gathered = reap?.cut.every((value) => value === 1);
         const push = carry ||
-            w.cargo ||
+            (w.cargo && !leading) ||
             w.stone ||
             gathered ||
             gait.loading ||
@@ -2895,6 +2902,23 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         for (const i of [-1, 1]) {
             const leg = i === 1 ? pose.right : pose.left;
             part("leg", i * 0.109 + leg.shift, 0.59, leg.hip, 0.324, leg.knee);
+            if (leading && i === 1) {
+                const arm = reachHand(i, [.362, .703, -.146]);
+                part("mirror", i * .251, .998, arm.swing, .786, arm.elbow, arm.yaw);
+                const wrist = upperAt(.362, .703, -.146);
+                const slack = [(wrist[0] + bridle[0]) * .5, (wrist[1] + bridle[1]) * .5 - .13, (wrist[2] + bridle[2]) * .5];
+                const begin = data.length;
+                beam(wrist, slack, .025, 0xd39241);
+                beam(slack, bridle, .025, 0xd39241);
+                if (follow === w.id) {
+                    // The strap belongs to the actor, not the scenery cut away
+                    // between the camera and the handler on a covered bridge.
+                    const line = (leadRope ??= new Mesh());
+                    line.upload(data.splice(begin));
+                    instances.push({ mesh: line, x: 0, z: 0, angle: 0, focus: true, actor: true, limit: 500 });
+                }
+                continue;
+            }
             if (tray) {
                 const arm = reachHand(i, [tray.x + i * .256, tray.y, tray.z]);
                 part(i > 0 ? "mirror" : "arm", i * .251, .998, arm.swing, .786, arm.elbow, arm.yaw);
@@ -2979,7 +3003,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             part("purse", 0, 0, 0);
         if (w.stone && !(w.phase === "Delivering" && w.time >= 6))
             hold("cutstone");
-        if (!towing && (w.cargo || gathered)) {
+        if (!towing && !leading && (w.cargo || gathered)) {
             const basket = w.bread ? "breadtray" : "basket";
             if (baking) {
                 const slide = Math.max(0, Math.min(1, (bakeTime - 8) / 19, (bakeTicks - 9 - bakeTime) / 19));

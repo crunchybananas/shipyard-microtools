@@ -1519,6 +1519,7 @@ function workOnRoute(s: State, w: Worker, c: Works) {
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
+    c.type === "pony" ||
     c.type === "barge" ||
     c.type === "bridgeRoof" ||
     c.type === "winterFair" ||
@@ -3691,7 +3692,9 @@ export function restore(raw: string): State {
     }
     if (
       ![0, 2, 3, cartLoad].includes(w.cargo) ||
-      (w.cargo === cartLoad && !w.cart) ||
+      (w.cargo === cartLoad &&
+        !w.cart &&
+        !s.frost?.runs.some((r) => r.worker === w.id && r.pony)) ||
       (unloading(w) &&
         (w.time >= unloadTicks ||
           w.path.length ||

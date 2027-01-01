@@ -71,6 +71,8 @@ import {
   winterPrice,
   winterLot,
   maxPorters,
+  ponyPrice,
+  ponyLoad,
   villageDoor,
   ryeReason,
   ryeAshore,
@@ -807,7 +809,9 @@ export class FrostView {
     const activity = cargo
       ? cargo + " grain in transit · " + porterCount(f.runs.length) + " at work"
       : t <= 20
-        ? "Porters take 3 grain from the mill per trip"
+        ? f.pony?.working
+          ? "Bracken carries 6 and eats 1 · Foot porters carry 3"
+          : "Porters take 3 grain from the mill per trip"
         : ready + " of " + farms.length + " crofts sheltered";
     const last = f.homes.flatMap((h, i) => {
       const bell = t - (t % bellEvery);
@@ -1126,6 +1130,73 @@ export class FrostView {
                 this.ui.bridge();
               }),
         away || !f.hands,
+      );
+    };
+    const stable = () => {
+      if (f.year < 2) return "";
+      const pony = f.pony;
+      if (!pony)
+        return row(
+          "Bracken · Pack pony",
+          "One porter leads 6 grain north and walks her home. She eats 1 grain per trip. Yours every winter.",
+          control(
+            "buyPony",
+            "Buy · " + ponyPrice + " crowns",
+            () =>
+              this.order(
+                { type: "pony", action: "buy" },
+                "Bracken is at the mill",
+              ),
+            s.coins < ponyPrice,
+          ),
+        );
+      const trip = f.runs.find((r) => r.pony);
+      const hand = trip && s.workers[trip.worker - 1];
+      const packed = trip && hand && (hand.cargo || trip.returning);
+      const space = ([1, 2] as const).some(
+        (i) => villageDoor(s, i) && porterRoom(s, i, need[i], ponyLoad),
+      );
+      const status =
+        trip && hand
+          ? resident(hand.name) +
+            (hand.blocked
+              ? " · Road blocked"
+              : trip.returning
+                ? hand.cargo
+                  ? " · Bringing 6 back"
+                  : " · Leading her home"
+                : hand.cargo
+                  ? " · 6 to " + villageNames[trip.to]
+                  : " · Coming to the mill")
+          : !pony.working
+            ? "Resting by the mill"
+            : summer
+              ? "Ready for harvest"
+              : !f.hands
+                ? "Assign a porter"
+                : s.grain < need[0] + ponyLoad + 1
+                  ? "Needs 7 spare grain at the mill"
+                  : !space
+                    ? "Waiting for room for 6 grain"
+                    : "Ready for the next full load";
+      return row(
+        "Bracken · " + status,
+        pony.delivered +
+          " grain delivered · " +
+          pony.trips +
+          " eaten since purchase" +
+          (trip && !pony.working ? " · Rests after this trip" : ""),
+        control("ponyWork", pony.working ? "Rest" : "Work", () =>
+          this.order(
+            { type: "pony", action: pony.working ? "rest" : "work" },
+            pony.working
+              ? "Rest at the mill after current trip"
+              : "Carry 6 grain · Eat 1 on departure",
+          ),
+        ) +
+          control("ponyVisit", packed ? "Follow" : "Visit mill", () =>
+            packed ? this.follow(trip!.worker) : this.locate(s.sites[0]),
+          ),
       );
     };
     const rescue = neighborAid(s, need);
@@ -2034,7 +2105,9 @@ export class FrostView {
           "Porters · " + f.hands + " of " + s.workers.length,
           "Up to " +
             maxPorters +
-            " at a time · 3 grain each. Current trips finish.",
+            " at a time · " +
+            (f.pony ? "3 on foot, 6 with Bracken." : "3 grain each.") +
+            " Current trips finish.",
           control(
             "lessWinter",
             "−",
@@ -2083,7 +2156,7 @@ export class FrostView {
             )
             .join("") +
           "</div>";
-        markup += sharing();
+        markup += stable() + sharing();
         markup += rewardRow();
         for (const r of f.runs) {
           const w = s.workers[r.worker - 1];
@@ -2093,11 +2166,13 @@ export class FrostView {
             resident(w.name) +
               " · " +
               (r.from ? villageNames[r.from] + " → " : "") +
-              (r.to
-                ? villageNames[r.to]
-                : r.slate
-                  ? "Quay → Mill"
-                  : "Toll bridge"),
+              (r.returning
+                ? "Mill"
+                : r.to
+                  ? villageNames[r.to]
+                  : r.slate
+                    ? "Quay → Mill"
+                    : "Toll bridge"),
             w.blocked
               ? "Blocked"
               : w.phase +
@@ -2106,7 +2181,7 @@ export class FrostView {
                     ? ""
                     : " · " +
                       clock(eta) +
-                      (r.slate
+                      (r.slate || r.returning
                         ? " to mill"
                         : eta <= due
                           ? " · Before bell"
@@ -2148,6 +2223,7 @@ export class FrostView {
         );
       }
     }
+    if (this.tab === "trade" && f.year >= 2) markup += stable();
     if (this.tab === "food" && !summer && (rescue || outbound))
       markup += sharing();
     if (this.tab === "roads" || (this.tab === "food" && summer)) {

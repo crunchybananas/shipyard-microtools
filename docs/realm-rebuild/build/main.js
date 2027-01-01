@@ -1,3 +1,4 @@
+import { hoofTrack } from "./pony-motion.js";
 import { porterWay } from "./haul.js";
 import { WinterMap } from "./winter-map.js";
 import { ovenFor, cropRoute } from "./bread.js";
@@ -2389,6 +2390,28 @@ $("wallApply").onclick = () => {
     wallBook.close();
     clear();
 };
+function packView(id, p) {
+    if (!s.frost?.pony)
+        return;
+    const lead = s.frost.runs.find((r) => r.worker === id && r.pony);
+    const hand = s.workers[id - 1];
+    if (!lead || (!hand.cargo && !lead.returning))
+        return;
+    const horse = hoofTrack(lead, hand, p);
+    return {
+        x: p.x * 0.46 + horse.x * 0.54,
+        z: p.z * 0.46 + horse.z * 0.54,
+        pair: true,
+    };
+}
+const stillCamera = matchMedia("(prefers-reduced-motion: reduce)");
+// Look across the bridge, then look along the valley as the team
+// reaches the northern road. Manual orbit always releases the lens.
+function teamAngle(p, near) {
+    const pan = stillCamera.matches ? 0 : approachEase((-p.z - 27) / 16);
+    const yaw = -1.27 + pan * 1.03;
+    return near + Math.atan2(Math.sin(yaw - near), Math.cos(yaw - near));
+}
 function track(id, resume = false) {
     const wide = resume && !!trip;
     const gate = resume ? returnGate : undefined;
@@ -2404,6 +2427,17 @@ function track(id, resume = false) {
     tracking = true;
     if (wide) {
         trip = new Itinerary();
+        return;
+    }
+    const pair = packView(id, p);
+    if (pair) {
+        target = {
+            x: pair.x,
+            z: pair.z,
+            yaw: teamAngle(pair, cam.yaw),
+            pitch: 0.37,
+            dist: innerWidth < innerHeight ? 9.25 : 7.42,
+        };
         return;
     }
     const dist = innerWidth < innerHeight ? 8.6 : 6.8;
@@ -3944,7 +3978,9 @@ function ui(now) {
         const cargo = w.bread
             ? "Fresh bread"
             : w.cargo
-                ? w.cargo + " grain" + (w.cart ? " by cart" : "")
+                ? w.cargo +
+                    " grain" +
+                    (provisions?.pony ? " with Bracken" : w.cart ? " by cart" : "")
                 : w.cart
                     ? "Empty cart"
                     : w.payment
@@ -3968,13 +4004,15 @@ function ui(now) {
             trip && w.path.length && destination(w)
                 ? destination(w)
                 : provisions
-                    ? provisions.to
-                        ? villageNames[provisions.from ?? 0] +
-                            " → " +
-                            [villageNames[provisions.to], porterWay(s, provisions)]
-                                .filter(Boolean)
-                                .join(" · ")
-                        : "Toll bridge → Mill"
+                    ? provisions.returning
+                        ? "Bracken → Mill"
+                        : provisions.to
+                            ? villageNames[provisions.from ?? 0] +
+                                " → " +
+                                [villageNames[provisions.to], porterWay(s, provisions)]
+                                    .filter(Boolean)
+                                    .join(" · ")
+                            : "Toll bridge → Mill"
                     : roof
                         ? banks.find((b) => b.x === roof.span)?.name +
                             " roof · " +
@@ -4507,7 +4545,11 @@ function ui(now) {
     }
     else if (follow && tracking) {
         // Leave space for feet and the selection ring above the action bar.
-        const shift = innerHeight < 480 ? 0.114 : 0.055;
+        const paired = s.frost?.pony &&
+            s.frost.runs.some((r) => r.worker === follow &&
+                r.pony &&
+                (r.returning || s.workers[follow - 1].cargo));
+        const shift = (innerHeight < 480 ? 0.114 : 0.055) + (paired ? 0.051 : 0);
         frameSection(innerHeight *
             (0.5 - shift * Math.min(1, Math.max(0, (15 - cam.dist) / 6))));
     }
@@ -5314,8 +5356,12 @@ function frame(now) {
     if (trip && follow)
         trip.update(s.workers.find((w) => w.id === follow));
     else if (follow && tracking && !showing?.finished && !raising?.atSite) {
-        const p = people[s.workers.findIndex((w) => w.id === follow)];
+        const hand = people[s.workers.findIndex((w) => w.id === follow)];
+        const pair = packView(follow, hand);
+        const p = pair ?? hand;
         if (target) {
+            if (pair)
+                target.yaw = teamAngle(pair, target.yaw);
             target.x = p.x;
             target.z = p.z;
             if (showing && !(showing.trip instanceof Harvest)) {
@@ -5425,7 +5471,8 @@ function frame(now) {
             : showing?.finished && showing.trip instanceof Harvest
                 ? showing.trip.head
                 : follow && !showing?.finished
-                    ? people[s.workers.findIndex((w) => w.id === follow)]
+                    ? (packView(follow, people[follow - 1]) ??
+                        people[s.workers.findIndex((w) => w.id === follow)])
                     : cargoTick !== undefined && s.tick - cargoTick < 1250
                         ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
                         : undefined, draft, screened, screened === freeView.hidden, !s.frost?.outcome && layout ? planLanes : undefined, weather);

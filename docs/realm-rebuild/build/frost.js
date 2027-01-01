@@ -23,7 +23,13 @@ export const winterPhases = [
     "Bringing slate",
     "To the loft",
     "Drying grain",
+    "Leading pony home",
 ];
+export const ponyPrice = 42;
+export const ponyLoad = 2 * winterPack;
+export const loadSize = (r) => (r.pony ? ponyLoad : winterPack);
+// The extra grain feeds the pony on departure, not on assignment.
+const toCollect = (r) => loadSize(r) + Number(!!r.pony);
 const causes = [
     "empty",
     "cut",
@@ -54,7 +60,7 @@ function missed(s, to, paid, needs, mill, people) {
             ? "mill"
             : !villageDoor(s, to)
                 ? "cut"
-                : f.runs.some((r) => r.to === to && s.workers[r.worker - 1].cargo)
+                : f.runs.some((r) => r.to === to && !r.returning && s.workers[r.worker - 1].cargo)
                     ? "porter"
                     : breadDue(s, to)
                         ? "oven"
@@ -93,7 +99,8 @@ function checkShortage(s, h, i) {
             a.at <= age(s) &&
             a.at - q.at <= bellEvery &&
             (a.by === "porter"
-                ? a.amount === winterPack
+                ? a.amount === winterPack ||
+                    (a.amount === ponyLoad && (s.frost?.pony?.delivered ?? 0) >= ponyLoad)
                 : a.by === "oven" &&
                     (a.amount === 3 || a.amount === batchSize(i)))));
 }
@@ -505,6 +512,24 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "pony") {
+        if (f.year < 2)
+            return "Pack ponies arrive in year two";
+        if (c.action === "buy") {
+            if (f.pony)
+                return "You already have a pony";
+            if (s.coins < ponyPrice)
+                return "Need " + (ponyPrice - s.coins) + " more crowns";
+            s.coins -= ponyPrice;
+            f.pony = { working: true, trips: 0, delivered: 0 };
+        }
+        else {
+            if (!f.pony || (c.action !== "work" && c.action !== "rest"))
+                return "Choose a pony order";
+            f.pony.working = c.action === "work";
+        }
+        return "";
+    }
     if (c.type === "winterShare") {
         if (typeof c.on !== "boolean")
             return "Choose a delivery policy";
@@ -639,7 +664,7 @@ export function millReceipt(s, prior) {
 // A changed gate or a fractional reroute is unconfirmed until walk replans.
 export function deliveryTime(s, r) {
     const w = s.workers[r.worker - 1];
-    const door = r.to ? s.sites.find((h) => h.id === r.site) : undefined;
+    const door = r.to && !r.returning ? s.sites.find((h) => h.id === r.site) : undefined;
     const travel = loadedWalk(s, w, door ? approach(door) : [mill]);
     if (travel !== undefined)
         return travel + 1;
@@ -786,10 +811,15 @@ export function onTheWay(s, to) {
     };
     let promised = 0;
     for (const r of s.frost.runs) {
+        if (r.returning) {
+            if (!to && s.workers[r.worker - 1].cargo)
+                add(deliveryTime(s, r), ponyLoad);
+            continue;
+        }
         if (r.to && (r.from ?? 0) === to && !s.workers[r.worker - 1].cargo)
-            promised += winterPack;
+            promised += toCollect(r);
         if (!r.slate && r.to === to)
-            add(deliveryTime(s, r), winterPack);
+            add(deliveryTime(s, r), loadSize(r));
     }
     const batch = ovenDelivery(s, to);
     if (batch)
@@ -803,7 +833,7 @@ export function onTheWay(s, to) {
     return { soon, late, waiting, first, batch, promised };
 }
 export function winterDue(s, to) {
-    return s.frost.runs.reduce((n, r) => n + Number(!r.slate && r.to === to) * winterPack, breadDue(s, to));
+    return s.frost.runs.reduce((n, r) => n + Number(!r.slate && !r.returning && r.to === to) * loadSize(r), breadDue(s, to));
 }
 function unloaded(w) {
     return (!w.job &&
@@ -827,7 +857,7 @@ export function pantryGoal(s, to, need) {
         return need;
     return Math.min(villageCapacity(s, to), need + secondMeal(s, to));
 }
-export function porterRoom(s, to, need) {
+export function porterRoom(s, to, need, load = winterPack) {
     // Leave space for the local baker. Extra porters can still cover an
     // emergency if the village already needs more for its next meal.
     const supply = s.frost.homes[to].store + winterDue(s, to);
@@ -836,12 +866,12 @@ export function porterRoom(s, to, need) {
     if (s.frost.reserve &&
         s.frost.priority === to &&
         supply - breadDue(s, to) < pantryGoal(s, to, need))
-        return supply + winterPack <= villageCapacity(s, to);
+        return supply + load <= villageCapacity(s, to);
     const local = s.sites.find((h) => h.villageOven && district(h) === to && h.bakery === "ready");
     const cap = local && reachable(s, local) && supply >= need
         ? villageCapacity(s, to) - batchSize(to)
         : villageCapacity(s, to);
-    return supply + winterPack <= cap;
+    return supply + load <= cap;
 }
 // Keep a full meal for the donor. A porter leaving to collect food
 // reserves a sack but only picks up the grain at a connected cottage.
@@ -989,9 +1019,10 @@ export function sendPorters(s) {
         return;
     const need = winterNeeds(s);
     while (free.length && f.runs.length < f.hands) {
-        const reserved = winterPack *
-            f.runs.filter((r) => r.to && !r.from && !s.workers[r.worker - 1].cargo)
-                .length;
+        const reserved = f.runs.reduce((sum, r) => sum +
+            (r.to && !r.from && !r.returning && !s.workers[r.worker - 1].cargo
+                ? toCollect(r)
+                : 0), 0);
         const stock = s.grain - reserved;
         if (!f.summer && share(s, free, need, stock))
             continue;
@@ -1041,6 +1072,12 @@ export function sendPorters(s) {
         };
         if (slate)
             run.slate = true;
+        if (to &&
+            f.pony?.working &&
+            stock >= need[0] + ponyLoad + 1 &&
+            !f.runs.some((a) => a.pony) &&
+            porterRoom(s, to, need[to], ponyLoad))
+            run.pony = { steps: 0, trail: [] };
         f.runs.push(run);
         phase(w, to
             ? "Collecting provisions"
@@ -1054,6 +1091,25 @@ function release(s, w) {
     f.runs.splice(f.runs.findIndex((r) => r.worker === w.id), 1);
     phase(w, "Idle");
 }
+// Retain the handler's last two metres in fifths, the same scale as
+// worker motion. The animal follows the turn through a gate or onto the
+// bridge instead of being offset from the worker's current heading.
+function lead(s, w, r, goals) {
+    const horse = r.pony;
+    if (!horse)
+        return walk(s, w, goals);
+    let { x, z } = w;
+    const arrived = walk(s, w, goals);
+    while (x !== w.x || z !== w.z) {
+        horse.trail.unshift({ x, z });
+        if (horse.trail.length > 10)
+            horse.trail.pop();
+        horse.steps++;
+        x += Math.sign(w.x - x);
+        z += Math.sign(w.z - z);
+    }
+    return arrived;
+}
 export function provisionTrip(s, w) {
     const f = s.frost;
     const slot = f.loft?.indexOf(w.id) ?? -1;
@@ -1066,6 +1122,14 @@ export function provisionTrip(s, w) {
     if (!r)
         return false;
     const atNode = !(w.x % 5 || w.z % 5);
+    if (r.returning) {
+        if (lead(s, w, r, [mill])) {
+            s.grain += w.cargo;
+            w.cargo = 0;
+            release(s, w);
+        }
+        return true;
+    }
     if (r.to === 0) {
         if (!w.cargo && !w.stone) {
             if (atNode && !bridgeOpen(s))
@@ -1104,6 +1168,11 @@ export function provisionTrip(s, w) {
         (!h || !reachable(s, h) || !s.workers.some((a) => a.home === r.site))) {
         const alt = villageDoor(s, r.to);
         if (!alt) {
+            if (r.pony && w.cargo) {
+                r.returning = true;
+                phase(w, "Leading pony home");
+                return true;
+            }
             release(s, w);
             if (w.cargo)
                 phase(w, "Returning grain");
@@ -1132,23 +1201,36 @@ export function provisionTrip(s, w) {
     }
     else if (!w.cargo) {
         if (walk(s, w, [mill])) {
+            // At pickup, a meal or a sale may have used promised grain.
+            if (r.pony && s.grain < toCollect(r))
+                delete r.pony;
             if (s.grain < winterPack) {
                 release(s, w);
                 return true;
             }
-            s.grain -= winterPack;
-            w.cargo = winterPack;
+            if (r.pony)
+                f.pony.trips++;
+            s.grain -= toCollect(r);
+            w.cargo = loadSize(r);
             phase(w, "Delivering provisions");
         }
     }
-    else if (walk(s, w, h ? approach(h) : [mill])) {
+    else if (lead(s, w, r, h ? approach(h) : [mill])) {
         provisionArrived(s, r.to, "porter", w.cargo);
         if (r.from)
             f.shared = (f.shared ?? 0) + w.cargo;
         else
             f.delivered += w.cargo;
-        w.cargo = 0;
-        release(s, w);
+        if (r.pony) {
+            f.pony.delivered += w.cargo;
+            w.cargo = 0;
+            r.returning = true;
+            phase(w, "Leading pony home");
+        }
+        else {
+            w.cargo = 0;
+            release(s, w);
+        }
     }
     return true;
 }
@@ -1307,6 +1389,15 @@ export function checkWinter(s) {
                     (f.year < 2 || f.fair.masons !== true)) ||
                 f.fair.served >
                     Math.max(0, Math.floor((age(s) - firstSnow) / bellEvery) + 1))) ||
+        (f.pony !== undefined &&
+            (!f.pony ||
+                f.year < 2 ||
+                typeof f.pony.working !== "boolean" ||
+                !nat(f.pony.trips) ||
+                f.pony.trips > s.tick ||
+                !nat(f.pony.delivered) ||
+                f.pony.delivered % ponyLoad ||
+                f.pony.delivered > f.pony.trips * ponyLoad)) ||
         !nat(f.hands) ||
         f.hands > maxPorters ||
         ![0, 1, 2].includes(f.priority) ||
@@ -1438,21 +1529,51 @@ export function checkWinter(s) {
             w.bread ||
             w.cart ||
             w.timber ||
-            ![0, winterPack].includes(w.cargo) ||
+            (r.pony !== undefined &&
+                (!f.pony ||
+                    !r.pony ||
+                    !r.to ||
+                    r.from !== undefined ||
+                    r.slate !== undefined)) ||
+            (r.returning !== undefined && (!r.pony || r.returning !== true)) ||
+            ![0, loadSize(r)].includes(w.cargo) ||
             w.phase !==
-                (r.to
-                    ? w.cargo
-                        ? "Delivering provisions"
-                        : "Collecting provisions"
-                    : r.slate
-                        ? w.stone
-                            ? "Bringing slate"
-                            : "Meeting the masons"
-                        : w.cargo
-                            ? "Bringing rye"
-                            : "Meeting the barge") ||
+                (r.returning
+                    ? "Leading pony home"
+                    : r.to
+                        ? w.cargo
+                            ? "Delivering provisions"
+                            : "Collecting provisions"
+                        : r.slate
+                            ? w.stone
+                                ? "Bringing slate"
+                                : "Meeting the masons"
+                            : w.cargo
+                                ? "Bringing rye"
+                                : "Meeting the barge") ||
             ((w.x % 5 || w.z % 5) && !w.path.length))
             throw Error("Invalid winter delivery");
+        if (r.pony) {
+            const { steps, trail } = r.pony;
+            if (!nat(steps) ||
+                steps > s.tick * 2 ||
+                !Array.isArray(trail) ||
+                trail.length !== Math.min(10, steps) ||
+                (!r.returning && !w.cargo && steps !== 0) ||
+                ((r.returning || w.cargo) &&
+                    f.pony.trips < f.pony.delivered / ponyLoad + Number(!!w.cargo)) ||
+                (r.returning && !w.cargo && !f.pony.delivered))
+                throw Error("Invalid pack train");
+            let last = w;
+            for (const p of trail) {
+                if (!p ||
+                    !Number.isInteger(p.x) ||
+                    !Number.isInteger(p.z) ||
+                    Math.abs(last.x - p.x) + Math.abs(last.z - p.z) !== 1)
+                    throw Error("Invalid hoof trail");
+                last = p;
+            }
+        }
         const dest = s.sites.find((h) => h.id === r.site);
         if (dest && (dest.kind !== "home" || bankAt(dest) !== banks[r.to - 1]))
             throw Error("Wrong hearth");
@@ -1460,6 +1581,7 @@ export function checkWinter(s) {
     }
     if (s.workers.some((w) => winterPhases.includes(w.phase) !== crew.has(w.id)) ||
         winterDue(s, 0) > ryeAshore(s) ||
+        f.runs.filter((r) => r.pony).length > 1 ||
         f.runs.filter((r) => r.slate).length > (f.slate ?? 0) ||
         [1, 2].some((i) => f.homes[i].store + winterDue(s, i) > villageCapacity(s, i)))
         throw Error("Invalid winter crew");

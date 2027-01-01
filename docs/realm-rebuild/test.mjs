@@ -10154,3 +10154,207 @@ await import("./soak.mjs");
     "Separated market pickups, supper and a porter leaving during a timber repair. Tracked the oven upgrade through the fair window.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  const M = await import("./build/pony-motion.js");
+  const buy = { type: "pony", action: "buy" },
+    rest = { type: "pony", action: "rest" };
+  let saves = 0,
+    frames = 0;
+  function gateRun(shut, reload) {
+    let s = F.frostTown(712);
+    s.frost.year = 2;
+    s.frost.hands = 1;
+    s.frost.homes[1].store = 0;
+    s.coins = 50;
+    s.frost.trade = "hold";
+    const gate = s.sites.find((h) => h.kind === "gate").id;
+    const orders = new Map([
+      [0, buy],
+      [31, rest],
+    ]);
+    if (shut) orders.set(94, { type: "toggle", id: gate });
+    let eta, returned, loaded, mid;
+    const poseCache = new M.PonyMotion();
+    let previous;
+
+    while (s.tick < 405) {
+      const c = orders.get(s.tick);
+      assert.equal(S.step(s, c && { ...c, tick: s.tick }), "");
+      const r = s.frost.runs.find((r) => r.pony);
+      const w = r && s.workers[r.worker - 1];
+      const hand = w && { x: w.x / 5, z: w.z / 5 };
+      const leading = r && (w.cargo || r.returning);
+      const target = leading ? M.hoofTrack(r, w, hand) : M.hitch;
+      const view = poseCache.update(target, s.tick);
+      assert.deepEqual(view, poseCache.update(target, s.tick));
+      if (leading) {
+        assert(Math.hypot(view.x - previous.x, view.z - previous.z) <= 0.396);
+        assert(Math.abs(view.angle - previous.angle) <= 0.381);
+        assert(Math.hypot(view.x - hand.x, view.z - hand.z) > 0.7);
+      }
+      previous = view;
+      if (s.tick === 1) assert.equal(s.coins, 8);
+      if (s.tick === 22) {
+        assert.equal(F.onTheWay(s, 0).promised, 7);
+        assert.equal(F.onTheWay(s, 1).waiting, 6);
+      }
+      if (s.tick === 74) {
+        assert.equal(w.cargo, 6);
+        assert.equal(s.grain, 11);
+        assert(!s.frost.pony.working);
+        loaded = s.tick;
+      }
+      if (s.tick === 111) {
+        assert(w.cargo === 6);
+        assert.equal(!!r.returning, shut);
+        eta = s.tick + F.deliveryTime(s, r);
+        // Three more from a croft reach the mill in both branches.
+        assert.equal(F.onTheWay(s, 0).soon, shut ? 9 : 3);
+        assert.equal(F.onTheWay(s, 1).soon, shut ? 0 : 6);
+        mid = JSON.stringify(s);
+      }
+      if (s.tick === eta) {
+        assert.equal(s.grain, 17);
+        assert.equal(s.frost.homes[1].store, shut ? 0 : 6);
+        if (!shut) assert(r.returning && w.cargo === 0);
+      }
+      if (loaded && !r && !returned) returned = s.tick;
+      if (reload) {
+        const pose = w && M.hoofTrack(r, w, hand);
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        saves++;
+        assert.equal(JSON.stringify(s), raw);
+        if (w) {
+          const actual = M.hoofTrack(
+            s.frost.runs.find((a) => a.pony),
+            s.workers[r.worker - 1],
+            hand,
+          );
+          assert.deepEqual(actual, pose);
+          assert(Object.values(actual).every(Number.isFinite));
+          if (w.cargo || r.returning) {
+            frames++;
+            assert(Math.hypot(actual.x - hand.x, actual.z - hand.z) < 2.25);
+          }
+        }
+      }
+    }
+    assert.equal(eta, shut ? 118 : 239);
+    assert.equal(returned, shut ? 118 : 402);
+    assert.deepEqual(s.frost.pony, {
+      working: false,
+      trips: 1,
+      delivered: shut ? 0 : 6,
+    });
+    return { end: JSON.stringify(s), mid };
+  }
+  for (const shut of [true, false]) {
+    const a = gateRun(shut, true);
+    assert.deepEqual(a, gateRun(shut, false));
+    for (const edit of [
+      (s, r, w) => delete s.frost.pony,
+      (s, r, w) => (s.frost.pony.trips = 0),
+      (s, r, w) => (s.frost.pony.delivered = 6),
+      (s, r, w) => (r.from = 2),
+      (s, r, w) => (r.pony.trail[1].x += 5),
+      (s, r, w) => (r.pony.steps = -1),
+      (s, r, w) => (w.cargo = 3),
+    ]) {
+      const b = S.restore(a.mid),
+        r = b.frost.runs.find((r) => r.pony);
+      edit(b, r, b.workers[r.worker - 1]);
+      assert.throws(() => S.restore(JSON.stringify(b)));
+    }
+  }
+  // One oven and one loaded bridge. The pony frees the second porter,
+  // but costs a grain every time she leaves the mill.
+  function fair(hands, pony, reload = false) {
+    let s = F.frostTown(204);
+    const f = s.frost;
+    f.windSeed = 2;
+    f.windward = 2;
+    f.year = 3;
+    f.trade = "hold";
+    f.sharing = true;
+    f.roofs = [{ span: 2, work: 170 }];
+    const h = s.sites.find((h) => h.id === 12);
+    h.bakery = "ready";
+    h.villageOven = true;
+    for (const farm of F.winterFields(s)) {
+      farm.cart = true;
+      if (!F.windbreak(s, farm))
+        s.sites.push(S.site(s.next++, F.wallCell(farm), 0));
+      const a = F.windbreak(s, farm);
+      a.masonry = true;
+      a.hp = 3;
+    }
+    s.grain = 24;
+    s.stone = 0;
+    s.coins = 120;
+    f.homes[1].store = 7;
+    f.homes[2].store = 9;
+    s.revision++;
+    const actions = new Map([
+      [0, { type: "porters", hands }],
+      [1650, { type: "winterFair", to: 2 }],
+    ]);
+    if (pony) actions.set(2, buy);
+    while (!s.frost.outcome && s.tick < 6001) {
+      const c = actions.get(s.tick);
+      assert.equal(S.step(s, c && { tick: s.tick, ...c }), "");
+      if (reload && (c || s.tick % 57 === 0 || s.tick % 400 === 0)) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+        saves++;
+      }
+    }
+    return s;
+  }
+  const bare = fair(1, false),
+    foot = fair(2, false),
+    horse = fair(1, true, true);
+  assert.equal(bare.frost.outcome, "lost");
+  assert.equal(bare.frost.fair.served, 6);
+  for (const s of [foot, horse]) {
+    assert.equal(s.frost.outcome, "spring");
+    assert.equal(s.frost.fair.served, 9);
+  }
+  assert.equal(horse.frost.pony.trips, 7);
+  assert.equal(horse.frost.pony.delivered, 42);
+  assert.equal(foot.coins - horse.coins, F.ponyPrice);
+  assert.equal(JSON.stringify(horse), JSON.stringify(fair(1, true)));
+  const s = F.frostTown();
+  assert.match(F.winterOrder(s, buy), /year two/);
+  s.frost.year = 2;
+  assert.match(F.winterOrder(s, buy), /crowns/);
+  s.coins = F.ponyPrice;
+  assert.equal(F.winterOrder(s, buy), "");
+  assert.match(F.winterOrder(s, buy), /already/);
+  assert.equal(s.coins, 0);
+  assert.equal(F.winterOrder(s, rest), "");
+  assert.equal(F.winterOrder(s, { type: "pony", action: "work" }), "");
+  assert(s.frost.pony.working);
+  for (const front of [true, false])
+    for (const side of [1, -1])
+      for (const pace of [0.45, 1])
+        for (let i = 0; i < 128; i++) {
+          const u = M.stride(i / 96, front, side, pace, pace);
+          const a = M.legAngles(u.forward, 0.89 - u.rise, front);
+          assert(Math.abs(a.x - 0.465 * Math.sin(a.lower) - u.forward) < 1e-8);
+          assert(
+            Math.abs(a.y - 0.465 * Math.cos(a.lower) + 0.89 - u.rise) < 1e-8,
+          );
+        }
+  console.log(
+    "Bracken delivered 42 grain in seven trips. Loaded retreat, return and gate closure,",
+    saves,
+    "restores,",
+    frames,
+    "matching poses.",
+  );
+}

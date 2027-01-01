@@ -2,7 +2,7 @@ import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
 import { porterWay, winterRoads } from "./haul.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
-import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, fairWork, marketReason, millBefore, millReceipt, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, frozenReason, millGoal, summerCrops, drying, dryLimit, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, plannedLoaf, secondMeal, pantryGoal, porterRoom, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
+import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, fairWork, marketReason, millBefore, millReceipt, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, frozenReason, millGoal, summerCrops, drying, dryLimit, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, plannedLoaf, secondMeal, pantryGoal, porterRoom, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, ponyPrice, ponyLoad, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, bridgeOpen, restore, strength, stoneNeeded, claimed, cutsLeft, outpost, cartCost, approachLabel, crossingQuote, ovenCost, } from "./sim.js";
 import { bankAt, expanded, upland, uplandAt, spring, ledge, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
@@ -633,7 +633,9 @@ export class FrostView {
         const activity = cargo
             ? cargo + " grain in transit · " + porterCount(f.runs.length) + " at work"
             : t <= 20
-                ? "Porters take 3 grain from the mill per trip"
+                ? f.pony?.working
+                    ? "Bracken carries 6 and eats 1 · Foot porters carry 3"
+                    : "Porters take 3 grain from the mill per trip"
                 : ready + " of " + farms.length + " crofts sheltered";
         const last = f.homes.flatMap((h, i) => {
             const bell = t - (t % bellEvery);
@@ -919,6 +921,47 @@ export class FrostView {
                         this.plan.close();
                         this.ui.bridge();
                     }), away || !f.hands);
+        };
+        const stable = () => {
+            if (f.year < 2)
+                return "";
+            const pony = f.pony;
+            if (!pony)
+                return row("Bracken · Pack pony", "One porter leads 6 grain north and walks her home. She eats 1 grain per trip. Yours every winter.", control("buyPony", "Buy · " + ponyPrice + " crowns", () => this.order({ type: "pony", action: "buy" }, "Bracken is at the mill"), s.coins < ponyPrice));
+            const trip = f.runs.find((r) => r.pony);
+            const hand = trip && s.workers[trip.worker - 1];
+            const packed = trip && hand && (hand.cargo || trip.returning);
+            const space = [1, 2].some((i) => villageDoor(s, i) && porterRoom(s, i, need[i], ponyLoad));
+            const status = trip && hand
+                ? resident(hand.name) +
+                    (hand.blocked
+                        ? " · Road blocked"
+                        : trip.returning
+                            ? hand.cargo
+                                ? " · Bringing 6 back"
+                                : " · Leading her home"
+                            : hand.cargo
+                                ? " · 6 to " + villageNames[trip.to]
+                                : " · Coming to the mill")
+                : !pony.working
+                    ? "Resting by the mill"
+                    : summer
+                        ? "Ready for harvest"
+                        : !f.hands
+                            ? "Assign a porter"
+                            : s.grain < need[0] + ponyLoad + 1
+                                ? "Needs 7 spare grain at the mill"
+                                : !space
+                                    ? "Waiting for room for 6 grain"
+                                    : "Ready for the next full load";
+            return row("Bracken · " + status, pony.delivered +
+                " grain delivered · " +
+                pony.trips +
+                " eaten since purchase" +
+                (trip && !pony.working ? " · Rests after this trip" : ""), control("ponyWork", pony.working ? "Rest" : "Work", () => this.order({ type: "pony", action: pony.working ? "rest" : "work" }, pony.working
+                ? "Rest at the mill after current trip"
+                : "Carry 6 grain · Eat 1 on departure")) +
+                control("ponyVisit", packed ? "Follow" : "Visit mill", () => packed ? this.follow(trip.worker) : this.locate(s.sites[0])));
         };
         const rescue = neighborAid(s, need);
         const outbound = f.runs.find((r) => r.from);
@@ -1644,7 +1687,9 @@ export class FrostView {
             else {
                 markup = row("Porters · " + f.hands + " of " + s.workers.length, "Up to " +
                     maxPorters +
-                    " at a time · 3 grain each. Current trips finish.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
+                    " at a time · " +
+                    (f.pony ? "3 on foot, 6 with Bracken." : "3 grain each.") +
+                    " Current trips finish.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
                     "<strong>" +
                     f.hands +
                     "</strong>" +
@@ -1661,7 +1706,7 @@ export class FrostView {
                             .map((name, i) => control("first" + i, name, () => this.order({ type: "winterPriority", to: i }, i ? "Favoring " + name : "Balancing deliveries"), false, !f.reserve && f.priority === i))
                             .join("") +
                         "</div>";
-                markup += sharing();
+                markup += stable() + sharing();
                 markup += rewardRow();
                 for (const r of f.runs) {
                     const w = s.workers[r.worker - 1];
@@ -1670,11 +1715,13 @@ export class FrostView {
                     markup += row(resident(w.name) +
                         " · " +
                         (r.from ? villageNames[r.from] + " → " : "") +
-                        (r.to
-                            ? villageNames[r.to]
-                            : r.slate
-                                ? "Quay → Mill"
-                                : "Toll bridge"), w.blocked
+                        (r.returning
+                            ? "Mill"
+                            : r.to
+                                ? villageNames[r.to]
+                                : r.slate
+                                    ? "Quay → Mill"
+                                    : "Toll bridge"), w.blocked
                         ? "Blocked"
                         : w.phase +
                             (route ? " · " + route : "") +
@@ -1682,7 +1729,7 @@ export class FrostView {
                                 ? ""
                                 : " · " +
                                     clock(eta) +
-                                    (r.slate
+                                    (r.slate || r.returning
                                         ? " to mill"
                                         : eta <= due
                                             ? " · Before bell"
@@ -1714,6 +1761,8 @@ export class FrostView {
                 }));
             }
         }
+        if (this.tab === "trade" && f.year >= 2)
+            markup += stable();
         if (this.tab === "food" && !summer && (rescue || outbound))
             markup += sharing();
         if (this.tab === "roads" || (this.tab === "food" && summer)) {
