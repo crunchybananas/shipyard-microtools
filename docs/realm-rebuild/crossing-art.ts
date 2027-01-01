@@ -22,7 +22,7 @@ class Span extends Mesh {
 
 // Flat faces keep a shared normal and finish. Use the same wood-grain,
 // iron and wet limestone shaders as the houses and watch towers.
-function workshop() {
+export function workshop() {
   const points: number[] = [],
     tags: number[] = [],
     indices: number[] = [];

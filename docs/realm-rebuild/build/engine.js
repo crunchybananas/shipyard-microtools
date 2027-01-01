@@ -48,7 +48,7 @@ vec4 road(vec2 p){
  r.ra=mix(vec2(0.),r.ra,verge);
  return r;
 }
-vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,59.5))/vec2(56.,84.));}
+vec4 surface(vec2 p){return texture(paths,(p+vec2(23.5,71.5))/vec2(56.,96.));}
 uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform vec2 shower;
@@ -164,7 +164,7 @@ void main(){
    if(floraKind==1){
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
-     if(abs(root.x)<29.5 && abs(root.z+18.)<41.5) {
+     if(abs(root.x)<29.5 && abs(root.z+24.)<47.5) {
        vec3 soil=surface(root.xz).rgb;
        float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
        vec4 lane=road(root.xz);
@@ -497,7 +497,7 @@ void main(){
     stone=mix(distant,stone,nearSetts);
     // A pale dressed kerb and inset slate gutter follow exposed edges
     // of a broad street. A cross street interrupts the trim automatically.
-    ivec2 curbPos=clamp(ivec2(floor(P.xz+.5))+ivec2(23,59),ivec2(0),ivec2(55,83));
+    ivec2 curbPos=clamp(ivec2(floor(P.xz+.5))+ivec2(23,71),ivec2(0),ivec2(55,95));
     vec2 code=texelFetch(paths,curbPos,0).rg;
     int edges=255-int(code.r*255.+.5);
     if(code.g>.99&&edges>0){
@@ -517,7 +517,7 @@ void main(){
     // Insets in the courtyard paving. A folded octant gives the eight
     // points of each compass rose; the two bands meet at mitred corners.
     vec2 origin=floor((P.xz+3.)/6.)*6.;
-    float mark=texelFetch(paths,clamp(ivec2(origin)+ivec2(23,59),ivec2(0),ivec2(55,83)),0).a;
+    float mark=texelFetch(paths,clamp(ivec2(origin)+ivec2(23,71),ivec2(0),ivec2(55,95)),0).a;
     if(mark>.30 && mark<.50){
       vec2 v=P.xz-origin;
       float r=length(v), theta=atan(v.y,v.x+.000001);
@@ -600,8 +600,8 @@ void main(){
   }
   // Pink heather and ferns grow around the trunks. A dark mossy bed
   // grades into the meadow, with fallen leaves under deciduous crowns.
-  vec2 grove=texture(forestFloor,P.xz/128.+.5).rg;
-  float wild=smoothstep(.05,1.28,min(max(abs(P.x)-22.,abs(P.z-6.)-16.),max(abs(P.x-9.)-19.,abs(P.z+51.)-7.)));
+  vec2 grove=texture(forestFloor,P.xz*4./vec2(textureSize(forestFloor,0))+.5).rg;
+  float wild=smoothstep(.05,1.28,min(max(abs(P.x)-22.,abs(P.z-6.)-16.),max(abs(P.x-9.)-19.,abs(P.z+57.)-13.)));
   if(wild>0. && grove.r>.001){
     float carpet=smoothstep(.0,.69,grove.r+.34*(noise(P.xz*3.2)-.5));
     float scatter=grove.g*(.37+.78*noise(P.xz*2.7));
@@ -1513,10 +1513,10 @@ function uploadRuts(state) {
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
 }
 // One border texel on each side keeps the paths from bleeding onto the hills.
-const pathMap = gl.createTexture(), pixels = new Uint8Array(56 * 84 * 4);
+const pathMap = gl.createTexture(), pixels = new Uint8Array(56 * 96 * 4);
 gl.activeTexture(gl.TEXTURE1);
 gl.bindTexture(gl.TEXTURE_2D, pathMap);
-gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 56, 84);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 56, 96);
 for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
     gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1542,9 +1542,9 @@ function uploadPaths(state, preview) {
     lastStaked = staked;
     uploadRuts(state);
     pixels.fill(0);
-    for (let z = state.crossings ? -58 : -10; z <= 22; z++)
+    for (let z = state.clearings ? -70 : state.crossings ? -58 : -10; z <= 22; z++)
         for (let x = -22; x <= 28; x++) {
-            const i = ((z + 59) * 56 + x + 23) * 4;
+            const i = ((z + 71) * 56 + x + 23) * 4;
             const n = state.tracks[x + 64 * z] ?? 0;
             // A paved metre has saturated wear. Its low four bits describe
             // the four exposed edges, sampled without interpolation below.
@@ -1559,7 +1559,7 @@ function uploadPaths(state, preview) {
     // Join adjacent farms and doorsteps without giving decorative dirt
     // tracks any routing cost or overwriting purchased street edges.
     function stamp(x, z, wear) {
-        const idx = ((z + 59) * 56 + x + 23) * 4;
+        const idx = ((z + 71) * 56 + x + 23) * 4;
         pixels[idx] = Math.max(pixels[idx], wear);
     }
     for (const { x, z, uses } of lanes)
@@ -1571,13 +1571,13 @@ function uploadPaths(state, preview) {
         for (let j = -3; j <= 3; j++)
             for (let i = -3; i <= 3; i++) {
                 const x = h.x + i, z = h.z + j;
-                if (x < -22 || x > 28 || z < -58 || z > 22)
+                if (x < -22 || x > 28 || z < -70 || z > 22)
                     continue;
                 const radius = edge(h)
                     ? Math.abs(h.vertical ? i : j)
                     : Math.max(Math.abs(i), Math.abs(j));
                 const border = edge(h) ? 1 : 2;
-                const idx = ((z + 59) * 56 + x + 23) * 4 + 2;
+                const idx = ((z + 71) * 56 + x + 23) * 4 + 2;
                 if (court && radius <= 2)
                     pixels[idx + 1] = 255;
                 if (radius <= border)
@@ -1587,11 +1587,11 @@ function uploadPaths(state, preview) {
     // Encode the medallion at the plot centre. The remaining texels
     // retain their ordinary road weights, including paths through the plaza.
     for (const p of activePlazas(state))
-        pixels[((p.z + 59) * 56 + p.x + 23) * 4 + 3] = 96;
+        pixels[((p.z + 71) * 56 + p.x + 23) * 4 + 3] = 96;
     lastSites = state.sites.length;
     lastRevision = state.revision;
     gl.activeTexture(gl.TEXTURE1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 56, 84, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 56, 96, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     gl.activeTexture(gl.TEXTURE0);
     lastState = state;
     lastVersion = state.trackVersion;

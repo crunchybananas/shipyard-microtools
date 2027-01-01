@@ -1,6 +1,6 @@
 import { passAt, passDistance } from "./passroad.js";
 import { bareRock } from "./crags.js";
-import { alpineHeight, groundAt, shelfDistance } from "./terrain.js";
+import { alpineHeight, groundAt, shelfDistance, terraceNorth } from "./terrain.js";
 const { sin, cos, PI, abs, sqrt } = Math;
 const turn = 2 * PI;
 const polar = (p, a, r, y) => [
@@ -54,7 +54,9 @@ export function planting(seed = 8321) {
             return;
         if (z < -9) {
             const spread = group.ground ? 0.28 : size * 0.3;
-            if (abs(x - 9) <= 19 + spread && abs(z + 51) <= 7 + spread)
+            if (abs(x - 9) <= 19 + spread &&
+                z >= terraceNorth - spread &&
+                z <= -44 + spread)
                 return;
             if (z >= -44 && abs(x - (x < 9 ? 2 : 16)) <= 2 + spread)
                 return;
@@ -485,35 +487,47 @@ export function planting(seed = 8321) {
             continue;
         plant(i % 5 ? fern : heather, x, z, range(0.57, 1.25), range(0.82, 1.09));
     }
-    // Copper birch and autumn maple frame the west terrace. Dark, taller
+    // Silver birch and autumn maple frame the west terrace. Dark, taller
     // spruce climb the east bowl behind the limestone spurs. Leave a low
-    // saddle at the join so the two rows of roofs read against the hills.
+    // saddle at the join so the roofs read against the hills.
     for (const [x, z, h, species] of [
         [-11.8, -50.6, 4.1, 2],
-        [-8.8, -61.2, 5.1, 1], [-7.2, -60.2, 3.4, 2],
-        [-4.9, -60.9, 6.9, 0], [1.2, -60.5, 4.4, 1],
-        [4.4, -61.3, 6.2, 2], [7.4, -60.3, 4.4, 0],
+        [-11.7, -61.1, 3.8, 2], [-13.4, -63.4, 6.7, 3],
+        [-12.1, -66.2, 4.2, 1],
+        [-8.8, -73.2, 5.1, 1], [-6.7, -71.6, 3.4, 2],
+        [-4.2, -71.8, 3.4, 0], [0.2, -73.5, 6.5, 1],
+        [2.1, -72.1, 4.3, 2], [7.4, -72.3, 4.4, 0],
     ])
         plant(canopies[species], x, z, h, 1.04, 0.04);
     for (const [x, z, h] of [
-        [13.6, -60.2, 4.6], [15.8, -61.3, 7.5], [18.3, -60.1, 3.7],
-        [22.8, -61.7, 8.2], [26.1, -61.5, 6.8], [28.6, -60.2, 4.6],
+        [13.9, -72.2, 4.6], [15.5, -73.7, 7.5], [18.3, -72.1, 3.7],
+        [22.8, -73.4, 8.2], [25.4, -72.7, 6.8], [28.6, -71.5, 4.6],
+        [30.7, -67.1, 7.1], [29.8, -64.5, 3.6], [31.4, -60.9, 5.8],
         [30.6, -57.3, 6.5], [30.1, -54.4, 3.2],
     ])
         plant(spruces[h > 6 ? 1 : 0], x, z, h, 0.96);
     for (const center of [-9, -5, 1, 5, 13, 17, 21, 27]) {
-        const depth = range(-60.4, -59.35);
+        const depth = terraceNorth - range(1.35, 2.4);
         for (let j = 0; j < 14; j++) {
             const x = center + range(-1.91, 1.91);
             const z = depth + range(-0.66, 0.66);
             plant(j % 4 ? fern : heather, x, z, range(0.54, 1.23), range(0.8, 1.2));
         }
     }
+    for (const side of [-1, 1]) {
+        for (const center of [-61, -65, -69]) {
+            for (let j = 0; j < 12; j++) {
+                const x = 9 + side * range(19.8, 21.4);
+                const z = center + range(-1.7, 1.7);
+                plant(j % 3 ? fern : heather, x, z, range(0.53, 1.1), range(0.8, 1.2));
+            }
+        }
+    }
     return stands;
 }
 // A fixed ground mask keeps shadows and fallen leaves attached to the
 // parent stands independently of camera angle and crown cutaways.
-export const floorSize = 512;
+export const floorSize = 640;
 export function woodland(stands) {
     const pixels = new Uint8Array(floorSize * floorSize * 2);
     for (const tree of stands) {

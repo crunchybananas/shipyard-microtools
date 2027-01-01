@@ -195,12 +195,15 @@ export function crossingFloor(x, z) {
         return 0;
     return z >= landing(x) ? arch(x, z) : groundAt(x, z);
 }
+// The back two rows of lots share the same grade as the original wards.
+// Keep the northern tree line and the toe of the slope on that boundary.
+export const terraceNorth = -70;
 export function height(x, z) {
     let y = valley(x, z);
     // A level river terrace for the two wards. Rise into the north woods
     // around a scalloped rim and grade down from the existing cart track.
-    if (x > -24 && x < 42 && z > -72 && z < -35) {
-        const back = Math.max(0, -58 - z);
+    if (x > -24 && x < 42 && z > terraceNorth - 14 && z < -35) {
+        const back = Math.max(0, terraceNorth - z);
         const side = Math.max(0, Math.abs(x - 9) - 19);
         const rim = 11 + 1.7 * Math.sin(x * 0.37 + z * 0.17) + Math.cos(z * 0.71);
         const lip = passAt(x) - 1.05;
@@ -208,9 +211,11 @@ export function height(x, z) {
             // On the shorter east descent begin the grade in the road shoulder.
             // Keep the two triangle samples under the cart wheels unchanged.
             const east = smooth((3.5 - Math.abs(x - 16)) / 2);
-            // The steeper western bluff has a second, wooded ledge at its foot.
+            // A wooded ledge wraps around the western bluff and trails off into
+            // the saddle. A shallower one carries the stand of firs to the east.
             const rise = smooth(Math.hypot(side, back) / rim);
-            const ledge = 0.88 * rise * smooth((11 - x) / 6) * smooth(back);
+            const bench = 0.88 * smooth((11 - x) / 6) + 0.59 * smooth((x - 18) / 10);
+            const ledge = rise * bench * smooth((-58 - z) / 6);
             const cut = (1 - rise) * (1 + ledge) * smooth((lip - z) / 0.22);
             const bank = Math.max(0, (z + 44) / (lip + 44 + 0.75 * east));
             y = y * (1 - cut) + cut * (passAt(x, 1) - 0.026) * bank;
@@ -261,7 +266,7 @@ export function groundAt(x, z) {
 // only along the new terrace keeps distant stands and their seeds stable.
 const uncut = (i, j) => valley(axis[i], axis[j]);
 export function alpineHeight(x, z) {
-    return x > -25 && x < 43 && z > -74 && z < -35
+    return x > -25 && x < 43 && z > terraceNorth - 16 && z < -35
         ? sample(x, z, uncut)
         : groundAt(x, z);
 }
