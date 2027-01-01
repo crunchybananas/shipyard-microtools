@@ -32,7 +32,7 @@ import { sceneTarget, foreground, ForegroundFade, cutaway, streetView, crossingV
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, pick, pointerRay, render, } from "./engine.js";
+import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, breadPrice, arrivalTicks, saleGrain, bridgeOpen, guild, workplace, growthNeeds, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
@@ -3479,7 +3479,7 @@ function ui(now) {
         (traffic || (!priorView && cam.pitch > 0.76))
         ? h
         : undefined, exits, project, labelTop);
-    let haul;
+    let obstructions;
     screened =
         traffic && h
             ? new Set()
@@ -3501,12 +3501,29 @@ function ui(now) {
             : people[s.workers.findIndex((w) => w.id === follow)];
         const eye = pointerRay(innerWidth / 2, innerHeight / 2).eye;
         if (showing?.trip instanceof Harvest)
-            haul = harvestCutaway(s, p, eye, cam.dist);
+            obstructions = harvestCutaway(s, p, eye, cam.dist);
         else
             screened = laneCutaway(s, p, eye);
     }
+    else if (follow &&
+        tracking &&
+        !trip &&
+        !raising &&
+        !showing &&
+        !returnGate &&
+        !priorView &&
+        cam.dist < 14) {
+        // A worker can turn around a building long after the opening
+        // sightline was chosen. Fade the whole obstruction on that leg,
+        // preserving the player's heading and the arch being traversed.
+        const p = people[s.workers.findIndex((w) => w.id === follow)];
+        if (p) {
+            const { eye, section } = followLens();
+            obstructions = harvestCutaway(s, p, eye, cam.dist, section);
+        }
+    }
     const free = !screened && (!follow || raising?.atSite) && !priorView && !traffic;
-    freeView.update(s, now, haul ??
+    freeView.update(s, now, obstructions ??
         (free && cam.dist < 18
             ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
             : free && freeView.opacity.size
@@ -3547,7 +3564,7 @@ function ui(now) {
         ? (journeys.worker?.id ?? 0)
         : showing?.finished || raising?.finished
             ? 0
-            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, clearArch ? undefined : gateChange, screened, free || haul ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
+            : follow, (acc * hz) / 1000, trace, layout ? report?.cut : undefined, streetQuote, clearArch ? undefined : gateChange, screened, free || obstructions ? freeView.opacity : undefined, !!trip || traffic, cargoTick);
     return list;
 }
 // Bind every landscape sampler before drawing the first off-screen icon.

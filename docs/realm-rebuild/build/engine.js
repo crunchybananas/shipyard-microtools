@@ -12,7 +12,7 @@ import { passScale, passX, passZ, roadAtlas, roadWidth, roadHeight, spacing, } f
 import { plotRays, revealPlots, woodland, floorSize, } from "./flora.js";
 import { hearths, smokeVertices } from "./houses.js";
 import { deck, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
-import { daylight, lamps } from "./lighting.js";
+import { daylight, lamps, lanternFade } from "./lighting.js";
 import { edge, paved, activePlazas, square, } from "./sim.js";
 import { orbitPitch } from "./terrain.js";
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -216,7 +216,17 @@ void main(){
     C*=.93+.07*sin(t*3.4+5.*p.x+3.*p.z);
   }
  }
- if(mode==9){
+ if(mode==10){
+   // One camera-facing quad per wick. Keep the depth test against
+   // roofs and walls, advancing just enough to clear the glass.
+   vec2 local=2.*corners[gl_VertexID]-1.;
+   float size=root.w;
+   float phase=dot(root.xz,vec2(2.13,4.73));
+   float flutter=.955+.036*sin(6.6*t+phase)+.028*sin(9.3*t+phase*2.);
+   P=root.xyz-.165*F+size*(R*local.x+U*local.y);
+   N=vec3(local,flutter);
+   C=vec3(1.);
+ }else if(mode==9){
    // The CPU places dust along a footstep or impact trajectory. Expand
    // its corners in camera space without lighting or shadow geometry.
    P=p+n.z*(R*n.x+U*n.y);
@@ -266,6 +276,17 @@ float noise(vec2 p){
 }
 ${cloudBank}
 void main(){
+ if(mode==10){
+   float r2=dot(N.xy,N.xy);
+   float lit=max(clamp(1.-weather.x+weather.y*.44,0.,1.),.87*smoothstep(.30,.96,storm.x));
+   float distanceFade=1.-smoothstep(36.,76.,length(P-eye));
+   // Bright wick inside a wider, amber haze. A wet evening scatters
+   // more light around the crossing. Both lobes taper inside the quad.
+   vec3 aureole=vec3(1.,.38,.074)*exp(-5.6*r2)*(.23+.14*shower.x);
+   vec3 wick=vec3(1.,.73,.30)*exp(-54.*r2)*.72;
+   frag=vec4((aureole+wick)*lit*N.z*distanceFade,0.);
+   return;
+ }
  if(mode==8){
    float taper=(1.-abs(2.*N.x-1.))*(1.-N.y*.87);
    frag=vec4(C,N.z*taper*shower.x);
@@ -829,10 +850,14 @@ void main(){
      lamp=vec2(max(.78*exp(-.26*dot(dock,dock)),.67*exp(-.33*dot(throat,throat))),.93);
    }
    float h=P.y-lamp.g*5.1;
-   float intensity=lamp.r*lampsOn*(1.-.236*shower.x)/(1.+h*h*.139);
+   // Give light cast down on the paving a longer reach than the
+   // spill above a bracket. Preserve mortar lines beneath twin lamps.
+   float falloff=1.+h*h*mix(.126,.51,smoothstep(-.6,.63,h));
+   float intensity=lamp.r*lampsOn*(1.-.236*shower.x)/falloff;
    intensity*=.985+.029*sin(t*7.+P.x*2.)+.018*sin(t*17.+P.z*3.);
-   col+=(max(albedo,vec3(0.))*.87+.23)*vec3(1.27,.66,.197)*intensity;
-   col+=vec3(1.,.57,.18)*pow(lamp.r,5.)*lampsOn*.41*exp(-abs(h)*3.);
+   vec3 bounce=(max(albedo,vec3(0.))*.94+.17)*vec3(1.23,.63,.185);
+   col+=bounce*intensity*(1.-.53*min(1.,col.r));
+   col+=vec3(1.,.51,.13)*pow(lamp.r,5.)*lampsOn*.23*exp(-abs(h)*3.);
    if(galleryY>0.){
      // The lamp map describes street level. Light the gallery's eaves and
      // carved capitals locally, without bleeding down onto the path.
@@ -842,8 +867,14 @@ void main(){
      col+=vec3(.88,.37,.11)*(albedo+.22)*lampsOn*spill*flicker*.51;
    }
    if((C.r>.994&&C.r<1.01&&C.g>.68&&C.g<.77&&C.b>.267&&C.b<.38)||(P.x>86.&&distance(C,vec3(255.,212.,125.)/255.)<.001)){
-    vec3 glass=cold?vec3(.121,.19,.26)+.07*sh:vec3(1.22,.754,.291);
-    col=mix(col,glass,lampsOn);
+    // Leaded glass catches the hearth at different levels. Anchor
+    // the rippled panes to the building, including when it turns.
+    float room=noise(placement.xy*.88+floor(P.y*.4));
+    float pane=noise(timber*vec2(6.2,2.1));
+    float flame=.034*sin(4.3*t+room*31.)+.014*sin(7.1*t+room*6.);
+    float heat=smoothstep(.1,.89,room*.33+pane*.28+.39*noise(timber*1.08)+flame);
+    vec3 glass=mix(vec3(.86,.326,.079),vec3(1.39,.91,.458),heat);
+    col=mix(col,cold?vec3(.121,.19,.26)+.07*sh:glass,lampsOn);
    }
  }
  if(C.r>1.)col=C;
@@ -1214,6 +1245,55 @@ function drawSmoke(s, hidden) {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
 }
+// Depth-tested light scattering shares the game's real light positions.
+const wickArray = gl.createVertexArray();
+const wickBuffer = gl.createBuffer();
+gl.bindVertexArray(wickArray);
+gl.bindBuffer(gl.ARRAY_BUFFER, wickBuffer);
+gl.enableVertexAttribArray(3);
+gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, 0);
+gl.vertexAttribDivisor(3, 1);
+gl.bindVertexArray(null);
+let wicks = new Float32Array(0);
+let wickCount = 0;
+function placeWicks(state, hidden) {
+    const lights = lamps(state);
+    if (wicks.length < lights.length * 4)
+        wicks = new Float32Array(lights.length * 4);
+    const pitch = cameraPitch();
+    let n = 0;
+    for (const light of lights) {
+        if (light.site && hidden?.has(light.site))
+            continue;
+        const fade = light.post
+            ? lanternFade(light, cam, pitch, innerWidth / innerHeight)
+            : 0;
+        if (fade >= 1)
+            continue;
+        wicks[n++] = light.x;
+        wicks[n++] = light.y;
+        wicks[n++] = light.z;
+        wicks[n++] = Math.min(1.45, light.radius * 0.48) * (1 - fade);
+    }
+    wickCount = n / 4;
+    if (!n)
+        return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, wickBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, wicks, gl.STREAM_DRAW, 0, n);
+}
+function drawWicks() {
+    if (!wickCount)
+        return;
+    gl.uniform1i(loc("mode"), 10);
+    gl.bindVertexArray(wickArray);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, wickCount);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+}
 const sky = new Mesh();
 sky.upload([
     -1, -1, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0,
@@ -1254,6 +1334,16 @@ export function groundProjector() {
             scale,
         };
     };
+}
+const nearDistance = () => Math.min(6, cam.dist * 0.22);
+// Sweep across the lower part of the near plane. The extra handspan
+// lets a wall fade before the cut face reaches the side of the frame.
+export function followLens() {
+    const { eye, F, R, U } = basis();
+    const distance = nearDistance() + 0.26;
+    const half = (distance * innerWidth) / (2.1 * innerHeight);
+    const left = eye.map((v, i) => v + distance * (F[i] - 0.18 * U[i]) - half * R[i]);
+    return { eye, section: { eye: left, d: R.map((v) => 2 * v * half) } };
 }
 export function pointerRay(x, y) {
     const { R, U, F, eye } = basis();
@@ -1635,7 +1725,12 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform3fv(loc("shadowOrigin"), centre);
     lightView.light(side, up, sun, centre);
     gl.uniform3f(loc("weather"), day, dusk, night);
-    updateLights(state, day < 1 || front > 0.30, people, hidden);
+    const lit = day < 1 || dusk > 0 || front > 0.30;
+    updateLights(state, lit, people, hidden);
+    if (lit)
+        placeWicks(state, hidden);
+    else
+        wickCount = 0;
     uploadPaths(state, preview);
     const scale = Math.min(devicePixelRatio, 1.5, Math.sqrt(2500000 / (innerWidth * innerHeight)));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
@@ -1646,7 +1741,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     const view = basis();
     gl.uniform2f(loc("frameSize"), w, h);
     gl.uniform1f(loc("aspect"), w / h);
-    const near = Math.min(6, cam.dist * 0.22);
+    const near = nearDistance();
     mainView.perspective(view, w / h, near);
     const rays = plotRays(view, w / h, near, state.sites, draft);
     for (const mesh of meshes)
@@ -1689,6 +1784,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
         sky.draw();
         gl.uniform1i(loc("mode"), 5);
         drawAll(meshes, riverView);
+        drawWicks();
         gl.disable(gl.SCISSOR_TEST);
     }
     for (const [k, v] of Object.entries(view))
@@ -1704,6 +1800,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     sky.draw();
     gl.uniform1i(loc("mode"), 0);
     drawAll(meshes, mainView);
+    drawWicks();
     drawSmoke(state, hidden);
     if (rain > 0 && !still.matches) {
         gl.uniform1i(loc("mode"), 8);

@@ -78,6 +78,7 @@ import {
   groundProjector,
   setStorm,
   frameSection,
+  followLens,
   pick,
   pointerRay,
   render,
@@ -3819,7 +3820,7 @@ function ui(now: number) {
     project,
     labelTop,
   );
-  let haul: Set<number> | undefined;
+  let obstructions: Set<number> | undefined;
   screened =
     traffic && h
       ? new Set()
@@ -3844,15 +3845,33 @@ function ui(now: number) {
         : people[s.workers.findIndex((w) => w.id === follow)];
     const eye = pointerRay(innerWidth / 2, innerHeight / 2).eye;
     if (showing?.trip instanceof Harvest)
-      haul = harvestCutaway(s, p, eye, cam.dist);
+      obstructions = harvestCutaway(s, p, eye, cam.dist);
     else screened = laneCutaway(s, p, eye);
+  } else if (
+    follow &&
+    tracking &&
+    !trip &&
+    !raising &&
+    !showing &&
+    !returnGate &&
+    !priorView &&
+    cam.dist < 14
+  ) {
+    // A worker can turn around a building long after the opening
+    // sightline was chosen. Fade the whole obstruction on that leg,
+    // preserving the player's heading and the arch being traversed.
+    const p = people[s.workers.findIndex((w) => w.id === follow)];
+    if (p) {
+      const { eye, section } = followLens();
+      obstructions = harvestCutaway(s, p, eye, cam.dist, section);
+    }
   }
   const free =
     !screened && (!follow || raising?.atSite) && !priorView && !traffic;
   freeView.update(
     s,
     now,
-    haul ??
+    obstructions ??
       (free && cam.dist < 18
         ? foreground(s, cam, pointerRay(innerWidth / 2, innerHeight / 2).eye)
         : free && freeView.opacity.size
@@ -3922,7 +3941,7 @@ function ui(now: number) {
     streetQuote,
     clearArch ? undefined : gateChange,
     screened,
-    free || haul ? freeView.opacity : undefined,
+    free || obstructions ? freeView.opacity : undefined,
     !!trip || traffic,
     cargoTick,
   );

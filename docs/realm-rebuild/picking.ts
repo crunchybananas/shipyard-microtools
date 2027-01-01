@@ -321,6 +321,7 @@ export function foreground(
   focus: { x: number; z: number; dist: number },
   eye: number[],
   millView = false,
+  lens?: Ray,
 ) {
   const ids = new Set<number>();
   if (!millView && focus.dist >= 18) return ids;
@@ -333,14 +334,26 @@ export function foreground(
     const fence = edge(h);
     const dx = Math.abs(h.x - x),
       dz = Math.abs(h.z - z);
-    if (
-      fence
-        ? h.vertical
-          ? dx < 1.32 && dz < 3.46
-          : dz < 1.32 && dx < 3.46
-        : Math.max(dx, dz) < 2.32
-    )
+    const atFocus = fence
+      ? h.vertical
+        ? dx < 1.32 && dz < 3.46
+        : dz < 1.32 && dx < 3.46
+      : Math.max(dx, dz) < 2.32;
+    // A worker may walk along the far face of a wall while the eye
+    // clips its length. Keep an occupied arch, but test the wall.
+    if (atFocus && !(lens && h.kind === "wall")) {
+      if (lens && h.kind === "gate") {
+        // Looking down the passage, the arch frames the worker. A
+        // sideways view along the wall can put a pier in front of them.
+        for (const sign of [-1, 1]) {
+          const x = h.x + (h.vertical ? 0 : sign * 2.47);
+          const z = h.z + (h.vertical ? sign * 2.47 : 0);
+          if (hit(ray, x, z, 0, 3.5, h.vertical ? 0.92 : 0.53, h.vertical ? 0.53 : 0.92) < 0.94)
+            ids.add(h.id);
+        }
+      }
       continue;
+    }
     const high = {
       home: houses[h.paint & 3].height,
       hall: 10.76,
@@ -363,6 +376,7 @@ export function foreground(
 
     if (
       hit(ray, h.x, h.z, 0, cap, half, depth) < stop ||
+      (lens && hit(lens, h.x, h.z, 0, cap, half, depth) <= 1) ||
       (h.kind === "mill" &&
         hit(ray, h.x, h.z + shaft.reach, 2.22, 8.88, 3.28, 0.23) < stop)
     )
@@ -420,8 +434,9 @@ export function harvestCutaway(
   p: { x: number; z: number },
   eye: number[],
   dist: number,
+  lens?: Ray,
 ) {
-  const hidden = foreground(s, { ...p, dist }, eye);
+  const hidden = foreground(s, { ...p, dist }, eye, false, lens);
   for (const id of laneCutaway(s, p, eye)) hidden.add(id);
   for (const h of s.sites) {
     if (!edge(h)) continue;
