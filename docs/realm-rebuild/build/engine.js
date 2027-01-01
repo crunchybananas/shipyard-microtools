@@ -11,7 +11,7 @@ import { kerbs } from "./avenue.js";
 import { RutMap } from "./ruts.js";
 import { passScale, passX, passZ, roadAtlas, roadWidth, roadHeight, spacing, } from "./cartroad.js";
 import { plotRays, revealPlots, woodland, floorSize, } from "./flora.js";
-import { hearths, smokeVertices } from "./houses.js";
+import { emberKey, hearths, smokeVertices } from "./houses.js";
 import { footHeight, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
 import { daylight, lamps, lanternFade } from "./lighting.js";
 import { edge, paved, activePlazas, square, } from "./sim.js";
@@ -1244,7 +1244,7 @@ export function dustPuff(x, y, z, radius, age, density, seed, vapor = false) {
         grains.push(x, y, z, u, v, radius, age, vapor ? -density : density, seed);
 }
 let lastHearths, lastRevisionFire = -1, lastMillHP = 4, lastPopulation = -1;
-let chimneyKey = "";
+let chimneyKey = "", lastEmbers = -1;
 export function millEmber(site, i) {
     const a = 0.61 + (i * Math.PI) / 2;
     return { x: site.x + 1.76 * Math.sin(a), z: site.z + 1.76 * Math.cos(a) };
@@ -1252,7 +1252,9 @@ export function millEmber(site, i) {
 function drawSmoke(s, hidden) {
     const hp = s.siege?.millHP ?? 4;
     const key = hidden?.size ? [...hidden].join(",") : "";
-    if (chimneyKey !== key ||
+    const embers = emberKey(s);
+    if (lastEmbers !== embers ||
+        chimneyKey !== key ||
         lastHearths !== s ||
         lastRevisionFire !== s.revision ||
         lastMillHP !== hp ||
@@ -1261,6 +1263,7 @@ function drawSmoke(s, hidden) {
         lastRevisionFire = s.revision;
         lastPopulation = s.workers.length;
         chimneyKey = key;
+        lastEmbers = embers;
         lastMillHP = hp;
         const sources = hearths(s, hidden);
         if (!hidden?.has(s.sites[0].id))

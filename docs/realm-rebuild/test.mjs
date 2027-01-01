@@ -10005,10 +10005,22 @@ await import("./soak.mjs");
       if (t === 10900) {
         assert.equal(s.frost.homes[1].misses, policy.reserve ? 0 : 1);
         if (!policy.reserve) assert(s.grain >= 12);
+        const miss = { n: 6, to: 1, why: "grain" };
+        assert.deepEqual(F.lastSupper(s), policy.reserve ? undefined : miss);
+        assert.deepEqual(F.lastSupper(S.restore(JSON.stringify(s))), F.lastSupper(s));
+        assert.equal(F.lampAt(s.frost.fair, F.fairBells(s), 6), "due");
+        const market = F.fairMarket(s, 1).id;
+        const wicks = lamps(s).filter((l) => l.site === market && !l.hanging);
+        assert.equal(wicks.length, policy.reserve ? 6 : 5);
       }
     }
     assert.equal(s.frost.outcome, "spring");
     assert.equal(s.frost.fair.served, policy.reserve ? 10 : 9);
+    assert.equal(F.lastSupper(s), undefined);
+    assert.deepEqual(
+      [4,5,6].map((i) => F.lampAt(s.frost.fair, F.fairBells(s), i)),
+      ["paid", policy.reserve ? "paid" : "lost", "paid"],
+    );
     assert.deepEqual(
       s.frost.homes.map((h) => h.misses),
       [0, policy.reserve ? 0 : 1, 0],
@@ -10018,7 +10030,18 @@ await import("./soak.mjs");
   const reserve = { to: 1, reserve: true };
   const keep = run(reserve, true);
   assert.equal(keep, run(reserve, false));
-  run({ to: 0 }, false);
+  const nearMiss = run({ to: 0 }, false);
+  const v = S.restore(nearMiss);
+  assert.equal(JSON.stringify(v), nearMiss);
+  for (const [key, x] of [["n",0],["n",11],["n",4],["to",3],["why","lost"]]) {
+    const wrong = JSON.parse(nearMiss);
+    wrong.frost.fair.missed[0][key] = x;
+    assert.throws(() => S.restore(JSON.stringify(wrong)));
+  }
+  // A ledger from before the individual bells were recorded.
+  delete v.frost.fair.missed;
+  for (const entry of v.frost.lanternYears) delete entry.missed;
+  assert.equal(S.restore(JSON.stringify(v)).frost.fair.served, 9);
   run({ to: 1 }, false);
   assert.equal(samples, hits);
   assert(samples >= 200 && late > 100 && cold > 100);
@@ -10356,5 +10379,42 @@ await import("./soak.mjs");
     "restores,",
     frames,
     "matching poses.",
+  );
+}
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    { lamps } = await import("./build/lighting.js"),
+    { hearths } = await import("./build/houses.js");
+  const s = F.frostTown();
+  const door = F.villageDoor(s, 1);
+  const radii = () =>
+    lamps(s)
+      .filter((p) => p.site === door.id)
+      .map((p) => p.radius);
+  const smoke = () =>
+    hearths(s)
+      .filter((p) => Math.hypot(p.x - door.x, p.z - door.z) < 2)
+      .map((p) => p.density);
+  const gain = smoke();
+  assert(gain.length > 0);
+  assert.deepEqual(radii(), [3.35]);
+  const cached = lamps(s);
+  assert.equal(cached, lamps(s));
+  s.frost.homes[1].fire = 1;
+  assert.deepEqual(radii(), [1.85]);
+  assert.notEqual(cached, lamps(s));
+  assert.deepEqual(
+    smoke(),
+    gain.map((n) => n * (1 / 3)),
+  );
+  s.frost.homes[1].fire = 0;
+  assert.deepEqual(smoke(), []);
+  s.frost.homes[1].fire = 3;
+  assert.deepEqual(smoke(), gain);
+  assert.deepEqual(lamps(s), cached);
+  console.log(
+    "Cooling village lamps and chimneys respond to missed meals without changing road state.",
   );
 }

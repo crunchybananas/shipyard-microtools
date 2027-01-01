@@ -18,6 +18,9 @@ import {
   fairCount,
   fairMarket,
   fairMeals,
+  lampAt,
+  fairBells,
+  missedSupper,
   fairPay,
   stoneArch,
   masonPortions,
@@ -666,6 +669,7 @@ export class FrostView {
       `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fairPay(fair) + " earned. " + (earned ? (fair.masons ? "Lantern lit under a stone arch. " : "Lantern lit. ") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
+ ${fair?.missed?.length ? '<p class="fairMissed">' + fair.missed.map(missedSupper).join("<br>") + "</p>" : ""}
  ${ok ? book(f) : ""}
  <p class="muted">${f.delivered} grain carried north · ${f.shared ? f.shared + " shared between villages · " : ""}${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
     this.action(
@@ -1570,7 +1574,7 @@ export class FrostView {
             : "The invitations have closed.";
       const offer = f.year >= 2 && first;
       if (fair && !first) {
-        const bells = 1 + Math.floor((t - firstSnow) / bellEvery);
+        const bells = fairBells(s);
         const left = fairMeals - bells;
         const required = Math.max(0, lanternTarget - fair.served);
         const goal =
@@ -1587,14 +1591,7 @@ export class FrostView {
                 " meals left";
         const ledger = Array.from(
           { length: fairMeals },
-          (_, j) =>
-            '<i class="' +
-            (j < fair.served
-              ? "paid"
-              : j >= fair.served + left
-                ? "lost"
-                : "due") +
-            '"></i>',
+          (_, j) => '<i class="' + lampAt(fair, bells, j) + '"></i>',
         ).join("");
         markup =
           '<div class="fairRun"><b>' +
@@ -1625,7 +1622,14 @@ export class FrostView {
             " at each bell and keep the market connected for " +
             guests[fair.to].reward +
             " crowns.</p>";
-        if (f.missedPledge !== undefined) {
+        const loss = fair.missed?.at(-1);
+        if (loss)
+          markup +=
+            '<p class="fairResult">' +
+            missedSupper(loss) +
+            (loss.n === bells ? "" : " · Recovered") +
+            "</p>";
+        else if (f.missedPledge !== undefined) {
           const miss = f.missedPledge;
           const affected =
             miss === "market"

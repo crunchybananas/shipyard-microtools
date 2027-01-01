@@ -59,7 +59,7 @@ export function book(f: Frost) {
         ) +
         " crowns" +
         (stone ? " & " + stone + " stone" : "") +
-        " from the three winning fairs</p>"
+        " from the first lantern at each market</p>"
       : "";
   return '<div class="litMarkets">' + list + "</div>" + total;
 }

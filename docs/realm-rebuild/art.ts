@@ -24,7 +24,7 @@ import {
   type Bank,
 } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan, stoneArch } from "./frost.js";
+import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan, stoneArch, lastSupper, lampAt, fairBells } from "./frost.js";
 import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -363,8 +363,9 @@ function lanternFair(s: State, h: Site, t: number) {
     const point=at(x+.036*Math.sin(2*t+3*j),y,2.21);
     beam(at(x,rise(x)-.09),point,.018,wood);
     const [u,,v]=point;
-    cone(u,y-.13,v,.071,.154,(open ? j<f.fair!.served : won)?lamp:0xbc4823,7,.146);
-    cone(u,y+.024,v,.146,.13,open&&j>=f.fair!.served?color:0x1ffdc64,7,.077);
+    const state=open?lampAt(f.fair!,fairBells(s),j):won?"paid":"due";
+    cone(u,y-.13,v,.071,.154,state==="paid"?lamp:state==="lost"?0x352d3a:0xbc4823,7,.146);
+    cone(u,y+.024,v,.146,.13,state==="paid"?0x1ffdc64:state==="lost"?0x746272:color,7,.077);
     cone(u,y+.151,v,.109,.057,gold,7,.051);
     cone(u,y-.17,v,.083,.042,dark,7,.082);
   }
@@ -408,6 +409,8 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
   const festival=s.frost?.outcome==="spring" && s.frost.lanterns===7;
   const to=festival?district(h):s.frost?.fair?.to;
   if (to===undefined || (!festival&&!cold(s)) || fairMarket(s, to, false) !== h) return;
+  const loss=lastSupper(s);
+  const missed=!festival && loss?.why==="grain" && loss.to===to;
   const lodgers = [
     [12, 18],
     [7, 15],
@@ -418,11 +421,11 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
     const root = yardPoint(h, side * 1.18, 2.214);
     const pulse = t * (1.16 + side * 0.085) + side * 2.1;
     const liftCup = 0.5 + 0.5 * Math.cos(0.746 * t + side * 1.94);
-    const sip = liftCup * liftCup * liftCup;
+    const sip = missed?0:liftCup * liftCup * liftCup;
     const yaw = angle + side * 1.19 + 0.093 * Math.sin(pulse);
     const c = Math.cos(yaw),
       d = Math.sin(yaw);
-    const lean = 0.045 + 0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
+    const lean = (missed ? .144 : .045) + 0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
     const turn = 0.026 * Math.sin(1.37 * pulse);
     const body = {
       x: root.x + turn * c,
@@ -445,11 +448,11 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
         0,
         firstHead[face],
         side * 0.26 + 0.128 * Math.sin(pulse + 0.5),
-        0.067 * Math.cos(1.74 * pulse) - 0.22 * sip,
+        0.067 * Math.cos(1.74 * pulse) - 0.22 * sip +(missed ? .26 : 0),
         -0.036 * Math.cos(pulse),
       ],
     });
-    const y = 0.844 + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
+    const y = (missed ? .753 : .844) + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
     const reach = 0.321 - 0.068 * sip + 0.011 * Math.cos(pulse);
     const p = forward(0, reach);
     cone(
@@ -463,8 +466,8 @@ function winterGuests(s: State, h: Site, t: number, angle: number) {
       0.146,
     );
     cone(p.x, y + 0.031, p.z, 0.152, 0.021, 0xffcf85, 9, 0.152);
-    cone(p.x, y + 0.052, p.z, 0.127, 0.009, 0xbd6621, 9, 0.127);
-    for (let j = 0; j < 3; j++) {
+    cone(p.x, y + 0.052, p.z, 0.127, 0.009, missed?0x532e28:0xbd6621, 9, 0.127);
+    for (let j = 0; !missed && j < 3; j++) {
       const drift = (t * 0.83 + j / 3 + side * 0.12 + 1) % 1;
       const width = 0.019 * Math.sin(Math.PI * drift);
       if (width > 0.006)
@@ -2779,7 +2782,7 @@ export function animate(
               ? 7.18
               : 4.425
             : limit,
-        kind === "home" && !occupied(s, h.id),
+        kind === "home" && (!occupied(s, h.id) || (s.frost?.homes[district(h)].fire ?? 3) <= 1),
       );
     if (kind === "home" && complete(h)) {
       if(s.frost){

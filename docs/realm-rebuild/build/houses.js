@@ -1,3 +1,4 @@
+import { district } from "./frost.js";
 import { complete } from "./sim.js";
 // Measured in the same local axes as models/houses.py and models/works.py. The ridge and
 // springing line locate the temporary roof trusses during construction.
@@ -61,6 +62,15 @@ export function washLine(state, h, time) {
         };
     });
 }
+// Each home shares its village's three embers. Pack the three two-bit
+// counts into the smoke and lighting cache keys, apart from road revisions.
+export function emberKey(s) {
+    const h = s.frost?.homes;
+    return h ? h[0].fire + 4 * h[1].fire + 16 * h[2].fire : 63;
+}
+export function warmth(s, h) {
+    return s.frost?.homes[district(h)].fire ?? 3;
+}
 export function hearths(state, hidden) {
     const sources = [];
     for (const h of state.sites) {
@@ -79,6 +89,9 @@ export function hearths(state, hidden) {
         }
         if (h.kind !== "home" || !complete(h) || !occupied(state, h.id))
             continue;
+        const fire = warmth(state, h);
+        if (!fire)
+            continue;
         const { height, flue, pots } = houses[h.paint & 3];
         const a = ((h.facing ?? Number(h.vertical)) * Math.PI) / 2;
         for (const offset of pots === 1 ? [0] : [-0.145, 0.145]) {
@@ -87,7 +100,7 @@ export function hearths(state, hidden) {
                 x: h.x + u * Math.cos(a) - v * Math.sin(a),
                 y: height,
                 z: h.z + u * Math.sin(a) + v * Math.cos(a),
-                density: pots === 1 ? 1 : 0.61,
+                density: (pots === 1 ? 1 : 0.61) * (fire / 3),
                 phase: (h.id * 0.61803399 + offset) % 1,
             });
         }

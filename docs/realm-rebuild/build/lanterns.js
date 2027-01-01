@@ -39,7 +39,7 @@ export function book(f) {
             years.reduce((sum, a) => sum + (a.masons ? 0 : a.served * guests[a.to].reward), 0) +
             " crowns" +
             (stone ? " & " + stone + " stone" : "") +
-            " from the three winning fairs</p>"
+            " from the first lantern at each market</p>"
         : "";
     return '<div class="litMarkets">' + list + "</div>" + total;
 }

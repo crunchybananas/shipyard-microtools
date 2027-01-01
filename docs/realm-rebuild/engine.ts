@@ -25,7 +25,7 @@ import {
   floorSize,
   type Stand,
 } from "./flora.js";
-import { hearths, smokeVertices } from "./houses.js";
+import { emberKey, hearths, smokeVertices } from "./houses.js";
 import { footHeight, riverWindow, waterLevel, orbitLevel } from "./terrain.js";
 import { daylight, lamps, lanternFade } from "./lighting.js";
 import {
@@ -1354,7 +1354,7 @@ let lastHearths: State | undefined,
   lastRevisionFire = -1,
   lastMillHP = 4,
   lastPopulation = -1;
-let chimneyKey = "";
+let chimneyKey = "", lastEmbers = -1;
 export function millEmber(site: { x: number; z: number }, i: number) {
   const a = 0.61 + (i * Math.PI) / 2;
   return { x: site.x + 1.76 * Math.sin(a), z: site.z + 1.76 * Math.cos(a) };
@@ -1362,7 +1362,9 @@ export function millEmber(site: { x: number; z: number }, i: number) {
 function drawSmoke(s: State, hidden?: ReadonlySet<number>) {
   const hp = s.siege?.millHP ?? 4;
   const key = hidden?.size ? [...hidden].join(",") : "";
+  const embers = emberKey(s);
   if (
+    lastEmbers !== embers ||
     chimneyKey !== key ||
     lastHearths !== s ||
     lastRevisionFire !== s.revision ||
@@ -1373,6 +1375,7 @@ function drawSmoke(s: State, hidden?: ReadonlySet<number>) {
     lastRevisionFire = s.revision;
     lastPopulation = s.workers.length;
     chimneyKey = key;
+    lastEmbers = embers;
     lastMillHP = hp;
     const sources = hearths(s, hidden);
     if (!hidden?.has(s.sites[0].id))

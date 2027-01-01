@@ -380,7 +380,78 @@ export const guests = [
 ] as const;
 export const fairMeals = (thaw - firstSnow) / bellEvery + 1;
 export const lanternTarget = fairMeals - 2;
-export type WinterFair = { to: Destination; served: number; masons?: true };
+type MissedSupper = {
+  n: number;
+  to: Destination;
+  why: "grain" | "road" | "market" | "empty";
+};
+export type WinterFair = {
+  to: Destination;
+  served: number;
+  masons?: true;
+  missed?: MissedSupper[];
+};
+export const fairBells = (s: State) =>
+  Math.max(0, 1 + Math.floor((age(s) - firstSnow) / bellEvery));
+// New fair books remember the order of lost meals. Older stories
+// record the total only. Never make up a cause or a date for them.
+export function lampAt(fair: WinterFair, bells: number, i: number) {
+  if (!fair.missed)
+    return i < fair.served
+      ? "paid"
+      : i >= fair.served + fairMeals - bells
+        ? "lost"
+        : "due";
+  if (i >= bells) return "due";
+  return fair.missed.some((m) => m.n === i + 1) ? "lost" : "paid";
+}
+export function lastSupper(s: State) {
+  const fair = s.frost?.fair;
+  const latest = fair?.missed?.at(-1);
+  return latest && latest.n === fairBells(s) ? latest : undefined;
+}
+function pledgeAt(s: State) {
+  const m = lastSupper(s);
+  return m?.why === "market" ? "market" : m?.to;
+}
+export function missedSupper(m: MissedSupper) {
+  const cause =
+    m.why === "empty"
+      ? " stood empty"
+      : m.why === "grain"
+        ? " ran short"
+        : m.why === "market"
+          ? " market closed"
+          : " road blocked";
+  return (
+    "Fair meal " +
+    m.n +
+    " · Bell " +
+    (firstSnow / bellEvery + m.n - 1) +
+    " · " +
+    villageNames[m.to] +
+    cause
+  );
+}
+function fitsBook(fair: WinterFair, bells: number) {
+  const list = fair.missed;
+  return (
+    list === undefined ||
+    (Array.isArray(list) &&
+      list.length === bells - fair.served &&
+      list.every(
+        (m, j) =>
+          m &&
+          Number.isInteger(m.n) &&
+          m.n > (list[j - 1]?.n ?? 0) &&
+          m.n <= bells &&
+          [0, 1, 2].includes(m.to) &&
+          (fair.masons || m.to === fair.to) &&
+          ["grain", "market", "road", "empty"].includes(m.why) &&
+          (m.why !== "market" || m.to === fair.to),
+      ))
+  );
+}
 export const masonPortions = 1;
 export function stoneEarned(fair: WinterFair) {
   return fair.masons ? Math.floor(fair.served / 2) : 0;
@@ -749,7 +820,7 @@ export function winterOrder(s: State, c: WinterOrder) {
         if (![0, 1, 2].includes(c.to)) return "Choose a market";
         const err = fairReason(s, c.to);
         if (err) return err;
-        f.fair = { to: c.to, served: 0 };
+        f.fair = { to: c.to, served: 0, missed: [] };
         if (c.masons) f.fair.masons = true;
       }
       s.revision++;
@@ -1445,6 +1516,7 @@ export function winterBell(s: State) {
   if (!t || t % bellEvery) return;
   const portions = winterNeeds(s, t);
   const atMill = s.grain;
+  const earlier = f.fair?.served;
   const pop = winterPopulation(s);
   // Settle a shared supper against the same pre-meal stocks regardless
   // of the host's position in the valley.
@@ -1493,6 +1565,18 @@ export function winterBell(s: State) {
         } else s.coins += guests[f.fair.to].reward;
       }
     }
+  }
+  if (f.fair?.missed && t >= firstSnow && earlier === f.fair.served) {
+    const to = typeof f.missedPledge === "number" ? f.missedPledge : f.fair.to;
+    const shortage = f.homes[to].shortage;
+    const why = !pop[to]
+      ? "empty"
+      : !villageDoor(s, to)
+        ? "road"
+        : shortage?.at === t
+          ? "grain"
+          : "market";
+    f.fair.missed.push({ n: fairBells(s), to, why });
   }
   if (f.homes.some((h) => !h.fire)) f.outcome = "lost";
   else if (t >= thaw) {
@@ -1564,6 +1648,8 @@ export function checkWinter(s: State) {
         age(s) < docksAt ||
         ![0, 1, 2].includes(f.fair.to) ||
         !nat(f.fair.served) ||
+        !fitsBook(f.fair, fairBells(s)) ||
+        (f.fair.masons && f.fair.missed && f.missedPledge !== pledgeAt(s)) ||
         (f.fair.masons !== undefined &&
           (f.year < 2 || f.fair.masons !== true)) ||
         f.fair.served >
@@ -1654,11 +1740,17 @@ export function checkWinter(s: State) {
           !nat(a.served) ||
           a.served < lanternTarget ||
           a.served > fairMeals ||
+          !fitsBook(a, fairMeals) ||
           entries.some((b, j) => j < k && b.to === a.to) ||
           (a.year === f.year &&
             (f.fair?.to !== a.to ||
               f.fair.served !== a.served ||
-              f.fair.masons !== a.masons)),
+              f.fair.masons !== a.masons ||
+              (a.missed?.length ?? -1) !== (f.fair.missed?.length ?? -1) ||
+              a.missed?.some((m, j) => {
+                const rec = f.fair?.missed?.[j];
+                return m.n !== rec?.n || m.to !== rec.to || m.why !== rec.why;
+              }))),
       )
     )
       throw Error("Invalid lantern years");

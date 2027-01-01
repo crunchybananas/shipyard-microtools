@@ -1,6 +1,6 @@
 import { uplandAt, spring } from "./crossings.js";
-import { district, fairMarket, honored } from "./frost.js";
-import { occupied } from "./houses.js";
+import { district, fairMarket, honored, fairBells, lampAt } from "./frost.js";
+import { emberKey, occupied, warmth } from "./houses.js";
 import { activePlazas, edge, paved, toll, complete, } from "./sim.js";
 import { deck } from "./terrain.js";
 // One game minute per second at normal speed, matching the guild clock.
@@ -27,14 +27,17 @@ export function daylight(tick, look) {
     return { dir: dir.map((v) => v / norm), day, dusk, night };
 }
 let cached;
-let population = -1, rev = -1, next = -1;
+let heat = -1, population = -1, rev = -1, next = -1;
 let lights = [];
 export function lamps(s) {
-    if (s === cached &&
+    const tally = emberKey(s) + 64 * (s.frost?.fair?.served ?? 0);
+    if (heat === tally &&
+        s === cached &&
         s.revision === rev &&
         s.next === next &&
         s.workers.length === population)
         return lights;
+    heat = tally;
     cached = s;
     population = s.workers.length;
     rev = s.revision;
@@ -99,7 +102,7 @@ export function lamps(s) {
         if (h.kind === "mill")
             put(-0.837, 1.92, 1.949, 3.84);
         if (h.kind === "home") {
-            const radius = occupied(s, h.id) ? 3.35 : 1.52;
+            const radius = occupied(s, h.id) ? 1.1 + 0.75 * warmth(s, h) : 1.52;
             if ((h.paint & 3) === 3)
                 put(0, 2.198, 2.494, radius);
             else
@@ -112,8 +115,12 @@ export function lamps(s) {
             const to = district(h);
             if ((s.frost.fair?.to === to || honored(s.frost, to)) &&
                 fairMarket(s, to, false) === h)
-                for (const n of [-1, 0, 1]) {
-                    put(n * 1.44, n ? 3.29 : 3.7, 2.24, 2.7);
+                for (let j = 0; j < 10; j++) {
+                    const fair = s.frost.fair;
+                    if (fair?.to === to && lampAt(fair, fairBells(s), j) !== "paid")
+                        continue;
+                    const x = (j - 4.5) * 0.38;
+                    put(x, 3.78 - (0.78 * x * x) / 5.65 - 0.134 * Math.cos(0.7 * j + 1.5), 2.21, 1.35);
                     lights[lights.length - 1].hanging = false;
                 }
         }
