@@ -102,6 +102,15 @@
   flex-direction: column;
   overflow: hidden;
 }
+/* Keep tabs and footer in place when the player compares plans. Only
+   the list scrolls, even when a repair or delivery changes its length. */
+#winterPlanner[data-screen="council"] {
+  height: min(94dvh, 718px);
+}
+#winterPlanner[data-screen="council"] #snowDeck {
+  flex: 1 1 auto;
+  scrollbar-gutter: stable;
+}
 #winterPlanner::backdrop {
   background: linear-gradient(#0a23264d, #00131aba);
 }

@@ -8891,3 +8891,68 @@ await import("./soak.mjs");
     "Loaded porters changed bridges in the gale, then returned under the new roof. Every construction tick restored.",
   );
 }
+
+{
+  const { VillagerMotion } = await import("./build/motion.js");
+  const F = await import("./build/frost.js");
+
+  const gust = (angle, flurry, carrying = false, working = false) => {
+    const s = F.frostTown(),
+      w = s.workers[0],
+      gait = new VillagerMotion(0, 0, w.id);
+    w.phase = working
+      ? "Roofing bridge"
+      : carrying
+        ? "Delivering provisions"
+        : "Collecting provisions";
+    let brace = 0,
+      scarf = 0,
+      tilt = 0;
+    const before = JSON.stringify(s);
+    for (let i = 0; i < 450; i++) {
+      s.tick = 5000 + Math.floor(i / 3);
+      const pose = gait.pose(
+        s,
+        w,
+        0,
+        0,
+        i / 60,
+        (i % 3) / 3,
+        angle,
+        angle,
+        undefined,
+        working,
+        false,
+        0,
+        carrying,
+        false,
+        flurry,
+      );
+      assert(
+        Number.isFinite(pose.left.knee) && Number.isFinite(pose.right.hip),
+      );
+      brace += gait.brace;
+      scarf = Math.max(scarf, gait.scarf);
+      tilt += gait.lean;
+    }
+    s.tick = JSON.parse(before).tick;
+    assert.equal(JSON.stringify(s), before);
+    return { brace: brace / 450, tilt: tilt / 450, scarf };
+  };
+  const west = gust(Math.PI / 2, 1),
+    east = gust(-Math.PI / 2, 1);
+  assert(west.brace > 2 * east.brace && west.tilt > east.tilt + 0.04);
+  assert(west.scarf > 0.9);
+  assert.equal(gust(0, 1, true).scarf, 0);
+  assert.equal(gust(0, 1, false, true).scarf, 0);
+  assert.equal(gust(0, 0).brace, 0);
+  const g = new VillagerMotion(0, 0, 1);
+  assert.equal(g.exhale(19, 1, 5, 1, 2, 0, 1), undefined);
+  const puff = g.exhale(23, 1, 3, 1, 2, 0, 1);
+  assert(puff.x > 5 && puff.y > 1);
+  assert.deepEqual(g.exhale(23, 1, 9, 1, 9, -2, 1), puff);
+  assert.equal(g.exhale(34, 1, 9, 1, 9, -2, 1), undefined);
+  console.log(
+    "Snow posture responds to direction, leaves working hands free and freezes vapor on pause",
+  );
+}

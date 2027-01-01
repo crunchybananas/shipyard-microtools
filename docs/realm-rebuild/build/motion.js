@@ -29,6 +29,42 @@ export class VillagerMotion {
     heave = 0;
     drift = 0;
     greeting = 0;
+    brace = 0;
+    scarf = 0;
+    pulse = -1;
+    plume;
+    // Capture one exhalation at the mouth. Keep the breath in world space
+    // when the actor walks away or turns, and freeze it under pause.
+    exhale(tick, id, x, y, z, angle, gust) {
+        const period = 39 + (id % 7) * 3;
+        const breath = tick + id * 23;
+        const beat = Math.floor(breath / period);
+        const dt = breath - beat * period;
+        if (this.pulse !== beat && dt < 5) {
+            this.pulse = beat;
+            this.plume = {
+                x,
+                y,
+                z,
+                dx: -Math.sin(angle) * 0.36 + 0.3 * gust,
+                dz: Math.cos(angle) * 0.36 - 0.074 * gust,
+                born: tick,
+            };
+        }
+        const p = this.plume;
+        if (!p)
+            return;
+        const age = (tick - p.born) / 15;
+        if (age <= 0 || age >= 1)
+            return;
+        return {
+            x: p.x + p.dx * age,
+            y: p.y + 0.234 * age * age,
+            z: p.z + p.dz * age,
+            age,
+            radius: 0.103 + age * 0.33,
+        };
+    }
     tick = -1;
     time = 0;
     clock = 0;
@@ -41,7 +77,7 @@ export class VillagerMotion {
         this.z = z;
         this.cycle = id;
     }
-    pose(s, w, x, z, t, subtick, target, last, bearing, working, reaping, speaking, carrying, towing) {
+    pose(s, w, x, z, t, subtick, target, last, bearing, working, reaping, speaking, carrying, towing, flurry = 0) {
         const tick = s.tick + subtick;
         const first = this.tick < 0;
         const dt = first
@@ -79,6 +115,31 @@ export class VillagerMotion {
         const id = w.id, beat = this.clock * (1.34 + 0.053 * (id % 7)) + id * 2.44;
         const breath = Math.sin(beat) + 0.28 * Math.sin(beat * 1.67);
         const idle = !(walking || working || reaping || carrying || towing);
+        // Snow sweeps east across the river. Headwinds catch the coat, while
+        // an unladen worker occasionally draws the scarf up to their chin.
+        const headwind = flurry > 0
+            ? Math.max(0, 0.98 * Math.sin(angle) + 0.18 * Math.cos(angle))
+            : 0;
+        const exposure = flurry *
+            (0.28 + 0.72 * headwind) *
+            (0.82 + 0.18 * Math.sin(0.079 * tick - 0.23 * x - 0.054 * z));
+        this.brace += (exposure - this.brace) * (first ? 1 : ease(dt, 6));
+        const cover = flurry > 0 &&
+            !carrying &&
+            !towing &&
+            !working &&
+            !reaping &&
+            !speaking &&
+            (w.phase === "Collecting provisions" ||
+                w.phase === "Meeting the barge" ||
+                w.phase === "Going home" ||
+                w.phase === "At home" ||
+                w.phase === "To the mill");
+        const scarf = cover
+            ? smooth((Math.sin(beat * 1.81) + 0.39 * this.brace - 0.44) * 2.86) *
+                smooth(flurry * 2.1)
+            : 0;
+        this.scarf += (scarf - this.scarf) * ease(dt, scarf > this.scarf ? 10 : 6);
         const settling = 1 - this.pace;
         const resting = idle && w.phase !== "On watch";
         const glance = Math.sin(0.67 * beat + id) * 0.31 + Math.sin(1.41 * beat) * 0.09;
@@ -167,6 +228,7 @@ export class VillagerMotion {
         const bend = effort ? (reaping ? 0.21 : 0.1) - stroke * 0.078 : 0;
         const fatigue = towing ? (w.cargo ? 0.179 : 0.1) : -0.074 * this.load;
         const lean = bend +
+            this.brace * (loaded ? 0.082 : 0.145) +
             0.46 * this.stoop +
             fatigue * (0.65 + 0.35 * this.pace) +
             0.012 * breath +
@@ -181,7 +243,8 @@ export class VillagerMotion {
             this.greeting * (id % 2 ? -0.15 : 0.15);
         const roll = (idle ? 0.057 * Math.sin(beat * 0.74) : 0) +
             this.pace * ((loaded || towing ? 0.021 : 0.044) * swing - 0.08 * wind);
-        const crouch = 0.123 * this.stoop +
+        const crouch = 0.034 * this.brace +
+            0.123 * this.stoop +
             (effort
                 ? 0.014 + 0.036 * (1 - stroke)
                 : 0.006 * (1 + Math.sin(beat)) * settling + 0.024 * this.load);
@@ -193,6 +256,8 @@ export class VillagerMotion {
         const gaze = clamp(ahead + scan - this.twist + 0.027 * Math.sin(beat * 2.26), 0.65);
         this.gaze += (gaze - this.gaze) * ease(dt, 18);
         const nod = (effort ? 0.11 : loaded ? 0.055 : 0) +
+            0.203 * this.brace +
+            0.069 * this.scarf +
             0.32 * this.stoop +
             0.11 * this.greeting * Math.sin(beat * 4.1) +
             0.037 * Math.sin(beat * 0.68) +

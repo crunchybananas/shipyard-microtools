@@ -1,5 +1,8 @@
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
+import { snowfall } from "./snow.js";
+import {larder} from "./pantry.js";
+import {villageCapacity,villageDoor} from "./frost.js";
 import { drawCover } from "./bridge-roof.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
 import {
@@ -2704,6 +2707,25 @@ export function animate(
         kind === "home" && !occupied(s, h.id),
       );
     if (kind === "home" && complete(h)) {
+      if(s.frost){
+        const i=district(h);
+        if(i!==0 && villageDoor(s,i)===h){
+          const hearth=s.frost.homes[i];
+          const {y,v}=larder(h,hearth.store,villageCapacity(s,i),i===1,kit.get("millgrain")!);
+          for(let k=0;k<3;k++){
+            const offset=.044*Math.sin(3.47*t+.53*k+h.id);
+            const top=yardPoint(h,(k-1)*.56,v+.384);
+            const p=yardPoint(h,(k-1)*.56+offset,v+.39);
+            const light=hearth.fire>k;
+            const base=y-.525;
+            beam([top.x,y-.093,top.z],[p.x,base+.233,p.z],.022,0x6b3c2a);
+            cone(p.x,base-.061,p.z,.109,.082,dark,8,.169);
+            cone(p.x,base,p.z,.128,.168,light?0x1ffab36:0x493835,8,.16);
+            cone(p.x,base+.168,p.z,.16,.113,light?0x1ffda82:0x694430,8,.115);
+            cone(p.x,base+.276,p.z,.192,.104,0xb07431,8,.046);
+          }
+        }
+      }
       if (h.lodge) lodgePennants(x, houses[h.paint].ridge, z, t);
       const hanging = washLine(s, h, t);
       if (hanging.length) model("linenrail", x, z, angle);
@@ -3185,6 +3207,7 @@ export function animate(
     }
   }
   if (s.siege) drawSiege(s, s.siege, t, subtick);
+  const flurry = s.frost ? snowfall(s)[1] : 0;
   for (const [index, w] of s.workers.entries()) {
     const actorStart = instances.length;
     const { x, z } = people[index];
@@ -3360,6 +3383,7 @@ export function animate(
       speaking,
       !!(carry || w.cargo || w.stone),
       towing,
+      flurry,
     );
     const angle = pose.angle,
       lean = gait.lean,
@@ -3389,6 +3413,12 @@ export function animate(
         lift + 0.648 + height * cp - v * sp,
         z + da * side + ca * depth,
       ];
+    }
+    if (flurry && cam.dist < 31 && Math.hypot(x-cam.x,z-cam.z) < 27) {
+      const [u,y,v]=upperAt(-.189*Math.sin(gait.gaze),1.228,.194*Math.cos(gait.gaze));
+      const puff=gait.exhale(age,w.id,u,y,v,upper+gait.gaze,flurry);
+      if (puff)
+        dustPuff(puff.x,puff.y,puff.z,puff.radius,puff.age,.59,w.id*2.173,true);
     }
     function part(
       name: string,
@@ -3568,6 +3598,14 @@ export function animate(
           -0.32 + (arm.elbow + 0.32) * cradle,
           arm.yaw * cradle,
         );
+        continue;
+      }
+      if (flurry && !push && !work && !reap && !towing && !speaking && i === -1 && gait.scarf > .015) {
+        const arm=reachHand(i,[-.089,1.084,.193]);
+        const u=gait.scarf;
+        const stride=leg.z*(1.32+.5*gait.pace)+.08;
+        const elbow=-.32-.34*gait.pace;
+        part("arm",i*.251,.998,stride+(arm.swing-stride)*u,.786,elbow+(arm.elbow-elbow)*u,arm.yaw*u);
         continue;
       }
       const wave =

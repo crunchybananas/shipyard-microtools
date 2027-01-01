@@ -866,7 +866,7 @@ export class FrostView {
                     ". You’ll begin paused.</p>";
             for (const [id, name] of villageNames.entries()) {
                 const to = id;
-                const place = fairMarket(s, to, false) ?? villageDoor(s, to);
+                const place = villageDoor(s, to) ?? fairMarket(s, to, false);
                 markup += row((honored(f, id) ? "✦ " : "◇ ") + name, pop[id] +
                     " people · " +
                     (id ? f.homes[id].store : s.grain) +
@@ -887,7 +887,7 @@ export class FrostView {
         }
         else if (this.tab === "food") {
             markup =
-                '<p class="tip">Every 20s, a full meal restores one flame. A shortage costs one. Porters take 3 grain per trip from the mill to the villages.</p>';
+                '<p class="tip">Every 20s, a full meal restores one flame. A shortage costs one. Porters bring 3 grain per trip. Visit the cottages to see their stores.</p>';
             markup += f.homes
                 .map((h, id) => {
                 const i = id;

@@ -337,8 +337,8 @@ void main(){
    vec2 q=N.xy*1.73+vec2(C.z,age*1.67);
    float edge=noise(q)+.41*noise(q*2.73);
    float mask=1.-smoothstep(.04,.97,length(N.xy)+.46*(.67-edge));
-   float alpha=C.y*mask*(1.-age)*(1.-age)*smoothstep(.0,.045,age);
-   vec3 grain=mix(vec3(.47,.36,.33),vec3(1.,.83,.59),day);
+   float alpha=abs(C.y)*mask*(1.-age)*(1.-age)*smoothstep(.0,.045,age);
+   vec3 grain=C.y<0.?mix(vec3(.63,.78,.96),vec3(.97,.99,1.),day):mix(vec3(.47,.36,.33),vec3(1.,.83,.59),day);
    frag=vec4(grain*(.82+.24*edge),alpha);
    return;
  }
@@ -1221,12 +1221,12 @@ const corners = [
     [-1, 1],
 ];
 // At most 96 billboards share a single additional draw, and only during
-// a march or impact. No idle particle system or state in the save file.
-export function dustPuff(x, y, z, radius, age, density, seed) {
+// a march, impact or winter breath. No particle state in the save file.
+export function dustPuff(x, y, z, radius, age, density, seed, vapor = false) {
     if (still.matches || age <= 0 || age >= 1 || grains.length >= 96 * 54)
         return;
     for (const [u, v] of corners)
-        grains.push(x, y, z, u, v, radius, age, density, seed);
+        grains.push(x, y, z, u, v, radius, age, vapor ? -density : density, seed);
 }
 let lastHearths, lastRevisionFire = -1, lastMillHP = 4, lastPopulation = -1;
 let chimneyKey = "";

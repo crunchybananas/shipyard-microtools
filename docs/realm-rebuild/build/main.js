@@ -1,7 +1,7 @@
 import { ovenFor } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
-import { age as winterAge, fairMarket, guests, fairMeals, villageNames, district as winterVillage, villageDoor, canReap, cold, frostEntry, sheltered, } from "./frost.js";
+import { age as winterAge, fairMarket, guests, fairMeals, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, cold, frostEntry, sheltered, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -866,7 +866,10 @@ $("laneView").onclick = () => {
     const h = s.sites.find((h) => h.id === selected);
     if (!h || h.kind !== "home" || !complete(h))
         return;
-    rearView = !rearView;
+    cottageView(h, !rearView);
+};
+function cottageView(h, back) {
+    rearView = back;
     const a = (-(h.facing ?? Number(h.vertical)) * Math.PI) / 2;
     const yaw = a + (rearView ? Math.PI + 0.28 : -0.22);
     const d = rearView ? -1.25 : 1.47;
@@ -879,7 +882,7 @@ $("laneView").onclick = () => {
         dist: Math.max(rearView ? 6.4 : 8.1, (4.95 * innerHeight) / innerWidth, (3.3 * innerHeight) / Math.max(97, available)),
     };
     until = 0;
-};
+}
 function clear() {
     crossings.bank = undefined;
     if (sailing && target === sailing)
@@ -4415,6 +4418,46 @@ function ui(now) {
                         crowns(h.output) +
                         " from stall sales";
         }
+        else if (h?.kind === "home" &&
+            complete(h) &&
+            !rearView &&
+            !showing &&
+            !priorView &&
+            target) {
+            const i = winterVillage(h);
+            if (i && villageDoor(s, i) === h) {
+                const { store, fire } = s.frost.homes[i];
+                const need = winterNeeds(s)[i];
+                const incoming = onTheWay(s, i);
+                const names = s.workers
+                    .filter((w) => w.home === h.id)
+                    .map((w) => w.name)
+                    .join(" & ");
+                $("status").textContent =
+                    villageNames[i] +
+                        " stores · " +
+                        store +
+                        "/" +
+                        villageCapacity(s, i) +
+                        " grain · " +
+                        fire +
+                        (fire === 1 ? " flame" : " flames");
+                $("hint").textContent =
+                    names +
+                        " · " +
+                        (s.frost.summer
+                            ? "Village pantry"
+                            : need +
+                                " needed" +
+                                (incoming.soon
+                                    ? " · " + incoming.soon + " on time"
+                                    : incoming.late
+                                        ? " · " + incoming.late + " running late"
+                                        : store < need
+                                            ? " · Short " + (need - store)
+                                            : " · Enough for supper"));
+            }
+        }
         else if (h?.kind === "quarry" && complete(h)) {
             $("hint").textContent = cold(s)
                 ? "Quarry opens at thaw · Timber can brace walls to 2/3"
@@ -4844,7 +4887,11 @@ const winter = new FrostView({
             dist: Math.max(34, (innerHeight * 24) / innerWidth),
         };
     },
-    focus: inspectSite,
+    focus: (h) => {
+        inspectSite(h);
+        if (h.kind === "home" && complete(h))
+            cottageView(h, false);
+    },
     follow: track,
     home: () => {
         clear();
