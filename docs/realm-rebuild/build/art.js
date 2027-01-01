@@ -3,8 +3,8 @@ import { drawWildwood } from "./wildwood.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
 import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { cold, canReap } from "./frost.js";
-import { drawFerry } from "./ferry.js";
+import { age as winterAge, cold, canReap } from "./frost.js";
+import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
@@ -1614,6 +1614,8 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
     const voyage = s.siege?.tide;
     if (voyage?.launched)
         drawFerry((s.tick - voyage.launched + subtick) / 20, t, voyage.passengers.length, s.workers.length, kit, firstHead);
+    if (s.frost)
+        drawGrainTrader(winterAge(s) + subtick, s.frost.barges, t, kit);
     if (cornerRevision !== s.revision) {
         corners = lookouts(s).map((p) => ({
             ...p,

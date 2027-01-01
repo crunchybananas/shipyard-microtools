@@ -1,10 +1,11 @@
+import { docksAt, lastTrade } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
 import { banks, bankAt, openBank, roadWork, spanLength } from "./crossings.js";
 import { initial, worker, site, complete, edge, available, isolated, approach, reachable, walk, bridgeOpen, toll, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
-export const whiteout = 12 * bellEvery;
+export const whiteout = lastTrade;
 export const thaw = 15 * bellEvery;
 export const villageNames = ["Oakmoot", "Alderbank", "Eastmere"];
 export const winterPack = 3;
@@ -172,10 +173,18 @@ export function frostTown(seed = 1519) {
     s.frost = firstFrost(s.tick);
     return s;
 }
+// The previous year's stock is already ashore. Early orders travel
+// on the upriver boat and are not available to the crew before it docks.
+export function ryeAshore(s) {
+    const f = s.frost;
+    return f.bought - f.landed - (f.inbound ?? 0);
+}
 export function ryeReason(s) {
     const f = s.frost;
+    if (age(s) >= lastTrade)
+        return "The river closed for winter";
     if (f.barges >= 3)
-        return "All three barges sold";
+        return "All three loads sold";
     if (!bridgeOpen(s))
         return "Reopen the toll bridge";
     if (s.coins < winterPrice)
@@ -229,6 +238,8 @@ export function winterOrder(s, c) {
             s.coins -= winterPrice;
             f.barges++;
             f.bought += winterLot;
+            if (age(s) < docksAt)
+                f.inbound = (f.inbound ?? 0) + winterLot;
             break;
         }
     }
@@ -270,7 +281,7 @@ export function sendPorters(s) {
         const score = (to) => (f.homes[to].store + winterDue(s, to)) / need[to] -
             Number(f.priority === to);
         choices.sort((a, b) => score(a) - score(b));
-        const buy = f.bought - f.landed > winterDue(s, 0) && bridgeOpen(s);
+        const buy = ryeAshore(s) > winterDue(s, 0) && bridgeOpen(s);
         const to = buy && (!choices.length || stock < 9 || score(choices[0]) >= 2)
             ? 0
             : choices[0];
@@ -350,6 +361,8 @@ export function provisionTrip(s, w) {
 }
 export function winterBell(s) {
     const f = s.frost, t = age(s);
+    if (t === docksAt)
+        delete f.inbound;
     if (t === firstSnow || t === whiteout) {
         s.revision++;
         for (const h of winterFields(s)) {
@@ -423,6 +436,11 @@ export function checkWinter(s) {
         !nat(f.barges) ||
         f.barges > 3 ||
         !nat(f.bought) ||
+        (f.inbound !== undefined &&
+            (age(s) >= docksAt ||
+                !nat(f.inbound) ||
+                f.inbound > winterLot * f.barges ||
+                f.inbound % winterLot !== 0)) ||
         f.bought < f.barges * winterLot ||
         f.bought > f.year * 3 * winterLot ||
         !nat(f.landed) ||
@@ -484,7 +502,7 @@ export function checkWinter(s) {
         crew.add(r.worker);
     }
     if (s.workers.some((w) => winterPhases.includes(w.phase) !== crew.has(w.id)) ||
-        f.landed + winterDue(s, 0) > f.bought ||
+        winterDue(s, 0) > ryeAshore(s) ||
         [1, 2].some((i) => f.homes[i].store + winterDue(s, i) > hearthCapacity))
         throw Error("Invalid winter crew");
 }

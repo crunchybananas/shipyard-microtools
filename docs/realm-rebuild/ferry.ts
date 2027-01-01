@@ -1,3 +1,4 @@
+import { docksAt, traderPose } from "./river-trade.js";
 import { Mesh, cross, instances, sub, unit, type V } from "./engine.js";
 import { waterLevel } from "./terrain.js";
 
@@ -283,7 +284,7 @@ function hullMesh() {
 
 // Lower the yard over the last several metres. The broad canvas gathers
 // into folds along its foot, while the streaming swallowtail stays aloft.
-function sail(speed: number, t: number) {
+function sail(speed: number, t: number, merchant = false) {
   const deployed = speed * speed * (3 - 2 * speed);
   const cloth = (u: number, v: number, off = 0): V => {
     const swell =
@@ -305,19 +306,20 @@ function sail(speed: number, t: number) {
       -1.52 * across - 0.431 * swell + fold + off,
     ];
   };
+  const stripe = merchant ? 0x148676 : wine;
   const colours = [
-    wine,
+    stripe,
     cream,
-    wine,
+    stripe,
     cream,
     indigo,
     indigo,
     indigo,
     indigo,
     cream,
-    wine,
+    stripe,
     cream,
-    wine,
+    stripe,
   ];
   const flying = deployed > 0.04;
   for (let i = 0; i < 12; i++) {
@@ -395,6 +397,16 @@ function sail(speed: number, t: number) {
   tri(flag(0.9, 0), flag(1.17, 1), flag(0.9, 1), wine);
 }
 
+function vessel() {
+  if (!hull) {
+    hull = new Mesh();
+    rig = new Mesh();
+    hullMesh();
+    flush(hull);
+  }
+  return hull;
+}
+
 export function drawFerry(
   elapsedSeconds: number,
   t: number,
@@ -403,12 +415,7 @@ export function drawFerry(
   kit: ReadonlyMap<string, Mesh>,
   firstHead: number[],
 ) {
-  if (!hull) {
-    hull = new Mesh();
-    rig = new Mesh();
-    hullMesh();
-    flush(hull);
-  }
+  const ship = vessel();
   const { x, z, angle, speed } = ferryPose(elapsedSeconds);
   const boat = {
     x,
@@ -418,9 +425,74 @@ export function drawFerry(
     lift: waterLevel + 0.039 * Math.sin(2.12 * t),
     swing: 0.027 * Math.sin(1.784 * t) + 0.014 * Math.sin(3.21 * t),
   };
-  instances.push({ ...boat, mesh: hull, wakeSpeed: speed });
+  instances.push({ ...boat, mesh: ship, wakeSpeed: speed });
   crew(boat, t, elapsedSeconds, settled, next, kit, firstHead);
   sail(speed, t);
+  flush(rig);
+  instances.push({ ...boat, mesh: rig });
+}
+
+// One five-sack parcel per purchase, bound in the colours of the
+// river guild. Roll the laden bow about the same keel as the pilot.
+const sacks: Mesh[] = [];
+function parcels(count: number) {
+  if (sacks[count]) return sacks[count];
+  for (let lot = 0; lot < count; lot++) {
+    for (let i = 0; i < 5; i++) {
+      const u = -0.925 - 0.52 * lot;
+      const r = (i < 3 ? i - 1 : i - 3.5) * (0.44 - 0.04 * lot);
+      const base = i < 3 ? 0.66 : 1.24;
+      const canvas = [0xd3a664, 0xedd399, 0xf1d69e, 0xeaaf55][(lot + i) % 4];
+      const point = (h: number): V => [
+        u + h * 0.051 * (i - 2),
+        base + h,
+        r + h * 0.025 * (2 - lot),
+      ];
+      spar(point(0), point(0.24), 0.159, canvas, 0.221, 9);
+      spar(point(0.24), point(0.47), 0.221, canvas, 0.196, 9);
+      spar(
+        point(0.32),
+        point(0.377),
+        0.223,
+        lot === 1 ? wine : indigo,
+        0.218,
+        9,
+      );
+      spar(point(0.47), point(0.556), 0.196, canvas, 0.058, 9);
+      spar(point(0.536), point(0.587), 0.084, tar, 0.074);
+      spar(point(0.587), point(0.661), 0.057, canvas, 0.122, 8);
+    }
+  }
+  const load = new Mesh();
+  flush(load);
+  sacks[count] = load;
+  return load;
+}
+
+export function drawGrainTrader(
+  elapsed: number,
+  sold: number,
+  time: number,
+  kit: ReadonlyMap<string, Mesh>,
+) {
+  const pose = traderPose(elapsed);
+  if (!pose.scale) return;
+  const { x, z, angle, speed } = pose;
+  const ship = vessel();
+  const boat = {
+    x,
+    z,
+    angle,
+    limit: 500,
+    lift: waterLevel + 0.036 * Math.sin(1.87 * time),
+    swing: 0.024 * Math.sin(1.61 * time) + 0.011 * Math.sin(3.36 * time),
+    dissolve: 1 - pose.scale,
+  };
+  instances.push({ ...boat, mesh: ship, wakeSpeed: speed * pose.scale });
+  const loads = elapsed < docksAt ? 3 : 3 - sold;
+  if (loads) instances.push({ ...boat, mesh: parcels(loads) });
+  if (pose.scale > 0.5) crew(boat, time, 32, 2, 0, kit, []);
+  sail(speed, time, true);
   flush(rig);
   instances.push({ ...boat, mesh: rig });
 }

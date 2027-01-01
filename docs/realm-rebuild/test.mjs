@@ -8053,3 +8053,88 @@ await import("./soak.mjs");
     "First Frost held and restored ripening, replayed shelter work, sounded meal and outcome cues once and suppressed them on load",
   );
 }
+
+{
+  const { traderPose, docksAt, lastTrade } =
+    await import("./build/river-trade.js");
+  const F = await import("./build/frost.js");
+  const S = await import("./build/sim.js");
+  const { height, waterLevel } = await import("./build/terrain.js");
+  let floor = -100,
+    ground = 0,
+    bad,
+    mind = 999,
+    maxdx = 0,
+    old;
+  for (let i = 0; i <= 6000; i++) {
+    const p = traderPose(i);
+    if (p.scale === 0) continue;
+    if (old) maxdx = Math.max(maxdx, Math.hypot(p.x - old.x, p.z - old.z));
+    old = p;
+    for (const u of [-3.48, -2, -1, 0, 1, 2, 3.48])
+      for (const k of [-1, 1]) {
+        const v = k * (1.28 * (1 - (Math.abs(u) / 3.6) ** 2.45) ** 0.82);
+        const c = Math.cos(p.angle),
+          d = Math.sin(p.angle);
+        const x = p.x + u * c - v * d,
+          z = p.z + u * d + v * c;
+        const h = height(x, z);
+        if (h > waterLevel) ground++;
+        if (h > floor) {
+          floor = h;
+          bad = { t: i, x, z, h };
+        }
+        mind = Math.min(mind, Math.abs(x + 16) - 1.65);
+      }
+  }
+  assert(floor < waterLevel - 0.27, JSON.stringify(bad));
+  assert.equal(ground, 0);
+  assert(mind > 0.18);
+  assert(maxdx < 0.22);
+  function earlyPurchase(reload) {
+    let s = F.frostTown();
+    let bought = 0,
+      sawDelivery = false;
+    const issued = [];
+    while (!s.frost.outcome) {
+      const order =
+        s.tick === 0
+          ? { type: "porters", hands: 4 }
+          : s.tick === F.firstSnow
+            ? { type: "winterTrade", trade: "hold" }
+            : !F.ryeReason(s) && s.tick % 100 === 0
+              ? { type: "barge" }
+              : undefined;
+      if (order) {
+        order.tick = s.tick;
+        issued.push(order);
+      }
+      if (order?.type === "barge") bought++;
+      assert.equal(S.step(s, order), "");
+      if (s.tick < docksAt) {
+        assert.equal(F.ryeAshore(s), 0);
+        assert.equal(F.winterDue(s, 0), 0);
+        assert.equal(s.frost.landed, 0);
+        assert.equal(s.frost.inbound ?? 0, F.winterLot * bought);
+      }
+      if (s.tick === docksAt) {
+        assert(bought);
+        assert.equal(F.ryeAshore(s), bought * F.winterLot);
+        assert.equal(s.frost.inbound, undefined);
+      }
+      if (s.tick >= lastTrade) assert(F.ryeReason(s));
+      if (s.frost.landed > 0) sawDelivery = true;
+      if (reload && (s.tick % 43 === 0 || Math.abs(s.tick - docksAt) < 3))
+        s = S.restore(JSON.stringify(s));
+    }
+    assert(sawDelivery);
+    assert.equal(s.frost.outcome, "spring");
+    assert.equal(s.frost.landed, 45);
+    assert.equal(s.frost.bought, 45);
+    return { issued, s };
+  }
+  assert.deepEqual(earlyPurchase(false), earlyPurchase(true));
+  console.log(
+    "Rye trader kept clear of land and piers, honored preorders after reload, delivered 45 grain and closed before the blizzard",
+  );
+}

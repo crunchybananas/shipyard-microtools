@@ -17,8 +17,8 @@ import {
   type Bank,
 } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { cold, canReap } from "./frost.js";
-import { drawFerry } from "./ferry.js";
+import { age as winterAge, cold, canReap } from "./frost.js";
+import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
 import { finishes } from "./surfaces.js";
@@ -2142,6 +2142,8 @@ export function animate(
       kit,
       firstHead,
     );
+  if (s.frost)
+    drawGrainTrader(winterAge(s) + subtick, s.frost.barges, t, kit);
   if (cornerRevision !== s.revision) {
     corners = lookouts(s).map((p) => ({
       ...p,

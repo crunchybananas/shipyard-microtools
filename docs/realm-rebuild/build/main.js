@@ -1,5 +1,6 @@
+import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
-import { canReap, cold, frostEntry, sheltered } from "./frost.js";
+import { age as winterAge, canReap, cold, frostEntry, sheltered, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -38,7 +39,7 @@ import { sceneTarget, foreground, ForegroundFade, cutaway, streetView, crossingV
 import { Trace, commission, closed } from "./trace.js";
 import { Crowd, dyes } from "./crowd.js";
 import { daylight, looks, localTick } from "./lighting.js";
-import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, followLens, pick, pointerRay, render, } from "./engine.js";
+import { cam, cameraPitch, canvas, groundProjector, setStorm, frameSection, frameLevel, followLens, pick, pointerRay, render, } from "./engine.js";
 import { buildingIcons, crewIcons, facingYaw, landscape, hills, land, flora, moving, guide, animate, } from "./art.js";
 import { designs, canopies, accessPlan, forecastTown, isolated, linkedWalls, restorationLoss, wallTargets, projectDue, nextSeed, initial, banners, capacity, residence, arrivalGrain, cartCost, unloading, cartLoad, ovenCost, bakeTicks, breadExport, premium, arrivalTicks, marketGrain, bridgeOpen, guild, workplace, growthNeeds, guildLimit, connectedBeds, outpost, hinterland, recoveryTicks, newResident, site as plannedSite, grains, grainTargets, incomingGrain, harvestOpen, strength, stoneTarget, reserved, priorities, hz, LocalTransport, reason, road, square, streetPlan, mill, route, reachable, restore, edge, center, enclosure, accessLoss, linkError, previewGate, gateCrew, line, labels, complete, same, snap, otherGate, } from "./sim.js";
 const $ = (id) => document.getElementById(id);
@@ -512,6 +513,11 @@ function showTradeBridge() {
         return;
     }
     bridgeView = true;
+    if (s.frost) {
+        until = 0;
+        sailing = target = { ...wharf, dist: 17.6, pitch: 0.39, yaw: -0.56 };
+        return;
+    }
     target = { x: -16, z: -29, dist: 32, pitch: 0.34, yaw: 0.46 };
     note(bridgeOpen(s)
         ? s.freight.length
@@ -4275,7 +4281,13 @@ function ui(now) {
         // the tool palette changes height, including after leaving inspection.
         const top = Math.max(...["header", "nav"].map((tag) => document.querySelector(tag).getBoundingClientRect().bottom));
         const bottom = $("controls").getBoundingClientRect().top;
-        frameSection(top + Math.max(48, bottom - top) * (bridgeView ? 0.61 : 0.53));
+        const room = Math.max(60, bottom - top);
+        if (bridgeView && target && target === sailing) {
+            frameLevel(top + room * 0.51, 1.92);
+            target.dist = Math.max(target.dist, (innerHeight * 7.18) / room);
+        }
+        else
+            frameSection(top + room * 0.53);
     }
     else
         frameSection(innerHeight *
@@ -4321,6 +4333,11 @@ function ui(now) {
         cargoTick === undefined, !mode && !street && !layout && !follow && !priorView && !selected, !showing ? follow : 0, now >= until && !trip);
     updateCrossings();
     if (s.frost && !mode && !follow && !street && now >= until) {
+        if (bridgeView && target === sailing && target) {
+            const [state, details] = winter.dock();
+            $("status").textContent = "Rye boat · " + state;
+            $("hint").textContent = details;
+        }
         if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
             $("hint").textContent = sheltered(s, h)
                 ? "North windbreak · Grows through frost"
@@ -4344,7 +4361,6 @@ function ui(now) {
         winter.palette(availableStart &&
             !lesson &&
             !crossings.bank &&
-            !bridgeView &&
             !priorView &&
             !raising &&
             !flat);
@@ -4871,6 +4887,16 @@ function frame(now) {
             cam.x += (p.x - cam.x) * ease;
             cam.z += (p.z - cam.z) * ease;
         }
+    }
+    if (target && target === sailing && s.frost && bridgeView) {
+        const boat = traderPose(winterAge(s) + (acc * hz) / 1000);
+        const near = boat.scale;
+        const here = approachEase(1 - boat.speed);
+        target.x = wharf.x + (boat.x - wharf.x) * near;
+        target.z = wharf.z + (boat.z - wharf.z) * near;
+        target.pitch = 0.43 + 0.12 * (1 - here);
+        target.dist = Math.max(15.5 + 8 * (1 - near), (10 * innerHeight) / innerWidth);
+        target.yaw = -0.42 - 0.27 * (1 - here);
     }
     if (target && target === sailing && s.siege?.tide?.launched) {
         const age = (s.tick - s.siege.tide.launched + (acc * hz) / 1000) / 20;

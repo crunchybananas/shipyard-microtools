@@ -1450,6 +1450,15 @@ let tilt = 0;
 export function frameSection(y: number) {
   tilt = Math.atan((innerHeight * 0.5 - y) / (1.05 * innerHeight));
 }
+// A boat sits below the terrain focus used by the free camera. Aim the
+// lens at its deck without moving the orbit, picking or reflection origin.
+export function frameLevel(y: number, level: number) {
+  frameSection(y);
+  const height = focusLevel();
+  const pitch = cameraPitch(height);
+  const drop = height - level;
+  tilt += Math.atan2(drop * Math.cos(pitch), cam.dist + drop * Math.sin(pitch));
+}
 function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
   const { x, z, yaw, dist } = cam,
     c = Math.cos(yaw),
@@ -1974,7 +1983,7 @@ export function render(
   preview?: Survey,
   shower?: Shower,
 ) {
-  const boat = state.siege?.tide?.launched
+  const boat = state.siege?.tide?.launched || state.frost
     ? instances.find((m) => m.wakeSpeed !== undefined)
     : undefined;
   gl.uniform4f(

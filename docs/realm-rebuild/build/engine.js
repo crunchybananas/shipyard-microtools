@@ -1343,6 +1343,15 @@ let tilt = 0;
 export function frameSection(y) {
     tilt = Math.atan((innerHeight * 0.5 - y) / (1.05 * innerHeight));
 }
+// A boat sits below the terrain focus used by the free camera. Aim the
+// lens at its deck without moving the orbit, picking or reflection origin.
+export function frameLevel(y, level) {
+    frameSection(y);
+    const height = focusLevel();
+    const pitch = cameraPitch(height);
+    const drop = height - level;
+    tilt += Math.atan2(drop * Math.cos(pitch), cam.dist + drop * Math.sin(pitch));
+}
 function basis(focus = focusLevel(), pitch = cameraPitch(focus)) {
     const { x, z, yaw, dist } = cam, c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch);
     const F = [-s * h, -Math.sin(pitch), -c * h], R = [c, 0, -s], U = cross(R, F), eye = sub([x, focus, z], F.map((v) => v * dist));
@@ -1725,7 +1734,7 @@ export function setStorm(intensity, timeSeconds) {
     gl.uniform3f(loc("storm"), front, still.matches ? 140 : timeSeconds, clearing * 4 * front * (1 - front));
 }
 export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false, preview, shower) {
-    const boat = state.siege?.tide?.launched
+    const boat = state.siege?.tide?.launched || state.frost
         ? instances.find((m) => m.wakeSpeed !== undefined)
         : undefined;
     gl.uniform4f(loc("ferry"), boat?.x ?? 0, boat?.z ?? 0, boat?.angle ?? 0, boat?.wakeSpeed ?? 0);

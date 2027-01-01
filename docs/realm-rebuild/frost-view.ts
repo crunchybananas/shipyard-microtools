@@ -1,3 +1,4 @@
+import { docksAt, lastTrade, passageTicks, turnTicks } from "./river-trade.js";
 import {
   frostTown,
   firstFrost,
@@ -21,6 +22,7 @@ import {
   maxPorters,
   villageDoor,
   ryeReason,
+  ryeAshore,
   cold,
   type Destination,
   type WinterOrder,
@@ -369,6 +371,31 @@ export class FrostView {
     }
   }
 
+  dock() {
+    const s = this.ui.world(),
+      f = s.frost!,
+      t = age(s);
+    const available = 3 - f.barges;
+    const status =
+      t < docksAt
+        ? "Docks in " + clock(docksAt - t)
+        : t < lastTrade
+          ? "Leaves in " + clock(lastTrade - t)
+          : t < lastTrade + passageTicks + turnTicks
+            ? "Leaving the valley"
+            : "River closed";
+    const left = ryeAshore(s);
+    return [
+      status,
+      left
+        ? left + " rye to bring home · " + f.hands + " porters"
+        : t < lastTrade
+          ? available
+            ? available + " loads · Trade to buy rye"
+            : "All rye sold"
+          : "Returns next harvest",
+    ];
+  }
   report() {
     const s = this.ui.world(),
       f = s.frost!,
@@ -402,6 +429,10 @@ export class FrostView {
           ? "Road blocked · Open the gate"
           : activity,
       ];
+    if (t >= docksAt && t < docksAt + 128)
+      return ["The rye boat has docked", this.dock()[1]];
+    if (t < lastTrade && t >= lastTrade - 235 && f.barges < 3)
+      return ["Last call for rye · Trade", this.dock()[0]];
     if (t >= whiteout)
       return ["Blizzard · One extra grain per village", activity];
     if (t >= firstSnow && ready < farms.length)
@@ -631,12 +662,22 @@ export class FrostView {
       const left = f.bought - f.landed;
       const error = ryeReason(s);
       markup += row(
-        "Toll bridge · " + winterLot + " rye for " + winterPrice + " crowns",
-        (left ? left + " awaiting delivery. " : "") +
-          (error || "Your porters must fetch it."),
+        winterLot +
+          " rye for " +
+          winterPrice +
+          " crowns · " +
+          (3 - f.barges) +
+          " left",
+        (left
+          ? left + (t < docksAt ? " ordered. " : " awaiting delivery. ")
+          : "") +
+          (error ||
+            (t < docksAt
+              ? "Pay now. Porters collect on arrival."
+              : "Porters fetch rye in sacks of three.")),
         control(
           "orderRye",
-          "Buy rye",
+          t < docksAt ? "Order rye" : "Buy rye",
           () =>
             this.order(
               { type: "barge" },
@@ -647,12 +688,19 @@ export class FrostView {
       );
 
       markup += row(
-        "River traders · " + (3 - f.barges) + " loads left",
+        "Rye boat · " + this.dock()[0],
         f.landed + " rye brought home · " + f.hands + " porters",
-        control("winterDock", "Visit bridge", () => {
-          this.plan.close();
-          this.ui.bridge();
-        }),
+        control(
+          "winterDock",
+          t < docksAt - passageTicks ||
+            t >= lastTrade + turnTicks + passageTicks
+            ? "Visit bridge"
+            : "Watch boat",
+          () => {
+            this.plan.close();
+            this.ui.bridge();
+          },
+        ),
       );
     } else if (this.tab === "fields") {
       markup =
@@ -792,9 +840,13 @@ export class FrostView {
           '<p class="tip">' +
           (!f.hands
             ? "No porters assigned. The villages will run out of food."
-            : s.grain < need[0] + 3
-              ? "Too little grain at the mill for another load."
-              : "No trips right now. Porters help elsewhere between loads.") +
+            : t < docksAt && f.barges
+              ? "Rye arrives in " +
+                clock(docksAt - t) +
+                ". Porters will meet the boat."
+              : s.grain < need[0] + 3
+                ? "Too little grain at the mill for another load."
+                : "No trips right now. Porters help elsewhere between loads.") +
           "</p>";
       markup += row(
         "Northern road",

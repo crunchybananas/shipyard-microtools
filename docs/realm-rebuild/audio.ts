@@ -1,3 +1,4 @@
+import { docksAt } from "./river-trade.js";
 import { age, bellEvery, villageDoor, winterNeeds } from "./frost.js";
 import { snowfall } from "./snow.js";
 import { crossing, rise } from "./tide.js";
@@ -117,6 +118,8 @@ export class TownSounds {
     if (winter && !fresh) {
       const elapsed = age(s);
       const bell = elapsed - (elapsed % bellEvery);
+      if (previous < winter.start + docksAt && elapsed >= docksAt)
+        events.push({ cue: "arrival", ...toll });
       // A frame can advance across the bell without ever landing on it.
       // Use the actual portions eaten and keep loaded saves quiet.
       if (winter.outcome && !this.over)
