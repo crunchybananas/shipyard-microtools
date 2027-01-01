@@ -915,3 +915,72 @@ body:has(#winterPlanner[open][data-screen="tour"])
   border-color: #ffde9e;
   color: #ffdf9d;
 }
+#winterPlanner .litMarkets .stoneLit {
+  color: #a9dbf5;
+}
+@media (max-width: 560px) {
+  #winterBody[data-page='fair'] .snowRow:has(button[id^='masons']) {
+    flex-wrap: wrap;
+  }
+  #winterBody[data-page='fair'] .snowRow:has(button[id^='masons']) > div {
+    flex-basis: 100%;
+  }
+  #winterBody[data-page='fair'] .snowRow:has(button[id^='masons']) button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.fairOffer, .fairRun {
+  margin: 10px 0 5px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: #cfe1dd;
+  background: #0a2024b0;
+  border-radius: 9px;
+  border: 1px solid #72949245;
+}
+.fairOffer div + div {
+  margin-top: 5px;
+}
+.fairOffer b, .fairRun b {
+  margin-right: 8px;
+  color: var(--honey);
+}
+.fairOffer div + div b {
+  color: #addef9;
+}
+.fairRun b {
+  display: inline-block;
+  font-size: 16px;
+}
+.fairRun span {
+  white-space: nowrap;
+}
+.fairRun > div {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+.fairRun i {
+  flex: 1;
+  height: 8px;
+  border: 1px solid #62797b;
+  border-radius: 4px;
+}
+.fairRun i:nth-child(even) {
+  margin-right: 4px;
+}
+.fairRun i:nth-child(8) {
+  outline: 2px solid #fbc877;
+  outline-offset: 1px;
+}
+.fairRun .paid {
+  background: linear-gradient(#ffe8ad,#e99135);
+  border-color: #ffdb8a;
+  box-shadow: 0 0 7px #ffb14860;
+}
+.fairRun .lost {
+  background: repeating-linear-gradient(135deg,#9d5240 0 3px,#552e2b 3px 6px);
+  border-color: #c97c65;
+}

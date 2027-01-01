@@ -19,6 +19,8 @@ export const winterPhases = [
     "Delivering provisions",
     "Meeting the barge",
     "Bringing rye",
+    "Meeting the masons",
+    "Bringing slate",
 ];
 const causes = [
     "empty",
@@ -184,6 +186,20 @@ export const guests = [
 ];
 export const fairMeals = (thaw - firstSnow) / bellEvery + 1;
 export const lanternTarget = fairMeals - 2;
+export const masonPortions = 1;
+export function stoneEarned(fair) {
+    return fair.masons ? Math.floor(fair.served / 2) : 0;
+}
+export function fairPay(fair) {
+    return fair.masons
+        ? stoneEarned(fair) + " stone"
+        : fair.served * guests[fair.to].reward + " crowns";
+}
+export function slateHaul(s) {
+    const f = s.frost;
+    const carried = f.runs.filter((r) => r.slate && s.workers[r.worker - 1].stone).length;
+    return { carried, waiting: (f.slate ?? 0) - carried };
+}
 export function district(h) {
     const b = bankAt(h);
     return b === banks[0] ? 1 : b === banks[1] ? 2 : 0;
@@ -210,6 +226,9 @@ export function fairCount(f) {
 }
 export function honored(f, to) {
     return !!((f.lanterns ?? 0) & (1 << to));
+}
+export function stoneArch(f, to) {
+    return !!((f.arches ?? 0) & (1 << to));
 }
 export function fairAppeal(s) {
     return (!!s.frost &&
@@ -276,8 +295,13 @@ export function winterRations(year) {
 }
 export function winterNeeds(s, at = age(s) + bellEvery - (age(s) % bellEvery)) {
     const fair = s.frost?.fair;
-    return winterPopulation(s).map((n, i) => Math.min(i ? hearthCapacity : Infinity, 1 +
+    return winterPopulation(s).map((n, i) => Math.min(i
+        ? fair?.masons
+            ? villageCapacity(s, i)
+            : hearthCapacity
+        : Infinity, 1 +
         (at >= firstSnow && fair?.to === i ? guests[fair.to].grain : 0) +
+        (at >= firstSnow && fair?.masons ? masonPortions : 0) +
         Math.floor(n / 2) +
         Number(at >= whiteout && at < thaw) +
         winterRations(s.frost?.year ?? 1)));
@@ -417,6 +441,7 @@ export function winterOrder(s, c) {
         if (c.type === "summer")
             f.summer = won ? "peace" : "rebuild";
         delete f.fair;
+        delete f.missedPledge;
         s.revision++;
         f.delivered = 0;
         delete f.shared;
@@ -455,7 +480,9 @@ export function winterOrder(s, c) {
     }
     if (c.type === "villageOven")
         return setOven(s, c);
-    if (f.summer && c.type !== "winterTrade")
+    if (f.summer &&
+        c.type !== "winterTrade" &&
+        !(f.slate && c.type === "porters"))
         return "Start the harvest first";
     switch (c.type) {
         case "porters":
@@ -474,6 +501,12 @@ export function winterOrder(s, c) {
             f.priority = c.to;
             break;
         case "winterFair": {
+            if (c.masons !== undefined) {
+                if (c.masons !== true || c.to === null)
+                    return "Choose a fair for the masons";
+                if (f.year < 2)
+                    return "The masons visit from year two";
+            }
             if (c.to === null) {
                 if (age(s) < docksAt || age(s) >= firstSnow)
                     return "The invitation window has closed";
@@ -486,6 +519,8 @@ export function winterOrder(s, c) {
                 if (err)
                     return err;
                 f.fair = { to: c.to, served: 0 };
+                if (c.masons)
+                    f.fair.masons = true;
             }
             s.revision++;
             break;
@@ -516,7 +551,9 @@ export function deliveryTime(s, r) {
         return travel + 1;
 }
 function loadedWalk(s, w, goals) {
-    if (!w.cargo || w.blocked || w.revision !== s.revision)
+    if ((!w.cargo && w.phase !== "Bringing slate") ||
+        w.blocked ||
+        w.revision !== s.revision)
         return;
     if (w.path.length &&
         s.sites.some((h) => h.kind === "gate" && ((h.open && h.swing !== undefined) || h.closing)))
@@ -619,7 +656,7 @@ export function onTheWay(s, to) {
     for (const r of s.frost.runs) {
         if (r.to && (r.from ?? 0) === to && !s.workers[r.worker - 1].cargo)
             promised += winterPack;
-        if (r.to === to)
+        if (!r.slate && r.to === to)
             add(deliveryTime(s, r), winterPack);
     }
     const batch = ovenDelivery(s, to);
@@ -634,7 +671,7 @@ export function onTheWay(s, to) {
     return { soon, late, waiting, first, batch, promised };
 }
 export function winterDue(s, to) {
-    return s.frost.runs.reduce((n, r) => n + Number(r.to === to) * winterPack, breadDue(s, to));
+    return s.frost.runs.reduce((n, r) => n + Number(!r.slate && r.to === to) * winterPack, breadDue(s, to));
 }
 function unloaded(w) {
     return (!w.job &&
@@ -708,7 +745,7 @@ export function sendPorters(s) {
     const f = s.frost;
     // Muster at the start of each year before loading the first cart.
     // The first few planning orders should not appear to cost three grain.
-    if (age(s) <= 20 || f.runs.length >= f.hands)
+    if ((!f.summer && age(s) <= 20) || f.runs.length >= f.hands)
         return;
     const free = s.workers.filter((w) => unloaded(w) && available(w) && !(w.x % 5 || w.z % 5) && !isolated(s, w));
     if (!free.length)
@@ -719,9 +756,10 @@ export function sendPorters(s) {
             f.runs.filter((r) => r.to && !r.from && !s.workers[r.worker - 1].cargo)
                 .length;
         const stock = s.grain - reserved;
-        if (share(s, free, need, stock))
+        if (!f.summer && share(s, free, need, stock))
             continue;
-        const choices = [1, 2].filter((to) => stock >= winterPack + need[0] &&
+        const choices = [1, 2].filter((to) => !f.summer &&
+            stock >= winterPack + need[0] &&
             porterRoom(s, to, need[to]) &&
             villageDoor(s, to));
         // Compare bells of food left, counting loads already committed to a
@@ -729,8 +767,16 @@ export function sendPorters(s) {
         const score = (to) => (f.homes[to].store + winterDue(s, to)) / need[to] -
             Number(f.priority === to);
         choices.sort((a, b) => score(a) - score(b));
-        const buy = ryeAshore(s) > winterDue(s, 0) && bridgeOpen(s);
-        const to = buy && (!choices.length || stock < 9 || score(choices[0]) >= 2)
+        const buy = !f.summer && ryeAshore(s) > winterDue(s, 0) && bridgeOpen(s);
+        // Food comes first. Once the next meal is covered we can spare a
+        // porter for the quay. The last block can come home after the thaw.
+        const slate = !!f.slate &&
+            !buy &&
+            f.slate > f.runs.filter((r) => r.slate).length &&
+            (f.summer ||
+                choices.every((i) => f.homes[i].store + winterDue(s, i) >= need[i])) &&
+            bridgeOpen(s);
+        const to = slate || (buy && (!choices.length || stock < 9 || score(choices[0]) >= 2))
             ? 0
             : choices[0];
         if (to === undefined)
@@ -741,8 +787,19 @@ export function sendPorters(s) {
             Math.abs(w.z - destination.z * 5);
         free.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
         const w = free.shift();
-        f.runs.push({ worker: w.id, to, site: to ? villageDoor(s, to).id : 0 });
-        phase(w, to ? "Collecting provisions" : "Meeting the barge");
+        const run = {
+            worker: w.id,
+            to,
+            site: to ? villageDoor(s, to).id : 0,
+        };
+        if (slate)
+            run.slate = true;
+        f.runs.push(run);
+        phase(w, to
+            ? "Collecting provisions"
+            : slate
+                ? "Meeting the masons"
+                : "Meeting the barge");
     }
 }
 function release(s, w) {
@@ -757,18 +814,34 @@ export function provisionTrip(s, w) {
         return false;
     const atNode = !(w.x % 5 || w.z % 5);
     if (r.to === 0) {
-        if (!w.cargo) {
+        if (!w.cargo && !w.stone) {
             if (atNode && !bridgeOpen(s))
                 release(s, w);
             else if (walk(s, w, [quay])) {
-                w.cargo = winterPack;
-                phase(w, "Bringing rye");
+                if (r.slate) {
+                    w.stone = 1;
+                    phase(w, "Bringing slate");
+                }
+                else {
+                    w.cargo = winterPack;
+                    phase(w, "Bringing rye");
+                }
             }
         }
         else if (walk(s, w, [mill])) {
-            f.landed += w.cargo;
-            s.grain += w.cargo;
-            w.cargo = 0;
+            if (r.slate) {
+                s.stone += w.stone;
+                w.stone = 0;
+                if (f.slate === 1)
+                    delete f.slate;
+                else
+                    f.slate = f.slate - 1;
+            }
+            else {
+                f.landed += w.cargo;
+                s.grain += w.cargo;
+                w.cargo = 0;
+            }
             release(s, w);
         }
         return true;
@@ -865,6 +938,19 @@ export function winterBell(s) {
     const portions = winterNeeds(s, t);
     const atMill = s.grain;
     const pop = winterPopulation(s);
+    // Settle a shared supper against the same pre-meal stocks regardless
+    // of the host's position in the valley.
+    if (f.fair?.masons && t >= firstSnow) {
+        const miss = f.homes.findIndex((h, i) => !pop[i] ||
+            (i ? h.store : atMill) < portions[i] ||
+            !villageDoor(s, i));
+        if (miss >= 0)
+            f.missedPledge = miss;
+        else if (!fairMarket(s, f.fair.to))
+            f.missedPledge = "market";
+        else
+            delete f.missedPledge;
+    }
     for (let i = 0; i < 3; i++) {
         const hearth = f.homes[i];
         const stock = i ? hearth.store : s.grain;
@@ -884,10 +970,16 @@ export function winterBell(s) {
             hearth.fire = Math.min(3, hearth.fire + 1);
             if (t >= firstSnow &&
                 f.fair?.to === i &&
+                f.missedPledge === undefined &&
                 fairMarket(s, f.fair.to) &&
                 villageDoor(s, f.fair.to)) {
                 f.fair.served++;
-                s.coins += guests[f.fair.to].reward;
+                if (f.fair.masons) {
+                    if (!(f.fair.served % 2))
+                        f.slate = (f.slate ?? 0) + 1;
+                }
+                else
+                    s.coins += guests[f.fair.to].reward;
             }
         }
     }
@@ -895,10 +987,16 @@ export function winterBell(s) {
         f.outcome = "lost";
     else if (t >= thaw) {
         f.outcome = "spring";
-        if (f.fair && f.fair.served >= lanternTarget && !honored(f, f.fair.to)) {
-            f.lanterns = (f.lanterns ?? 0) | (1 << f.fair.to);
-            (f.lanternYears ??= []).push({ ...f.fair, year: f.year });
-            s.revision++;
+        if (f.fair && f.fair.served >= lanternTarget) {
+            if (f.fair.masons && !stoneArch(f, f.fair.to)) {
+                f.arches = (f.arches ?? 0) | (1 << f.fair.to);
+                s.revision++;
+            }
+            if (!honored(f, f.fair.to)) {
+                f.lanterns = (f.lanterns ?? 0) | (1 << f.fair.to);
+                (f.lanternYears ??= []).push({ ...f.fair, year: f.year });
+                s.revision++;
+            }
         }
     }
     if (f.outcome)
@@ -935,17 +1033,36 @@ export function checkWinter(s) {
             (!nat(f.lanterns) ||
                 f.lanterns > 7 ||
                 fairCount(f) > f.year - 1 + Number(f.outcome === "spring"))) ||
+        (f.arches !== undefined &&
+            (!nat(f.arches) ||
+                !f.arches ||
+                f.arches > 7 ||
+                (f.arches & (f.lanterns ?? 0)) !== f.arches ||
+                guests.filter((_, i) => stoneArch(f, i)).length >
+                    f.year - 2 + Number(f.outcome === "spring"))) ||
+        (f.missedPledge !== undefined &&
+            (!f.fair?.masons ||
+                age(s) < firstSnow ||
+                ![0, 1, 2, "market"].includes(f.missedPledge) ||
+                f.fair.served > Math.floor((age(s) - firstSnow) / bellEvery))) ||
         (f.fair !== undefined &&
             (!f.fair ||
                 age(s) < docksAt ||
                 ![0, 1, 2].includes(f.fair.to) ||
                 !nat(f.fair.served) ||
+                (f.fair.masons !== undefined &&
+                    (f.year < 2 || f.fair.masons !== true)) ||
                 f.fair.served >
                     Math.max(0, Math.floor((age(s) - firstSnow) / bellEvery) + 1))) ||
         !nat(f.hands) ||
         f.hands > maxPorters ||
         ![0, 1, 2].includes(f.priority) ||
         !["surplus", "sell", "hold"].includes(f.trade) ||
+        (f.slate !== undefined &&
+            (!nat(f.slate) ||
+                !f.slate ||
+                f.slate > Math.floor(s.tick / (2 * bellEvery)) ||
+                f.year < 2)) ||
         !nat(f.delivered) ||
         f.delivered % winterPack ||
         (f.sharing !== undefined && (f.sharing !== true || !linkedBanks(s))) ||
@@ -1001,12 +1118,16 @@ export function checkWinter(s) {
                 !nat(a.year) ||
                 a.year <= (entries[k - 1]?.year ?? 0) ||
                 a.year > f.year - Number(f.outcome !== "spring") ||
+                (a.masons !== undefined &&
+                    (a.year < 2 || a.masons !== true || !stoneArch(f, a.to))) ||
                 !nat(a.served) ||
                 a.served < lanternTarget ||
                 a.served > fairMeals ||
                 entries.some((b, j) => j < k && b.to === a.to) ||
                 (a.year === f.year &&
-                    (f.fair?.to !== a.to || f.fair.served !== a.served))))
+                    (f.fair?.to !== a.to ||
+                        f.fair.served !== a.served ||
+                        f.fair.masons !== a.masons))))
             throw Error("Invalid lantern years");
     }
     const ended = f.homes.some((h) => !h.fire)
@@ -1033,7 +1154,9 @@ export function checkWinter(s) {
                     r.from === r.to)) ||
             w.job ||
             w.source ||
-            w.stone ||
+            (r.slate === undefined
+                ? !!w.stone
+                : r.slate !== true || !!r.to || !!w.cargo) ||
             w.payment ||
             w.bread ||
             w.cart ||
@@ -1044,9 +1167,13 @@ export function checkWinter(s) {
                     ? w.cargo
                         ? "Delivering provisions"
                         : "Collecting provisions"
-                    : w.cargo
-                        ? "Bringing rye"
-                        : "Meeting the barge") ||
+                    : r.slate
+                        ? w.stone
+                            ? "Bringing slate"
+                            : "Meeting the masons"
+                        : w.cargo
+                            ? "Bringing rye"
+                            : "Meeting the barge") ||
             ((w.x % 5 || w.z % 5) && !w.path.length))
             throw Error("Invalid winter delivery");
         const dest = s.sites.find((h) => h.id === r.site);
@@ -1056,6 +1183,7 @@ export function checkWinter(s) {
     }
     if (s.workers.some((w) => winterPhases.includes(w.phase) !== crew.has(w.id)) ||
         winterDue(s, 0) > ryeAshore(s) ||
+        f.runs.filter((r) => r.slate).length > (f.slate ?? 0) ||
         [1, 2].some((i) => f.homes[i].store + winterDue(s, i) > villageCapacity(s, i)))
         throw Error("Invalid winter crew");
 }

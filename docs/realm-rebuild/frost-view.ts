@@ -18,6 +18,10 @@ import {
   fairCount,
   fairMarket,
   fairMeals,
+  fairPay,
+  stoneArch,
+  masonPortions,
+  slateHaul,
   fairAppeal,
   fairReason,
   honored,
@@ -66,6 +70,7 @@ import {
   complete,
   reason,
   reachable,
+  bridgeOpen,
   restore,
   mill,
   strength,
@@ -634,7 +639,7 @@ export class FrostView {
     el("winterEnd").innerHTML =
       `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
- <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fair.served * guests[fair.to].reward + " crowns earned. " + (earned ? "Lantern lit." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
+ <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fairPay(fair) + " earned. " + (earned ? (fair.masons ? "Lantern lit under a stone arch. " : "Lantern lit. ") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${ok ? book(f) : ""}
  <p class="muted">${f.delivered} grain carried north · ${f.shared ? f.shared + " shared between villages · " : ""}${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
     this.action(
@@ -751,9 +756,11 @@ export class FrostView {
           : fairCount(f) === 3
             ? "The Three Fires · Summer"
             : "Summer · No meal deadlines",
-        f.trade === "hold"
-          ? "Sales stopped · Trade to sell surplus"
-          : "Expand at your pace · Plan to begin the harvest",
+        f.slate
+          ? f.slate + " stone due at the mill · Plan → Trade"
+          : f.trade === "hold"
+            ? "Sales stopped · Trade to sell surplus"
+            : "Expand at your pace · Plan to begin the harvest",
       ];
     const cargo = f.runs.reduce((n, r) => n + s.workers[r.worker - 1].cargo, 0);
     const warning = f.homes.findIndex(
@@ -777,7 +784,9 @@ export class FrostView {
     if (t >= bellEvery && t % bellEvery < 86 && last.length)
       return [
         "Missed meal · " + last.join(" & "),
-        "A full meal restores one flame",
+        f.fair?.masons && t >= firstSnow
+          ? "Masons missed supper · No credit this bell"
+          : "A full meal restores one flame",
       ];
     const late = f.homes.findIndex((h) => {
       const q = h.shortage;
@@ -832,12 +841,16 @@ export class FrostView {
       ];
     if (f.fair && t >= firstSnow && t % bellEvery < 128) {
       const { to, served } = f.fair;
-      const blocked = !fairMarket(s, to) || !villageDoor(s, to);
+      const blocked =
+        !fairMarket(s, to) ||
+        !villageDoor(s, to) ||
+        f.missedPledge !== undefined;
       return [
         villageNames[to] + " fair · " + served + " of " + fairMeals + " served",
         blocked
           ? "Road blocked · Reconnect the market"
-          : served * guests[to].reward + " crowns earned",
+          : fairPay(f.fair) +
+            (f.slate ? " earned · Collect at toll bridge" : " earned"),
       ];
     }
     if (t < lastTrade && t >= lastTrade - 235 && f.barges < 3)
@@ -1037,6 +1050,39 @@ export class FrostView {
       "</div>" +
       button +
       "</div>";
+    const rewardRow = () => {
+      if (!f.slate) return "";
+      const { carried, waiting } = slateHaul(s);
+      const hauler = f.runs.find((r) => r.slate);
+      const away = !bridgeOpen(s);
+      const hint = away
+        ? "Reopen the toll bridge"
+        : !f.hands
+          ? "Assign a porter"
+          : hauler
+            ? resident(s.workers[hauler.worker - 1].name) +
+              " · " +
+              s.workers[hauler.worker - 1].phase
+            : "Porters take food first";
+      return row(
+        "Masons · " +
+          waiting +
+          " stone at the quay" +
+          (carried ? " · " + carried + " en route" : ""),
+        hint,
+        !f.hands
+          ? control("slatePorter", "Assign 1", () =>
+              this.order({ type: "porters", hands: 1 }, "One porter assigned"),
+            )
+          : hauler
+            ? control("followSlate", "Follow", () => this.follow(hauler.worker))
+            : control("slateVisit", "Visit", () => {
+                this.plan.close();
+                this.ui.bridge();
+              }),
+        away || !f.hands,
+      );
+    };
     const rescue = neighborAid(s, need);
     const outbound = f.runs.find((r) => r.from);
     const connectedRoad = linkedBanks(s);
@@ -1241,8 +1287,8 @@ export class FrostView {
         fairCount(f) +
         " of 3 lanterns lit. " +
         (fairCount(f) === 3
-          ? "Every village has hosted a fair. The Three Fires will stand through future winters."
-          : "Each fair you sustain through a winter lights another village.") +
+          ? "The Three Fires are lit. Invite masons to turn a fair arch to stone."
+          : "Choose an unlit market to light another village. Masons offer stone in place of crowns.") +
         "</p>";
     } else if (this.tab === "food") {
       markup =
@@ -1318,63 +1364,205 @@ export class FrostView {
         : t < docksAt
           ? "The boat arrives in " + clock(docksAt - t) + "."
           : open
-            ? "Choose until frost in " + clock(firstSnow - t) + "."
+            ? "Pick one host before frost in " + clock(firstSnow - t) + "."
             : "The invitations have closed.";
-      markup =
-        '<p class="tip">' +
-        timing +
-        " Host one crew for " +
-        fairMeals +
-        " winter meals. Feed the guests at a connected market to earn crowns. Serve " +
-        lanternTarget +
-        " meals and survive to light a lantern.</p>";
+      const offer = f.year >= 2 && first;
+      if (fair && !first) {
+        const bells = 1 + Math.floor((t - firstSnow) / bellEvery);
+        const left = fairMeals - bells;
+        const required = Math.max(0, lanternTarget - fair.served);
+        const goal =
+          required > left
+            ? "Lantern out of reach this year · Keep the hearths lit"
+            : !required
+              ? "Survive to the thaw to keep the " +
+                (fair.masons ? "stone arch" : "lantern")
+              : required +
+                " more for " +
+                (fair.masons ? "a stone arch" : "a lantern") +
+                " · " +
+                left +
+                " meals left";
+        const ledger = Array.from(
+          { length: fairMeals },
+          (_, j) =>
+            '<i class="' +
+            (j < fair.served
+              ? "paid"
+              : j >= fair.served + left
+                ? "lost"
+                : "due") +
+            '"></i>',
+        ).join("");
+        markup =
+          '<div class="fairRun"><b>' +
+          villageNames[fair.to] +
+          (fair.masons ? " · Masons’ fair" : " · " + guests[fair.to].name) +
+          "</b><span>" +
+          fair.served +
+          "/" +
+          fairMeals +
+          " served · " +
+          fairPay(fair) +
+          ' earned</span><div aria-hidden="true">' +
+          ledger +
+          "</div>" +
+          goal +
+          "</div>";
+        if (fair.masons) {
+          markup +=
+            '<p class="tip">Every village must eat and have an open road. ' +
+            (fair.served % 2
+              ? "Next shared meal earns a block."
+              : "Two shared meals earn a block.") +
+            "</p>";
+        } else
+          markup +=
+            '<p class="tip">Feed ' +
+            villageNames[fair.to] +
+            " at each bell and keep the market connected for " +
+            guests[fair.to].reward +
+            " crowns.</p>";
+        if (f.missedPledge !== undefined) {
+          const miss = f.missedPledge;
+          const affected =
+            miss === "market"
+              ? "Market cut off"
+              : villageNames[miss] +
+                (f.homes[miss].shortage?.at === t - (t % bellEvery)
+                  ? " ran short"
+                  : " cut off");
+          markup +=
+            '<p class="fairResult">Last meal didn’t count · ' +
+            affected +
+            ".</p>";
+        }
+      } else {
+        markup =
+          '<p class="tip">' +
+          timing +
+          (!first
+            ? " No guests this winter. Try again when the boat docks next harvest."
+            : " Serve " +
+              lanternTarget +
+              " of " +
+              fairMeals +
+              " meals and survive to light a lantern.") +
+          "</p>";
+        if (offer)
+          markup +=
+            '<div class="fairOffer"><div><b>Crowns</b>Feed the host. Get paid each meal.</div><div><b>Stone</b>Feed all three. Keep roads open. Masons eat +' +
+            masonPortions +
+            " per village. Earn 1 stone every two meals and an arch at " +
+            lanternTarget +
+            ".</div></div>";
+      }
       for (const [n, g] of guests.entries()) {
         const i = n as Destination;
         const active = fair?.to === i;
         const market = fairMarket(s, i);
         const reason = fairReason(s, i);
         const canVisit = market ?? fairMarket(s, i, false);
+        const mark = stoneArch(f, i)
+          ? " ✦ Stone arch"
+          : honored(f, i)
+            ? " ✦"
+            : "";
+        if (!first) {
+          const door = villageDoor(s, i);
+          const stock = i ? f.homes[i].store : s.grain;
+          const due = onTheWay(s, i);
+          const short = stock + due.soon < need[i];
+          const road = !door || !!(active && !market);
+          const place = active && canVisit ? canVisit : (door ?? canVisit);
+          const line = road
+            ? "Open the road"
+            : short && due.late
+              ? "Grain due after bell"
+              : short
+                ? "Short " + (need[i] - stock - due.soon) + " grain"
+                : due.soon && stock < need[i]
+                  ? due.soon + " due before bell"
+                  : "Ready";
+          markup += row(
+            villageNames[i] + (active ? " · Host" : ""),
+            stock + "/" + need[i] + " grain · " + line,
+            (short
+              ? control("routeFood" + i, i ? "Porters" : "Trade", () =>
+                  el(i ? "showroads" : "showtrade").click(),
+                )
+              : "") +
+              (place
+                ? control("marketVisit" + i, "Visit", () => this.locate(place))
+                : ""),
+            short || road,
+          );
+          continue;
+        }
+        const invite = (masons: boolean) => {
+          const cancel = active && !!fair?.masons === masons;
+          const title = cancel
+            ? "Withdraw"
+            : masons
+              ? "Stone"
+              : offer
+                ? "Crowns"
+                : "Host";
+          return control(
+            (masons ? "masons" : "invite") + i,
+            title,
+            () =>
+              this.order(
+                cancel
+                  ? { type: "winterFair", to: null }
+                  : masons
+                    ? { type: "winterFair", to: i, masons: true }
+                    : { type: "winterFair", to: i },
+                cancel
+                  ? "Invitation withdrawn"
+                  : villageNames[i] +
+                      " · " +
+                      (masons
+                        ? "Masons invited · Serve all three villages"
+                        : "Guests pay " + g.reward + " crowns per meal"),
+              ),
+            !cancel && !!reason,
+            cancel,
+          );
+        };
         const service =
-          active && !first
-            ? fair!.served +
-              " served · " +
-              fair!.served * g.reward +
-              " crowns earned"
-            : "+" +
-              g.grain +
-              " grain per meal · Earn " +
-              g.reward +
-              " crowns each";
-        const mark = honored(f, i) ? " ✦" : "";
+          "+" +
+          g.grain +
+          " guest grain · " +
+          (active && fair!.masons
+            ? "1 stone per 2 meals"
+            : g.reward + " crowns per meal");
+        const winter =
+          first && active
+            ? "First snow · " +
+              winterNeeds(s, firstSnow)
+                .map((qty, k) => villageNames[k] + " " + qty)
+                .join(" · ")
+            : "";
+        const caption = active
+          ? fair!.masons
+            ? " · Masons"
+            : " · Crowns"
+          : "";
         markup += row(
-          villageNames[i] + mark + " · " + g.name,
+          villageNames[i] + mark + " · " + g.name + caption,
           service +
             (open && reason
               ? " · " + reason
               : active && (!market || !villageDoor(s, i))
                 ? " · Reconnect market"
                 : ""),
-          (open
-            ? control(
-                "invite" + i,
-                active ? "Withdraw" : "Host",
-                () =>
-                  this.order(
-                    { type: "winterFair", to: active ? null : i },
-                    active
-                      ? "Invitation withdrawn"
-                      : "Invited to " +
-                          villageNames[i] +
-                          " · Extra meals begin at first snow",
-                  ),
-                !active && !!reason,
-                active,
-              )
-            : "") +
+          (open ? invite(false) + (offer ? invite(true) : "") : "") +
             (canVisit
               ? control("marketVisit" + i, "Visit", () => this.locate(canVisit))
               : ""),
           active && (!market || !villageDoor(s, i)),
+          winter ? '<small class="faster">' + winter + "</small>" : "",
         );
       }
       markup +=
@@ -1383,7 +1571,9 @@ export class FrostView {
         " / 3 lanterns lit · " +
         (fairCount(f) === 3
           ? "The Three Fires are burning."
-          : "Light all three over successive winters. Hosting is optional.") +
+          : first
+            ? "Light all three over successive winters. Hosting is optional."
+            : "Each market can light one lantern.") +
         "</p>";
     } else if (this.tab === "trade") {
       markup = summer
@@ -1738,7 +1928,11 @@ export class FrostView {
             resident(w.name) +
               " · " +
               (r.from ? villageNames[r.from] + " → " : "") +
-              (r.to ? villageNames[r.to] : "Toll bridge"),
+              (r.to
+                ? villageNames[r.to]
+                : r.slate
+                  ? "Quay → Mill"
+                  : "Toll bridge"),
             w.blocked
               ? "Blocked"
               : w.phase +
@@ -1747,7 +1941,11 @@ export class FrostView {
                     ? ""
                     : " · " +
                       clock(eta) +
-                      (eta <= due ? " · Before bell" : " · After bell")),
+                      (r.slate
+                        ? " to mill"
+                        : eta <= due
+                          ? " · Before bell"
+                          : " · After bell")),
             control("followPorter" + w.id, "Follow", () => this.follow(w.id)),
             w.blocked,
           );
@@ -1831,6 +2029,8 @@ export class FrostView {
           !job,
         ) + markup;
     }
+    if (["trade", "roads", "fair"].includes(this.tab))
+      markup = rewardRow() + markup;
     if (this.tab === "food" || this.tab === "trade") {
       markup +=
         '<div class="villageLoaves"><b>Village ovens</b><span>Local ovens bake one basket at a time. Carts only serve the mill. Surplus goes there when village stores fill.</span></div>';

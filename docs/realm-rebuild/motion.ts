@@ -174,6 +174,7 @@ export class VillagerMotion {
       !speaking &&
       (w.phase === "Collecting provisions" ||
         w.phase === "Meeting the barge" ||
+        w.phase === "Meeting the masons" ||
         w.phase === "Going home" ||
         w.phase === "At home" ||
         w.phase === "To the mill");

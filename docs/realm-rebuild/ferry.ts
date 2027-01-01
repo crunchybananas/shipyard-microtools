@@ -1,5 +1,5 @@
 import type { State } from "./sim.js";
-import { winterPack, winterLot, ryeAshore } from "./frost.js";
+import { winterPack, winterLot, ryeAshore, slateHaul } from "./frost.js";
 import {
   docksAt,
   traderPose,
@@ -491,6 +491,19 @@ export function drawGrainTrader(
     f.hoistAt ?? docksAt,
     (ryeAshore(s) - hauling) / winterPack,
   );
+  // Stone stays on the inland edge, clear of the derrick's rye slings.
+  if (f.slate) {
+    const { waiting } = slateHaul(s);
+    for (let i = 0; i < Math.min(9, waiting); i++)
+      instances.push({
+        x: winch.x - 1.02 + (i % 3) * 0.68,
+        z: winch.z - 1.95,
+        angle: 0,
+        lift: 0.54 + Math.floor(i / 3) * 0.496,
+        mesh: kit.get("stockstone")!,
+        limit: 500,
+      });
+  }
   const pose = traderPose(elapsed);
   if (!pose.scale) return;
   const { x, z, angle, speed } = pose;

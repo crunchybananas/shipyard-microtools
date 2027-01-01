@@ -7,7 +7,7 @@ import { drawCover } from "./bridge-roof.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
 import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, spanLength, roofAt, } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan } from "./frost.js";
+import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan, stoneArch } from "./frost.js";
 import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -159,6 +159,8 @@ function lanternFair(s, h, t) {
     const i = district(h);
     const open = f.fair?.to === i;
     const won = honored(f, i);
+    const vault = stoneArch(f, i);
+    const masons = open && f.fair?.masons;
     if ((!open && !won) || fairMarket(s, i, false) !== h)
         return;
     const color = [0xbe3b31, 0x177067, 0x64418e][i];
@@ -171,27 +173,62 @@ function lanternFair(s, h, t) {
     for (const k of [-1, 1]) {
         const x = k * 2.14;
         const p = yardPoint(h, x, 2.14);
-        cone(p.x, .01, p.z, .243, .62, dark, 8, .197);
-        cone(p.x, .56, p.z, .148, 3.94, color, 8, .085);
-        for (const y of [.19, .54, 1.19, 2.92, 3.47, 4.35])
-            cone(p.x, y, p.z, y < .61 ? .24 : .153, .104, gold, 8, y < .61 ? .23 : .143);
-        beam(at(x, 2.48), at(x * .57, 3.52), .136, dark);
-        beam(at(x, 2.66), at(x * .57, 3.63), .074, gold);
-        cone(p.x, 4.44, p.z, .165, .45, gold, 8);
+        if (vault) {
+            // Piers with alternating courses, projecting imposts and copper caps.
+            const courses = [0xb0b5ad, 0x8e9d9d, 0xa7b2ac, 0xbebcac];
+            cone(p.x, 0, p.z, .452, .44, 0x647981, 8, .372);
+            for (let j = 0; j < 7; j++) {
+                const rad = j === 6 ? .394 : j < 2 ? .337 : .297;
+                cone(p.x, .435 + j * .426, p.z, rad, .412, courses[(j + i) % 4], 8, rad - .021);
+            }
+            cone(p.x, 3.389, p.z, .418, .112, gold, 8, .432);
+            cone(p.x, 3.493, p.z, .406, .84, 0x8da3ac, 8, .275);
+            cone(p.x, 4.31, p.z, .365, .495, 0x226660, 8, .082);
+            cone(p.x, 4.794, p.z, .122, .29, gold, 8);
+        }
+        else {
+            cone(p.x, .01, p.z, .243, .62, dark, 8, .197);
+            cone(p.x, .56, p.z, .148, 3.94, color, 8, .085);
+            for (const y of [.19, .54, 1.19, 2.92, 3.47, 4.35])
+                cone(p.x, y, p.z, y < .61 ? .24 : .153, .104, gold, 8, y < .61 ? .23 : .143);
+            beam(at(x, 2.48), at(x * .57, 3.52), .136, dark);
+            beam(at(x, 2.66), at(x * .57, 3.63), .074, gold);
+            cone(p.x, 4.44, p.z, .165, .45, gold, 8);
+        }
         if (open) {
             for (let j = 0; j < 9; j++) {
                 const cloth = (d, v) => at(x - k * d * 1.29, 4.34 - .24 * d - .63 * v * (1 - .94 * d), 2.12 + .18 * d * Math.sin(6 * d + t * 3.27 + .115 * v));
-                quad(cloth(j / 9, 0), cloth((j + 1) / 9, 0), cloth((j + 1) / 9, 1), cloth(j / 9, 1), j === 3 || j === 7 ? gold : color);
+                quad(cloth(j / 9, 0), cloth((j + 1) / 9, 0), cloth((j + 1) / 9, 1), cloth(j / 9, 1), j === 3 || j === 7 ? gold : masons ? 0x2968a3 : color);
             }
         }
     }
     const rise = (u) => 3.51 + .78 * (1 - u * u / 5.65);
-    for (let q = -9; q < 9; q++) {
-        const a = q * .267, b = (q + 1) * .267;
-        beam(at(a, rise(a)), at(b, rise(b)), .22, color, .265);
-        beam(at(a, rise(a) + .13), at(b, rise(b) + .13), .045, gold, .31);
-        beam(at(a, rise(a) - .145), at(b, rise(b) - .145), .043, dark, .31);
+    if (vault) {
+        // Radial voussoirs follow the span regardless of market rotation.
+        const vaultPoint = (step, r, front) => {
+            const a = step * 1.09 / 6.5;
+            return at((2.36 + r) * Math.sin(a), 2.14 + (2.026 + r) * Math.cos(a), 2.14 + front);
+        };
+        for (let j = -6; j <= 6; j++) {
+            const shade = [0x929faa, 0xbcc2bc, 0xe6d7bc, 0xaab5b9][(j + 7 + i) % 4];
+            const high = j === 0 ? .807 : .582, d = j === 0 ? .314 : .247;
+            const point = (side, outer, face) => vaultPoint(j + side * .488, outer ? high : 0, d * face);
+            for (const k of [-1, 1]) {
+                quad(point(-k, false, k), point(k, false, k), point(k, true, k), point(-k, true, k), j === 0 ? gold : shade);
+                quad(point(k, false, k), point(k, false, -k), point(k, true, -k), point(k, true, k), 0x6e767d);
+            }
+            quad(point(-1, true, 1), point(1, true, 1), point(1, true, -1), point(-1, true, -1), 0x56736d);
+            quad(point(1, false, 1), point(-1, false, 1), point(-1, false, -1), point(1, false, -1), 0x6a797b);
+            beam(vaultPoint(j - .5, high, d), vaultPoint(j + .5, high, d), .062, gold, .085);
+        }
     }
+    else
+        for (let q = -9; q < 9; q++) {
+            const a = q * .267, b = (q + 1) * .267;
+            beam(at(a, rise(a)), at(b, rise(b)), .22, color, .265);
+            beam(at(a, rise(a) + .13), at(b, rise(b) + .13), .045, gold, .31);
+            beam(at(a, rise(a) - .145), at(b, rise(b) - .145), .043, dark, .31);
+        }
     for (let j = 0; j < 10; j++) {
         const x = (j - 4.5) * .38;
         const y = rise(x) - .51 - .134 * Math.cos(.7 * j + 1.5);
@@ -205,9 +242,9 @@ function lanternFair(s, h, t) {
     }
     if (won) {
         for (let j = 0; j < 8; j++) {
-            const ray = (k, r) => at(r * Math.cos(Math.PI * k / 4), 4.31 + r * Math.sin(Math.PI * k / 4), 2.39);
+            const ray = (k, r) => at(r * Math.cos(Math.PI * k / 4), (vault ? 4.5 : 4.31) + r * Math.sin(Math.PI * k / 4), vault ? 2.475 : 2.39);
             tri(ray(j - .62, .22), ray(j, j % 2 ? .38 : .56), ray(j + .62, .22), gold);
-            tri(ray(j - .62, .22), ray(j + .62, .22), at(0, 4.31, 2.47), lamp);
+            tri(ray(j - .62, .22), ray(j + .62, .22), at(0, vault ? 4.5 : 4.31, vault ? 2.58 : 2.47), lamp);
         }
     }
 }

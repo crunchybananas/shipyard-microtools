@@ -2882,7 +2882,7 @@ export function step(s, c) {
                 !w.payment)
                 phase(w, "To the watch");
         }
-    if (s.frost && !s.frost.summer)
+    if (s.frost && (!s.frost.summer || s.frost.slate))
         sendPorters(s);
     if (s.crossings)
         assignWorks(s);
@@ -3367,7 +3367,8 @@ export function restore(raw) {
             ? job?.kind === "quarry"
             : ["Carrying stone", "Delivering", "Restocking stone"].includes(w.phase)
                 ? job?.upgrade === "carried"
-                : !w.job && ["Returning", "Returning stone"].includes(w.phase);
+                : !w.job &&
+                    ["Returning", "Returning stone", "Bringing slate"].includes(w.phase);
         if (![0, 1].includes(w.stone) ||
             (w.stone && (!stoneTrip || w.timber || w.payment || w.cargo)) ||
             (!w.stone &&
@@ -3376,6 +3377,7 @@ export function restore(raw) {
                     "Carrying stone",
                     "Restocking stone",
                     "Returning stone",
+                    "Bringing slate",
                 ].includes(w.phase)))
             throw Error("Invalid stone trip");
         if (![0, 1].includes(w.timber) ||

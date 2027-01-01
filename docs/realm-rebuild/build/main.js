@@ -2,7 +2,7 @@ import { porterWay } from "./haul.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
-import { age as winterAge, fairMarket, guests, fairMeals, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, cold, frostEntry, sheltered, } from "./frost.js";
+import { age as winterAge, fairMarket, guests, fairMeals, fairPay, villageNames, district as winterVillage, villageDoor, villageCapacity, winterNeeds, onTheWay, canReap, cold, frostEntry, sheltered, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -3809,7 +3809,9 @@ function ui(now) {
                     : w.payment
                         ? w.payment + " crowns"
                         : w.stone
-                            ? "Cut stone"
+                            ? provisions?.slate
+                                ? "Masons’ stone"
+                                : "Cut stone"
                             : w.timber
                                 ? "Timber"
                                 : "";
@@ -4426,7 +4428,7 @@ function ui(now) {
                             "/" +
                             fairMeals +
                             " meals · " +
-                            crowns(fair.served * guestsHere.reward) +
+                            fairPay(fair) +
                             " from guests"
                         : "Guests arrive at first snow");
             $("hint").textContent =
@@ -4435,7 +4437,9 @@ function ui(now) {
                     : guestsHere.name +
                         " · +" +
                         guestsHere.grain +
-                        " grain per meal · " +
+                        " grain per meal" +
+                        (fair.masons ? " · +1 in each village for masons" : "") +
+                        " · " +
                         crowns(h.output) +
                         " from stall sales";
         }

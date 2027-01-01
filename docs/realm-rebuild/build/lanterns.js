@@ -1,4 +1,4 @@
-import { fairCount, fairMarket, honored, villageNames, guests, fairMeals, } from "./frost.js";
+import { fairCount, stoneArch, stoneEarned, fairMarket, honored, villageNames, guests, fairMeals, } from "./frost.js";
 import { yardPoint } from "./sim.js";
 export function thirdLight(f) {
     return (f.outcome === "spring" &&
@@ -25,17 +25,21 @@ export function book(f) {
                     fairMeals +
                     "</small>"
                 : "") +
+            (stoneArch(f, i) ? '<small class="stoneLit">Stone arch</small>' : "") +
             "</span>");
     })
         .join("");
+    const stone = years.reduce((sum, a) => sum + stoneEarned(a), 0);
     const total = years.length === 3
         ? '<p class="feasts">' +
             years.reduce((sum, a) => sum + a.served, 0) +
             " of " +
             fairMeals * 3 +
             " meals served · " +
-            years.reduce((sum, a) => sum + a.served * guests[a.to].reward, 0) +
-            " crowns from the three winning fairs</p>"
+            years.reduce((sum, a) => sum + (a.masons ? 0 : a.served * guests[a.to].reward), 0) +
+            " crowns" +
+            (stone ? " & " + stone + " stone" : "") +
+            " from the three winning fairs</p>"
         : "";
     return '<div class="litMarkets">' + list + "</div>" + total;
 }
@@ -50,6 +54,7 @@ export function procession(s) {
             continue;
         const win = f.lanternYears?.find((a) => a.to === to);
         const line = guests[to].name +
+            (stoneArch(f, to) ? " · Stone arch" : "") +
             (win ? " · Year " + win.year + " · " + win.served + " suppers" : "");
         stops.push({ site: h, to, line });
     }

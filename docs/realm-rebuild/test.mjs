@@ -9373,3 +9373,169 @@ await import("./soak.mjs");
     "Thaw yielded three ridge blocks plus two from a second quarry. Summer, rebuilding, harvest and reload respected the same seams.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    L = await import("./build/lanterns.js");
+
+  function serve(reload) {
+    let s = F.frostTown(184),
+      inHand,
+      beforeSnow,
+      pending,
+      settled = 0,
+      active = 0;
+    const orders = new Map([
+      [0, { type: "winterTrade", trade: "hold" }],
+      [1, { type: "porters", hands: 3 }],
+      [
+        2,
+        {
+          type: "build",
+          plans: F.winterFields(s)
+            .filter((h) => !F.windbreak(s, h))
+            .map(F.wallCell),
+        },
+      ],
+      [43, { type: "villageOven", id: 12, local: true }],
+      [45, { type: "winterShare", on: true }],
+      [1660, { type: "winterFair", to: 2 }],
+      [2443, { type: "villageOven", id: 14, local: true }],
+      [3243, { type: "cart", id: 5 }],
+      [3723, { type: "cart", id: 6 }],
+      [4523, { type: "barge" }],
+      [6000, { type: "summer" }],
+      [6001, { type: "winterTrade", trade: "surplus" }],
+      [6501, { type: "anotherWinter" }],
+      [6502, { type: "winterTrade", trade: "hold" }],
+      [6503, { type: "porters", hands: 5 }],
+      [8161, { type: "winterFair", to: 1, masons: true }],
+      [8464, { type: "barge" }],
+      ...[44, 363, 1323, 2923].map((t, i) => [
+        t,
+        { type: "masonry", id: [16, 21, 22, 23][i] },
+      ]),
+      ...[2444, 6544, 6545, 6704, 9904, 10864, 11824].map((t, i) => [
+        t,
+        { type: "repair", id: [23, 16, 21, 22, 16, 21, 23][i] },
+      ]),
+    ]);
+    while (s.tick < 12501) {
+      const f = s.frost;
+      const c = orders.get(s.tick),
+        was = f.slate ?? 0;
+      if (s.tick === 6501 + 2356) beforeSnow = JSON.stringify(s);
+      const old = s.tick;
+      assert.equal(S.step(s, c && { tick: old, ...c }), "");
+      assert(s.tick > old);
+      if ((f.slate ?? 0) < was) settled++;
+      const r = f.runs.find((r) => r.slate);
+      if (r) {
+        const w = s.workers[r.worker - 1];
+        active++;
+        assert.equal(
+          F.winterDue(s, 0),
+          f.runs.filter((run) => !run.to && !run.slate).length * 3,
+        );
+        assert(!w.cargo);
+        if (w.stone && w.path.length) inHand ??= JSON.stringify(s);
+        if (!w.stone) pending ??= JSON.stringify(s);
+      }
+      if (
+        reload &&
+        (c ||
+          s.tick % 171 === 0 ||
+          f.outcome ||
+          (r && s.tick % 23 === 0) ||
+          (f.missedPledge !== undefined && s.tick % 50 === 0))
+      ) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+      }
+    }
+    return { s, inHand, pending, beforeSnow, settled, active };
+  }
+  const trial = serve(true);
+  const { s, inHand, pending, beforeSnow, settled } = trial;
+
+  assert(inHand && pending && trial.active);
+  assert.deepEqual(serve(false), trial);
+  assert.equal(s.frost.outcome, "spring");
+  assert.equal(s.frost.fair.served, 9);
+  assert.equal(s.frost.arches, 2);
+  assert.equal(s.frost.lanterns, 6);
+  assert.equal(F.fairPay(s.frost.fair), "4 stone");
+  assert.equal(s.frost.slate + settled, 4);
+  assert.equal(s.frost.lanternYears[1].masons, true);
+  assert.match(L.book(s.frost), /Stone arch/);
+  assert.throws(() =>
+    S.restore(JSON.stringify({ ...s, frost: { ...s.frost, arches: 1 } })),
+  );
+  const bare = F.frostTown();
+  assert.match(
+    F.winterOrder(bare, { type: "winterFair", to: 0, masons: true }),
+    /year two/,
+  );
+  const g = S.restore(beforeSnow);
+  const gate = g.sites.find((h) => h.kind === "gate");
+  assert(F.winterOrder(g, { type: "winterFair", to: 0, masons: 1 }));
+  assert.equal(
+    F.winterOrder(g, { type: "winterFair", to: 2, masons: true }),
+    "",
+  );
+  assert.equal(S.step(g, { type: "toggle", tick: g.tick, id: gate.id }), "");
+  while (F.age(g) < F.firstSnow) S.step(g);
+  assert.deepEqual(
+    g.frost.homes.map((h) => h.misses),
+    [0, 0, 0],
+  );
+  assert.equal(g.frost.missedPledge, 1);
+  assert.equal(g.frost.fair.served, 0);
+  assert.equal(g.frost.fair.to, 2);
+  assert(F.winterOrder(g, { type: "winterFair", to: 2 }));
+  assert.equal(S.restore(JSON.stringify(g)).frost.missedPledge, 1);
+  for (const raw of [pending, inHand]) {
+    let w = S.restore(raw);
+    const run = w.frost.runs.find((r) => r.slate),
+      porter = () => w.workers[run.worker - 1];
+    assert.deepEqual(F.slateHaul(w), {
+      waiting: raw === pending ? 1 : 0,
+      carried: raw === inHand ? 1 : 0,
+    });
+    const bad = JSON.parse(raw);
+    delete bad.frost.slate;
+    assert.throws(() => S.restore(JSON.stringify(bad)));
+    const other = JSON.parse(raw);
+    other.frost.runs.find((r) => r.slate).slate = 1;
+    assert.throws(() => S.restore(JSON.stringify(other)));
+    const owed = w.stone + 1;
+    const ring = S.enclosure(w, { x: -6, z: -6 }, { x: 6, z: 0 }).plans;
+    const id = w.next;
+    for (const p of ring) w.sites.push(S.site(w.next++, p));
+    w.revision++;
+    const toggle = () =>
+      assert.equal(S.step(w, { type: "toggle", id, tick: w.tick }), "");
+    toggle();
+    for (let i = 0; i < 80; i++) S.step(w);
+    assert(!S.bridgeOpen(w));
+    assert.equal(w.frost.slate, 1);
+    if (raw === pending) assert(!w.frost.runs.some((r) => r.slate));
+    else assert(porter().stone && porter().blocked);
+    w = S.restore(JSON.stringify(w));
+    toggle();
+    for (let i = 0; i < 800 && w.frost.slate; i++) S.step(w);
+    assert.equal(w.stone, owed);
+    assert(!w.frost.slate);
+    S.restore(JSON.stringify(w));
+  }
+  assert.equal(S.step(s, { type: "summer", tick: s.tick }), "");
+  assert.equal(s.frost.slate, 1);
+  for (let i = 0; i < 800 && s.frost.slate; i++) S.step(s);
+  assert(!s.frost.slate);
+  assert.equal(S.restore(JSON.stringify(s)).frost.arches, 2);
+  console.log(
+    "Alderbank's arch, mixed rye and slate, gated pickup, mid-trip restores and summer wages passed",
+  );
+}
