@@ -8183,6 +8183,7 @@ await import("./soak.mjs");
                   .map(F.wallCell),
               });
             if (i) issue("porters", { hands: i + 2 });
+            if (i === 2 && !skip) issue("bridgeRoof", { x: 2 });
           } else if (t === 1700) issue("winterFair", { to: i });
           else if ((!skip || !i) && t % 120 === 60) {
             let money = s.coins,
@@ -8744,5 +8745,137 @@ await import("./soak.mjs");
   assert(!s.frost.homes.some((h) => h.shortage));
   console.log(
     "Late delivery recorded after a missed fair meal, restored at the bell and cleared in summer",
+  );
+}
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    X = await import("./build/crossings.js");
+  function twoBanks(replay) {
+    let s = F.frostTown();
+    Object.assign(s.frost, { year: 2, windSeed: 1, windward: 2 });
+    Object.assign(s, { grain: 130, coins: 192, stone: 8 });
+    let orders = [],
+      loads = [],
+      restored = 0,
+      midRoof;
+    const act = (command) => {
+      const order = command && { ...command, tick: s.tick };
+      const taught = replay?.[orders.length];
+      if (order && replay) assert.deepEqual(order, taught);
+      if (order) orders.push(order);
+      assert.equal(S.step(s, order && replay ? taught : order), "");
+      const roof = X.roofAt(s, 2);
+      if (roof?.work === 74) midRoof = JSON.stringify(s);
+      if (
+        replay &&
+        (s.tick % 83 === 0 ||
+          order ||
+          roof?.builder ||
+          Math.abs(s.tick - F.crosswind) < 3)
+      ) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+        restored++;
+      }
+      for (const w of s.workers) {
+        if (w.cargo && w.phase === "Delivering provisions" && w.z === -125)
+          loads.push([
+            s.tick,
+            w.id,
+            w.x / 5,
+            s.tick < F.crosswind ? "before" : F.icySpan(s) ? "storm" : "after",
+          ]);
+      }
+    };
+    const until = (to) => {
+      while (s.tick < to) act();
+    };
+    const chosen = () =>
+      [1, 2].map(
+        (i) =>
+          S.crewRoute(s, S.mill, S.approach(F.villageDoor(s, i))).find(
+            (p) => p.z === -24,
+          ).x,
+      );
+    act({ type: "winterTrade", trade: "hold" });
+    act({ type: "porters", hands: 4 });
+    for (const part of ["road", "bridge"])
+      act({
+        type: "crossing",
+        part,
+        x: 16,
+        revision: s.revision,
+        next: s.next,
+      });
+    until(F.crosswind - 1);
+    assert.deepEqual(chosen(), [2, 2]);
+    act();
+    assert.deepEqual(chosen(), [16, 16]);
+    assert.equal(F.icySpan(s), 2);
+    const deck = X.banks.map(
+      (b) =>
+        Array.from({ length: 35 }, (_, i) => -10 - i).filter((z) =>
+          F.iceUnderfoot(s, b.x, z),
+        ).length,
+    );
+    assert.deepEqual(deck, [X.driftLength, 0]);
+    until(4080);
+    const pay = s.coins,
+      rock = s.stone;
+    act({ type: "bridgeRoof", x: 2 });
+    assert.equal(s.coins, pay - X.roofCost.crowns);
+    assert.equal(s.stone, rock - X.roofCost.stone);
+    assert.match(F.roofReason(s, 2), /ordered/);
+    until(5600);
+    assert.equal(X.roofAt(s, 2).work, X.spanLength);
+    assert(!F.icySpan(s));
+    assert.deepEqual(chosen(), [2, 2]);
+    for (const [period, x] of [
+      ["before", 2],
+      ["storm", 16],
+      ["after", 2],
+    ])
+      assert(loads.some((a) => a[2] === x && a[3] === period));
+    assert(midRoof);
+    if (replay) assert(restored > 200);
+    return { s, orders, loads, midRoof };
+  }
+  const first = twoBanks();
+  assert.deepEqual(twoBanks(first.orders), first);
+  for (const change of [
+    (r) => {
+      r.work++;
+    },
+    (r) => {
+      delete r.builder;
+    },
+    (r) => {
+      r.span = 0;
+    },
+    (r) => {
+      r.work = X.spanLength;
+    },
+    (r) => {
+      r.span = 16;
+    },
+    (r) => {
+      r.center = 0;
+    },
+  ]) {
+    const bad = JSON.parse(first.midRoof);
+    change(bad.frost.roofs[0]);
+    assert.throws(() => S.restore(JSON.stringify(bad)));
+  }
+  const duplicate = JSON.parse(first.midRoof);
+  duplicate.frost.roofs.push(duplicate.frost.roofs[0]);
+  assert.throws(() => S.restore(JSON.stringify(duplicate)));
+  const poor = F.frostTown();
+  assert.match(F.roofReason(poor, 2), /crowns/);
+  assert.match(F.roofReason(poor, 16), /Finish/);
+  console.log(
+    "Loaded porters changed bridges in the gale, then returned under the new roof. Every construction tick restored.",
   );
 }

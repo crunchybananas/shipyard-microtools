@@ -1,9 +1,10 @@
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
+import { drawCover } from "./bridge-roof.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
-import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, } from "./crossings.js";
+import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, spanLength, roofAt, } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { age as winterAge, cold, canReap, district, fairMarket, honored } from "./frost.js";
+import { age as winterAge, cold, canReap, district, fairMarket, honored, icySpan } from "./frost.js";
 import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -1732,8 +1733,11 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
         lastGuide = passage;
     }
     instances.length = 0;
-    for (const c of s.crossings ?? [])
+    for (const c of s.crossings ?? []) {
         drawCrossing(c.x, constructionStage(c.x, c.work), t);
+        if (s.frost && c.work === spanLength)
+            drawCover(c.x, roofAt(s, c.x)?.work ?? 0, icySpan(s) === c.x);
+    }
     for (const b of banks) {
         const grove = clearing(s, b);
         drawWildwood(b.center, grove
@@ -2553,6 +2557,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             w.phase === "Loading timber" ||
             w.phase === "Laying road" ||
             w.phase === "Clearing land" ||
+            w.phase === "Roofing bridge" ||
             w.phase === "Building bridge" ||
             w.phase === "Building" ||
             w.phase === "Gathering timber";
@@ -2586,6 +2591,7 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
                 ? { x: x + roadStep(s.riverRoad), z }
                 : undefined) ??
             (w.phase === "Clearing land" ||
+                w.phase === "Roofing bridge" ||
                 w.phase === "Building bridge" ||
                 (w.phase === "Delivering" && w.job === 1)
                 ? { x, z: z - 2 }

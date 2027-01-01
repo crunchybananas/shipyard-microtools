@@ -2,8 +2,8 @@ import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.j
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
-import { banks, bankAt, openBank, roadWork, spanLength } from "./crossings.js";
-import { initial, worker, site, complete, edge, available, bakeTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
+import { banks, bankAt, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
+import { initial, connected, worker, site, complete, edge, available, bakeTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
 export const whiteout = lastTrade;
@@ -220,6 +220,44 @@ export function galeDistrict(s) {
         return;
     return ((((f.windSeed ?? 0) % 3) + f.year - 2) % 3);
 }
+// Pick the windward deck at the start of summer. Opening another bridge
+// later is a way around that forecast, never a reason to move the storm.
+function forecastIce(s) {
+    const dir = galeDistrict(s);
+    if (dir === undefined)
+        return;
+    const b = banks[dir ? dir - 1 : s.frost.year % 2];
+    return hasBridge(s, b) ? b.x : banks.find((other) => hasBridge(s, other))?.x;
+}
+export function icySpan(s, at = age(s)) {
+    const x = s.frost?.windward;
+    if (x !== undefined &&
+        at >= crosswind &&
+        s.frost?.outcome !== "spring" &&
+        roofAt(s, x)?.work !== spanLength)
+        return x;
+}
+export function iceUnderfoot(s, x, z, at) {
+    if (s.frost?.windward !== x ||
+        z > -driftStart(x) ||
+        z <= -driftStart(x) - driftLength)
+        return false;
+    return icySpan(s, at) === x;
+}
+export function roofReason(s, x) {
+    if (!s.frost || !s.crossings?.some((c) => c.x === x && c.work === spanLength))
+        return "Finish the bridge first";
+    if (roofAt(s, x))
+        return "Roof already ordered";
+    if (!connected(s, { x, z: -10 }))
+        return "Reconnect the south landing";
+    const need = [];
+    if (s.coins < roofCost.crowns)
+        need.push(roofCost.crowns - s.coins + " crowns");
+    if (s.stone < roofCost.stone)
+        need.push(roofCost.stone - s.stone + " stone");
+    return need.length ? "Still need " + need.join(" and ") : "";
+}
 export function blowsLeft(s, h) {
     const elapsed = age(s);
     return (Number(elapsed < firstSnow) +
@@ -359,6 +397,7 @@ export function winterOrder(s, c) {
         if (won) {
             f.year++;
             f.windSeed ??= s.seed;
+            f.windward = forecastIce(s);
             f.barges = 0;
             f.bought -= f.landed;
             f.landed = 0;
@@ -382,6 +421,15 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "bridgeRoof") {
+        const why = roofReason(s, c.x);
+        if (why)
+            return why;
+        s.coins -= roofCost.crowns;
+        s.stone -= roofCost.stone;
+        (f.roofs ??= []).push({ span: c.x, work: 0 });
+        return "";
+    }
     if (c.type === "villageOven")
         return setOven(s, c);
     if (f.summer && c.type !== "winterTrade")
@@ -458,12 +506,16 @@ function loadedWalk(s, w, door) {
     for (const p of w.path) {
         const road = s.tracks[key(p.x, p.z)] === paved;
         const distance = Math.abs(p.x * 5 - x) + Math.abs(p.z * 5 - z);
-        if (road)
+        // A gust can arrive partway across a plank. Count fractional steps
+        // the same way as walk(), including the worker's missed footfall.
+        if (road && s.frost?.windward !== p.x)
             t += Math.ceil(distance / 2);
         else
             for (let n = 0; n < distance;) {
                 t++;
-                if (now + t < firstSnow || (s.tick + t + w.id) % 3 !== 0)
+                if (road && !iceUnderfoot(s, p.x, p.z, now + t))
+                    n += 2;
+                else if (now + t < firstSnow || (s.tick + t + w.id) % 3 !== 0)
                     n++;
             }
         x = p.x * 5;
@@ -729,6 +781,9 @@ export function checkWinter(s) {
     if (!f ||
         s.siege ||
         !banks.every((b) => openBank(s, b)) ||
+        (f.windward !== undefined &&
+            (f.year < 2 ||
+                !s.crossings?.some((c) => c.x === f.windward && c.work === spanLength))) ||
         !nat(f.start) ||
         f.start > s.tick ||
         (f.summer !== undefined &&

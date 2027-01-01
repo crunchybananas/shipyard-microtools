@@ -6,6 +6,14 @@ export const bridgeFee = 12, bridgeStone = 2;
 // takes five walking ticks and five ticks setting its stones.
 export const riverRoadZ = -44;
 export const roadTicks = 10;
+export const roofCost = { crowns: 48, stone: 4 };
+export const driftLength = 18;
+export function driftStart(x) {
+    return x === banks[0].x ? 14 : 16;
+}
+export function roofAt(s, x) {
+    return s.frost?.roofs?.find((r) => r.span === x);
+}
 export const banks = [
     {
         x: 2,

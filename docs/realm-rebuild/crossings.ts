@@ -10,6 +10,17 @@ export const bridgeFee = 12,
 export const riverRoadZ = -44;
 export const roadTicks = 10;
 export type RiverRoad = { from: number; work: number; builder?: number };
+// A roof follows the finished bridge from south to north. The open
+// approaches remain paved in all weather. Only the middle bays drift in.
+export type BridgeRoof = { span: number; work: number; builder?: number };
+export const roofCost = { crowns: 48, stone: 4 } as const;
+export const driftLength = 18;
+export function driftStart(x: number) {
+  return x === banks[0].x ? 14 : 16;
+}
+export function roofAt(s: State, x: number) {
+  return s.frost?.roofs?.find((r) => r.span === x);
+}
 export type Crossing = { x: number; work: number; builder?: number };
 export const banks = [
   {

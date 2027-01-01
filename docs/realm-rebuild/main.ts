@@ -4146,6 +4146,7 @@ function ui(now: number) {
   if (follow && now >= until) {
     const w = s.workers.find((w) => w.id === follow)!;
     const crossing = s.crossings?.find((c) => c.builder === w.id);
+    const roof = s.frost?.roofs?.find((c) => c.builder === w.id);
     const roadWorksite =
       s.riverRoad?.builder === w.id ? s.riverRoad : undefined;
     const woodland = s.clearings?.find((c) => c.builder === w.id);
@@ -4175,35 +4176,40 @@ function ui(now: number) {
     $("hint").textContent = [
       trip && w.path.length && destination(w)
         ? destination(w)
-        : roadWorksite
-          ? "North road · " +
-            Math.floor((100 * roadWorksite.work) / roadWork) +
+        : roof
+          ? banks.find((b) => b.x === roof.span)?.name +
+            " roof · " +
+            Math.floor((100 * roof.work) / spanLength) +
             "%"
-          : woodland
-            ? banks.find((b) => b.center === woodland.center)?.name +
-              " woodland · " +
-              Math.floor((100 * woodland.work) / clearingWork) +
+          : roadWorksite
+            ? "North road · " +
+              Math.floor((100 * roadWorksite.work) / roadWork) +
               "%"
-            : crossing
-              ? banks.find((b) => b.x === crossing.x)?.name +
-                " bridge · " +
-                Math.floor((100 * crossing.work) / spanLength) +
+            : woodland
+              ? banks.find((b) => b.center === woodland.center)?.name +
+                " woodland · " +
+                Math.floor((100 * woodland.work) / clearingWork) +
                 "%"
-              : job
-                ? job.bakery === "ready"
-                  ? "Bakehouse"
-                  : job.lodge
-                    ? "Guild lodge"
-                    : labels[job.kind]
-                : !residence(s, w)
-                  ? "Needs a bed"
-                  : w.phase === "At home" || w.phase === "Going home"
-                    ? w.id === 1
-                      ? "Mill"
-                      : residence(s, w)!.lodge
-                        ? "Guild lodge"
-                        : designs[residence(s, w)!.paint & 3]
-                    : "",
+              : crossing
+                ? banks.find((b) => b.x === crossing.x)?.name +
+                  " bridge · " +
+                  Math.floor((100 * crossing.work) / spanLength) +
+                  "%"
+                : job
+                  ? job.bakery === "ready"
+                    ? "Bakehouse"
+                    : job.lodge
+                      ? "Guild lodge"
+                      : labels[job.kind]
+                  : !residence(s, w)
+                    ? "Needs a bed"
+                    : w.phase === "At home" || w.phase === "Going home"
+                      ? w.id === 1
+                        ? "Mill"
+                        : residence(s, w)!.lodge
+                          ? "Guild lodge"
+                          : designs[residence(s, w)!.paint & 3]
+                      : "",
       cargo,
       cutOff
         ? "Find route to reconnect"
@@ -5091,6 +5097,24 @@ function ui(now: number) {
     if ($("ride").textContent !== name) $("ride").textContent = name;
     $("ride").disabled = !w;
   }
+  if (s.frost?.outcome) {
+    // Show the markets themselves, even if a worker, lot or a proposed
+    // road was selected when the last meal was served.
+    journeys.clear();
+    screened = undefined;
+    animate(
+      s,
+      now / 1000,
+      [],
+      true,
+      0,
+      [],
+      null,
+      s.frost.lanterns === 7 || daylight(s.tick, look).day < 0.72,
+      people,
+    );
+    return [];
+  }
   // A centered cottage visit already identifies the selected household.
   // Keep the gold lot boundary and paving dots in the free planning view.
   const visiting =
@@ -5362,6 +5386,20 @@ const winter = new FrostView({
   },
   send: (c) => bus.send(c),
   bridge: showTradeBridge,
+  cross: (b) => showCrossing(b, "bridge"),
+  deck: (b) => {
+    clear();
+    frameTown = false;
+    const west = b === banks[0];
+    target = {
+      ...cam,
+      x: b.x,
+      z: west ? -22 : -24,
+      yaw: west ? -0.94 : 0.93,
+      pitch: 0.56,
+      dist: Math.max(34, (innerHeight * 24) / innerWidth),
+    };
+  },
   focus: inspectSite,
   follow: track,
   home: () => {
@@ -5618,19 +5656,21 @@ function frame(now: number) {
     guide,
     grade,
     people,
-    traffic && journeys.worker
-      ? people[journeys.worker.id - 1]
-      : showing?.finished && showing.trip instanceof Harvest
-        ? showing.trip.head
-        : follow && !showing?.finished
-          ? people[s.workers.findIndex((w) => w.id === follow)]
-          : cargoTick !== undefined && s.tick - cargoTick < 1250
-            ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
-            : undefined,
+    s.frost?.outcome
+      ? undefined
+      : traffic && journeys.worker
+        ? people[journeys.worker.id - 1]
+        : showing?.finished && showing.trip instanceof Harvest
+          ? showing.trip.head
+          : follow && !showing?.finished
+            ? people[s.workers.findIndex((w) => w.id === follow)]
+            : cargoTick !== undefined && s.tick - cargoTick < 1250
+              ? freightPose(s.tick + (acc * hz) / 1000 - cargoTick).driver
+              : undefined,
     draft,
     screened,
     screened === freeView.hidden,
-    layout ? planLanes : undefined,
+    !s.frost?.outcome && layout ? planLanes : undefined,
     weather,
   );
   if (before) Object.assign(cam, before);

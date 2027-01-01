@@ -1,5 +1,5 @@
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
-import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, checkWinter, } from "./frost.js";
+import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, iceUnderfoot, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
@@ -317,6 +317,12 @@ export function approach(h) {
 }
 export const paved = 255;
 export const trackAt = (s, x, z) => s.tracks[key(x, z)];
+function clearRoad(s, p, k) {
+    return s.tracks[k] === paved && (!s.frost || !iceUnderfoot(s, p.x, p.z));
+}
+function stepCost(s, p, k) {
+    return clearRoad(s, p, k) ? 3 : s.frost && cold(s) ? 8 : 5;
+}
 // A small integer-weight Dijkstra search. Buckets are FIFO within each
 // accumulated cost so ties retain a stable direction order across browsers.
 export function search(s, from, goals, seen, work, axis) {
@@ -358,9 +364,7 @@ export function search(s, from, goals, seen, work, axis) {
                     seen.has(k) ||
                     blocked.has(k))
                     continue;
-                const arrival = time +
-                    (s.tracks[k] === paved ? 3 : s.frost && cold(s) ? 8 : 5) +
-                    (work?.get(k) ?? 0);
+                const arrival = time + stepCost(s, a, k) + (work?.get(k) ?? 0);
                 const last = cost.get(k) ?? Infinity;
                 if (last < arrival)
                     continue;
@@ -394,7 +398,7 @@ export function route(s, from, goals) {
 // The mill anchors the town supply network. Flood its component
 // once per topology change, keeping the derived index out of save files.
 const networks = new WeakMap();
-function connected(s, p) {
+export function connected(s, p) {
     let network = networks.get(s);
     if (network?.revision !== s.revision) {
         network = { revision: s.revision, seen: new Set() };
@@ -1163,21 +1167,23 @@ function startOf(c) {
         return { x: c.center, z: -58 };
     if ("from" in c)
         return { x: c.from, z: riverRoadZ };
-    return { x: c.x, z: -10 };
+    return { x: "span" in c ? c.span : c.x, z: -10 };
 }
 function taskOf(c) {
     return "center" in c
         ? "Clearing land"
         : "from" in c
             ? "Laying road"
-            : "Building bridge";
+            : "span" in c
+                ? "Roofing bridge"
+                : "Building bridge";
 }
 function workPoint(c) {
     if ("center" in c)
         return { x: c.center * 5, z: -290 - Math.floor(c.work / 4) };
     if ("from" in c)
         return { x: roadCrewX(c), z: riverRoadZ * 5 };
-    return { x: c.x * 5, z: -50 - c.work };
+    return { x: ("span" in c ? c.span : c.x) * 5, z: -50 - c.work };
 }
 function assignWorks(s) {
     // Construction starts with a mill load. Woodcutters go straight to
@@ -1201,6 +1207,9 @@ function assignWorks(s) {
         phase(w, "center" in c ? "To the woodland" : "To the mill");
     }
     for (const c of s.crossings ?? [])
+        if (c.work < spanLength)
+            assign(c);
+    for (const c of s.frost?.roofs ?? [])
         if (c.work < spanLength)
             assign(c);
     const road = s.riverRoad;
@@ -1242,6 +1251,10 @@ function workOnRoute(s, w, c) {
                 s.tracks[key(x, riverRoadZ)] = paved;
             s.trackVersion++;
         }
+        else if ("span" in c) {
+            if (c.work < spanLength)
+                return true;
+        }
         else {
             if (c.work < spanLength)
                 return true;
@@ -1265,6 +1278,7 @@ function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
     if (c.type === "barge" ||
+        c.type === "bridgeRoof" ||
         c.type === "winterFair" ||
         c.type === "winterPriority" ||
         c.type === "porters" ||
@@ -1860,14 +1874,12 @@ export function walk(s, w, goals) {
                     return false;
         }
         const k = key(a.x, a.z);
+        const clear = clearRoad(s, a, k);
         // After first snow, dirt takes seven or eight ticks per metre.
         // Keep the courier on the same path during the missed footfall.
-        if (s.frost &&
-            s.tracks[k] !== paved &&
-            (s.tick + w.id) % 3 === 0 &&
-            cold(s))
+        if (s.frost && !clear && (s.tick + w.id) % 3 === 0 && cold(s))
             return false;
-        const speed = s.tracks[k] === paved ? 2 : 1;
+        const speed = clear ? 2 : 1;
         const move = (d) => Math.sign(d) * Math.min(Math.abs(d), speed);
         moveBy(w, move(a.x * 5 - w.x), move(a.z * 5 - w.z));
         if (same(position(w), a)) {
@@ -2125,8 +2137,7 @@ function supplier(s, w, h) {
     if (!yards.length)
         return 0;
     const start = position(w);
-    const travel = (path) => path.reduce((cost, p) => cost +
-        (s.tracks[key(p.x, p.z)] === paved ? 3 : s.frost && cold(s) ? 8 : 5), 0);
+    const travel = (path) => path.reduce((cost, p) => cost + stepCost(s, p, key(p.x, p.z)), 0);
     function trip(goals, loading) {
         const pickup = crewRoute(s, start, goals);
         if (!pickup)
@@ -2262,8 +2273,7 @@ function grow(s) {
             const walk = crewRoute(s, position(w), approach(field));
             if (!walk)
                 continue;
-            const ticks = walk.reduce((n, p) => n +
-                (s.tracks[key(p.x, p.z)] === paved ? 3 : s.frost && cold(s) ? 8 : 5), 0);
+            const ticks = walk.reduce((n, p) => n + stepCost(s, p, key(p.x, p.z)), 0);
             if (ticks < shortest) {
                 shortest = ticks;
                 index = i;
@@ -2400,7 +2410,8 @@ function update(s, w) {
         return driveCart(s, w);
     const span = s.riverRoad?.builder === w.id
         ? s.riverRoad
-        : (s.crossings?.find((c) => c.builder === w.id) ??
+        : (s.frost?.roofs?.find((c) => c.builder === w.id) ??
+            s.crossings?.find((c) => c.builder === w.id) ??
             s.clearings?.find((c) => c.builder === w.id));
     if (span && workOnRoute(s, w, span))
         return;
@@ -2905,6 +2916,7 @@ const phases = new Set([
     "To the woodland",
     "Clearing land",
     "Laying road",
+    "Roofing bridge",
     "Building bridge",
     "Fetching relief",
     "Winter convoy",
@@ -3346,7 +3358,28 @@ export function restore(raw) {
             if (trackAt(s, x, riverRoadZ) !== paved)
                 throw Error("Invalid north road surface");
     }
-    const works = [...(s.crossings ?? []), ...(s.clearings ?? [])];
+    const roofs = s.frost?.roofs;
+    if (roofs !== undefined &&
+        (!Array.isArray(roofs) ||
+            !roofs.length ||
+            roofs.length > 2 ||
+            roofs.some((r, i) => !r ||
+                !s.crossings?.some((c) => c.x === r.span && c.work === spanLength) ||
+                roofs.slice(0, i).some((b) => b.span === r.span) ||
+                !count(r.work) ||
+                r.work > spanLength ||
+                (r.work === spanLength && r.builder !== undefined) ||
+                (r.work > 0 && r.work < spanLength && !r.builder) ||
+                (r.builder !== undefined && (!count(r.builder) || !r.builder)) ||
+                "x" in r ||
+                "center" in r ||
+                "from" in r)))
+        throw Error("Invalid bridge roof");
+    const works = [
+        ...(s.crossings ?? []),
+        ...(s.clearings ?? []),
+        ...(roofs ?? []),
+    ];
     if (s.riverRoad)
         works.push(s.riverRoad);
     for (const c of works) {
@@ -3384,7 +3417,8 @@ export function restore(raw) {
         }
     }
     for (const w of s.workers)
-        if ((w.phase === "Building bridge" ||
+        if ((w.phase === "Roofing bridge" ||
+            w.phase === "Building bridge" ||
             w.phase === "Laying road" ||
             w.phase === "Clearing land" ||
             w.phase === "To the woodland" ||
