@@ -1,3 +1,4 @@
+import { Volume, PlantSelection, plantBounds } from "./visibility.js";
 import { cloudBank, cloudLight, gust, rainMist, squallRiver } from "./atmosphere.js";
 import { drops, damp } from "./squall.js";
 import { survey, clearance } from "./survey.js";
@@ -160,16 +161,18 @@ void main(){
    float wave=sin(dot(root.xz,vec2(.79,.43))-t*2.1)+.58*sin(P.z*1.33-P.x*.73-t*3.38);
    wave=stormWind(root.xz,wave);
    if(floraKind==1){
-     vec3 soil=surface(root.xz).rgb;
-     float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
-     vec4 lane=road(root.xz);
-     float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
-     float strip=smoothstep(.36,.55,lane.r);
-     cleared=max(cleared,smoothstep(.04,.43,wheelWear(root.xz)));
-     cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
      float h=max(0.,p.y)*root.w;
      P.xz+=vec2(.93,.32)*wave*h*h*.53;
-     if(abs(root.x)<23.5 && abs(root.z-6.)<17.5) P.y-=cleared*(.19+h);
+     if(abs(root.x)<23.5 && abs(root.z-6.)<17.5) {
+       vec3 soil=surface(root.xz).rgb;
+       float cleared=smoothstep(.105,.43,max(soil.r,soil.b));
+       vec4 lane=road(root.xz);
+       float wheel=1.-smoothstep(.075,.26,abs(lane.r-.681));
+       float strip=smoothstep(.36,.55,lane.r);
+       cleared=max(cleared,smoothstep(.04,.43,wheelWear(root.xz)));
+       cleared=max(cleared,max(smoothstep(.50,.72,lane.a),max(wheel,strip*.4)));
+       P.y-=cleared*(.19+h);
+     }
      C*=mix(.69,1.09,smoothstep(.01,.214,h));
    }else{
      if(mode==0){
@@ -912,7 +915,7 @@ function drawContacts() {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.uniform1i(loc("mode"), 7);
-    drawAll([], true, true);
+    drawAll([], floorView);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
@@ -926,10 +929,32 @@ export class Mesh {
     limestone = false;
     buffer = gl.createBuffer();
     count = 0;
+    // Measure immutable assets once. Procedural streams which replace their
+    // geometry can always draw, without a per-frame walk over the new vertices.
+    radius = Infinity;
+    bottom = -Infinity;
+    measured = false;
+    measure(data) {
+        if (this.measured) {
+            this.radius = Infinity;
+            this.bottom = -Infinity;
+            return;
+        }
+        this.measured = true;
+        let squared = 0, low = Infinity;
+        for (let i = 0; i < data.length; i += 9) {
+            const x = data[i], y = data[i + 1], z = data[i + 2];
+            squared = Math.max(squared, x * x + y * y + z * z);
+            low = Math.min(low, y);
+        }
+        this.radius = Math.sqrt(squared) + 0.04;
+        this.bottom = low;
+    }
     elements;
     base;
     indexType = gl.UNSIGNED_SHORT;
     indexed(vertices, indices, tags) {
+        this.measure(vertices);
         this.indexType =
             indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
         if (tags) {
@@ -954,7 +979,9 @@ export class Mesh {
     finishBuffer;
     upload(data) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+        const vertices = new Float32Array(data);
+        this.measure(vertices);
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
         this.count = data.length / 9;
     }
     bind() {
@@ -984,61 +1011,88 @@ export class Mesh {
             gl.disableVertexAttribArray(6);
     }
 }
-// Each placement costs eight floats regardless of the branching detail.
+const mainView = new Volume(), riverView = new Volume(), floorView = "contacts", lightView = new Volume();
 export class PlantMesh extends Mesh {
     ground;
     spray;
+    roots;
+    bounds;
+    packed;
+    batches = new Map();
     trees;
     last = -1;
     reveal(frame, time) {
         const elapsed = time - this.last;
         this.last = time;
         const trees = this.trees;
-        if (trees &&
-            revealPlots(trees.positions, trees.visibility, frame, elapsed)) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, trees.buffer);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, trees.visibility);
-        }
+        if (trees && revealPlots(this.roots, trees.visibility, frame, elapsed))
+            trees.dirty = true;
     }
-    roots = gl.createBuffer();
-    copies;
     constructor(vertices, roots, ground, spray) {
         super();
         this.ground = ground;
         this.spray = spray;
         this.upload(vertices);
-        this.copies = roots.length / 8;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
-        const positions = new Float32Array(roots);
-        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+        this.roots = new Float32Array(roots);
+        this.bounds = plantBounds(vertices, this.roots, ground);
+        this.packed = new Float32Array(roots.length);
         if (!ground) {
             this.trees = {
-                positions,
-                visibility: new Uint8Array(this.copies).fill(255),
+                visibility: new Uint8Array(roots.length / 8).fill(255),
+                packed: new Uint8Array(roots.length / 8),
                 buffer: gl.createBuffer(),
+                dirty: true,
             };
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
-            gl.bufferData(gl.ARRAY_BUFFER, this.trees.visibility, gl.DYNAMIC_DRAW);
         }
     }
-    draw() {
+    drawIn(view) {
+        let batch = this.batches.get(view);
+        if (!batch) {
+            batch = {
+                selection: new PlantSelection(this.roots.length / 8),
+                buffer: gl.createBuffer(),
+            };
+            this.batches.set(view, batch);
+        }
+        const { selection, buffer } = batch;
+        const moved = selection.update(view, this.bounds);
+        const { ids, count } = selection;
+        if (!count)
+            return;
         this.bind();
         gl.uniform1i(loc("floraKind"), this.ground ? 1 : 2);
         gl.uniform2i(loc("sprigs"), this.spray?.start ?? 0, this.spray?.kind ?? 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.roots);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        if (moved) {
+            for (let i = 0; i < count; i++) {
+                const from = ids[i] * 8;
+                for (let j = 0; j < 8; j++)
+                    this.packed[i * 8 + j] = this.roots[from + j];
+            }
+            gl.bufferData(gl.ARRAY_BUFFER, this.packed, gl.DYNAMIC_DRAW, 0, count * 8);
+        }
         for (let i = 3; i <= 4; i++) {
             gl.enableVertexAttribArray(i);
             gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 3) * 16);
             gl.vertexAttribDivisor(i, 1);
         }
-        if (this.trees) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.trees.buffer);
+        // Only the main camera fades obstructing leaves. Shadow casters and
+        // reflection silhouettes stay solid regardless of inspection distance.
+        const trees = view === mainView ? this.trees : undefined;
+        if (trees) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, trees.buffer);
+            if (moved || trees.dirty) {
+                for (let i = 0; i < count; i++)
+                    trees.packed[i] = trees.visibility[ids[i]];
+                gl.bufferData(gl.ARRAY_BUFFER, trees.packed, gl.DYNAMIC_DRAW, 0, count);
+                trees.dirty = false;
+            }
             gl.enableVertexAttribArray(5);
             gl.vertexAttribPointer(5, 1, gl.UNSIGNED_BYTE, true, 1, 0);
             gl.vertexAttribDivisor(5, 1);
         }
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, this.copies);
-        if (this.trees) {
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, count);
+        if (trees) {
             gl.vertexAttribDivisor(5, 0);
             gl.disableVertexAttribArray(5);
         }
@@ -1231,12 +1285,36 @@ function pose(x = 0, z = 0, angle = 0, limit = 500, swing = 0, pivot = 0, lift =
         old.limit = limit;
     }
 }
-function drawAll(meshes, shadow = false, contact = false) {
+// Rotation around a displaced pivot can move the centre by at most
+// twice the pivot distance. Include both joints and the head/coat in that
+// envelope. Crops and growing trees deform separately in the vertex shader.
+function visible(m, view) {
+    if (m.growth !== undefined || m.mesh.radius === Infinity)
+        return true;
+    const lift = m.lift ?? 0;
+    let radius = m.mesh.radius;
+    if (m.swing || m.coat)
+        radius += 2 * Math.abs(m.pivot ?? 0);
+    if (m.hinge)
+        radius += 2 * Math.abs(m.hinge) + 0.2;
+    if (m.coat)
+        radius += 2.32;
+    if (view === floorView)
+        return (m.swing || m.coat || m.hinge || m.mesh.bottom + lift <= 1.2) &&
+            Math.abs(m.x) <= 24 + radius && Math.abs(m.z - 6) <= 18 + radius;
+    return view.intersects(m.x, lift, m.z, radius);
+}
+function drawAll(meshes, view) {
+    const contact = view === floorView;
     pose();
-    for (const m of meshes)
-        m.draw();
+    for (const m of meshes) {
+        if (view && view !== floorView && m instanceof PlantMesh)
+            m.drawIn(view);
+        else
+            m.draw();
+    }
     for (const m of instances) {
-        if (shadow && m.preview)
+        if (view && ((view !== mainView && m.preview) || !visible(m, view)))
             continue;
         pose(m.x, m.z, m.angle, m.limit, m.swing, m.pivot, m.lift, m.growth, m.reaped, m.preview, m.hinge, m.bend, m.focus, m.actor, m.coat);
         if (m.dissolve)
@@ -1501,7 +1579,10 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
         -23 * toward * (1 - east) + cam.z * east,
     ];
     const snapLight = (axis) => Math.round((axis[0] * offset[0] + axis[2] * offset[2]) * 32) / 32;
-    gl.uniform3f(loc("shadowOrigin"), snapLight(side), snapLight(cross(side, sun)), -snapLight(sun));
+    const up = cross(side, sun);
+    const centre = [snapLight(side), snapLight(up), -snapLight(sun)];
+    gl.uniform3fv(loc("shadowOrigin"), centre);
+    lightView.light(side, up, sun, centre);
     gl.uniform3f(loc("weather"), day, dusk, night);
     updateLights(state, day < 1 || front > 0.30, people, hidden);
     uploadPaths(state, preview);
@@ -1515,6 +1596,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform2f(loc("frameSize"), w, h);
     gl.uniform1f(loc("aspect"), w / h);
     const near = Math.min(6, cam.dist * 0.22);
+    mainView.perspective(view, w / h, near);
     const rays = plotRays(view, w / h, near, state.sites, draft);
     for (const mesh of meshes)
         if (mesh instanceof PlantMesh)
@@ -1530,7 +1612,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.viewport(0, 0, 2048, 2048);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(loc("mode"), 1);
-    drawAll(meshes, true);
+    drawAll(meshes, lightView);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     const bounds = riverWindow(view, w / h, near);
     if (bounds) {
@@ -1538,15 +1620,24 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
         gl.bindFramebuffer(gl.FRAMEBUFFER, riverFB);
         const x = Math.floor(rw * left), y = Math.floor(rh * bottom);
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(x, y, Math.ceil(rw * right) - x, Math.ceil(rh * top) - y);
+        const xEnd = Math.ceil(rw * right), yEnd = Math.ceil(rh * top);
+        gl.scissor(x, y, xEnd - x, yEnd - y);
         gl.viewport(0, 0, rw, rh);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        for (const [k, v] of Object.entries(view))
-            gl.uniform3f(loc(k), v[0], -v[1] + (k === "eye" ? 2 * waterLevel : 0), v[2]);
+        const mirror = (v, height = 0) => [v[0], height - v[1], v[2]];
+        const reflected = {
+            eye: mirror(view.eye, 2 * waterLevel),
+            R: mirror(view.R),
+            U: mirror(view.U),
+            F: mirror(view.F),
+        };
+        riverView.perspective(reflected, w / h, near, x / rw, y / rh, xEnd / rw, yEnd / rh);
+        for (const [k, v] of Object.entries(reflected))
+            gl.uniform3fv(loc(k), v);
         gl.uniform1i(loc("mode"), 2);
         sky.draw();
         gl.uniform1i(loc("mode"), 5);
-        drawAll(meshes, true);
+        drawAll(meshes, riverView);
         gl.disable(gl.SCISSOR_TEST);
     }
     for (const [k, v] of Object.entries(view))
@@ -1561,7 +1652,7 @@ export function render(time, meshes, state, guide, look = 0, people = [], watch,
     gl.uniform1i(loc("mode"), 2);
     sky.draw();
     gl.uniform1i(loc("mode"), 0);
-    drawAll(meshes);
+    drawAll(meshes, mainView);
     drawSmoke(state, hidden);
     if (rain > 0 && !still.matches) {
         gl.uniform1i(loc("mode"), 8);
