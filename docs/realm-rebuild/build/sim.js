@@ -1,3 +1,4 @@
+import { staffFlock, pasture } from "./flock.js";
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import { sendPorters, dryLimit, staffLoft, workLoft, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, summerCrops, cold, iceUnderfoot, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, spring, ledge, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
@@ -1320,7 +1321,8 @@ function workOnRoute(s, w, c) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
-    if (c.type === "pony" ||
+    if (c.type === "flock" ||
+        c.type === "pony" ||
         c.type === "barge" ||
         c.type === "bridgeRoof" ||
         c.type === "winterFair" ||
@@ -1543,6 +1545,8 @@ function command(s, c) {
         h.charter = 0;
         return "";
     }
+    if ((c.type === "cart" || c.type === "remove") && pasture(s, h))
+        return "Release the sheep in Crofts first";
     if (c.type === "cart") {
         if (h.kind !== "farm" || !complete(h) || h.cart)
             return "Choose a finished croft without a cart";
@@ -2910,6 +2914,8 @@ export function step(s, c) {
                 !w.payment)
                 phase(w, "To the watch");
         }
+    if (s.frost?.flock)
+        staffFlock(s);
     if (s.frost?.loft)
         staffLoft(s);
     if (s.frost && (!s.frost.summer || s.frost.slate))

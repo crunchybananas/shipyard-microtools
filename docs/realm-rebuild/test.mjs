@@ -10427,3 +10427,203 @@ await import("./soak.mjs");
     "Cooling village lamps and chimneys respond to missed meals without changing road state.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    C = await import("./build/crossings.js"),
+    G = await import("./build/flock.js");
+  // Play through the first fair. Its proceeds pay for the upper land and the flock.
+  function reachSummer(center) {
+    let s = F.frostTown();
+    const go = (type, opts = {}) => {
+      let c = type ? { type, tick: s.tick, ...opts } : undefined;
+      let e = S.step(s, c);
+      if (e) throw Error([s.tick, e, JSON.stringify(c)]);
+    };
+    go("winterTrade", { trade: "hold" });
+    go("build", {
+      plans: F.winterFields(s)
+        .filter((h) => !F.windbreak(s, h))
+        .map(F.wallCell),
+    });
+    while (s.tick < 1640) go();
+    go("winterFair", { to: 1 });
+    while (s.tick < 2550 && !s.frost.outcome) go();
+    for (const h of F.winterFields(s)) {
+      const w = F.windbreak(s, h);
+      if (w?.hp === 1) go("repair", { id: w.id });
+    }
+    while (!s.frost.outcome) go();
+    assert.equal(s.frost.outcome, "spring");
+    go("summer");
+    go("grainTarget", { id: 1, target: 48 });
+    while (
+      F.winterFields(s).some((h) => h.ready > s.tick) ||
+      s.stone < 3 ||
+      s.grain < 16
+    ) {
+      if (s.tick > 8600)
+        throw Error("Waited too long " + [s.tick, s.coins, s.stone, s.grain]);
+      go();
+    }
+    go("clearLand", { center, next: s.next, revision: s.revision });
+    while (
+      !C.expanded(
+        s,
+        C.banks.find((b) => b.center === center),
+      ) &&
+      s.tick < 9600
+    )
+      go();
+    const plot = { x: center, z: -60, kind: "farm", vertical: false },
+      wind = F.wallCell(plot);
+    const find = (p) => s.sites.find((h) => S.same(p, h));
+    go("build", { plans: [plot, wind] });
+    while (![find(plot), find(wind)].every(S.complete) && s.tick < 11800) go();
+    return s;
+  }
+  const seed = reachSummer(0);
+  const field = F.winterFields(seed).at(-1),
+    id = field.id;
+  const gate = seed.sites.find((h) => h.kind === "gate").id;
+  const wall = F.windbreak(seed, field).id;
+  const clone = (s) => S.restore(JSON.stringify(s));
+  const check = (s, action, id) =>
+    S.step(s, { type: "flock", id, action, tick: s.tick });
+  assert(check(clone(seed), "milk", 5));
+  const poor = clone(seed);
+  poor.coins = G.leasePrice - 1;
+  assert(check(poor, "milk", id));
+  assert(!poor.frost.flock);
+  let restores = 0;
+  const run = (replay = false) => {
+    let s = clone(seed);
+    const orders = [],
+      trail = [];
+    let seenBlocked = false,
+      loaded,
+      milk,
+      cold,
+      fixed;
+    const actions = new Map([
+      [84, { type: "toggle", id: gate }],
+      [238, { type: "flock", id, action: "cheese" }],
+      [322, { type: "toggle", id: gate }],
+      [666, { type: "flock", id, action: "milk" }],
+      [1670, { type: "winterFair", to: 1 }],
+      [2410, { type: "weather", id: wall }],
+      [2920, { type: "repair", id: wall }],
+    ]);
+    const step = (c) => {
+      if (c) {
+        c = { ...c, tick: s.tick };
+        orders.push(c);
+      }
+      const e = S.step(s, c);
+      if (e) throw Error([s.tick, JSON.stringify(c), e].join(" "));
+      const f = s.frost,
+        worker = s.workers[f.flock.worker - 1],
+        age = F.age(s);
+      if (worker.phase === "Carrying milk") {
+        if (worker.x % 5 || worker.z % 5) loaded ??= JSON.stringify(s);
+        if (worker.blocked) seenBlocked = true;
+      }
+      if (f.dairy?.milk) milk ??= JSON.stringify(s);
+      if (f.dairy?.bell !== trail.at(-1)?.bell && f.dairy)
+        trail.push({ ...f.dairy, at: age });
+      if (age === 2850) cold = clone(s);
+      if (age === 4300) fixed = clone(s);
+      if (
+        replay &&
+        (age < 720 || age % 37 === 0 || c || age % 400 === 0 || f.outcome)
+      ) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+        restores++;
+      }
+    };
+    step({ type: "flock", id, action: "milk" });
+    assert.equal(s.coins, seed.coins - G.leasePrice);
+    assert(
+      !F.canReap(
+        s,
+        s.sites.find((h) => h.id === id),
+      ),
+    );
+    step({ type: "anotherWinter" });
+    while (!s.frost.outcome) step(actions.get(F.age(s)));
+    return { s, orders, trail, seenBlocked, loaded, milk, cold, fixed };
+  };
+  const a = run();
+
+  const b = run(true);
+  assert.deepEqual(a, b);
+  assert(a.seenBlocked && a.loaded && a.milk);
+  assert(a.trail.length >= 7);
+  const dairy = a.trail;
+  assert.equal(dairy[0].earned, G.cheesePrice);
+  assert(dairy[0].at > 238 && dairy[0].at < 322);
+  assert(dairy[1].earned === 2 * G.cheesePrice);
+  assert(dairy.every((d, i) => !i || d.bell > dairy[i - 1].bell));
+  assert.equal(F.windbreak(a.cold, field).hp, 0);
+  assert(G.foldBlocked(a.cold, field));
+  assert(F.windbreak(a.fixed, field).hp > 0);
+  assert(!G.foldBlocked(a.fixed, field));
+  assert(!dairy.some((d) => d.at > 2410 && d.at < 2920));
+  assert(dairy.some((d) => d.at > 2920));
+  const active = S.restore(a.milk);
+  const w = active.frost.flock.worker;
+  const goal = F.winterNeeds(active);
+  const at = active.frost.dairy.bell;
+  assert.equal(goal[1], 1);
+  assert.equal(F.winterNeeds(active, at + F.bellEvery)[1], 2);
+  // The meal already at the door survives the lease. The unserved pot
+  // goes with the sheep, leaving the handler free even between cells.
+  for (const raw of [a.loaded, a.milk]) {
+    const s = S.restore(raw),
+      coins = s.coins;
+    assert.equal(check(s, "release", id), "");
+    assert.equal(s.coins, coins);
+    assert(!s.frost.flock);
+    if (s.frost.dairy) assert.equal(F.winterNeeds(s)[1], goal[1]);
+    for (let i = 0; i < 60; i++) {
+      S.step(s);
+      if (i < 5) clone(s);
+    }
+    assert(!s.workers.some((w) => w.phase === "Carrying milk"));
+  }
+  const closed = clone(a.cold);
+  assert.equal(check(closed, "release", id), "");
+  assert(check(closed, "milk", id));
+  for (const tweak of [
+    (f) => (f.flock.site = 5),
+    (f) => (f.flock.worker = f.loft[0]),
+    (f) => (f.dairy.bell = at + F.bellEvery),
+    (f) => (f.dairy.batches = 100),
+    (f) => f.dairy.earned++,
+    (f) => delete f.flock,
+  ]) {
+    const q = clone(active);
+    tweak(q.frost);
+    assert.throws(() => clone(q));
+  }
+  const end = clone(a.s);
+  assert.equal(S.step(end, { type: "summer", tick: end.tick }), "");
+  assert(!end.frost.flock && !end.frost.dairy);
+  assert(
+    ![
+      "To the flock",
+      "Tending sheep",
+      "Carrying milk",
+      "Selling cheese",
+    ].includes(end.workers[w - 1].phase),
+  );
+  clone(end);
+  console.log(
+    "Milk and cheese replayed through a closed gate, a breached pasture, repairs and " +
+      restores +
+      " restores",
+  );
+}

@@ -1,3 +1,4 @@
+import { checkFlock, dairySupplied, pasture, flockOrder, releaseFlock, shepherdTrip, } from "./flock.js";
 import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
@@ -24,6 +25,10 @@ export const winterPhases = [
     "To the loft",
     "Drying grain",
     "Leading pony home",
+    "To the flock",
+    "Tending sheep",
+    "Carrying milk",
+    "Selling cheese",
 ];
 export const ponyPrice = 42;
 export const ponyLoad = 2 * winterPack;
@@ -204,7 +209,7 @@ export function summerCrops(s, h) {
         (s.frost.stubble?.find((p) => p.x === h.x && p.z === h.z)?.cuts ?? 0));
 }
 export function canReap(s, h) {
-    return summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h));
+    return (!pasture(s, h) && summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h)));
 }
 export function winterPopulation(s) {
     const pop = [0, 0, 0];
@@ -401,7 +406,7 @@ export function winterRations(year) {
 }
 export function winterNeeds(s, at = age(s) + bellEvery - (age(s) % bellEvery)) {
     const fair = s.frost?.fair;
-    return winterPopulation(s).map((n, i) => Math.min(i
+    return winterPopulation(s).map((n, i) => Math.max(1, Math.min(i
         ? fair?.masons
             ? villageCapacity(s, i)
             : hearthCapacity
@@ -410,7 +415,7 @@ export function winterNeeds(s, at = age(s) + bellEvery - (age(s) % bellEvery)) {
         (at >= firstSnow && fair?.masons ? masonPortions : 0) +
         Math.floor(n / 2) +
         Number(at >= whiteout && at < thaw) +
-        winterRations(s.frost?.year ?? 1)));
+        winterRations(s.frost?.year ?? 1)) - dairySupplied(s, at, i)));
 }
 export function villageDoor(s, to) {
     if (to === 0)
@@ -531,6 +536,8 @@ export function winterOrder(s, c) {
         if (!f.outcome || (c.type === "anotherWinter" && f.outcome !== "spring"))
             return "Reach spring first";
         const won = f.outcome === "spring";
+        releaseFlock(s);
+        delete f.dairy;
         f.start = s.tick;
         // Rebuilding after defeat replays the same year with the same barge
         // quota. An interrupted preorder rides in on the next boat. Anything
@@ -565,6 +572,8 @@ export function winterOrder(s, c) {
     }
     if (f.outcome)
         return "The season has ended";
+    if (c.type === "flock")
+        return flockOrder(s, c);
     if (c.type === "pony") {
         if (f.year < 2)
             return "Pack ponies arrive in year two";
@@ -888,7 +897,7 @@ export function onTheWay(s, to) {
 export function winterDue(s, to) {
     return s.frost.runs.reduce((n, r) => n + Number(!r.slate && !r.returning && r.to === to) * loadSize(r), breadDue(s, to));
 }
-function unloaded(w) {
+export function unloaded(w) {
     return (!w.job &&
         !w.cargo &&
         !w.payment &&
@@ -1165,6 +1174,10 @@ function lead(s, w, r, goals) {
 }
 export function provisionTrip(s, w) {
     const f = s.frost;
+    if (f.flock?.worker === w.id) {
+        shepherdTrip(s, w);
+        return true;
+    }
     const slot = f.loft?.indexOf(w.id) ?? -1;
     if (slot >= 0) {
         if (w.phase === "To the loft" && walk(s, w, [dryingRack(slot)]))
@@ -1557,6 +1570,7 @@ export function checkWinter(s) {
     if (f.outcome !== ended || f.ended !== (ended ? s.tick : undefined))
         throw Error("Invalid winter result");
     const crew = new Set();
+    checkFlock(s, crew);
     if (f.loft !== undefined) {
         if (!Array.isArray(f.loft) ||
             f.loft.length > loftHands ||

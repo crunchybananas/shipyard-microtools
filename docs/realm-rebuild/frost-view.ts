@@ -5,6 +5,18 @@ import {
   eveningCamera,
   type MarketStop,
 } from "./lanterns.js";
+import {
+  pasture,
+  upperCroft,
+  leaseReason,
+  leasePrice,
+  cheesePrice,
+  milkPortions,
+  foldBlocked,
+  flockStatus,
+  dairySupplied,
+  type FlockOrder,
+} from "./flock.js";
 import { porterWay, winterRoads } from "./haul.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import {
@@ -351,6 +363,7 @@ export class FrostView {
   private lastResult = false;
   private previousMill?: ReturnType<typeof millBefore>;
   private offer?: State;
+  private grazing?: number;
   private message = "";
   constructor(ui: Actions) {
     this.ui = ui;
@@ -527,6 +540,10 @@ export class FrostView {
     this.ui.open(start);
     this.council("food");
   }
+  pasture(h: Site) {
+    this.grazing = h.id;
+    this.council("fields", "visitPasture");
+  }
   trade() {
     this.council("trade");
   }
@@ -695,7 +712,7 @@ export class FrostView {
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fairPay(fair) + " earned. " + (earned ? (fair.masons ? "Lantern lit under a stone arch. " : "Lantern lit. ") : "") + (f.slate ? "Porters will collect " + f.slate + " stone when play resumes." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${fair?.missed?.length ? '<p class="fairMissed">' + fair.missed.map(missedSupper).join("<br>") + "</p>" : ""}
  ${ok ? book(f) : ""}
- <p class="muted">${f.delivered} grain carried north · ${f.shared ? f.shared + " shared between villages · " : ""}${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
+ <p class="muted">${f.delivered} grain carried north · ${f.shared ? f.shared + " shared between villages · " : ""}${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${f.dairy ? f.dairy.batches + " milk deliveries · " + f.dairy.earned + " from cheese · " : ""}${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
     this.action(
       "snowLoad",
       finished && procession(s).length
@@ -745,6 +762,7 @@ export class FrostView {
     this.drawn = -1;
     this.dirty = true;
     this.rolling = [];
+    this.grazing = undefined;
     this.beginning = s.frost ? JSON.stringify(s) : "";
     this.strip.hidden = !s.frost;
     this.palette(false);
@@ -1567,7 +1585,8 @@ export class FrostView {
             shelf(i, store) +
             " · " +
             need[i] +
-            " needed";
+            " needed" +
+            (dairySupplied(s, t + due, id) ? " after milk" : "");
           const cause = !pop[i]
             ? "No residents"
             : !home
@@ -1843,8 +1862,8 @@ export class FrostView {
         "</p>";
     } else if (this.tab === "trade") {
       markup = summer
-        ? '<p class="tip"><b>Market sales</b> · The same rule stays in place at harvest.</p>'
-        : '<p class="tip"><b>Market sales</b> · Keep 12 reserves grain for meals and porters.</p>';
+        ? '<p class="tip"><b>Grain sales</b> · The same rule stays in place at harvest.</p>'
+        : '<p class="tip"><b>Grain sales</b> · Keep 12 reserves grain for meals and porters.</p>';
       const choices = [
         ["sell", "Sell freely"],
         ["surplus", "Keep 12"],
@@ -1976,6 +1995,108 @@ export class FrostView {
       );
       const crops = winterFields(s);
       if (!crops.length) markup += "<p>Build a croft to grow grain.</p>";
+      const upper = crops.filter((h) => upperCroft(s, h));
+      const a = f.flock;
+      const focus =
+        upper.find((h) => h.id === (a?.site ?? this.grazing)) ?? upper[0];
+      if (focus && (a || first)) {
+        const to = district(focus),
+          spot = villageNames[to] + " · #" + focus.id;
+        const warm = uplandAt(focus) === spring;
+        const safety = warm
+          ? "Warm spring"
+          : sheltered(s, focus)
+            ? "Sheltered"
+            : "Needs a north wall by frost";
+        const lease = leaseReason(s, focus);
+        const w = a?.worker ? s.workers[a.worker - 1] : undefined;
+        const visit = control("visitPasture", "Visit", () =>
+          this.locate(focus),
+        );
+        const order = (action: FlockOrder["action"], msg: string) =>
+          this.order({ type: "flock", id: focus.id, action }, msg);
+        const message = a && flockStatus(s, focus);
+        let buttons = "",
+          detail = "";
+        if (!a) {
+          detail =
+            "One shepherd replaces grain farming here until spring. Each meal, deliver milk to a local cottage or sell cheese at a local market.";
+          buttons = control(
+            "leaseFlock",
+            "Lease sheep · " + leasePrice,
+            () => order("milk", "Shepherd called · Delivering milk at harvest"),
+            !!lease,
+          );
+          if (upper.length > 1)
+            buttons += control("nextPasture", "Next croft", () => {
+              this.grazing =
+                upper[(upper.indexOf(focus) + 1) % upper.length].id;
+              this.dirty = true;
+              this.draw();
+              this.showRow("nextPasture");
+            });
+          buttons += visit;
+        } else {
+          const trade = fairMarket(s, to);
+          buttons =
+            control(
+              "feedMilk",
+              "Milk",
+              () => order("milk", "Milk goes to a cottage here"),
+              false,
+              a.mode === "milk",
+            ) +
+            control(
+              "sellCheese",
+              "Cheese · " + cheesePrice,
+              () => order("cheese", "Cheese goes straight to market"),
+              !trade,
+              a.mode === "cheese",
+            ) +
+            (w
+              ? control("seeShepherd", "Follow", () => this.follow(w.id))
+              : "") +
+            visit;
+          const qty = f.dairy?.batches ?? 0;
+          detail =
+            (w ? resident(w.name) + " · " : "") +
+            message +
+            (trade ? "" : " · Connect a local market for cheese") +
+            " · " +
+            qty +
+            (qty === 1 ? " milk delivery" : " milk deliveries") +
+            " · " +
+            (f.dairy?.earned ?? 0) +
+            " crowns earned";
+        }
+        const warn = a ? !!foldBlocked(s, focus) || !!w?.blocked : !!lease;
+        markup +=
+          '<section class="foldOffer">' +
+          row(
+            (a ? "Sheep · " : "Pasture · ") + spot + " · " + safety,
+            detail + (lease && !a ? " · " + lease : ""),
+            buttons,
+            warn,
+          ) +
+          "<p>Milk replaces up to " +
+          milkPortions +
+          " grain here. Keep at least 1 per meal. Cheese earns " +
+          cheesePrice +
+          " crowns instead. " +
+          (a ? "Only deliveries count." : "Lease before first snow.") +
+          "</p>" +
+          (a
+            ? '<div class="foldRelease">Free the shepherd and regrow grain. No refund.' +
+              control("leaveFlock", "End lease", () =>
+                order("release", "Lease ended · Grain growing again"),
+              ) +
+              "</div>"
+            : "") +
+          "</section>";
+      } else if (!upper.length && first && banks.some((b) => expanded(s, b))) {
+        markup +=
+          '<p class="tip">Build an upland croft on cleared land to keep sheep for milk or cheese.</p>';
+      }
       // This batch is only a shortcut. Every selected repair uses the
       // normal order stream and competes for an actual crew and block.
       const risk = crops
@@ -2120,7 +2241,8 @@ export class FrostView {
           (!act || (wall?.masonry && wall.hp > blowsLeft(s, h))) &&
           covered &&
           !busy &&
-          !h.cart
+          !h.cart &&
+          !pasture(s, h)
         )
           act += control(
             "fieldCart" + h.id,
@@ -2133,8 +2255,8 @@ export class FrostView {
             s.coins < cartCost,
           );
         markup += row(
-          label + (h.cart ? " · Cart" : ""),
-          f.summer === "peace"
+          label + (pasture(s, h) ? " · Sheep" : h.cart ? " · Cart" : ""),
+          f.summer === "peace" && !pasture(s, h)
             ? (summerCrops(s, h)
                 ? summerCrops(s, h) === 1
                   ? "1 summer crop left"
@@ -2353,7 +2475,10 @@ export class FrostView {
       f.summer === "peace" &&
       (this.tab === "fields" || this.tab === "trade" || this.tab === "food")
     ) {
-      const left = winterFields(s).reduce((n, h) => n + summerCrops(s, h), 0);
+      const left = winterFields(s).reduce(
+        (n, h) => n + (pasture(s, h) ? 0 : summerCrops(s, h)),
+        0,
+      );
       markup =
         '<p class="tip">' +
         (left
@@ -2402,7 +2527,11 @@ export class FrostView {
       for (const to of [1, 2] as const) {
         const oven = townOven(s, to);
         const crofts = winterFields(s).filter(
-          (h) => district(h) === to && reachable(s, h) && complete(h),
+          (h) =>
+            district(h) === to &&
+            reachable(s, h) &&
+            complete(h) &&
+            !pasture(s, h),
         );
         const active = !!oven?.villageOven;
         const baker = oven && s.workers.find((w) => w.oven === oven.id);
@@ -2492,6 +2621,14 @@ export class FrostView {
           active && (!hasCrop || !oven || !reachable(s, oven)),
         );
       }
+    }
+    if (this.tab === "trade" && f.flock) {
+      const h = s.sites.find((p) => p.id === f.flock!.site)!;
+      markup += row(
+        "Sheep · " + villageNames[district(h)],
+        flockStatus(s, h) + " · Separate from grain sales",
+        control("tradeFlock", "Manage sheep", () => this.pasture(h)),
+      );
     }
     const scroll = el("snowDeck").scrollTop;
     el("winterBody").innerHTML = markup;

@@ -1,4 +1,15 @@
 import {
+  checkFlock,
+  dairySupplied,
+  pasture,
+  flockOrder,
+  releaseFlock,
+  shepherdTrip,
+  type Dairy,
+  type Flock,
+  type FlockOrder,
+} from "./flock.js";
+import {
   setOven,
   bakerIn,
   breadDue,
@@ -79,6 +90,10 @@ export const winterPhases = [
   "To the loft",
   "Drying grain",
   "Leading pony home",
+  "To the flock",
+  "Tending sheep",
+  "Carrying milk",
+  "Selling cheese",
 ];
 export type Destination = 0 | 1 | 2;
 export type WinterRun = {
@@ -229,6 +244,8 @@ export type Frost = {
   reserve?: true;
   pony?: { working: boolean; trips: number; delivered: number };
   loft?: number[];
+  flock?: Flock;
+  dairy?: Dairy;
   homes: [Hearth, Hearth, Hearth];
   runs: WinterRun[];
   barges: number;
@@ -246,6 +263,7 @@ export type Frost = {
 };
 export type WinterOrder =
   | OvenOrder
+  | FlockOrder
   | { type: "bridgeRoof"; x: number }
   | { type: "winterShare"; on: boolean }
   | { type: "porters"; hands: number }
@@ -359,7 +377,9 @@ export function summerCrops(s: State, h: Point) {
   );
 }
 export function canReap(s: State, h: Site) {
-  return summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h));
+  return (
+    !pasture(s, h) && summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h))
+  );
 }
 export function winterPopulation(s: State) {
   const pop: [number, number, number] = [0, 0, 0];
@@ -589,18 +609,21 @@ export function winterNeeds(
 ) {
   const fair = s.frost?.fair;
   return winterPopulation(s).map((n, i) =>
-    Math.min(
-      i
-        ? fair?.masons
-          ? villageCapacity(s, i as Destination)
-          : hearthCapacity
-        : Infinity,
-      1 +
-        (at >= firstSnow && fair?.to === i ? guests[fair.to].grain : 0) +
-        (at >= firstSnow && fair?.masons ? masonPortions : 0) +
-        Math.floor(n / 2) +
-        Number(at >= whiteout && at < thaw) +
-        winterRations(s.frost?.year ?? 1),
+    Math.max(
+      1,
+      Math.min(
+        i
+          ? fair?.masons
+            ? villageCapacity(s, i as Destination)
+            : hearthCapacity
+          : Infinity,
+        1 +
+          (at >= firstSnow && fair?.to === i ? guests[fair.to].grain : 0) +
+          (at >= firstSnow && fair?.masons ? masonPortions : 0) +
+          Math.floor(n / 2) +
+          Number(at >= whiteout && at < thaw) +
+          winterRations(s.frost?.year ?? 1),
+      ) - dairySupplied(s, at, i),
     ),
   );
 }
@@ -720,6 +743,8 @@ export function winterOrder(s: State, c: WinterOrder) {
     if (!f.outcome || (c.type === "anotherWinter" && f.outcome !== "spring"))
       return "Reach spring first";
     const won = f.outcome === "spring";
+    releaseFlock(s);
+    delete f.dairy;
     f.start = s.tick;
     // Rebuilding after defeat replays the same year with the same barge
     // quota. An interrupted preorder rides in on the next boat. Anything
@@ -750,6 +775,7 @@ export function winterOrder(s: State, c: WinterOrder) {
     return "";
   }
   if (f.outcome) return "The season has ended";
+  if (c.type === "flock") return flockOrder(s, c);
   if (c.type === "pony") {
     if (f.year < 2) return "Pack ponies arrive in year two";
     if (c.action === "buy") {
@@ -1067,7 +1093,7 @@ export function winterDue(s: State, to: Destination) {
     breadDue(s, to),
   );
 }
-function unloaded(w: Worker) {
+export function unloaded(w: Worker) {
   return (
     !w.job &&
     !w.cargo &&
@@ -1374,6 +1400,10 @@ function lead(s: State, w: Worker, r: WinterRun, goals: Point[]) {
 }
 export function provisionTrip(s: State, w: Worker) {
   const f = s.frost!;
+  if (f.flock?.worker === w.id) {
+    shepherdTrip(s, w);
+    return true;
+  }
   const slot = f.loft?.indexOf(w.id) ?? -1;
   if (slot >= 0) {
     if (w.phase === "To the loft" && walk(s, w, [dryingRack(slot)]))
@@ -1763,6 +1793,7 @@ export function checkWinter(s: State) {
   if (f.outcome !== ended || f.ended !== (ended ? s.tick : undefined))
     throw Error("Invalid winter result");
   const crew = new Set<number>();
+  checkFlock(s, crew);
   if (f.loft !== undefined) {
     if (
       !Array.isArray(f.loft) ||

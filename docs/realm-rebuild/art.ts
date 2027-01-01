@@ -1,3 +1,5 @@
+import {drawPasture, shepherdHand, handProp} from "./hill-flock.js";
+import {pasture} from "./flock.js";
 import {drawPony,ponyMotion} from "./pony-art.js";
 import { drawWaystone } from "./waystone.js";
 import { drawWildwood } from "./wildwood.js";
@@ -2759,7 +2761,9 @@ export function animate(
         for (let i = kind === "gate" ? 1 : 0; i <= courses; i++)
           model((kind === "gate" ? "crest" : "ashlar") + i, x, z, angle, height);
     }
-    if (!h.masonry)
+    const grazed = kind==="farm" && pasture(s,h);
+    if (grazed) drawPasture(s,h,subtick);
+    else if (!h.masonry)
       model(
         h.bakery === "ready" || (h.bakery === "building" && h.work > 0)
           ? "bakehouse"
@@ -3066,7 +3070,7 @@ export function animate(
           angle,
         );
     }
-    if (kind === "farm" && complete(h)) {
+    if (kind === "farm" && complete(h) && !grazed) {
       for (let i = 0; i < 4; i++) {
         const growth = fieldBank(s, h, i);
         if (growth > 0)
@@ -3373,6 +3377,7 @@ export function animate(
           ? { x: enemy.x / 5, z: enemy.z / 5 }
           : undefined) ??
       w.path[0] ??
+      (w.phase==="Tending sheep" ? s.sites.find(h=>h.id===s.frost?.flock?.site) : undefined) ??
       (w.phase === "Laying road" && s.riverRoad
         ? { x: x + roadStep(s.riverRoad), z }
         : undefined) ??
@@ -3643,6 +3648,8 @@ export function animate(
         limit: 500,
       });
     }
+    const shepherd = s.frost?.flock?.worker === w.id
+      ? shepherdHand(w.phase, (s.tick+subtick)/20, 2*pose.right.hip) : undefined;
     const sawing = w.phase === "Cutting poles";
     const draw = Math.sin(((w.time + subtick) * Math.PI * 2) / 7);
     const sa = sawing ? -0.46 + 0.49 * draw : -0.81 + 0.44 * stroke,
@@ -3650,6 +3657,12 @@ export function animate(
     for (const i of [-1, 1]) {
       const leg = i === 1 ? pose.right : pose.left;
       part("leg", i * 0.109 + leg.shift, 0.59, leg.hip, 0.324, leg.knee);
+      if(shepherd && i===1){
+        const arm=reachHand(i,shepherd.wrist);
+        part("mirror",i*.251,.998,arm.swing,.786,arm.elbow,arm.yaw);
+        handProp(shepherd,upperAt(...shepherd.wrist),upper,follow===w.id);
+        continue;
+      }
       if(leading && i===1){
         const arm=reachHand(i,[.362,.703,-.146]);
         part("mirror",i*.251,.998,arm.swing,.786,arm.elbow,arm.yaw);

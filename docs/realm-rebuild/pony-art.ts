@@ -34,7 +34,7 @@ const rug = 0x1f555c,
 const signs = [-1, 1];
 // Axial sections. A vertical section runs from the ground upwards,
 // while a horizontal section runs from the tail forwards.
-function loft(
+export function loft(
   b: Shape,
   rings: Ring[],
   coat: number | number[],

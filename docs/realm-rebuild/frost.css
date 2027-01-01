@@ -1064,3 +1064,17 @@ body:has(#winterPlanner[open][data-screen="tour"])
 @media(max-width:470px) {
   #openWinter[data-score]::after {content:attr(data-score)}
 }
+
+.foldOffer {grid-column: 1/-1; background: linear-gradient(120deg,#2f493b99,#11272d99);padding: 8px 11px; border-radius:9px;border-left:3px solid #ddb177; }
+.foldOffer .snowRow {border:none;align-items:center;flex-wrap:wrap;padding:0}
+.foldOffer .snowRow>div {flex: 1 0 50%;min-width:min(215px,100%)}
+.foldOffer .snowRow b {color:#ffe7b8}
+.foldOffer .snowRow button {min-height:40px}
+.foldOffer p,.foldRelease {font:500 12px/1.4 system-ui;color:#c6ddce;margin:7px 0 0}
+.foldRelease {display:flex;gap:15px;align-items:center;justify-content:space-between}
+#winterPlanner .foldRelease button {min-height:36px;flex:none;font-size:12px;background:#302d29;color:#ffdca8}
+@media(max-width:580px){
+ .foldOffer { padding: 8px }
+ .foldOffer .snowRow>div { flex-basis:100% }
+ .foldOffer .snowRow button { flex:auto;font-size:12px;padding-inline:6px}
+}

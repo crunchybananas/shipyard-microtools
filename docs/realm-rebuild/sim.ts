@@ -1,3 +1,4 @@
+import { staffFlock, pasture } from "./flock.js";
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import {
   sendPorters,
@@ -1519,6 +1520,7 @@ function workOnRoute(s: State, w: Worker, c: Works) {
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
+    c.type === "flock" ||
     c.type === "pony" ||
     c.type === "barge" ||
     c.type === "bridgeRoof" ||
@@ -1729,6 +1731,8 @@ function command(s: State, c: Order) {
     h.charter = 0;
     return "";
   }
+  if ((c.type === "cart" || c.type === "remove") && pasture(s, h))
+    return "Release the sheep in Crofts first";
   if (c.type === "cart") {
     if (h.kind !== "farm" || !complete(h) || h.cart)
       return "Choose a finished croft without a cart";
@@ -3164,6 +3168,7 @@ export function step(s: State, c?: Order) {
       )
         phase(w, "To the watch");
     }
+  if (s.frost?.flock) staffFlock(s);
   if (s.frost?.loft) staffLoft(s);
   if (s.frost && (!s.frost.summer || s.frost.slate)) sendPorters(s);
   if (s.crossings) assignWorks(s);

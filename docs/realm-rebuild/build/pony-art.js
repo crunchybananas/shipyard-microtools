@@ -9,7 +9,7 @@ const rug = 0x1f555c, piped = 0xff9c36, sash = 0xb62e32, linen = 0xffe6b8;
 const signs = [-1, 1];
 // Axial sections. A vertical section runs from the ground upwards,
 // while a horizontal section runs from the tail forwards.
-function loft(b, rings, coat, up = false, n = 10, x = 0) {
+export function loft(b, rings, coat, up = false, n = 10, x = 0) {
     const hoops = rings.map(([a, w, lo, hi]) => Array.from({ length: n }, (_, i) => {
         const theta = (Math.PI * 2 * i) / n;
         const u = x + w * Math.cos(theta), v = (lo + hi + (hi - lo) * Math.sin(theta) * (up ? -1 : 1)) / 2;

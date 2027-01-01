@@ -1,3 +1,4 @@
+import { pasture, upperCroft, flockStatus } from "./flock.js";
 import { hoofTrack } from "./pony-motion.js";
 import { porterWay } from "./haul.js";
 import { WinterMap } from "./winter-map.js";
@@ -2457,6 +2458,10 @@ function showStaff() {
   $("staffSet").disabled =
     same || !!bus.pending || !guild(s) || !complete(site);
 }
+$("sheep").onclick = () => {
+  const h = s.sites.find((p) => p.id === selected);
+  if (h && s.frost && upperCroft(s, h)) winter.pasture(h);
+};
 $("staff").onclick = () => {
   staffNames.replaceChildren(new Option("No preference", "0"));
   showStaff();
@@ -2521,7 +2526,7 @@ function showGrain() {
       ? "Calling millers · " + drying(s) + "/2 · Target " + dryLimit(s)
       : s.frost?.summer === "peace" &&
           target &&
-          winterFields(s).every((h) => !summerCrops(s, h))
+          winterFields(s).every((h) => pasture(s, h) || !summerCrops(s, h))
         ? "Summer crops cut · Start harvest to grow more"
         : target === null
           ? "Harvest every ripe croft"
@@ -2868,6 +2873,22 @@ function inspectSite(h: Site) {
         Math.atan2(Math.sin(theta - cam.yaw), Math.cos(theta - cam.yaw)),
       pitch: 0.324,
       dist: Math.max(8.8, (6.6 * innerHeight) / innerWidth),
+    };
+    return;
+  }
+  if (pasture(s, h)) {
+    const theta = h.x > 9 ? -0.26 : 0.29;
+    target = {
+      x: h.x,
+      z: h.z + 0.43,
+      yaw:
+        cam.yaw +
+        Math.atan2(Math.sin(theta - cam.yaw), Math.cos(theta - cam.yaw)),
+      pitch: 0.46,
+      dist: Math.max(
+        innerHeight < 500 ? 8 : 6.6,
+        (5.5 * innerHeight) / innerWidth,
+      ),
     };
     return;
   }
@@ -3539,7 +3560,9 @@ function ui(now: number) {
       (queuedDelivery !== undefined ||
         (h
           ? (localStall(h) && s.frost?.trade !== "hold") ||
-            (h.kind === "farm" && (summerCrops(s, h) > 0 || claimed(s, h)))
+            (h.kind === "farm" &&
+              !pasture(s, h) &&
+              (summerCrops(s, h) > 0 || claimed(s, h)))
           : !s.frost && firstMarket(s))),
     found: (s.next === 3 || gateStart?.open) && availableStart,
     visitTown: s.next === 3 && availableStart,
@@ -3582,7 +3605,12 @@ function ui(now: number) {
     redraw: !!district,
     harvestPlan: h?.kind === "mill",
     reserveGrain: h?.kind === "mill",
-    cart: h?.kind === "farm" && complete(h) && !h.cart,
+    sheep:
+      !!s.frost &&
+      !!h &&
+      upperCroft(s, h) &&
+      (pasture(s, h) || (!s.frost.flock && !cold(s))),
+    cart: h?.kind === "farm" && complete(h) && !h.cart && !pasture(s, h),
     bakehouse: h?.kind === "market" && complete(h) && !h.bakery,
     tradeRoute: h?.kind === "market" && !h.villageOven && complete(h),
     wallCrew: barrier && (actions || !!h?.repair),
@@ -3626,10 +3654,10 @@ function ui(now: number) {
       s.sites.some((a) => a.kind === "market" && a.output > 0 && complete(a)) &&
       s.sites.some((a) => a.kind === "gate" || a.charter !== undefined),
     charter: h?.kind === "market" && complete(h),
-    staff: !!h && workplace(h) && complete(h) && !!guild(s),
+    staff: !!h && workplace(h) && complete(h) && !!guild(s) && !pasture(s, h),
     square: !!court?.cost && !!h && (h.kind === "mill" || !!quote),
     pave: !!quote?.cost,
-    remove: !!h && h.kind !== "mill",
+    remove: !!h && h.kind !== "mill" && !pasture(s, h),
   };
   if (raising) visible.next = visible.trail = visible.visit = false;
   if (priorView) {
@@ -5256,6 +5284,15 @@ function ui(now: number) {
       $("hint").textContent =
         (s.frost.homes[i].baked ?? 0) +
         " baked · Baskets only · Trade to change";
+    } else if (h && pasture(s, h) && !showing && !priorView) {
+      $("status").textContent = "Sheep · " + flockStatus(s, h);
+      $("hint").textContent =
+        villageNames[winterVillage(h)] +
+        " · " +
+        (s.frost.flock!.mode === "milk"
+          ? "Milk for supper"
+          : "Cheese for market") +
+        " · Use Sheep to change";
     } else if (
       h?.kind === "farm" &&
       complete(h) &&
