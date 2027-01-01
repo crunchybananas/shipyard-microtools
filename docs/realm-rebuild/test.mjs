@@ -7795,7 +7795,10 @@ await import("./soak.mjs");
     // Use the valley's production, never inject currency or settlers.
     assert.match(S.lodgeNeed(s, from), /guildhall/);
     send("build", {
-      plans: [S.snap({ x: 0, z: 12 }, "hall"), S.snap({ x: -24, z: 6 }, "wood")],
+      plans: [
+        S.snap({ x: 0, z: 12 }, "hall"),
+        S.snap({ x: -24, z: 6 }, "wood"),
+      ],
     });
     until(() => s.sites.every(complete));
     assert.equal(S.guildLimit(s), 20);
@@ -7862,5 +7865,115 @@ await import("./soak.mjs");
     assert.deepEqual(grow(bank, true), grow(bank, false));
   console.log(
     "Empty meadow, both overland directions, two settled villages, both clearings, extra bridge, two guild lodges, 24 workers and per-tick reloads passed",
+  );
+}
+
+{
+  const F = await import("./build/frost.js");
+  const S = await import("./build/sim.js");
+  function winterRun(strategy, replay) {
+    let s = F.frostTown();
+    const bus = new S.LocalTransport(),
+      orders = [];
+    const issue = (c) => {
+      bus.send({ ...c, tick: s.tick });
+    };
+    assert(s.workers.every((w) => !S.isolated(s, w)));
+    const farm = F.winterFields(s)[0];
+    const gate = s.sites.find((h) => h.kind === "gate");
+    const id = gate.id;
+    let loads = 0,
+      seenSnow = false;
+    while (!s.frost.outcome) {
+      if (replay) {
+        if (replay[orders.length]?.tick === s.tick)
+          issue(replay[orders.length]);
+      } else if (strategy === "merchant") {
+        if (!s.tick) issue({ type: "porters", hands: 4 });
+        if (s.tick >= 1600 && s.tick % 50 === 0 && !F.ryeReason(s))
+          issue({ type: "barge" });
+        if (s.tick === F.firstSnow)
+          issue({ type: "winterTrade", trade: "hold" });
+      } else if (strategy === "grow" && !s.tick) {
+        issue({ type: "winterTrade", trade: "hold" });
+        issue({
+          type: "build",
+          plans: F.winterFields(s)
+            .filter((h) => !F.windbreak(s, h))
+            .map(F.wallCell),
+        });
+      } else if (strategy === "shut" && !s.tick) issue({ type: "toggle", id });
+      if (bus.pending) orders.push(structuredClone(bus.pending));
+      assert.equal(bus.advance(s), "");
+      if (s.tick === F.firstSnow) {
+        seenSnow = true;
+        assert.equal(F.windbreak(s, farm).hp, 1);
+        if (strategy === "grow")
+          assert(F.winterFields(s).every((h) => F.canReap(s, h)));
+      }
+      if (s.tick === F.whiteout) assert.equal(F.windbreak(s, farm).hp, 0);
+      if (replay && (s.tick % 29 === 0 || s.tick % F.bellEvery <= 2)) {
+        const raw = JSON.stringify(s);
+        s = S.restore(raw);
+        assert.equal(JSON.stringify(s), raw);
+        loads++;
+      }
+    }
+    if (replay) {
+      assert.deepEqual(orders, replay);
+      assert(loads > 60);
+    }
+    if (strategy !== "shut") assert(seenSnow);
+    return { orders, state: S.restore(JSON.stringify(s)) };
+  }
+  for (const strategy of ["grow", "merchant", "idle", "shut"]) {
+    const result = winterRun(strategy);
+    const s = result.state;
+    assert.deepEqual(winterRun(strategy, result.orders), result);
+    const success = ["grow", "merchant"].includes(strategy);
+    assert.equal(s.frost.outcome, success ? "spring" : "lost");
+    if (strategy === "shut") {
+      assert.equal(F.villageDoor(s, 1), undefined);
+      assert.equal(s.frost.homes[1].fire, 0);
+      assert(!s.frost.homes[2].misses);
+    }
+    if (strategy === "merchant") {
+      assert.equal(s.frost.landed, F.winterLot * 3);
+      assert.equal(s.frost.barges, 3);
+    }
+    if (strategy === "grow") {
+      assert.equal(s.frost.landed, 0);
+      assert(s.frost.homes.every((h) => !h.misses));
+    }
+    const end = JSON.stringify(s);
+    assert(S.step(s));
+    assert.equal(JSON.stringify(s), end);
+    if (success) {
+      assert.equal(S.step(s, { type: "anotherWinter", tick: s.tick }), "");
+      assert.equal(s.frost.year, 2);
+      assert.equal(F.age(s), 1);
+      S.restore(JSON.stringify(s));
+    }
+  }
+  const s = F.frostTown();
+  for (let n = 0; n < 400; n++) {
+    S.step(s);
+    if (s.frost.runs.some((r) => s.workers[r.worker - 1].cargo)) break;
+  }
+  assert(s.frost.runs.length);
+  const raw = JSON.stringify(s);
+  const corrupt = (patch) => {
+    const copy = JSON.parse(raw);
+    patch(copy);
+    assert.throws(() => S.restore(JSON.stringify(copy)));
+  };
+  corrupt((t) => (t.frost.homes[1].store = 700));
+  corrupt((t) => t.frost.runs.push(t.frost.runs[0]));
+  corrupt((t) => delete t.frost);
+  corrupt((t) => (t.frost.runs[0].worker = 999));
+  corrupt((t) => (t.frost.outcome = "spring"));
+  corrupt((t) => (t.frost.hands = -1));
+  console.log(
+    "First Frost passed both food strategies, two losses, restart, worker cargo, gate closure and command replay with reloads",
   );
 }

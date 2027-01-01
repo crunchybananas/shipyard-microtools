@@ -1,3 +1,4 @@
+import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
@@ -81,7 +82,7 @@ const names = [
     "Morwen",
 ];
 export const priorities = ["General", "Build", "Harvest", "Trade"];
-function worker(id, x, z) {
+export function worker(id, x, z) {
     return newWorker(id, x, z);
 }
 function newWorker(id, x, z) {
@@ -356,7 +357,9 @@ export function search(s, from, goals, seen, work, axis) {
                     seen.has(k) ||
                     blocked.has(k))
                     continue;
-                const arrival = time + (s.tracks[k] === paved ? 3 : 5) + (work?.get(k) ?? 0);
+                const arrival = time +
+                    (s.tracks[k] === paved ? 3 : s.frost && cold(s) ? 8 : 5) +
+                    (work?.get(k) ?? 0);
                 const last = cost.get(k) ?? Infinity;
                 if (last < arrival)
                     continue;
@@ -884,7 +887,7 @@ function buyRoad(s, quote) {
     s.revision++;
     return "";
 }
-function position(w) {
+export function position(w) {
     return { x: w.x / 5, z: w.z / 5 };
 }
 function occupied(s, h) {
@@ -1247,6 +1250,12 @@ function workOnRoute(s, w, c) {
 function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
+    if (c.type === "barge" ||
+        c.type === "winterPriority" ||
+        c.type === "porters" ||
+        c.type === "winterTrade" ||
+        c.type === "anotherWinter")
+        return winterOrder(s, c);
     if (c.type === "ferry" ||
         c.type === "rations" ||
         c.type === "buyGrain" ||
@@ -1604,7 +1613,12 @@ function command(s, c) {
                 const path = crewRoute(s, origin, sides);
                 if (!path)
                     continue;
-                const ticks = path.reduce((n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5), Math.ceil(Math.round(5 * (Math.abs(from.x - origin.x) + Math.abs(from.z - origin.z))) / (s.tracks[key(origin.x, origin.z)] === paved ? 2 : 1)));
+                const ticks = path.reduce((n, p) => n +
+                    (s.tracks[key(p.x, p.z)] === paved
+                        ? 3
+                        : s.frost && cold(s)
+                            ? 8
+                            : 5), Math.ceil(Math.round(5 * (Math.abs(from.x - origin.x) + Math.abs(from.z - origin.z))) / (s.tracks[key(origin.x, origin.z)] === paved ? 2 : 1)));
                 if (ticks < best) {
                     w = candidate;
                     best = ticks;
@@ -1824,6 +1838,13 @@ export function walk(s, w, goals) {
                     return false;
         }
         const k = key(a.x, a.z);
+        // After first snow, dirt takes seven or eight ticks per metre.
+        // Keep the courier on the same path during the missed footfall.
+        if (s.frost &&
+            s.tracks[k] !== paved &&
+            (s.tick + w.id) % 3 === 0 &&
+            cold(s))
+            return false;
         const speed = s.tracks[k] === paved ? 2 : 1;
         const move = (d) => Math.sign(d) * Math.min(Math.abs(d), speed);
         moveBy(w, move(a.x * 5 - w.x), move(a.z * 5 - w.z));
@@ -2021,7 +2042,13 @@ function cropLoad(w) {
 export function incomingGrain(s) {
     return s.workers.reduce((n, w) => n +
         cropLoad(w) +
-        (!w.job && !w.blocked && !w.bread && !assigned(w) ? w.cargo : 0), 0);
+        (!w.job &&
+            !w.blocked &&
+            !w.bread &&
+            !assigned(w) &&
+            w.phase !== "Delivering provisions"
+            ? w.cargo
+            : 0), 0);
 }
 export function harvestOpen(s) {
     return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
@@ -2032,13 +2059,16 @@ export function workplace(h) {
         h.kind === "wood" ||
         h.kind === "quarry");
 }
+export function marketGrain(s) {
+    return Math.min(saleGrain(s), Math.max(0, s.grain - winterHold(s)));
+}
 function service(s, kind, post) {
     const harvest = harvestOpen(s);
     const quarryRoom = s.stone +
         s.workers.filter((w) => (w.stone && !w.job) ||
             ["To the quarry", "Cutting stone", "Hauling stone"].includes(w.phase)).length <
         stoneTarget;
-    const available = saleGrain(s) -
+    const available = marketGrain(s) -
         2 * s.workers.filter((w) => w.phase === "Collecting grain").length;
     return s.sites
         .filter((h) => complete(h) &&
@@ -2050,7 +2080,7 @@ function service(s, kind, post) {
             (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
         ((h.kind === "quarry" && quarryRoom) ||
             (h.kind === "wood" && h.stock <= 1) ||
-            (h.kind === "farm" && harvest) ||
+            (h.kind === "farm" && harvest && canReap(s, h)) ||
             (h.kind === "market" &&
                 available >= 2 &&
                 (!h.exporting || bridgeOpen(s)))) &&
@@ -2071,7 +2101,8 @@ function supplier(s, w, h) {
     if (!yards.length)
         return 0;
     const start = position(w);
-    const travel = (path) => path.reduce((cost, p) => cost + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5), 0);
+    const travel = (path) => path.reduce((cost, p) => cost +
+        (s.tracks[key(p.x, p.z)] === paved ? 3 : s.frost && cold(s) ? 8 : 5), 0);
     function trip(goals, loading) {
         const pickup = crewRoute(s, start, goals);
         if (!pickup)
@@ -2181,7 +2212,7 @@ function grow(s) {
         }
         if (!need.needGrain || need.crops >= 2 || !harvestOpen(s))
             break;
-        const fields = s.sites.filter((h) => h.kind === "farm" && complete(h) && reachable(s, h));
+        const fields = s.sites.filter((h) => h.kind === "farm" && complete(h) && reachable(s, h) && canReap(s, h));
         if (fields.length < 2) {
             const pending = s.sites.filter((h) => h.kind === "farm" && !complete(h) && claimed(s, h)).length;
             const farm = fields.length + pending < 2 && normal("farm");
@@ -2202,7 +2233,8 @@ function grow(s) {
             const walk = crewRoute(s, position(w), approach(field));
             if (!walk)
                 continue;
-            const ticks = walk.reduce((n, p) => n + (s.tracks[key(p.x, p.z)] === paved ? 3 : 5), 0);
+            const ticks = walk.reduce((n, p) => n +
+                (s.tracks[key(p.x, p.z)] === paved ? 3 : s.frost && cold(s) ? 8 : 5), 0);
             if (ticks < shortest) {
                 shortest = ticks;
                 index = i;
@@ -2333,6 +2365,8 @@ function deliverGrain(s, w) {
     return ++w.time >= unloadTicks;
 }
 function update(s, w) {
+    if (s.frost && provisionTrip(s, w))
+        return;
     if (assigned(w))
         return driveCart(s, w);
     const span = s.riverRoad?.builder === w.id
@@ -2511,7 +2545,7 @@ function update(s, w) {
             break;
         case "Harvesting":
             if (++w.time >= harvestTicks) {
-                h.ready = s.tick + ripenTicks;
+                h.ready = s.tick + ripenTicks * (cold(s) ? 2 : 1);
                 w.cargo = w.cart ? cartLoad : 3;
                 phase(w, "Hauling grain");
             }
@@ -2528,7 +2562,7 @@ function update(s, w) {
             break;
         case "Collecting grain":
             if (walk(s, w, [mill])) {
-                if (saleGrain(s) < 2) {
+                if (marketGrain(s) < 2) {
                     phase(w, "Idle");
                     break;
                 }
@@ -2740,6 +2774,9 @@ function update(s, w) {
 export function step(s, c) {
     if (s.siege?.result)
         return "The watch is over";
+    if (s.frost?.outcome &&
+        !(s.frost.outcome === "spring" && c?.type === "anotherWinter"))
+        return "The season is over";
     const revision = s.revision;
     const error = c ? command(s, c) : "";
     s.tick++;
@@ -2770,6 +2807,8 @@ export function step(s, c) {
                 !w.payment)
                 phase(w, "To the watch");
         }
+    if (s.frost)
+        sendPorters(s);
     if (s.crossings)
         assignWorks(s);
     dispatch(s);
@@ -2824,9 +2863,12 @@ export function step(s, c) {
     // A family arriving on the deadline counts toward shelter before scoring.
     if (s.siege)
         s.siege.result = siegeOutcome(s, s.siege);
+    if (s.frost)
+        winterBell(s);
     return error;
 }
 const phases = new Set([
+    ...winterPhases,
     "To the woodland",
     "Clearing land",
     "Laying road",
@@ -3350,6 +3392,7 @@ export function restore(raw) {
     if (migrate)
         house(s);
     checkSiege(s);
+    checkWinter(s);
     return s;
 }
 export class LocalTransport {
