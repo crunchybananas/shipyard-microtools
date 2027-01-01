@@ -1,12 +1,16 @@
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
 import {
   sendPorters,
+  dryLimit,
+  staffLoft,
+  workLoft,
   provisionTrip,
   winterBell,
   winterOrder,
   winterPhases,
   winterHold,
   canReap,
+  summerCrops,
   cold,
   iceUnderfoot,
   checkWinter,
@@ -1639,6 +1643,7 @@ function command(s: State, c: Order) {
   if (c.type === "grainTarget") {
     if (h?.kind !== "mill" || !grainTargets.includes(c.target))
       return "Choose a mill harvest target";
+    workLoft(s, c.target === 48);
     s.grainTarget = c.target;
     return "";
   }
@@ -2319,7 +2324,8 @@ export function incomingGrain(s: State) {
   );
 }
 export function harvestOpen(s: State) {
-  return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
+  const target = Math.min(s.grainTarget ?? Infinity, dryLimit(s));
+  return target === Infinity || s.grain + incomingGrain(s) < target;
 }
 export function workplace(h: Site) {
   return (
@@ -2871,6 +2877,12 @@ function update(s: State, w: Worker) {
     case "Harvesting":
       if (++w.time >= harvestTicks) {
         h.ready = s.tick + cropWait(s, h);
+        if (s.frost?.summer === "peace") {
+          const plots = (s.frost.stubble ??= []);
+          const cut = plots.find((p) => same(p, h));
+          if (cut) cut.cuts++;
+          else plots.push({ x: h.x, z: h.z, cuts: 1 });
+        }
         w.cargo = w.cart ? cartLoad : 3;
         phase(w, "Hauling grain");
       }
@@ -3136,6 +3148,7 @@ export function step(s: State, c?: Order) {
       )
         phase(w, "To the watch");
     }
+  if (s.frost?.loft) staffLoft(s);
   if (s.frost && (!s.frost.summer || s.frost.slate)) sendPorters(s);
   if (s.crossings) assignWorks(s);
   dispatch(s);
@@ -3863,6 +3876,36 @@ export function restore(raw: string): State {
   if (migrate) house(s);
   checkSiege(s);
   checkWinter(s);
+  const stubble = s.frost?.stubble;
+  if (stubble !== undefined) {
+    if (
+      !Array.isArray(stubble) ||
+      s.frost?.summer !== "peace" ||
+      !stubble.length
+    )
+      throw Error("Invalid summer fields");
+    const seen = new Set<number>();
+    for (const lot of stubble) {
+      if (
+        !lot ||
+        !Number.isSafeInteger(lot.x) ||
+        !Number.isSafeInteger(lot.z) ||
+        !Number.isSafeInteger(lot.cuts) ||
+        lot.cuts < 1
+      )
+        throw Error("Invalid summer harvest");
+      const h = snap(lot, "farm");
+      const k = key(lot.x, lot.z);
+      if (
+        seen.has(k) ||
+        !same(h, lot) ||
+        !onLand(s, h) ||
+        summerCrops(s, lot) < 0
+      )
+        throw Error("Invalid summer field");
+      seen.add(k);
+    }
+  }
   const cuts = s.frost?.seams;
   if (cuts !== undefined) {
     if (!Array.isArray(cuts) || s.frost?.summer === "rebuild" || !cuts.length)

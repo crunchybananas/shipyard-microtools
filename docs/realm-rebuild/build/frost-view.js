@@ -2,7 +2,7 @@ import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
 import { porterWay, winterRoads } from "./haul.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
-import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
+import { fairCount, fairMarket, fairMeals, fairPay, stoneArch, masonPortions, slateHaul, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, millGoal, summerCrops, drying, dryLimit, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, neighborAid, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, bridgeOpen, restore, strength, stoneNeeded, claimed, cutsLeft, outpost, cartCost, ovenCost, } from "./sim.js";
 import { bankAt, expanded, upland, uplandAt, spring, ledge, linkedBanks, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
@@ -1043,8 +1043,8 @@ export class FrostView {
             markup =
                 '<p class="tip">Build at your pace. ' +
                     (f.summer === "rebuild"
-                        ? "Recovery crews can quarry without limit."
-                        : "Stone per year · Slate ledge 4, north ridge 3, town 2. Summer cuts count toward harvest.") +
+                        ? "Recovery crews can quarry and harvest freely."
+                        : "One summer crop per field, two at the spring. Stone per year · Ledge 4, ridge 3, town 2.") +
                     " Start harvest when ready for year " +
                     f.year +
                     ". You’ll begin paused.</p>";
@@ -1323,8 +1323,8 @@ export class FrostView {
         }
         else if (this.tab === "trade") {
             markup = summer
-                ? '<p class="tip">Set the mill reserve for summer market sales. Your choice carries into the next winter.</p>'
-                : '<p class="tip">Sell grain to earn crowns for rye. Keeping 12 limits market sales. Porters can still take grain north.</p>';
+                ? '<p class="tip"><b>Market sales</b> · The same rule stays in place at harvest.</p>'
+                : '<p class="tip"><b>Market sales</b> · Keep 12 reserves grain for meals and porters.</p>';
             const choices = [
                 ["sell", "Sell freely"],
                 ["surplus", "Keep 12"],
@@ -1527,7 +1527,15 @@ export class FrostView {
                     !busy &&
                     !h.cart)
                     act += control("fieldCart" + h.id, "Cart · " + cartCost, () => this.issue({ type: "cart", id: h.id, tick: s.tick }, "Cart ready · +3 on mill trips only"), s.coins < cartCost);
-                markup += row(label + (h.cart ? " · Cart" : ""), why, act + control("see" + h.id, "Visit", () => this.locate(h)), !busy &&
+                markup += row(label + (h.cart ? " · Cart" : ""), f.summer === "peace"
+                    ? (summerCrops(s, h)
+                        ? summerCrops(s, h) === 1
+                            ? "1 summer crop left"
+                            : "2 summer crops left"
+                        : "Summer crop cut") +
+                        " · " +
+                        why
+                    : why, act + control("see" + h.id, "Visit", () => this.locate(h)), !busy &&
                     (!covered || (!!wall && wall.hp === 1 && blowsLeft(s, h) > 0)));
             }
             markup +=
@@ -1611,17 +1619,58 @@ export class FrostView {
                     ". Clearing woodland doubles storage.</p>";
         }
         if ((this.tab === "food" && s.grainTarget === 0) || this.tab === "trade") {
-            const label = s.grainTarget === 0
+            const label = !millGoal(s)
                 ? "Mill harvest paused"
-                : s.grainTarget === null
-                    ? "Harvest every ripe crop"
-                    : "Mill target · " + s.grainTarget + " grain";
+                : f.loft
+                    ? "Drying loft · " + drying(s) + "/2 on duty"
+                    : "Mill target · " + millGoal(s) + " grain";
             markup =
                 row(label, s.grainTarget === 0
                     ? "Ovens still get baskets. New mill trips stop."
-                    : s.grainTarget === null
-                        ? "There is no cap on new harvests."
-                        : "Workers count crops in transit toward the target.", control("openHarvest", "Set target", () => this.ui.harvest()), s.grainTarget === 0) + markup;
+                    : f.loft
+                        ? drying(s) < 2
+                            ? "Room for " +
+                                dryLimit(s) +
+                                " · Up to 48 when both millers arrive."
+                            : "Room for 48 · Set 24 to release both workers."
+                        : "24 fit in the mill. Two workers can dry up to 48.", this.tab === "food"
+                    ? control("openHarvest", "Set target", () => el("showtrade").click())
+                    : control("seeLoft", "Visit mill", () => this.locate(s.sites[0])), s.grainTarget === 0) +
+                    (this.tab === "trade"
+                        ? '<div class="snowChoice loftOrder" role="group" aria-label="Mill harvest target">' +
+                            [0, 12, 24, 48]
+                                .map((target) => control("fillTo" + target, target === 0
+                                ? "Pause"
+                                : target === 48
+                                    ? "48 · 2 crew"
+                                    : String(target), () => {
+                                if (millGoal(s) === target)
+                                    return;
+                                this.issue({ type: "grainTarget", id: 1, target, tick: s.tick }, !target
+                                    ? "Mill trips paused · Ovens still bake"
+                                    : target === 48
+                                        ? "Calling two millers · Target 48"
+                                        : (f.loft ? "Millers released · " : "") +
+                                            "Mill target " +
+                                            target);
+                            }, false, millGoal(s) === target))
+                                .join("") +
+                            "</div>"
+                        : "") +
+                    markup;
+        }
+        if (f.summer === "peace" &&
+            (this.tab === "fields" || this.tab === "trade" || this.tab === "food")) {
+            const left = winterFields(s).reduce((n, h) => n + summerCrops(s, h), 0);
+            markup =
+                '<p class="tip">' +
+                    (left
+                        ? left +
+                            (left === 1 ? " summer crop uncut" : " summer crops uncut") +
+                            " · Trade to set mill target"
+                        : "Summer crops cut · Start harvest to grow more") +
+                    "</p>" +
+                    markup;
         }
         const b = banks.find((b) => b.x === f.windward);
         if (b && this.tab === "food" && roofAt(s, b.x)?.work !== spanLength) {
@@ -1656,7 +1705,7 @@ export class FrostView {
                 const baker = oven && s.workers.find((w) => w.oven === oven.id);
                 const buy = !oven?.bakery;
                 const live = oven?.bakery === "ready";
-                const hasCrop = crofts.some((h) => !cold(s) || sheltered(s, h));
+                const hasCrop = crofts.some((h) => summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h)));
                 const full = f.homes[to].store +
                     winterDue(s, to) -
                     breadDue(s, to) +
@@ -1685,7 +1734,9 @@ export class FrostView {
                                         : !crofts.length
                                             ? "Build a local croft"
                                             : !hasCrop
-                                                ? "Crops frozen · Check Crofts"
+                                                ? summer
+                                                    ? "Next crop at harvest"
+                                                    : "Crops frozen · Check Crofts"
                                                 : active
                                                     ? full
                                                         ? "Enough stored · Surplus to mill"

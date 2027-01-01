@@ -1859,6 +1859,42 @@ function storm(h: State["sites"][number], angle: number, t: number) {
   }
 }
 // Brass-and-copper bracket lantern, origin at the burning wick.
+// Both hands follow the willow sieve. The grain leaves it on the upstroke
+// then falls back into the bowl as the miller draws it in to catch.
+function sift(now:number,id:number){
+  const t=(now/20+id*.67)%1.61;
+  const lift = .089*Math.exp(-((t-.31)**2)/.012) -
+    .088*Math.exp(-((t-.115)**2)/.008) -
+    .044*Math.exp(-((t-.728)**2)/.018);
+  const drift = Math.sin(t*11.708)*.019;
+  return {x:drift,y:.936+lift,z:.302+.028*Math.sin(t*7.805),t};
+}
+function winnow(at:(u:number,y:number,v:number)=>V,tray:ReturnType<typeof sift>,close:boolean) {
+  const {x,y,z,t}=tray;
+  const rim=(i:number,r:number,h:number)=>at(x+Math.sin(i*Math.PI/7)*r,y+h,z+Math.cos(i*Math.PI/7)*r*.78);
+  const centre=at(x,y+.018,z);
+  for(let i=0;i<14;i++){
+    const a=rim(i,.212,-.068),b=rim(i+1,.212,-.068);
+    const c=rim(i,.275,.033),d=rim(i+1,.275,.033);
+    quad(a,b,d,c,i%2?0xaf6026:0xe29241);
+    tri(at(x,y-.067,z),b,a,0x77452d);
+    tri(centre,c,d,i%2?0xf7ba37:0xffd95a);
+    if(close)quad(c,d,rim(i+1,.278,.055),rim(i,.278,.055),0x63341e);
+  }
+  if(!close)return;
+  for(let i=0;i<24;i++){
+    const f=t-.26-.003*(i%6),air=.41+.023*(i%5);
+    if(f<0||f>=air)continue;
+    const a=i*2.399,r=.037*Math.sqrt(i+1),u=x+Math.sin(a)*r;
+    const v=z+Math.cos(a)*r*.78+.34*f*(air-f);
+    const h=1.038-f*.247+4.905*f*(air-f);
+    const c=i%3?0xffdd84:0xfca329;
+    const l=at(u-.016,h-.005,v),q=at(u+.016,h,v);
+    tri(l,q,at(u,h+.022,v-.01),c);
+    tri(q,l,at(u,h+.008,v+.022),c);
+  }
+}
+
 function lantern() {
   const bronze = 0x735029;
   beam([0, 0.277, -0.38], [0, 0.277, 0.04], 0.049, bronze);
@@ -3277,6 +3313,7 @@ export function animate(
     const baking = w.phase === "Baking" ||
       (w.oven && w.phase === "Hauling grain" && w.time > 0);
     const bakeTime = w.time + subtick;
+    const tray = w.phase==="Drying grain"?sift(s.tick+subtick,w.id):undefined;
     const carry = !!w.timber;
     const reap = reaping(s, w, subtick);
     const work =
@@ -3388,6 +3425,7 @@ export function animate(
     const towing = !!w.cart && !reap;
     const target =
       pullAngle(w) ??
+      (tray?((w.x<-30?-.33:.33)+.08*Math.sin(tray.t*3.902)):undefined) ??
       (oven
         ? Math.PI + ((oven.facing ?? Number(oven.vertical)) * Math.PI) / 2
         : undefined) ??
@@ -3602,6 +3640,11 @@ export function animate(
     for (const i of [-1, 1]) {
       const leg = i === 1 ? pose.right : pose.left;
       part("leg", i * 0.109 + leg.shift, 0.59, leg.hip, 0.324, leg.knee);
+      if(tray){
+        const arm=reachHand(i,[tray.x+i*.256,tray.y,tray.z]);
+        part(i>0?"mirror":"arm",i*.251,.998,arm.swing,.786,arm.elbow,arm.yaw);
+        continue;
+      }
       if (bow) {
         const arm = reachHand(i, i < 0 ? bow.grip : bow.hand);
         part(
@@ -3677,7 +3720,8 @@ export function animate(
         -i * (0.32 * speaking + wave * (0.58 + 0.19 * Math.sin(age * 0.58))),
       );
     }
-    if (bow) {
+    if(tray) winnow(upperAt,tray,cam.dist<26&&Math.hypot(x-cam.x,z-cam.z)<22);
+    else if (bow) {
       const at = upperAt;
       const [u, y, v] = bow.grip;
       const string = at(...bow.string);

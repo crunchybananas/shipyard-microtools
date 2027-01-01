@@ -1004,3 +1004,6 @@ body:has(#winterPlanner[open][data-screen="tour"])
 #landmarks.winter #eastPin:hover {background:#72364d}
 #frostStrip .hearth#hearth1:not(.short,.festival) b {color:#99ecd5}
 #frostStrip .hearth#hearth2:not(.short,.festival) b {color:#ffc0cd}
+#winterPlanner .loftOrder button {padding:4px 2px}
+#winterPlanner .loftOrder #fillTo48 {flex-grow:1.7}
+#winterPlanner .loftOrder {margin:5px 0 14px}

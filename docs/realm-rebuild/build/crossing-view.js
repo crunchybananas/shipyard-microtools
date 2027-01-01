@@ -1,3 +1,4 @@
+import { millGoal } from "./frost.js";
 import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, upland, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
 import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, saleGrain, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
@@ -214,9 +215,10 @@ export class CrossingView {
                 set(extra, hall ? "Find guildhall" : "Plan guildhall", () => hall ? this.actions.visit(hall) : this.actions.build("hall"));
             }
             else if (saleGrain(s) < lodgeCost.grain &&
-                s.grainTarget !== null &&
-                s.grainTarget < lodgeCost.grain) {
-                description += " · Set harvest to 48 or All.";
+                (millGoal(s) ?? Infinity) < lodgeCost.grain) {
+                description += s.frost
+                    ? " · Put 2 workers in the loft to store 48."
+                    : " · Set harvest to 48 or All.";
                 set(extra, "Set target", this.actions.harvest);
             }
             else if (lots.length > 1)

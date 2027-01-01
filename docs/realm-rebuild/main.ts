@@ -16,6 +16,10 @@ import {
   winterNeeds,
   onTheWay,
   canReap,
+  dryLimit,
+  drying,
+  summerCrops,
+  millGoal,
   cold,
   frostEntry,
   sheltered,
@@ -188,6 +192,7 @@ import {
   site as plannedSite,
   grains,
   grainTargets,
+  claimed,
   incomingGrain,
   harvestOpen,
   strength,
@@ -2487,7 +2492,7 @@ const choices = grainTargets.map((target) => {
         : "Target " + target + " grain",
   );
   b.onclick = () => {
-    if (bus.pending || s.grainTarget === target) return;
+    if (bus.pending || millGoal(s) === target) return;
     bus.send({ type: "grainTarget", id: 1, target, tick: s.tick });
   };
   $("grainChoices").append(b);
@@ -2496,7 +2501,7 @@ const choices = grainTargets.map((target) => {
 let grainTick = -1;
 function showGrain() {
   grainTick = s.tick;
-  const target = s.grainTarget;
+  const target = millGoal(s);
   const due = incomingGrain(s);
   $("grainHeld").textContent = String(s.grain);
   $("grainDue").textContent = String(due);
@@ -2509,15 +2514,24 @@ function showGrain() {
       (100 * Math.min(target - held, due)) / target + "%";
   }
   const stateLabel =
-    target === null
-      ? "Harvest every ripe croft"
-      : target === 0
-        ? "New harvests paused"
-        : harvestOpen(s)
-          ? "Gather " + (target - s.grain - due) + " more to reach " + target
-          : s.grain >= target
-            ? "Target met · " + target + " grain"
-            : "Target covered by incoming loads";
+    s.frost?.loft && drying(s) < 2
+      ? "Calling millers · " + drying(s) + "/2 · Room for " + dryLimit(s)
+      : s.frost?.summer === "peace" &&
+          target &&
+          winterFields(s).every((h) => !summerCrops(s, h))
+        ? "Summer crops cut · Start harvest to grow more"
+        : target === null
+          ? "Harvest every ripe croft"
+          : target === 0
+            ? "New harvests paused"
+            : harvestOpen(s)
+              ? "Gather " +
+                (target - s.grain - due) +
+                " more to reach " +
+                target
+              : s.grain >= target
+                ? "Target met · " + target + " grain"
+                : "Target covered by incoming loads";
   if ($("grainState").textContent !== stateLabel)
     $("grainState").textContent = stateLabel;
   $("grainHelp").textContent =
@@ -2532,7 +2546,24 @@ function showGrain() {
         : "Workers finish full loads. Harvests resume when stored and expected grain fall below " +
           target +
           ".";
+  if (s.frost) {
+    $("grainHelp").textContent =
+      (target === 48
+        ? "Two millers keep up to 48 dry. Pick 24 to free them."
+        : target === 0
+          ? "No new trips to the mill. Village ovens keep baking."
+          : "24 fit without help. Pick 48 to put two workers in the loft.") +
+      " Loads finish in full. Stored grain stays.";
+  }
   choices.forEach((b, i) => {
+    if (grainTargets[i] === null) b.hidden = !!s.frost;
+    if (grainTargets[i] === 48) {
+      b.textContent = s.frost ? "48 · 2 workers" : "48";
+      b.setAttribute(
+        "aria-label",
+        s.frost ? "Target 48 grain, assign two millers" : "Target 48 grain",
+      );
+    }
     b.setAttribute("aria-pressed", String(target === grainTargets[i]));
     b.disabled = !!bus.pending;
   });
@@ -2793,6 +2824,19 @@ function inspectSite(h: Site) {
   roster.close();
   clear();
   selected = h.id;
+  if (h.kind === "mill" && s.frost?.loft) {
+    const theta = 0.19;
+    target = {
+      x: mill.x,
+      z: mill.z + 0.15,
+      yaw:
+        cam.yaw +
+        Math.atan2(Math.sin(theta - cam.yaw), Math.cos(theta - cam.yaw)),
+      pitch: 0.324,
+      dist: Math.max(8.8, (6.6 * innerHeight) / innerWidth),
+    };
+    return;
+  }
   const special = uplandAt(h);
   if (special && special.kind === h.kind) {
     const angle = special === spring ? 0.45 : -0.51;
@@ -3457,7 +3501,8 @@ function ui(now: number) {
       !follow &&
       (queuedDelivery !== undefined ||
         (h
-          ? (localStall(h) && s.frost?.trade !== "hold") || h.kind === "farm"
+          ? (localStall(h) && s.frost?.trade !== "hold") ||
+            (h.kind === "farm" && (summerCrops(s, h) > 0 || claimed(s, h)))
           : !s.frost && firstMarket(s))),
     found: (s.next === 3 || gateStart?.open) && availableStart,
     visitTown: s.next === 3 && availableStart,
@@ -3688,14 +3733,16 @@ function ui(now: number) {
     ? "Send the nearest available worker to the other side"
     : "Open a gate or breach a wall first";
   $("harvestPlan").textContent =
-    s.grainTarget === null
+    millGoal(s) === null
       ? "Harvest"
-      : s.grainTarget === 0
+      : millGoal(s) === 0
         ? "Paused"
-        : "Target · " + s.grainTarget;
+        : "Target · " + millGoal(s);
   $("reserveGrain").textContent = s.reserveGrain
     ? "End reserve"
-    : "Reserve " + arrivalGrain + " grain";
+    : s.frost
+      ? "Save 4 for arrivals"
+      : "Reserve " + arrivalGrain + " grain";
   $("reserveGrain").disabled = !!bus.pending;
   $("cart").disabled = s.coins < cartCost || !!bus.pending;
   $("cart").textContent = "Handcart · " + cartCost + " crowns";
@@ -4031,7 +4078,9 @@ function ui(now: number) {
         (courier
           ? courier.name + " · " + activity(courier)
           : !canReap(s, h)
-            ? "Frozen · Needs a north wall"
+            ? !summerCrops(s, h)
+              ? "Summer crop cut"
+              : "Frozen · Needs a north wall"
             : remaining > 0
               ? s.siege?.tide && wetPlot(s.siege.tide, h)
                 ? "Flooded · Growth paused"
@@ -4942,6 +4991,19 @@ function ui(now: number) {
     const bottom = $("controls").getBoundingClientRect().top;
     frameSection(top + (bottom - top) * (rearView ? 0.585 : 0.467));
   } else if (
+    h?.kind === "mill" &&
+    s.frost?.loft &&
+    !follow &&
+    !mode &&
+    !showing &&
+    Math.hypot(cam.x - mill.x, cam.z - mill.z) < 0.8
+  ) {
+    const top = Math.max(
+      ...Array.from(upperPanels, (el) => el.getBoundingClientRect().bottom),
+    );
+    const bottom = $("controls").getBoundingClientRect().top;
+    frameLevel(top + (bottom - top) * 0.62, 0.85);
+  } else if (
     h &&
     target &&
     uplandAt(h)?.kind === h.kind &&
@@ -5112,6 +5174,13 @@ function ui(now: number) {
                     ? " · Short " + (need - store)
                     : " · Enough for supper"));
       }
+    } else if (h?.kind === "mill" && s.frost?.loft && !priorView) {
+      const people = s.frost.loft.map((id) => s.workers[id - 1].name);
+      $("hint").textContent =
+        (people.length ? people.join(" & ") : "Waiting for crew") +
+        " · " +
+        drying(s) +
+        "/2 drying · Target 24 frees both";
     } else if (h?.kind === "quarry" && complete(h)) {
       $("hint").textContent = cold(s)
         ? uplandAt(h) === ledge
@@ -5148,8 +5217,9 @@ function ui(now: number) {
       !showing
     ) {
       const route = cropRoute(s, h);
-      $("hint").textContent =
-        uplandAt(h) === spring
+      $("hint").textContent = !summerCrops(s, h)
+        ? "Start harvest to grow more"
+        : uplandAt(h) === spring
           ? "Warm spring · " +
             route.amount +
             " to " +
@@ -5288,7 +5358,7 @@ function ui(now: number) {
   if (
     h &&
     target &&
-    uplandAt(h)?.kind === h.kind &&
+    (uplandAt(h)?.kind === h.kind || (h.kind === "mill" && s.frost?.loft)) &&
     !follow &&
     !priorView &&
     !showing
@@ -5702,7 +5772,6 @@ const winter = new FrostView({
   send: (c) => bus.send(c),
   bridge: showTradeBridge,
   link: () => planVillageStreet(banks[0], true),
-  harvest: () => $("harvestPlan").click(),
   cross: showCrossing,
   prospect: planUpland,
   deck: (b) => {

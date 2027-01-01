@@ -9198,7 +9198,7 @@ await import("./soak.mjs");
 {
   const S = await import("./build/sim.js"),
     F = await import("./build/frost.js");
-  function trace(seed) {
+  function trace(seed, hands) {
     // Stress the hoists with several crofts on one approach and a mix of carts and baskets.
     let s = F.frostTown(seed),
       expected = new Map(),
@@ -9212,7 +9212,7 @@ await import("./soak.mjs");
       for (const h of F.winterFields(s))
         h.cart = (seed + h.id) % 4 !== 2 || undefined;
       s.grainTarget = null;
-      s.frost.hands = seed % 5;
+      s.frost.hands = hands;
       for (const [x, z] of [
         [-12, 6],
         [-6, 6],
@@ -9274,10 +9274,14 @@ await import("./soak.mjs");
   }
   let checked = 0,
     conflict = 0;
+  // A full mill pauses the farms. Keep the hoists busy across every
+  // combination of the four cart layouts and four original crew sizes.
   for (let i = 0; i < 4; i++) {
-    const { checks, blocked } = trace(i + 1);
-    checked += checks;
-    conflict += blocked;
+    for (let hands=1;hands<=4;hands++) {
+      const { checks, blocked } = trace(i + 1,hands);
+      checked += checks;
+      conflict += blocked;
+    }
   }
   assert(checked > 130 && conflict > 0);
   console.log(
@@ -9463,11 +9467,11 @@ await import("./soak.mjs");
   assert(inHand && pending && trial.active);
   assert.deepEqual(serve(false), trial);
   assert.equal(s.frost.outcome, "spring");
-  assert.equal(s.frost.fair.served, 9);
+  assert.equal(s.frost.fair.served, 10);
   assert.equal(s.frost.arches, 2);
   assert.equal(s.frost.lanterns, 6);
-  assert.equal(F.fairPay(s.frost.fair), "4 stone");
-  assert.equal(s.frost.slate + settled, 4);
+  assert.equal(F.fairPay(s.frost.fair), "5 stone");
+  assert.equal(s.frost.slate + settled, 5);
   assert.equal(s.frost.lanternYears[1].masons, true);
   assert.match(L.book(s.frost), /Stone arch/);
   assert.throws(() =>
@@ -9723,5 +9727,182 @@ await import("./soak.mjs");
     "Two porters, four siting choices, late slate, spring harvest, arch and loss all matched",
     again.check,
     "restores",
+  );
+}
+
+{
+  const F = await import("./build/frost.js"),
+    S = await import("./build/sim.js");
+  // Four cart fields. Both northern bakeries. Two windbreaks will
+  // fall to the blizzard if the skilled crew stays in the loft.
+
+  function startHarvest(seed = 204) {
+    const s = F.frostTown(seed),
+      f = s.frost;
+    f.year = 3;
+    f.windSeed = 2;
+    f.windward = 2;
+    f.trade = "hold";
+    f.hands = 6;
+    f.sharing = true;
+    f.priority = 2;
+    f.roofs = [{ span: 2, work: 170 }];
+    s.clearings = [
+      { center: 0, work: 180 },
+      { center: 18, work: 180 },
+    ];
+    for (const q of [12, 14]) {
+      const h = s.sites.find((h) => h.id === q);
+      h.bakery = "ready";
+      h.villageOven = true;
+    }
+    for (const h of F.winterFields(s)) {
+      h.cart = true;
+      if (!F.windbreak(s, h)) s.sites.push(S.site(s.next++, F.wallCell(h), 0));
+      const a = F.windbreak(s, h);
+      a.masonry = true;
+      a.hp = 3;
+    }
+    s.grain = 28;
+    s.stone = 0;
+    s.coins = 120;
+    f.homes[1].store = 7;
+    f.homes[2].store = 9;
+    s.revision++;
+    return S.restore(JSON.stringify(s));
+  }
+  function winter(seed, choices) {
+    let s = startHarvest(seed);
+    let record = [];
+    const send = (type, o = {}) => {
+      const c = type ? { tick: s.tick, type, ...o } : undefined;
+      if (c) record.push(c);
+      const problem = S.step(s, c);
+      if (problem) throw Error(problem + JSON.stringify(c));
+    };
+
+    while (!s.frost.outcome) {
+      const t = F.age(s);
+      if (t === 12 && choices.dry) send("grainTarget", { id: 1, target: 48 });
+      else if (t === 1700) send("winterFair", { to: 0, masons: true });
+      else if ((t === 3290 || t === 3871) && choices.repair)
+        send("repair", { id: t === 3290 ? 16 : 21 });
+      else send();
+
+      if (s.tick % 198 === 0) {
+        s = S.restore(JSON.stringify(s));
+      }
+    }
+    return { s, record };
+  }
+  const abandoned = winter(204, {}),
+    walls = winter(204, { repair: true }),
+    loft = winter(204, { dry: true });
+  assert.equal(abandoned.s.frost.fair.served, 9);
+  assert.equal(abandoned.s.frost.homes[0].misses, 1);
+  assert.equal(walls.s.frost.fair.served, 10);
+  assert.equal(loft.s.frost.fair.served, 10);
+  assert.equal(walls.s.stone + 2, loft.s.stone);
+  for (const h of [16, 21]) {
+    assert(walls.s.sites[h - 1].hp);
+    assert(!loft.s.sites[h - 1].hp);
+  }
+  const bus = new S.LocalTransport();
+  let replay = startHarvest(204);
+  const states = new Set();
+  let restored = 0;
+  while (!replay.frost.outcome) {
+    const c = loft.record.find((x) => x.tick === replay.tick);
+    if (c) bus.send(c);
+    assert.equal(bus.advance(replay), "");
+    states.add(F.dryLimit(replay));
+    if (replay.tick < 120 || replay.tick % 51 === 0) {
+      const raw = JSON.stringify(replay);
+      replay = S.restore(raw);
+      assert.equal(JSON.stringify(replay), raw);
+      restored++;
+    }
+  }
+  assert.deepEqual(replay, loft.s);
+  assert(states.has(24) && states.has(48));
+  assert.equal(new Set(replay.frost.loft).size, 2);
+  for (const corrupt of [
+    (q) => q.frost.loft.reverse(),
+    (q) => (q.frost.loft[0] = q.frost.loft[1]),
+    (q) => (q.frost.loft = []),
+    (q) => (q.grainTarget = 24),
+    (q) => (q.workers[q.frost.loft[0] - 1].phase = "Idle"),
+  ]) {
+    const q = structuredClone(replay);
+    corrupt(q);
+    assert.throws(() => S.restore(JSON.stringify(q)));
+  }
+  // Cancel both while en route. No teleports or dropped cargo.
+  let tests = 0;
+  for (let t = 1; t < 79; t += 3) {
+    let s = F.frostTown();
+    const set = (target) =>
+      assert.equal(
+        S.step(s, { type: "grainTarget", target, id: 1, tick: s.tick }),
+        "",
+      );
+    set(48);
+    while (s.tick < t) S.step(s);
+    const crew = s.frost.loft.map((id) => s.workers[id - 1]),
+      was = crew.map((w) => [w.x, w.z]);
+    if (crew.some((w) => w.x % 5 || w.z % 5)) tests++;
+    set(24);
+    assert(!s.frost.loft);
+    crew.forEach((w, i) =>
+      assert(Math.abs(w.x - was[i][0]) + Math.abs(w.z - was[i][1]) <= 2),
+    );
+    S.restore(JSON.stringify(s));
+  }
+  assert(tests > 0);
+  // Each lot gives a single early crop. Incoming goods finish as usual.
+  let s = abandoned.s;
+  const issue = (type, c) =>
+    assert.equal(
+      S.step(s, type ? { tick: s.tick, type, ...c } : undefined),
+      "",
+    );
+  issue("summer");
+  issue("grainTarget", { id: 1, target: 48 });
+  for (let i = 0; i < 2900; i++) issue();
+  const cut = JSON.stringify(s);
+  assert(s.frost.stubble?.length === 4);
+  const harvests = F.winterFields(s).map((h) => h.output);
+  const grain = s.grain;
+  for (let i = 0; i < 1300; i++) issue();
+  assert.equal(s.grain, grain);
+  assert.deepEqual(
+    F.winterFields(s).map((h) => h.output),
+    harvests,
+  );
+  assert(grain > 0);
+  assert.deepEqual(s.frost.stubble, S.restore(cut).frost.stubble);
+  for (const change of [
+    (q) => q.frost.stubble[0].cuts++,
+    (q) => q.frost.stubble.push(q.frost.stubble[0]),
+    (q) => (q.frost.stubble[0].z = 9000),
+    (q) => delete q.frost.summer,
+  ]) {
+    const q = JSON.parse(cut);
+    change(q);
+    assert.throws(() => S.restore(JSON.stringify(q)));
+  }
+  issue("anotherWinter");
+  assert(!s.frost.stubble);
+  assert(F.winterFields(s).every((h) => F.canReap(s, h)));
+  assert.equal(F.drying(s), 2);
+  issue("grainTarget", { id: 1, target: 24 });
+  assert.equal(F.drying(s), 0);
+  assert.equal(s.grain, grain);
+  console.log(
+    "Masons at Oakmoot, loft and repairs, two breaches, fallow summer,",
+    restored,
+    "restores,",
+    tests,
+    "mid-step releases",
   );
 }

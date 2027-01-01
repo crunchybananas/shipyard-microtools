@@ -1,5 +1,5 @@
 import { deliverBasket, divertToMill, ovenFor } from "./bread.js";
-import { sendPorters, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, cold, iceUnderfoot, checkWinter, } from "./frost.js";
+import { sendPorters, dryLimit, staffLoft, workLoft, provisionTrip, winterBell, winterOrder, winterPhases, winterHold, canReap, summerCrops, cold, iceUnderfoot, checkWinter, } from "./frost.js";
 import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, lodgeCost, expanded, villagePlots, spring, ledge, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
@@ -1451,6 +1451,7 @@ function command(s, c) {
     if (c.type === "grainTarget") {
         if (h?.kind !== "mill" || !grainTargets.includes(c.target))
             return "Choose a mill harvest target";
+        workLoft(s, c.target === 48);
         s.grainTarget = c.target;
         return "";
     }
@@ -2117,7 +2118,8 @@ export function incomingGrain(s) {
             : 0), 0);
 }
 export function harvestOpen(s) {
-    return s.grainTarget === null || s.grain + incomingGrain(s) < s.grainTarget;
+    const target = Math.min(s.grainTarget ?? Infinity, dryLimit(s));
+    return target === Infinity || s.grain + incomingGrain(s) < target;
 }
 export function workplace(h) {
     return (h.kind === "market" ||
@@ -2622,6 +2624,14 @@ function update(s, w) {
         case "Harvesting":
             if (++w.time >= harvestTicks) {
                 h.ready = s.tick + cropWait(s, h);
+                if (s.frost?.summer === "peace") {
+                    const plots = (s.frost.stubble ??= []);
+                    const cut = plots.find((p) => same(p, h));
+                    if (cut)
+                        cut.cuts++;
+                    else
+                        plots.push({ x: h.x, z: h.z, cuts: 1 });
+                }
                 w.cargo = w.cart ? cartLoad : 3;
                 phase(w, "Hauling grain");
             }
@@ -2887,6 +2897,8 @@ export function step(s, c) {
                 !w.payment)
                 phase(w, "To the watch");
         }
+    if (s.frost?.loft)
+        staffLoft(s);
     if (s.frost && (!s.frost.summer || s.frost.slate))
         sendPorters(s);
     if (s.crossings)
@@ -3508,6 +3520,30 @@ export function restore(raw) {
         house(s);
     checkSiege(s);
     checkWinter(s);
+    const stubble = s.frost?.stubble;
+    if (stubble !== undefined) {
+        if (!Array.isArray(stubble) ||
+            s.frost?.summer !== "peace" ||
+            !stubble.length)
+            throw Error("Invalid summer fields");
+        const seen = new Set();
+        for (const lot of stubble) {
+            if (!lot ||
+                !Number.isSafeInteger(lot.x) ||
+                !Number.isSafeInteger(lot.z) ||
+                !Number.isSafeInteger(lot.cuts) ||
+                lot.cuts < 1)
+                throw Error("Invalid summer harvest");
+            const h = snap(lot, "farm");
+            const k = key(lot.x, lot.z);
+            if (seen.has(k) ||
+                !same(h, lot) ||
+                !onLand(s, h) ||
+                summerCrops(s, lot) < 0)
+                throw Error("Invalid summer field");
+            seen.add(k);
+        }
+    }
     const cuts = s.frost?.seams;
     if (cuts !== undefined) {
         if (!Array.isArray(cuts) || s.frost?.summer === "rebuild" || !cuts.length)

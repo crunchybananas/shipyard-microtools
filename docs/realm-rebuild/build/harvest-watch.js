@@ -1,3 +1,4 @@
+import { summerCrops } from "./frost.js";
 import { ovenFor } from "./bread.js";
 import { bankAt } from "./crossings.js";
 import { cartLoad, northernBonus, complete, edge, grains, harvestOpen, hz, reachable, unloading, } from "./sim.js";
@@ -9,6 +10,8 @@ export function harvestWait(s, h) {
     const assigned = s.workers.find((w) => w.job === h.id);
     if (assigned)
         return (assigned.name + " · " + (assigned.blocked ? "No route" : assigned.phase));
+    if (!summerCrops(s, h))
+        return "Summer crop cut · Start harvest to grow more";
     if (!harvestOpen(s) && !ovenFor(s, h))
         return "Harvest paused at mill";
     if (h.ready > s.tick)

@@ -71,6 +71,8 @@ export const winterPhases = [
   "Bringing rye",
   "Meeting the masons",
   "Bringing slate",
+  "To the loft",
+  "Drying grain",
 ];
 export type Destination = 0 | 1 | 2;
 export type WinterRun = {
@@ -207,6 +209,7 @@ export type Frost = {
   hands: number;
   trade: "hold" | "surplus" | "sell";
   priority: Destination;
+  loft?: number[];
   homes: [Hearth, Hearth, Hearth];
   runs: WinterRun[];
   barges: number;
@@ -218,6 +221,7 @@ export type Frost = {
   sharing?: boolean;
   shared?: number;
   seams?: (Point & { cuts: number })[];
+  stubble?: (Point & { cuts: number })[];
   outcome?: "spring" | "lost";
   ended?: number;
 };
@@ -308,8 +312,18 @@ export function sheltered(s: State, croft: Point) {
 export function winterFields(s: State) {
   return s.sites.filter((h) => h.kind === "farm" && complete(h));
 }
+// Only the short summer crop is finite. The site remembers a cut if
+// the croft moves. Existing baskets still make their trip home.
+export function summerCrops(s: State, h: Point) {
+  if (s.frost?.summer !== "peace") return Infinity;
+  const limit = uplandAt(h) === spring ? 2 : 1;
+  return (
+    limit -
+    (s.frost.stubble?.find((p) => p.x === h.x && p.z === h.z)?.cuts ?? 0)
+  );
+}
 export function canReap(s: State, h: Site) {
-  return !cold(s) || sheltered(s, h);
+  return summerCrops(s, h) > 0 && (!cold(s) || sheltered(s, h));
 }
 export function winterPopulation(s: State) {
   const pop: [number, number, number] = [0, 0, 0];
@@ -572,6 +586,7 @@ export function winterOrder(s: State, c: WinterOrder) {
   if (c.type === "anotherWinter" && f.summer) {
     f.start = s.tick;
     delete f.summer;
+    delete f.stubble;
     s.revision++;
     return "";
   }
@@ -892,6 +907,59 @@ function share(
   phase(w, "Collecting provisions");
   return true;
 }
+// The mill can keep 24 grain dry without help. Two workers can turn
+// another 24 by hand in the loft. Count only people at the racks.
+// Delivered grain and trips already under way are never taken away.
+export const loftHands = 2;
+export function drying(s: State) {
+  return (
+    s.frost?.loft?.filter((id) => s.workers[id - 1].phase === "Drying grain")
+      .length ?? 0
+  );
+}
+export function dryLimit(s: State) {
+  return s.frost ? 24 + drying(s) * 12 : Infinity;
+}
+export function millGoal(s: State) {
+  if (!s.frost) return s.grainTarget;
+  return s.frost.loft ? 48 : Math.min(24, s.grainTarget ?? 24);
+}
+export function workLoft(s: State, open: boolean) {
+  const f = s.frost;
+  if (!f) return;
+  if (open) {
+    f.loft ??= [];
+    return;
+  }
+  for (const id of f.loft ?? []) {
+    const w = s.workers[id - 1];
+    phase(w, w.x % 5 || w.z % 5 ? "Returning" : "Idle");
+  }
+  delete f.loft;
+}
+export const dryingRack = (slot: number) => ({
+  x: mill.x + (slot === 0 ? -1 : 1),
+  z: mill.z,
+});
+export function staffLoft(s: State) {
+  const crew = s.frost?.loft;
+  if (!crew || crew.length >= loftHands) return;
+  const distance = (w: Worker) =>
+    (w.post ? 5000 : 0) +
+    Math.abs(w.x - mill.x * 5) +
+    Math.abs(w.z - mill.z * 5);
+  const free = s.workers
+    .filter(
+      (w) =>
+        unloaded(w) && available(w) && !(w.x % 5 || w.z % 5) && !isolated(s, w),
+    )
+    .sort((a, b) => distance(a) - distance(b) || a.id - b.id);
+  for (const w of free) {
+    if (crew.length >= loftHands) break;
+    crew.push(w.id);
+    phase(w, "To the loft");
+  }
+}
 // Select a real idle villager at a whole cell. Reducing the crew never
 // destroys a load or changes the route of someone already on the road.
 export function sendPorters(s: State) {
@@ -974,6 +1042,12 @@ function release(s: State, w: Worker) {
 }
 export function provisionTrip(s: State, w: Worker) {
   const f = s.frost!;
+  const slot = f.loft?.indexOf(w.id) ?? -1;
+  if (slot >= 0) {
+    if (w.phase === "To the loft" && walk(s, w, [dryingRack(slot)]))
+      phase(w, "Drying grain");
+    return true;
+  }
   const r = f.runs.find((r) => r.worker === w.id);
   if (!r) return false;
   const atNode = !(w.x % 5 || w.z % 5);
@@ -1303,6 +1377,36 @@ export function checkWinter(s: State) {
   if (f.outcome !== ended || f.ended !== (ended ? s.tick : undefined))
     throw Error("Invalid winter result");
   const crew = new Set<number>();
+  if (f.loft !== undefined) {
+    if (
+      !Array.isArray(f.loft) ||
+      f.loft.length > loftHands ||
+      s.grainTarget !== 48
+    )
+      throw Error("Invalid drying loft");
+    for (const [slot, id] of f.loft.entries()) {
+      const w = s.workers[id - 1],
+        p = dryingRack(slot);
+      if (
+        !nat(id) ||
+        !w ||
+        crew.has(id) ||
+        !unloaded(w) ||
+        w.visit ||
+        w.time ||
+        !(
+          w.phase === "To the loft" ||
+          (w.phase === "Drying grain" &&
+            !w.path.length &&
+            !w.blocked &&
+            w.x === 5 * p.x &&
+            w.z === 5 * p.z)
+        )
+      )
+        throw Error("Invalid miller");
+      crew.add(id);
+    }
+  }
   for (const r of f.runs) {
     const w = s.workers[r?.worker - 1];
     if (

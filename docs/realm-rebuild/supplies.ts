@@ -1,5 +1,5 @@
 import { cropRoute } from "./bread.js";
-import { canReap, cold } from "./frost.js";
+import { canReap, cold, millGoal, summerCrops } from "./frost.js";
 import {
   arrivalGrain,
   arrivalTicks,
@@ -141,9 +141,11 @@ export class Supplies {
             ? "Mill harvest paused"
             : "Harvest paused"
           : farm && !canReap(s, farm)
-            ? "Frozen · Check Crofts in Winter plan."
+            ? summerCrops(s, farm)
+              ? "Frozen · Check Crofts in Winter plan."
+              : "Start harvest to grow another crop."
             : !growing
-              ? `Target covered · ${s.grainTarget} grain`
+              ? `Target covered · ${millGoal(s)} grain`
               : farm
                 ? `${status(s, farm) || "Ripe"} · ${route!.amount} to mill`
                 : "A croft brings 3 grain per harvest.";

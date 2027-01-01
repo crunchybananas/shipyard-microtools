@@ -1,4 +1,5 @@
 import { complete, available, reachable, isolated, projectDue, harvestOpen, hz, } from "./sim.js";
+import { summerCrops } from "./frost.js";
 import { projectTitle } from "./projects.js";
 export function crewReport(s, projects = false) {
     const cut = s.workers.filter((w) => isolated(s, w));
@@ -52,6 +53,11 @@ export function crewReport(s, projects = false) {
     if (!projects && free.length) {
         if (!due.length) {
             const crops = s.sites.filter((h) => h.kind === "farm" && complete(h) && reachable(s, h));
+            if (crops.length && crops.every((h) => summerCrops(s, h) === 0))
+                return {
+                    counts,
+                    detail: "Summer crops cut · Start harvest to grow more",
+                };
             if (crops.length && !harvestOpen(s))
                 return {
                     counts,

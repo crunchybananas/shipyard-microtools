@@ -1,3 +1,4 @@
+import { millGoal } from "./frost.js";
 import {
   banks,
   bankAt,
@@ -285,10 +286,11 @@ export class CrossingView {
         );
       } else if (
         saleGrain(s) < lodgeCost.grain &&
-        s.grainTarget !== null &&
-        s.grainTarget < lodgeCost.grain
+        (millGoal(s) ?? Infinity) < lodgeCost.grain
       ) {
-        description += " · Set harvest to 48 or All.";
+        description += s.frost
+          ? " · Put 2 workers in the loft to store 48."
+          : " · Set harvest to 48 or All.";
         set(extra, "Set target", this.actions.harvest);
       } else if (lots.length > 1)
         set(extra, "Next plot", () => {
