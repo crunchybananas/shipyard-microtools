@@ -183,7 +183,7 @@
     button[hidden] {
       display: none;
     }
-    button:hover:not(:disabled),
+    button:hover:not(:disabled, [data-returned] .lot),
     button:focus-visible {
       border-color: var(--brass);
       background: #dbbd7130;
@@ -232,8 +232,7 @@
     #controls {
       position: fixed;
       bottom: max(14px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
+      left: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -1550,18 +1549,15 @@
     >
       Load</button
     ><button id="reset" title="Back to the opening view">Reset view</button
-    ><button id="helpOpen" aria-haspopup="dialog" aria-label="Help" title="How to play · ?">?</button>
+    ><button id="helpOpen" aria-haspopup="dialog" aria-label="Help" title="How to play · ?">Help</button>
   </nav>
-  <section id="firstSteps" aria-labelledby="stepsTitle" hidden>
-    <small id="stepsTitle">First steps</small>
-    <button id="stepsClose" aria-label="Hide first steps" title="Hide · Help brings it back">×</button>
-    <ol id="stepList"></ol>
-  </section>
   <div id="orderMark" hidden><svg width="1" height="1" aria-hidden="true"><polygon id="orderFootprint"/></svg><span id="orderLabel" role="status"></span></div>
   <div id="plotTag" aria-hidden="true" hidden></div>
   <dialog id="help" aria-labelledby="helpTitle">
     <h2 id="helpTitle">How to play</h2>
-    <p>Choose a building at the bottom, then pick a spot on the meadow. A villager fetches timber from the mill and puts it up. Building is free.</p>
+    <section id="toolGuide" hidden><h3>Current controls</h3><dl id="toolNotes"></dl></section>
+    <p>Choose a building and pick a spot. A worker collects timber and builds it. Press Resume if the clock is paused.</p>
+    <p>The meadow has 35 building plots in a 7 × 5 grid. Walls and gates run along the edges of plots. Map shows the whole meadow.</p>
     <p>Select any building or villager to see what it is doing and what you can change.</p>
     <dl class="keys">
       <dt>Move</dt><dd>Drag, or arrow keys</dd>
@@ -1574,7 +1570,7 @@
       <dt>Map</dt><dd>M</dd>
     </dl>
     <dl class="touch">
-      <dt>Place a building</dt><dd>Tap the meadow, then Build here</dd>
+      <dt>Place a building</dt><dd>Tap a new spot to preview. Tap the plan or Build here to confirm.</dd>
       <dt>Move</dt><dd>Drag</dd>
       <dt>Zoom</dt><dd>Pinch</dd>
       <dt>Turn</dt><dd>Slide two fingers</dd>
@@ -1631,6 +1627,11 @@
   </dialog>
   <div id="playback" hidden><span><small>Raid replay</small><b id="timeLeft"></b></span><button id="branch">Take command</button><button id="skipRaid">End replay</button></div>
   <section id="controls" aria-label="Settlement">
+    <section id="firstSteps" aria-labelledby="stepsTitle" hidden>
+      <small id="stepsTitle">First steps</small>
+      <button id="stepsClose" aria-label="Hide first steps" title="Hide · Help brings it back">×</button>
+      <ol id="stepList"></ol>
+    </section>
     <aside>
       <div id="status"></div>
       <div id="hint"></div>
@@ -1666,8 +1667,8 @@
       ><button id="wallCrew" aria-haspopup="dialog">Wall crew</button
       ><button id="masonry">Masonry · 1 stone</button
       ><button id="fitGate">Fit gate</button
-      ><button id="less" aria-label="Shorten wall">−</button
-      ><button id="more" aria-label="Extend wall">+</button
+      ><button id="less" title="Remove one wall segment from this plan" aria-label="Shorten wall">−</button
+      ><button id="more" title="Add one wall segment to this plan" aria-label="Extend wall">+</button
       ><button id="rotate" title="Turn the building · R">Turn</button>
       <button id="design" hidden>Design</button><button id="place">Build</button
       ><button id="traffic" hidden>Traffic</button
@@ -1819,7 +1820,7 @@
     <div id="wallPlan"></div>
     <p id="wallInfo" aria-live="polite"></p>
     <section>
-      <button id="wallExit">Back</button><button id="wallApply"></button>
+      <button id="wallExit">Back to section</button><button id="wallApply"></button>
     </section>
   </dialog>
   <dialog id="roster" aria-labelledby="guildTitle">

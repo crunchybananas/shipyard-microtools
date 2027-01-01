@@ -460,7 +460,13 @@ function overview() {
 // From the map, the same button leads back to the valley.
 $("map").onclick = () => {
   if (cam.pitch > 1.2 && !mode && !layout && !street) reset();
-  else overview();
+  else {
+    overview();
+    if (!mode && !street && !selected && !s.siege) {
+      const count = s.sites.filter(a => !edge(a) && Math.abs(a.x) <= 18 && a.z >= -6 && a.z <= 18).length;
+      note(`Meadow · ${35-count} of 35 plots free · Map to return`);
+    }
+  }
 };
 let message = "",
   until = 0;
@@ -933,7 +939,9 @@ const spot = () => (hover && placing() ? pick(hover.x, hover.y) : lot);
 let described: (typeof kinds)[number] | undefined;
 for (const kind of kinds) {
   $(kind).title = labels[kind] + " · " + about[kind];
-  $(kind).onpointerenter = $(kind).onfocus = () => (described = kind);
+  $(kind).onpointerenter = $(kind).onfocus = () => {
+    if (!lastExit) described = kind;
+  };
   $(kind).onpointerleave = $(kind).onblur = () => (described = undefined);
 }
 $("design").onclick = () => {
@@ -962,6 +970,28 @@ function rotate() {
 $("rotate").onclick = rotate;
 $("more").onclick = () => (length = Math.min(7, length + 1));
 $("less").onclick = () => (length = Math.max(1, length - 1));
+// Closing a plan replaces the whole palette. A second press at the
+// same point can otherwise land on a brand new building command.
+let lastExit: { x: number; y: number; until: number } | undefined;
+function releasePalette() {
+  lastExit = undefined;
+  palette.removeAttribute("data-returned");
+}
+function samePress(e: MouseEvent) {
+  return !!lastExit && Math.hypot(e.clientX - lastExit.x, e.clientY - lastExit.y) <= 12;
+}
+window.addEventListener("pointermove", (e) => {
+  if (lastExit && !samePress(e)) releasePalette();
+});
+palette.addEventListener("click", (e) => {
+  if (e.detail && lastExit && performance.now() < lastExit.until && samePress(e)
+      && (e.target as Element).closest(".lot")) {
+    lastExit.until = performance.now() + 700;
+    e.stopImmediatePropagation();
+    return;
+  }
+  releasePalette();
+}, true);
 function back() {
   if (raising) {
     const old = raising;
@@ -982,8 +1012,14 @@ function back() {
     return;
   }
   const entry = returnGate;
+  const cancelled = !lesson && (mode || street);
   if (foundingView) target = foundingView;
   clear();
+  if (cancelled) {
+    hover = undefined;
+    described = undefined;
+    note("Plan cancelled · Choose a building");
+  }
   if (!entry || !s.sites.some((h) => h.id === entry.id && edge(h))) return;
   selected = entry.id;
   priorView = entry.prior;
@@ -991,7 +1027,13 @@ function back() {
   if (entry.auto) watchSection();
   else Object.assign(cam, entry.view);
 }
-$("cancel").onclick = back;
+$("cancel").onclick = (e) => {
+  if (e.detail && !lesson && (mode || street)) {
+    lastExit = { x: e.clientX, y: e.clientY, until: performance.now() + 700 };
+    palette.toggleAttribute("data-returned", true);
+  }
+  back();
+};
 $("ride").onclick = () => {
   const w = journeys.worker;
   if (!w || !traffic || !priorView || !selected) return;
@@ -1425,7 +1467,7 @@ canvas.onpointerup = (e) => {
   points.delete(e.pointerId);
   if (drag) return;
   if (e.button !== 2) tap(e.clientX, e.clientY, e.shiftKey);
-  else if (mode) back();
+  else if (mode || street || selected || follow) back();
 };
 canvas.onpointercancel = (e) => points.delete(e.pointerId);
 // Held keys move the camera a little on every frame.
@@ -1471,7 +1513,63 @@ function nudge(across: number, down: number) {
   if (Math.abs(next.x) <= 22 && next.z >= -10 && next.z <= 22) lot = next;
 }
 const help = document.querySelector<HTMLDialogElement>("#help")!;
+// Use the visible actions and their current labels. Touch players can
+// open the same descriptions without hovering or spending resources.
+const toolNotes: Record<string, string> = {
+  trace: "Draw a wall through several posts. Connect the last post to the first to close it.",
+  boundary: "Surround these planned buildings with a wall and a gate.",
+  enclose: "Preview walls around the village. Redraw to choose two corners.",
+  redraw: "Mark two opposite corners, then choose a gate position.",
+  undo: "Remove only the last change to this plan.",
+  gates: "Tap a wall segment to switch between gate and wall.",
+  place: "Queue the preview for construction. Builders start when time runs.",
+  layout: "Arrange several plots, then build them as one order.",
+  rotate: "Turn the preview a quarter turn.",
+  design: "Cycle through the available styles before building.",
+  fill: "Choose two corners to fill the empty plots between them.",
+  inspect: "Move the camera close to the selected structure. Return restores your view.",
+  wallCrew: "Order repairs or stone upgrades along connected walls.",
+  fitGate: "Replace this wall with a gate so workers can pass.",
+  weather: "Strike this section for 1 damage. At zero, a breach opens.",
+  traffic: "Show who is heading through this gate and their route.",
+  cross: "Ask a nearby worker to test the route across the wall.",
+  plaza: "Choose an empty plot for villagers to meet on a paved square.",
+  streets: "Connect stops with a paved path for faster journeys.",
+  reserveGrain: "Keep grain back from sales so the next settler can move in.",
+  harvestPlan: "Set how much grain workers should stock at the mill.",
+  charter: "Check how this market can earn an extra crown per local sale.",
+  milestone: "Compare markets and check what each one needs for a local sales bonus.",
+  bakehouse: "Upgrade the market to sell baked bread for more crowns.",
+  tradeRoute: "Switch between quick local sales and longer trips across the toll bridge.",
+  staff: "Give one worker first choice of jobs here.",
+  orders: "Review queued construction and change what gets built first.",
+  remove: "Select twice to demolish the building or cancel its construction.",
+};
+for (const [id, copy] of Object.entries(toolNotes)) {
+  const button = $(id);
+  if (!button.title) button.title = copy;
+}
 function showHelp() {
+  const list = $("toolNotes");
+  list.replaceChildren();
+  const active = document.querySelectorAll<HTMLButtonElement>(
+    "#controls button[id]:not([hidden]), #siegeBar button[id]:not([hidden])",
+  );
+  for (const el of active) {
+    if (el.classList.contains("lot") || !el.offsetWidth) continue;
+    const copy = el.id === "cancel"
+      ? mode || street ? "Discard this preview. Past building orders stay queued." : "Leave this view."
+      : el.id === "trace" || el.id === "station" || el.id === "cross"
+        ? el.title
+        : el.id === "place" && street ? "Spend the quoted crowns to pave these streets."
+        : toolNotes[el.id] || el.title;
+    if (!copy) continue;
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = el.innerText.trim().split("\n")[0];
+    dd.textContent = copy;
+    list.append(dt, dd);
+  }
+  $("toolGuide").hidden = !list.childElementCount;
   help.showModal();
   help.scrollTop = 0;
 }
@@ -2329,6 +2427,8 @@ $("light").onclick = () => {
   );
 };
 let accepted: { lot: import("./sim.js").Plan; end: number } | undefined;
+const statusPanel = $("status").parentElement!;
+const upperPanels = document.querySelectorAll("header,nav,#siegeBar");
 function orderMarker(now: number) {
   const box = $("orderMark");
   if (!accepted || now >= accepted.end || mode || selected || follow) {
@@ -2358,10 +2458,18 @@ function orderMarker(now: number) {
     "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
   const label = $("orderLabel");
   label.style.left = Math.min(innerWidth - x - 76, Math.max(76 - x, 0)) + "px";
+  // The footprint is always visible. Give a duplicate receipt to the
+  // status strip when there is no unobstructed room below the plot.
+  const r = label.getBoundingClientRect();
+  const blocked = [statusPanel, $("firstSteps"), $("siegeBar")].some(panel => {
+    const b = panel.getBoundingClientRect();
+    return b.width && b.left < r.right && b.right > r.left &&
+      b.top < r.bottom && b.bottom > r.top;
+  });
+  label.style.visibility = blocked || r.bottom > innerHeight ? "hidden" : "";
   box.style.opacity = String(Math.min(1, (accepted.end - now) / 300));
 }
 function ui(now: number) {
-  orderMarker(now);
   const vista = bridgeView && s.freight.length ? "Cargo" : "Bridge";
   if ($("vista").textContent !== vista) $("vista").textContent = vista;
   const minutes = Math.floor(localTick(s.tick) / 20);
@@ -2628,7 +2736,7 @@ function ui(now: number) {
         ? "Back to gate"
         : mode || street
           ? "Cancel"
-          : "Back";
+          : "Done";
   $("traffic").textContent = traffic ? "Close-up" : "Traffic";
   if (cue)
     for (const key of Object.keys(visible))
@@ -2641,7 +2749,10 @@ function ui(now: number) {
   $("hall").disabled = s.sites.some((h) => h.kind === "hall");
   $("more").disabled = length >= 7;
   $("less").disabled = length === 1;
-  $("trace").textContent = trace ? "Line" : "Trace";
+  $("trace").textContent = trace ? "Straight wall" : "Trace";
+  $("trace").title = trace
+    ? "Discard the traced path and place a straight wall"
+    : "Join posts to draw a wall around corners";
   $("inspect").textContent = priorView
     ? "Return"
     : h?.kind === "mill"
@@ -2649,7 +2760,7 @@ function ui(now: number) {
       : "Inspect";
   $("inspect").setAttribute("aria-pressed", String(!!priorView));
   $("fill").setAttribute("aria-pressed", String(filling));
-  $("fill").textContent = filling ? "Stop" : "Fill";
+  $("fill").textContent = filling ? "Stop fill" : "Fill area";
   $("fill").title = filling
     ? "Cancel area selection"
     : mode === "home"
@@ -3462,7 +3573,7 @@ function ui(now: number) {
                 : "Tap the line to branch · gold is new · mint is free";
   }
   // Hovering over a building explains it before you choose.
-  if (described && !mode && !$(described).hidden) {
+  if (described && now >= until && !mode && !$(described).hidden) {
     $("status").textContent = labels[described];
     $("hint").textContent = $(described).disabled
       ? "One guildhall is enough for the valley"
@@ -3514,19 +3625,32 @@ function ui(now: number) {
         : "Click to build" + (count > 1 ? " all " + count : ""));
     if (tag.textContent !== text) tag.textContent = text;
     tag.toggleAttribute("data-blocked", !!why);
-    const side = tag.offsetWidth / 2 + 8;
-    const left = Math.max(side, Math.min(innerWidth - side, x));
-    tag.style.transform =
-      "translate(-50%,-100%) translate(" +
-      left +
-      "px," +
-      Math.max(44, y) +
-      "px)";
-    if (scale <= 0) tag.hidden = true;
+    const half = tag.offsetWidth / 2, side = half + 8;
+    let left = Math.max(side, Math.min(innerWidth - side, x));
+    let min = tag.offsetHeight + 5;
+    for (const panel of upperPanels) {
+      const b = panel.getBoundingClientRect();
+      if (b.width && b.left < left + half && b.right > left - half)
+        min = Math.max(min, b.bottom + tag.offsetHeight + 4);
+    }
+    const max = $("controls").getBoundingClientRect().top - 12;
+    // A raid banner can cover the top of the building. Put the pointer
+    // beside its footprint and keep the centre of the plan tappable.
+    if (y < min && min <= max) {
+      const right = x < innerWidth / 2;
+      const foot = groundProjector()(p.x, p.z);
+      left = Math.max(side, Math.min(innerWidth-side, foot.x + (right ? 1 : -1) * (half + 23)));
+      tag.dataset.side = right ? "right" : "left";
+      tag.style.transform = `translate(-50%,-100%) translate(${left}px,${Math.min(max,Math.max(min,foot.y + tag.offsetHeight/2))}px)`;
+    } else {
+      delete tag.dataset.side;
+      tag.style.transform = `translate(-50%,-100%) translate(${left}px,${Math.min(max,y)}px)`;
+    }
+    if (scale <= 0 || min > max) tag.hidden = true;
   }
   const wanted = firstSteps.draw(
     s,
-    !lesson &&
+    !mode && !selected && !lesson &&
       !layout &&
       !street &&
       !trace &&
@@ -3797,6 +3921,7 @@ function ui(now: number) {
     !showing ? follow : 0,
     now >= until && !trip,
   );
+  orderMarker(now);
   const project = groundProjector();
   routeLine.style.display = trip && cam.pitch > 1 ? "block" : "none";
   if (trip && cam.pitch > 1) {
@@ -4210,7 +4335,8 @@ function frame(now: number) {
         group.length > 1 ? group.length + " sites" : labels[group[0].kind];
       accepted = { lot: group[Math.floor(group.length / 2)], end: now + 2600 };
       $("orderLabel").textContent = "✓ " + name + " queued";
-      if (watchGame.planning && !mode) note(name + " queued · Resume to build");
+      if (watchGame.planning && !mode) note("✓ " + name + " queued · Resume to build");
+      else if (innerHeight <= 500 && !mode) note("✓ " + name + " queued");
     }
     if (storm && !error) squall.strike(now / 1000);
     hoists.observe(s, now);

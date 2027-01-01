@@ -166,6 +166,10 @@ export class FirstSteps {
   }
   // Sit below whichever panels share this side of the screen.
   private settle() {
+    if (innerHeight <= 500 && innerWidth >= 500) {
+      if (this.box.style.top) this.box.style.top = "";
+      return;
+    }
     const { left, right } = this.box.getBoundingClientRect();
     let top = 0;
     for (const panel of this.panels) {
