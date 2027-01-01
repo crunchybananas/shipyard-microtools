@@ -260,6 +260,7 @@ let lastBank = banks[0];
 const crossings = new CrossingView({
     show: showCrossing,
     supplies: () => showSupplies(),
+    harvest: () => $("harvestPlan").click(),
     follow: (id) => track(id),
     map: () => {
         clear();
@@ -4828,6 +4829,7 @@ const winter = new FrostView({
     },
     send: (c) => bus.send(c),
     bridge: showTradeBridge,
+    harvest: () => $("harvestPlan").click(),
     cross: (b) => showCrossing(b, "bridge"),
     deck: (b) => {
         clear();

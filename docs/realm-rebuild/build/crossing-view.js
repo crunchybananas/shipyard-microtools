@@ -1,5 +1,5 @@
 import { banks, bankAt, openBank, bridgeFee, bridgeStone, spanLength, villagePlots, hasBridge, clearing, expanded, roadWork, clearingWork, landCost, lodgeCost, plotCount, neighbor, linkedBanks, } from "./crossings.js";
-import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
+import { crossingQuote, complete, reachable, newResident, localPrice, premium, landQuote, saleGrain, lodgeNeed, lodgeLots, lodgeAt, guild, guildLimit, riverRoadQuote, residents, edge, same, } from "./sim.js";
 const button = (id) => document.getElementById(id);
 function write(id, copy) {
     const el = button(id);
@@ -198,6 +198,12 @@ export class CrossingView {
                 const hall = s.sites.find((h) => h.kind === "hall");
                 set(extra, hall ? "Find guildhall" : "Plan guildhall", () => hall ? this.actions.visit(hall) : this.actions.build("hall"));
             }
+            else if (saleGrain(s) < lodgeCost.grain &&
+                s.grainTarget !== null &&
+                s.grainTarget < lodgeCost.grain) {
+                description += " · Set harvest to 48 or All.";
+                set(extra, "Set target", this.actions.harvest);
+            }
             else if (lots.length > 1)
                 set(extra, "Next plot", () => {
                     this.index = (this.index + 1) % lots.length;
@@ -268,7 +274,11 @@ export class CrossingView {
         }
         else if (page === "land") {
             const error = landQuote(s, b);
-            title = b.name + " · Clear woodland for 6 plots";
+            title =
+                b.name +
+                    (s.frost
+                        ? " · +6 plots and 12 winter storage"
+                        : " · Clear woodland for 6 plots");
             description =
                 landCost.crowns +
                     " crowns · " +
@@ -286,7 +296,13 @@ export class CrossingView {
                     revision,
                     tick: s.tick,
                 }));
-            if (error)
+            if (saleGrain(s) < landCost.grain &&
+                s.grainTarget !== null &&
+                s.grainTarget < landCost.grain) {
+                description += " · Set harvest to 24 or more.";
+                set(extra, "Set target", this.actions.harvest);
+            }
+            else if (error)
                 set(extra, "Supplies", this.actions.supplies);
             set(option, "Village", () => this.actions.show(b, "village"));
         }

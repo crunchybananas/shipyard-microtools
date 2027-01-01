@@ -7646,6 +7646,7 @@ await import("./soak.mjs");
   const S = await import("./build/sim.js");
   const C = await import("./build/crossings.js");
   const { proposedHamlet } = await import("./build/crossing-view.js");
+  const F = await import("./build/frost.js");
   function grow(from, reload) {
     const to = C.banks.find((b) => b !== from);
     let s = S.initial();
@@ -7858,6 +7859,17 @@ await import("./soak.mjs");
     );
     assert.equal(S.guildLimit(copy), 22);
     assert.equal(restore(JSON.stringify(copy)).workers.length, 24);
+    // Winter provisions follow the cleared land even if a lodge is sold.
+    // The original free-build state is independent of the winter copy.
+    copy.frost = F.firstFrost(copy.tick, copy);
+    assert(copy.frost.hands > 2 && copy.frost.hands <= F.maxPorters);
+    assert.equal(F.villageCapacity(copy, 1), 24);
+    assert.equal(F.villageCapacity(copy, 2), 24);
+    copy.frost.homes[1].store = 24;
+    assert.equal(restore(JSON.stringify(copy)).frost.homes[1].store, 24);
+    copy.frost.homes[1].store++;
+    assert.throws(() => restore(JSON.stringify(copy)));
+    assert.equal(s.frost, undefined);
     if (reload) assert(saves > 500);
     return restore(JSON.stringify(s));
   }

@@ -27,6 +27,7 @@ import {
   localPrice,
   premium,
   landQuote,
+  saleGrain,
   lodgeNeed,
   lodgeLots,
   lodgeAt,
@@ -73,6 +74,7 @@ export function proposedHamlet(s: State, b: Bank) {
 type Controls = {
   show: (b: Bank, page?: RiverPage) => void;
   supplies: () => void;
+  harvest: () => void;
   close: () => void;
   follow: (id: number) => void;
   street: (b: Bank, link: boolean) => void;
@@ -264,6 +266,13 @@ export class CrossingView {
         set(extra, hall ? "Find guildhall" : "Plan guildhall", () =>
           hall ? this.actions.visit(hall) : this.actions.build("hall"),
         );
+      } else if (
+        saleGrain(s) < lodgeCost.grain &&
+        s.grainTarget !== null &&
+        s.grainTarget < lodgeCost.grain
+      ) {
+        description += " · Set harvest to 48 or All.";
+        set(extra, "Set target", this.actions.harvest);
       } else if (lots.length > 1)
         set(extra, "Next plot", () => {
           this.index = (this.index + 1) % lots.length;
@@ -346,7 +355,11 @@ export class CrossingView {
       set(extra, "Compare bridge", () => this.actions.show(b, "bridge"));
     } else if (page === "land") {
       const error = landQuote(s, b);
-      title = b.name + " · Clear woodland for 6 plots";
+      title =
+        b.name +
+        (s.frost
+          ? " · +6 plots and 12 winter storage"
+          : " · Clear woodland for 6 plots");
       description =
         landCost.crowns +
         " crowns · " +
@@ -369,7 +382,14 @@ export class CrossingView {
                 tick: s.tick,
               }),
       );
-      if (error) set(extra, "Supplies", this.actions.supplies);
+      if (
+        saleGrain(s) < landCost.grain &&
+        s.grainTarget !== null &&
+        s.grainTarget < landCost.grain
+      ) {
+        description += " · Set harvest to 24 or more.";
+        set(extra, "Set target", this.actions.harvest);
+      } else if (error) set(extra, "Supplies", this.actions.supplies);
       set(option, "Village", () => this.actions.show(b, "village"));
     } else {
       if (hasBridge(s, other) && !openBank(s, b) && residents(s, other).length)

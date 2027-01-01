@@ -2,7 +2,7 @@ import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.j
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
-import { banks, bankAt, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
+import { banks, bankAt, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
 import { initial, connected, worker, site, complete, edge, available, bakeTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
@@ -100,11 +100,18 @@ const hearth = (store) => ({
     eaten: 0,
     last: 0,
 });
-export function firstFrost(tick) {
+// Each cleared terrace doubles the village's footprint and winter stores.
+// Access can change with a gate. No grain disappears on a closure.
+export function villageCapacity(s, to) {
+    return to ? 2 * plotCount(s, banks[to - 1]) : 0;
+}
+export function firstFrost(tick, valley) {
+    const [, west, east] = valley ? winterNeeds(valley) : [0, 2, 2];
+    const hands = Math.min(maxPorters, Math.max(2, Math.ceil((west + east) / winterPack)));
     return {
         year: 1,
         start: tick,
-        hands: 2,
+        hands,
         trade: "surplus",
         priority: 0,
         homes: [hearth(0), hearth(6), hearth(6)],
@@ -264,13 +271,16 @@ export function blowsLeft(s, h) {
         Number(elapsed < whiteout) +
         Number(elapsed < crosswind && galeDistrict(s) === district(h)));
 }
+export function winterRations(year) {
+    return Math.min(2, Math.floor((year - 1) / 2));
+}
 export function winterNeeds(s, at = age(s) + bellEvery - (age(s) % bellEvery)) {
     const fair = s.frost?.fair;
     return winterPopulation(s).map((n, i) => Math.min(i ? hearthCapacity : Infinity, 1 +
         (at >= firstSnow && fair?.to === i ? guests[fair.to].grain : 0) +
         Math.floor(n / 2) +
         Number(at >= whiteout && at < thaw) +
-        Math.min(2, Math.floor(((s.frost?.year ?? 1) - 1) / 2))));
+        winterRations(s.frost?.year ?? 1)));
 }
 export function villageDoor(s, to) {
     if (to === 0)
@@ -586,8 +596,8 @@ function porterRoom(s, to, need) {
     const supply = s.frost.homes[to].store + winterDue(s, to);
     const local = s.sites.find((h) => h.villageOven && district(h) === to && h.bakery === "ready");
     const cap = local && reachable(s, local) && supply >= need
-        ? hearthCapacity - batchSize(to)
-        : hearthCapacity;
+        ? villageCapacity(s, to) - batchSize(to)
+        : villageCapacity(s, to);
     return supply + winterPack <= cap;
 }
 // Select a real idle villager at a whole cell. Reducing the crew never
@@ -839,7 +849,7 @@ export function checkWinter(s) {
         f.homes.some((h, i) => !h ||
             !checkShortage(s, h, i) ||
             !nat(h.store) ||
-            h.store > (i ? hearthCapacity : 0) ||
+            h.store > villageCapacity(s, i) ||
             !nat(h.fire) ||
             h.fire > 3 ||
             !nat(h.misses) ||
@@ -913,6 +923,6 @@ export function checkWinter(s) {
     }
     if (s.workers.some((w) => winterPhases.includes(w.phase) !== crew.has(w.id)) ||
         winterDue(s, 0) > ryeAshore(s) ||
-        [1, 2].some((i) => f.homes[i].store + winterDue(s, i) > hearthCapacity))
+        [1, 2].some((i) => f.homes[i].store + winterDue(s, i) > villageCapacity(s, i)))
         throw Error("Invalid winter crew");
 }

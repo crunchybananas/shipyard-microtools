@@ -1,7 +1,7 @@
 import { book, thirdLight, procession, eveningCamera, } from "./lanterns.js";
 import { townOven, breadDue, batchSize } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
-import { fairCount, fairMarket, fairMeals, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, district, hearthCapacity, winterNeeds, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
+import { fairCount, fairMarket, fairMeals, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, roofReason, icySpan, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, deliveryTime, onTheWay, district, villageCapacity, winterNeeds, winterRations, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
 import { complete, reason, reachable, restore, strength, stoneNeeded, claimed, cartCost, ovenCost, } from "./sim.js";
 import { bankAt, banks, roofAt, spanLength, roofCost, } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
@@ -272,7 +272,7 @@ export class FrostView {
     start(local) {
         const start = local ? restore(JSON.stringify(this.offer)) : frostTown();
         if (local)
-            start.frost = firstFrost(start.tick);
+            start.frost = firstFrost(start.tick, start);
         this.plan.close();
         this.ui.open(start);
         this.council("food");
@@ -405,6 +405,7 @@ export class FrostView {
         const fair = f.fair;
         const earned = fair && ok && fair.served >= lanternTarget;
         const finished = ok && fairCount(f) === 3;
+        const colder = winterRations(f.year + 1) > winterRations(f.year);
         this.mode = "result";
         this.display(ok
             ? finished
@@ -416,7 +417,7 @@ export class FrostView {
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fair.served * guests[fair.to].reward + " crowns earned. " + (earned ? "Lantern lit." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${ok ? book(f) : ""}
- <p class="muted">${f.delivered} grain carried north · ${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
+ <p class="muted">${f.delivered} grain carried north · ${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? (colder ? "Year " + (f.year + 1) + " adds one grain per village at every meal. " : "") + "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
         this.action("snowLoad", finished && procession(s).length
             ? "Lanterns"
             : this.rolling.length && !ok
@@ -1173,7 +1174,9 @@ export class FrostView {
             if (summer)
                 markup = bridges();
             else {
-                markup = row("Porters · " + f.hands + " of " + s.workers.length, "Finish current trips before changing crews.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
+                markup = row("Porters · " + f.hands + " of " + s.workers.length, "Up to " +
+                    maxPorters +
+                    " at a time. Active porters finish their trips.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +
                     "<strong>" +
                     f.hands +
                     "</strong>" +
@@ -1221,6 +1224,27 @@ export class FrostView {
                 }));
             }
         }
+        if (this.tab === "roads" || (this.tab === "food" && summer)) {
+            markup +=
+                '<p class="tip">Stores · Alderbank ' +
+                    villageCapacity(s, 1) +
+                    " · Eastmere " +
+                    villageCapacity(s, 2) +
+                    ". Clearing woodland doubles storage.</p>";
+        }
+        if ((this.tab === "food" && s.grainTarget === 0) || this.tab === "trade") {
+            const label = s.grainTarget === 0
+                ? "Harvest paused"
+                : s.grainTarget === null
+                    ? "Harvest every ripe crop"
+                    : "Mill target · " + s.grainTarget + " grain";
+            markup =
+                row(label, s.grainTarget === 0
+                    ? "Workers finish existing trips only."
+                    : s.grainTarget === null
+                        ? "There is no cap on new harvests."
+                        : "Workers count crops in transit toward the target.", control("openHarvest", "Set target", () => this.ui.harvest()), s.grainTarget === 0) + markup;
+        }
         const b = banks.find((b) => b.x === f.windward);
         if (b && this.tab === "food" && roofAt(s, b.x)?.work !== spanLength) {
             const job = roofAt(s, b.x);
@@ -1249,7 +1273,7 @@ export class FrostView {
                     winterDue(s, to) -
                     breadDue(s, to) +
                     batchSize(to) >
-                    hearthCapacity;
+                    villageCapacity(s, to);
                 const desc = !oven
                     ? "Build a market in this village"
                     : !complete(oven) && !oven.bakery

@@ -17,7 +17,7 @@ import {
 import {
   district,
   provisionArrived,
-  hearthCapacity,
+  villageCapacity,
   villageDoor,
   winterDue,
   type Destination,
@@ -80,7 +80,7 @@ export function ovenFor(s: State, h: Site) {
     return;
   if (
     s.frost.homes[to].store + winterDue(s, to) + batchSize(to) >
-    hearthCapacity
+    villageCapacity(s, to)
   )
     return;
   if (!reachable(s, oven) || !villageDoor(s, to)) return;

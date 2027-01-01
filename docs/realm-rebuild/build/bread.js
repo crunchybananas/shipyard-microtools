@@ -2,7 +2,7 @@
 // carries one basket to the oven instead of fetching a cart from Oakmoot.
 // Existing jobs finish under their original contract after a policy change.
 import { approach, bakeTicks, claimed, complete, northernBonus, ovenCost, phase, reachable, walk, } from "./sim.js";
-import { district, provisionArrived, hearthCapacity, villageDoor, winterDue, } from "./frost.js";
+import { district, provisionArrived, villageCapacity, villageDoor, winterDue, } from "./frost.js";
 export function setOven(s, c) {
     if (!s.frost || typeof c.local !== "boolean")
         return "Choose a village oven";
@@ -57,7 +57,7 @@ export function ovenFor(s, h) {
     if (!oven || oven.bakery !== "ready" || claimed(s, oven) || breadDue(s, to))
         return;
     if (s.frost.homes[to].store + winterDue(s, to) + batchSize(to) >
-        hearthCapacity)
+        villageCapacity(s, to))
         return;
     if (!reachable(s, oven) || !villageDoor(s, to))
         return;
