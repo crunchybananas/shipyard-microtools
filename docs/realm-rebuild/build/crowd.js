@@ -11,7 +11,7 @@ export function room(s, x, z) {
         return (Math.abs(x - toll.x) < (z < toll.z + 0.55 ? 0.48 : 1.08) &&
             z >= toll.z - 0.19);
     if (z <= -44
-        ? x < -10.4 || x > 28.4 || z < -58.4
+        ? x < -10.4 || x > 28.4 || z < -70.4
         : Math.abs(x) > 22.4 || z > 22.4)
         return false;
     for (const h of s.sites) {

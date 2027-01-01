@@ -1,4 +1,4 @@
-import { banks, plots, openBank } from "./crossings.js";
+import { banks, villagePlots, openBank, roadWork } from "./crossings.js";
 import { restore, outpost, complete, projectDue, edge, strength, } from "./sim.js";
 import { localTick } from "./lighting.js";
 export const currentKey = "oakmoot.v2";
@@ -95,7 +95,13 @@ export function siteMap(s, highlight, path) {
     const svg = document.createElementNS(ns, "svg");
     const expanded = s.sites.some(outpost);
     const west = expanded ? -27 : -23;
-    const north = Math.min(s.crossings?.length ? -60 : expanded ? -15 : -11, ...(path ?? []).map((p) => p.z - 2));
+    const north = Math.min(s.clearings?.length
+        ? -72
+        : s.crossings?.length
+            ? -60
+            : expanded
+                ? -15
+                : -11, ...(path ?? []).map((p) => p.z - 2));
     svg.setAttribute("viewBox", [west, north, (s.crossings?.length ? 30 : 23) - west, 23 - north].join(" "));
     svg.setAttribute("aria-hidden", "true");
     function rect(x, z, w, d, color) {
@@ -111,8 +117,10 @@ export function siteMap(s, highlight, path) {
         rect(4, -24, 51, 14, "#235669");
         for (const b of banks)
             if (openBank(s, b))
-                for (const p of plots(b))
+                for (const p of villagePlots(s, b))
                     rect(p.x, p.z, 5.6, 5.6, "#365647");
+        if (s.riverRoad?.work === roadWork)
+            rect(9, -44, 14, 1.4, "#e8c282");
         for (const c of s.crossings)
             rect(c.x, -10 - c.work / 10, 1.9, c.work / 5, "#e8c282");
     }

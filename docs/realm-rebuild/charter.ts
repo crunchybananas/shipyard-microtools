@@ -1,4 +1,11 @@
-import { banks, bankAt, openBank, plots } from "./crossings.js";
+import {
+  banks,
+  bankAt,
+  openBank,
+  hasBridge,
+  villagePlots,
+  roadWork,
+} from "./crossings.js";
 import { device, colors, overGate, type Standard } from "./banners.js";
 import { annexes, type Annex } from "./annex.js";
 import {
@@ -45,7 +52,7 @@ function map(s: State, h: Site, r: Report, expansion?: Annex) {
       );
   for (const b of banks)
     if (openBank(s, b)) {
-      for (const p of plots(b))
+      for (const p of villagePlots(s, b))
         tile(
           p.x,
           p.z,
@@ -54,10 +61,13 @@ function map(s: State, h: Site, r: Report, expansion?: Annex) {
             ? "#48604a"
             : "#233f3c",
         );
-      elements.push(
-        `<path d="M${b.x} -10v-34" stroke="#cc9d60" stroke-width="1.2"/>`,
-      );
+      if (hasBridge(s, b))
+        elements.push(
+          `<path d="M${b.x} -10v-34" stroke="#cc9d60" stroke-width="1.2"/>`,
+        );
     }
+  if (s.riverRoad?.work === roadWork)
+    elements.push(`<path d="M2 -44h14" stroke="#cc9d60" stroke-width="1.2"/>`);
   for (const a of s.sites) {
     if (!edge(a)) {
       const colors = {
@@ -444,9 +454,8 @@ export class CharterBook {
       !!r.home,
       r.home
         ? r.people.length +
-            (r.people.length === 1
-              ? " district resident"
-              : " district residents")
+            (r.enclosed ? " district" : " local") +
+            (r.people.length === 1 ? " resident" : " residents")
         : r.homes.length
           ? move
             ? "Settle a resident"
@@ -478,7 +487,9 @@ export class CharterBook {
           : "Mill road paved",
     );
     const bounds = banks.some((b) => openBank(s, b))
-      ? "-27 -59 57 82"
+      ? s.clearings?.length
+        ? "-27 -71 57 94"
+        : "-27 -59 57 82"
       : s.sites.some(outpost)
         ? "-27 -15 50 38"
         : "-22 -10 44 32";

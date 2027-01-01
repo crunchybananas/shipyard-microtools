@@ -1,4 +1,4 @@
-import { banks, openBank } from "./crossings.js";
+import { banks, openBank, expanded } from "./crossings.js";
 import {
   same,
   accessLoss,
@@ -22,7 +22,7 @@ export function surveyPosts(s: State) {
   for (const b of banks)
     if (openBank(s, b))
       for (let x = b.center - 9; x <= b.center + 9; x += 6)
-        for (let z = -57; z <= -45; z += 6)
+        for (let z = expanded(s, b) ? -69 : -57; z <= -45; z += 6)
           if (!joined.some((p) => p.x === x && p.z === z))
             joined.push({ x, z });
   return joined;

@@ -25,7 +25,7 @@ export function room(s: State, x: number, z: number) {
     );
   if (
     z <= -44
-      ? x < -10.4 || x > 28.4 || z < -58.4
+      ? x < -10.4 || x > 28.4 || z < -70.4
       : Math.abs(x) > 22.4 || z > 22.4
   )
     return false;

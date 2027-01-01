@@ -7641,3 +7641,163 @@ await import("./soak.mjs");
     "Two bridges, staged crossing access, connected sales and grain, northern gates, roads and construction reloads passed",
   );
 }
+
+{
+  const S = await import("./build/sim.js");
+  const C = await import("./build/crossings.js");
+  const { proposedHamlet } = await import("./build/crossing-view.js");
+  function grow(from, reload) {
+    const to = C.banks.find((b) => b !== from);
+    let s = S.initial();
+    let saves = 0;
+    function run(command) {
+      const e = step(s, command);
+      if (
+        reload &&
+        (s.tick % 29 === 0 ||
+          (s.riverRoad && s.riverRoad.work < C.roadWork) ||
+          s.clearings?.some((a) => a.work < C.clearingWork))
+      ) {
+        s = restore(JSON.stringify(s));
+        saves++;
+      }
+      return e;
+    }
+    const send = (type, args = {}) => {
+      const e = run({
+        type,
+        tick: s.tick,
+        next: s.next,
+        revision: s.revision,
+        ...args,
+      });
+      assert.equal(e, "", type + " at " + s.tick + " " + e);
+    };
+    const until = (ok, n = 6000) => {
+      let i = 0;
+      while (!ok() && i++ < n) run();
+      assert(ok(), "Timed out " + s.tick + " " + ok.toString());
+    };
+    const home = (b) =>
+      s.sites.find((h) => C.bankAt(h) === b && h.kind === "home");
+    const found = (b) => {
+      send("build", { plans: proposedHamlet(s, b) });
+      until(() => s.sites.every(complete));
+      if (!S.residents(s, b).length) {
+        const w = S.newResident(s, home(b));
+        if (w) send("resettle", { worker: w.id, id: home(b).id });
+      }
+      until(() => S.residents(s, b).length > 0);
+    };
+    for (const [kind, x, z] of [
+      ["home", 0, 0],
+      ["farm", 0, 6],
+      ["market", 6, 6],
+      ["farm", -6, 6],
+      ["quarry", 12, -12],
+    ])
+      send("build", { plans: [S.snap({ x, z }, kind, kind === "quarry")] });
+    const bridge = (part, b = from) => send("crossing", { x: b.x, part });
+    until(
+      () =>
+        s.coins >= S.crossingQuote(s, from).road.cost + C.bridgeFee &&
+        s.stone >= C.bridgeStone,
+    );
+    bridge("road");
+    bridge("bridge");
+    until(() => C.hasBridge(s, from));
+    assert(S.riverRoadQuote(s, from).error);
+    found(from);
+    until(() => !S.riverRoadQuote(s, from).error);
+    const cost = S.riverRoadQuote(s, from).cost;
+    const prior = s.coins;
+    send("riverRoad", { from: from.x });
+    assert.equal(s.coins, prior - cost);
+    const reach = () => S.route(s, S.mill, [C.plots(to)[0]]);
+    until(() => s.riverRoad.work >= C.roadWork / 2);
+    assert(!C.openBank(s, to));
+    assert(!reach());
+    assert.throws(() =>
+      restore(
+        JSON.stringify({
+          ...s,
+          riverRoad: { ...s.riverRoad, work: C.roadWork },
+        }),
+      ),
+    );
+    assert(
+      run({
+        type: "crossing",
+        part: "bridge",
+        x: to.x,
+        tick: s.tick,
+        next: s.next,
+        revision: s.revision,
+      }),
+    );
+    until(() => C.openBank(s, to));
+    assert(!C.hasBridge(s, to));
+    const route = reach();
+    assert(route.some((p) => p.x === from.x && p.z === -24));
+    assert(route.some((p) => p.x === 9 && p.z === -44));
+    assert(!S.route(s, S.mill, [{ x: to.x, z: -25 }]));
+    found(to);
+    until(() => !S.landQuote(s, from));
+    const refused = restore(JSON.stringify(s));
+    refused.reserveGrain = true;
+    refused.grain = C.landCost.grain;
+    assert.match(S.landQuote(refused, from), /grain/);
+    for (const b of [from, to]) {
+      until(() => !S.landQuote(s, b));
+      const cold = () => S.snap(C.newPlots(b).at(-1), "home");
+      assert(S.reason(s, cold()));
+      const stamp = {
+        type: "clearLand",
+        center: b.center,
+        tick: s.tick,
+        revision: s.revision,
+        next: s.next,
+      };
+      assert.equal(run(stamp), "");
+      assert(run({ ...stamp, tick: s.tick }));
+      until(() => C.clearing(s, b).builder);
+      const forester = C.clearing(s, b).builder;
+      const crew = () => s.workers.find((w) => w.id === forester);
+      assert(["To the woodland", "Clearing land"].includes(crew().phase));
+      assert.equal(crew().timber, 0);
+      until(() => C.clearing(s, b).work >= 92);
+      assert(!C.expanded(s, b));
+      assert(S.reason(s, cold()));
+      assert.throws(() => restore(JSON.stringify({ ...s, clearings: [] })));
+      until(() => C.expanded(s, b));
+      assert.equal(crew().phase, "Returning timber");
+      assert.equal(crew().timber, 1);
+      assert.deepEqual(restore(JSON.stringify(s)), s);
+      until(() => !crew().timber);
+      assert.equal(crew().x, S.mill.x * 5);
+      assert.equal(crew().z, S.mill.z * 5);
+      assert.equal(C.villagePlots(s, b).length, 12);
+      assert(!S.reason(s, cold()));
+      send("build", { plans: [cold()] });
+      until(() => s.sites.every(complete));
+      assert(S.reachable(s, s.sites.at(-1)));
+    }
+    until(() => s.stone >= 2 && s.coins >= 40);
+    if (S.crossingQuote(s, to).road.cost) bridge("road", to);
+    bridge("bridge", to);
+    until(() => C.hasBridge(s, to));
+    assert(
+      C.banks.every((b) => C.expanded(s, b) && S.residents(s, b).length > 0),
+    );
+    assert(
+      S.route(s, { x: to.x, z: -10 }, [{ x: to.x, z: -44 }]).length === 34,
+    );
+    if (reload) assert(saves > 500);
+    return restore(JSON.stringify(s));
+  }
+  for (const bank of C.banks)
+    assert.deepEqual(grow(bank, true), grow(bank, false));
+  console.log(
+    "Empty meadow, both overland directions, two settled villages, both clearings, extra bridge and per-tick reloads passed",
+  );
+}

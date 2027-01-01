@@ -1,4 +1,4 @@
-import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, plots, openBank, } from "./crossings.js";
+import { banks, bankAt, bridgeFee, bridgeStone, spanLength, northCell, northernLand, roadCell, insidePlots, openBank, clearing, clearingWork, landCost, villagePlots, hasBridge, riverRoadZ, roadCrewX, roadLength, roadWork, } from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
@@ -248,7 +248,9 @@ export function reason(s, p) {
     if (!onLand(s, p)) {
         const bank = bankAt(p);
         if (bank)
-            return "Build the " + bank.name + " bridge first";
+            return openBank(s, bank)
+                ? "Choose More land in " + bank.name + " first"
+                : "Open a route to " + bank.name + " first";
         if (same(p, hinterland.wood))
             return "West grove · Woodyard only";
         if (same(p, hinterland.quarry))
@@ -412,6 +414,10 @@ const nearestCell = (w) => ({
     z: Math.round(w.z / 5),
 });
 export function isolated(s, w) {
+    if (w.phase === "Clearing land")
+        return !connected(s, { x: w.x / 5, z: -58 });
+    if (w.phase === "Laying road" && s.riverRoad)
+        return !connected(s, { x: s.riverRoad.from, z: riverRoadZ });
     if (w.phase === "Building bridge")
         return !connected(s, { x: w.x / 5, z: -10 });
     return !connected(s, nearestCell(w));
@@ -589,7 +595,7 @@ function lostRoutes(before, after) {
         }
     for (const b of banks)
         if (openBank(before, b))
-            for (const p of plots(b)) {
+            for (const p of villagePlots(before, b)) {
                 const lot = site(0, { kind: "home", ...p, vertical: false });
                 if (reachable(before, lot) && !reachable(after, lot))
                     lots++;
@@ -610,7 +616,11 @@ export const banners = ["Sheaf", "Heron", "Sun"];
 export const charterCost = 18;
 export function charterReport(s, h) {
     const area = ward(s, h);
-    const within = area.buildings;
+    // Before a wall defines a district, report the local candidates.
+    // The open footpath between towns must not count a distant family.
+    const within = area.enclosed
+        ? area.buildings
+        : area.buildings.filter((a) => bankAt(a) === bankAt(h));
     const homes = within.filter((a) => a.kind === "home" && complete(a));
     const people = s.workers.filter((w) => homes.some((a) => a.id === w.home));
     const farms = within.filter((a) => a.kind === "farm" && complete(a));
@@ -984,10 +994,48 @@ export function receiptPrice(h) {
 export function localPrice(s, h) {
     return (h.bakery === "ready" ? breadPrice : 3) + northernBonus(s, h);
 }
+// A settled village can open the next terrace overland. A separate
+// bridge remains an option later, shortening the trip back to the mill.
+export function riverRoadQuote(s, from) {
+    const x = from.x;
+    const cells = Array.from({ length: roadLength + 1 }, (_, i) => ({
+        x: banks[0].x + i,
+        z: riverRoadZ,
+    })).filter((a) => trackAt(s, a.x, a.z) !== paved);
+    const cost = Math.ceil(cells.length / 3);
+    const error = s.siege || !hasBridge(s, from)
+        ? "Finish the first bridge"
+        : s.riverRoad
+            ? "The north road is already commissioned"
+            : s.crossings?.length !== 1
+                ? "Use Streets to link both crossings"
+                : !connected(s, { x, z: riverRoadZ })
+                    ? "Open a route from the mill"
+                    : !residents(s, from).length
+                        ? "Settle a cottage in " + from.name
+                        : cost > s.coins
+                            ? "Need " + (cost - s.coins) + " more crowns"
+                            : "";
+    return { cost, cells, error };
+}
+function orderRiverRoad(s, c) {
+    const from = banks.find((b) => b.x === c.from);
+    if (!from || c.revision !== s.revision || c.next !== s.next)
+        return "Route changed · Review the road";
+    const { cost, error } = riverRoadQuote(s, from);
+    if (error)
+        return error;
+    s.coins -= cost;
+    s.riverRoad = { from: from.x, work: 0 };
+    s.revision++;
+    return "";
+}
 function crossingOrder(s, c) {
     const b = banks.find((b) => b.x === c.x);
     if (s.siege || !b)
         return "Choose a crossing in free build";
+    if (s.riverRoad && s.riverRoad.work < roadWork)
+        return "Finish the north road first";
     if (s.next !== c.next || s.revision !== c.revision)
         return "Route changed · Review the crossing";
     const { road, project, connectedEnd } = crossingQuote(s, b);
@@ -1007,10 +1055,67 @@ function crossingOrder(s, c) {
     s.revision++;
     return "";
 }
-function assignBridges(s) {
-    for (const c of s.crossings ?? []) {
-        if (c.work === spanLength || c.builder || !connected(s, { x: c.x, z: -10 }))
-            continue;
+export function landQuote(s, b) {
+    if (s.siege || !openBank(s, b))
+        return "Reach " + b.name + " first";
+    if (clearing(s, b))
+        return "Land already claimed";
+    if (!residents(s, b).length)
+        return "Settle a cottage first";
+    if (!s.sites.some((h) => h.kind === b.trade && bankAt(h) === b && complete(h) && reachable(s, h)))
+        return "Connect a " + (b.trade === "market" ? "market" : "croft") + " here";
+    if (!connected(s, { x: b.center, z: -58 }))
+        return "Reopen the north edge to the mill";
+    const needs = [];
+    if (s.coins < landCost.crowns)
+        needs.push(landCost.crowns - s.coins + " crowns");
+    if (saleGrain(s) < landCost.grain)
+        needs.push(landCost.grain - saleGrain(s) + " spare grain");
+    if (s.stone < landCost.stone)
+        needs.push(landCost.stone - s.stone + " stone");
+    return needs.length ? "Need " + needs.join(" · ") : "";
+}
+function orderClearing(s, c) {
+    const b = banks.find((b) => b.center === c.center);
+    if (!b || s.next !== c.next || s.revision !== c.revision)
+        return "Plan changed · Review the land";
+    const error = landQuote(s, b);
+    if (error)
+        return error;
+    s.coins -= landCost.crowns;
+    s.grain -= landCost.grain;
+    s.stone -= landCost.stone;
+    (s.clearings ??= []).push({ center: b.center, work: 0 });
+    s.revision++;
+    return "";
+}
+function startOf(c) {
+    if ("center" in c)
+        return { x: c.center, z: -58 };
+    if ("from" in c)
+        return { x: c.from, z: riverRoadZ };
+    return { x: c.x, z: -10 };
+}
+function taskOf(c) {
+    return "center" in c
+        ? "Clearing land"
+        : "from" in c
+            ? "Laying road"
+            : "Building bridge";
+}
+function workPoint(c) {
+    if ("center" in c)
+        return { x: c.center * 5, z: -290 - Math.floor(c.work / 4) };
+    if ("from" in c)
+        return { x: roadCrewX(c), z: riverRoadZ * 5 };
+    return { x: c.x * 5, z: -50 - c.work };
+}
+function assignWorks(s) {
+    // Construction starts with a mill load. Woodcutters go straight to
+    // the grove and return with a load for the next construction job.
+    function assign(c) {
+        if (c.builder || !connected(s, startOf(c)))
+            return;
         const w = s.workers.find((w) => !w.job &&
             available(w) &&
             !w.cargo &&
@@ -1021,36 +1126,66 @@ function assignBridges(s) {
             !(w.x % 5 || w.z % 5) &&
             connected(s, position(w)));
         if (!w)
-            continue;
-        // The mill commissions the crossing. Give its carpenter the ordinary
-        // collection job, then direct that load to the abutment.
+            return;
         c.builder = w.id;
         w.job = 1;
-        phase(w, "To the mill");
+        phase(w, "center" in c ? "To the woodland" : "To the mill");
     }
+    for (const c of s.crossings ?? [])
+        if (c.work < spanLength)
+            assign(c);
+    const road = s.riverRoad;
+    if (road && road.work < roadWork)
+        assign(road);
+    for (const c of s.clearings ?? [])
+        if (c.work < clearingWork)
+            assign(c);
 }
-function buildSpan(s, w, c) {
-    if (w.phase === "Carrying timber") {
-        if (walk(s, w, [{ x: c.x, z: -10 }]))
+function workOnRoute(s, w, c) {
+    if (w.phase === "To the woodland") {
+        if (walk(s, w, [startOf(c)]))
+            phase(w, taskOf(c));
+    }
+    else if (w.phase === "Carrying timber") {
+        if (walk(s, w, [startOf(c)]))
             phase(w, "Delivering");
     }
     else if (w.phase === "Delivering") {
         if (++w.time >= 12) {
             w.timber = 0;
-            phase(w, "Building bridge");
+            phase(w, taskOf(c));
         }
     }
-    else if (w.phase === "Building bridge") {
+    else if (w.phase === taskOf(c)) {
         c.work++;
         w.time++;
-        w.z--;
-        if (c.work === spanLength) {
-            for (let z = -10; z >= -44; z--)
+        const p = workPoint(c);
+        w.x = p.x;
+        w.z = p.z;
+        if ("center" in c) {
+            if (c.work < clearingWork)
+                return true;
+        }
+        else if ("from" in c) {
+            if (c.work < roadWork)
+                return true;
+            for (let x = banks[0].x; x <= banks[1].x; x++)
+                s.tracks[key(x, riverRoadZ)] = paved;
+            s.trackVersion++;
+        }
+        else {
+            if (c.work < spanLength)
+                return true;
+            for (let z = -10; z >= riverRoadZ; z--)
                 s.tracks[key(c.x, z)] = paved;
             s.trackVersion++;
-            s.revision++;
-            delete c.builder;
-            phase(w, "Idle");
+        }
+        s.revision++;
+        delete c.builder;
+        phase(w, "Idle");
+        if ("center" in c) {
+            w.timber = 1;
+            phase(w, "Returning timber");
         }
     }
     else
@@ -1069,6 +1204,10 @@ function command(s, c) {
         c.type === "volley" ||
         c.type === "convoy")
         return actSiege(s, c);
+    if (c.type === "clearLand")
+        return orderClearing(s, c);
+    if (c.type === "riverRoad")
+        return orderRiverRoad(s, c);
     if (c.type === "crossing")
         return crossingOrder(s, c);
     if (c.type === "reconnect") {
@@ -2138,8 +2277,11 @@ function deliverGrain(s, w) {
 function update(s, w) {
     if (assigned(w))
         return driveCart(s, w);
-    const span = s.crossings?.find((c) => c.builder === w.id);
-    if (span && buildSpan(s, w, span))
+    const span = s.riverRoad?.builder === w.id
+        ? s.riverRoad
+        : (s.crossings?.find((c) => c.builder === w.id) ??
+            s.clearings?.find((c) => c.builder === w.id));
+    if (span && workOnRoute(s, w, span))
         return;
     if (w.phase === "Returning") {
         // A cancelled trip can end between two nodes. Retreat to the nearest node.
@@ -2571,7 +2713,7 @@ export function step(s, c) {
                 phase(w, "To the watch");
         }
     if (s.crossings)
-        assignBridges(s);
+        assignWorks(s);
     dispatch(s);
     admitCourier(s);
     for (const w of s.workers) {
@@ -2627,6 +2769,9 @@ export function step(s, c) {
     return error;
 }
 const phases = new Set([
+    "To the woodland",
+    "Clearing land",
+    "Laying road",
     "Building bridge",
     "Fetching relief",
     "Winter convoy",
@@ -2704,6 +2849,30 @@ export function restore(raw) {
                 (c.work > 0 && c.work < spanLength && !c.builder) ||
                 (c.builder !== undefined && (!count(c.builder) || !c.builder)))))
         throw Error("Invalid crossing");
+    if (s.riverRoad !== undefined) {
+        const r = s.riverRoad;
+        if (!r ||
+            !s.crossings?.some((c) => c.x === r.from && c.work === spanLength) ||
+            !count(r.work) ||
+            r.work > roadWork ||
+            (r.work < roadWork && s.crossings.length !== 1) ||
+            (r.work === roadWork && r.builder !== undefined) ||
+            (r.work > 0 && r.work < roadWork && !r.builder) ||
+            (r.builder !== undefined && (!count(r.builder) || !r.builder)))
+            throw Error("Invalid north road");
+    }
+    if (s.clearings !== undefined &&
+        (!Array.isArray(s.clearings) ||
+            s.clearings.length > 2 ||
+            s.clearings.some((c, i) => !c ||
+                !banks.some((b) => c.center === b.center && openBank(s, b)) ||
+                s.clearings.slice(0, i).some((a) => a.center === c.center) ||
+                !count(c.work) ||
+                c.work > clearingWork ||
+                (c.work === clearingWork && c.builder !== undefined) ||
+                (c.work > 0 && c.work < clearingWork && !c.builder) ||
+                (c.builder !== undefined && (!count(c.builder) || !c.builder)))))
+        throw Error("Invalid clearing");
     const validPosition = (p, k = 1) => onMap(p, k) ||
         (Number.isSafeInteger(p.x) &&
             Number.isSafeInteger(p.z) &&
@@ -2773,13 +2942,16 @@ export function restore(raw) {
             !phases.has(w.phase) ||
             !count(w.time) ||
             !count(w.job) ||
-            (!validPosition(w, 5) && w.phase !== "Building bridge") ||
+            (!validPosition(w, 5) &&
+                w.phase !== "Building bridge" &&
+                w.phase !== "Laying road" &&
+                w.phase !== "Clearing land") ||
             !Array.isArray(w.path) ||
             w.path.some((p) => !validPosition(p)) ||
             (w.job && !s.sites.some((h) => h.id === w.job))))
         throw Error("Unsupported save");
     if (!Array.isArray(s.plazas) ||
-        s.plazas.length > 47 ||
+        s.plazas.length > 59 ||
         s.plazas.some((p, i) => !p ||
             !plotCenter(s, p) ||
             s.plazas.slice(0, i).some((a) => same(a, p)) ||
@@ -3020,8 +3192,17 @@ export function restore(raw) {
             !!w.source !== ["To the stack", "Loading timber"].includes(w.phase))
             throw Error("Invalid timber trip");
     }
-    for (const c of s.crossings ?? []) {
-        if (c.work === spanLength) {
+    if (s.riverRoad?.work === roadWork) {
+        for (let x = banks[0].x; x <= banks[1].x; x++)
+            if (trackAt(s, x, riverRoadZ) !== paved)
+                throw Error("Invalid north road surface");
+    }
+    const works = [...(s.crossings ?? []), ...(s.clearings ?? [])];
+    if (s.riverRoad)
+        works.push(s.riverRoad);
+    for (const c of works) {
+        const job = taskOf(c);
+        if ("x" in c && c.work === spanLength) {
             for (let z = -10; z >= -44; z--)
                 if (trackAt(s, c.x, z) !== paved)
                     throw Error("Invalid bridge deck");
@@ -3030,28 +3211,36 @@ export function restore(raw) {
             const w = s.workers[c.builder - 1];
             if (!w ||
                 w.job !== 1 ||
-                ![
-                    "To the mill",
-                    "Gathering timber",
-                    "Carrying timber",
-                    "Delivering",
-                    "Building bridge",
-                ].includes(w.phase) ||
-                (c.work > 0 && w.phase !== "Building bridge") ||
+                works.some((other) => other !== c && other.builder === c.builder) ||
+                !("center" in c
+                    ? ["To the woodland", job]
+                    : [
+                        "To the mill",
+                        "Gathering timber",
+                        "Carrying timber",
+                        "Delivering",
+                        job,
+                    ]).includes(w.phase) ||
+                (c.work > 0 && w.phase !== job) ||
+                (w.phase === job && w.time !== c.work) ||
                 w.timber !==
                     Number(["Carrying timber", "Delivering"].includes(w.phase)) ||
                 w.cargo ||
                 w.stone ||
                 w.payment ||
                 w.cart ||
-                (["Building bridge", "Delivering"].includes(w.phase) &&
-                    (w.x !== c.x * 5 || w.z !== -50 - c.work || w.path.length)))
+                ([job, "Delivering"].includes(w.phase) &&
+                    (!same(w, workPoint(c)) || w.path.length)))
                 throw Error("Invalid bridge crew");
         }
     }
     for (const w of s.workers)
-        if ((w.phase === "Building bridge" || w.job === 1) &&
-            !s.crossings?.some((c) => c.builder === w.id))
+        if ((w.phase === "Building bridge" ||
+            w.phase === "Laying road" ||
+            w.phase === "Clearing land" ||
+            w.phase === "To the woodland" ||
+            w.job === 1) &&
+            !works.some((c) => c.builder === w.id))
             throw Error("Missing bridge project");
     let migrate = false;
     for (const w of s.workers) {

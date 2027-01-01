@@ -1,4 +1,4 @@
-import { banks, plots, openBank } from "./crossings.js";
+import { banks, villagePlots, openBank, roadWork } from "./crossings.js";
 import {
   restore,
   outpost,
@@ -113,7 +113,13 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
   const expanded = s.sites.some(outpost);
   const west = expanded ? -27 : -23;
   const north = Math.min(
-    s.crossings?.length ? -60 : expanded ? -15 : -11,
+    s.clearings?.length
+      ? -72
+      : s.crossings?.length
+        ? -60
+        : expanded
+          ? -15
+          : -11,
     ...(path ?? []).map((p) => p.z - 2),
   );
   svg.setAttribute(
@@ -134,7 +140,8 @@ export function siteMap(s: State, highlight?: Set<number>, path?: Point[]) {
     rect(4, -24, 51, 14, "#235669");
     for (const b of banks)
       if (openBank(s, b))
-        for (const p of plots(b)) rect(p.x, p.z, 5.6, 5.6, "#365647");
+        for (const p of villagePlots(s, b)) rect(p.x, p.z, 5.6, 5.6, "#365647");
+    if (s.riverRoad?.work === roadWork) rect(9, -44, 14, 1.4, "#e8c282");
     for (const c of s.crossings)
       rect(c.x, -10 - c.work / 10, 1.9, c.work / 5, "#e8c282");
   }
