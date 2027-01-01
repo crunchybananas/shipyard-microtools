@@ -549,7 +549,7 @@ export function winterBell(s) {
             if (stormBank !== undefined && district(h) !== stormBank)
                 continue;
             const a = windbreak(s, h);
-            if (!a || !complete(a) || !a.hp || a.request || a.upgrade)
+            if (!a || !complete(a) || !a.hp)
                 continue;
             if (!--a.hp) {
                 delete a.closing;

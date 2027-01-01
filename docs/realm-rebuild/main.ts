@@ -144,6 +144,7 @@ import {
   linkedWalls,
   restorationLoss,
   wallTargets,
+  stoneNeeded,
   projectDue,
   type WallAction,
   nextSeed,
@@ -2564,7 +2565,9 @@ function showWallOrder() {
         : "No free timber sections to upgrade."
       : wallAction === "Repair"
         ? count
-          ? "Crews bring timber to the damaged sections in gold. Breaches close as repairs finish."
+          ? s.frost && targets.some((h) => h.masonry)
+            ? "Crews spend 1 stone per masonry repair. If empty, timber braces restore up to 2/3."
+            : "Crews bring timber to the damaged sections in gold. Breaches close as repairs finish."
           : "No unassigned damage on this wall."
         : count
           ? "Release the gold sections from the queue. Workers finish jobs already started."
@@ -3590,6 +3593,17 @@ function ui(now: number) {
   $("pave").title =
     "Spend " + crowns(quote?.cost ?? 0) + " now to pave the road to the mill.";
   $("pave").disabled = !quote || s.coins < quote.cost;
+  if (visible.repair && h) {
+    $("repair").textContent =
+      s.frost && h.masonry
+        ? s.stone
+          ? "Fix · 1 stone"
+          : h.hp < 2
+            ? "Brace to 2/3"
+            : "Need stone"
+        : "Repair";
+    $("repair").disabled = !!bus.pending || (!s.stone && stoneNeeded(s, h));
+  }
   $("remove").textContent =
     remove && selected === remove ? "Confirm removal" : "Remove";
   $("save").disabled = $("load").disabled = !!bus.pending;
@@ -3747,15 +3761,17 @@ function ui(now: number) {
     const action =
       h.bakery === "building"
         ? "Building bakehouse"
-        : h.upgrade
-          ? "Laying stone"
-          : h.fittingGate
-            ? "Fitting gate"
-            : h.repair
-              ? "Repairing"
-              : h.lodge
-                ? "Guild lodge"
-                : labels[h.kind];
+        : h.bracing
+          ? "Timber brace"
+          : h.upgrade
+            ? "Laying stone"
+            : h.fittingGate
+              ? "Fitting gate"
+              : h.repair
+                ? "Repairing"
+                : h.lodge
+                  ? "Guild lodge"
+                  : labels[h.kind];
     const state =
       h.schedule === "Hold"
         ? "On hold"
@@ -3836,11 +3852,13 @@ function ui(now: number) {
                 ? "Turning crane"
                 : "Lowering block"
             : courier.phase
-          : s.stone >= stoneTarget
-            ? "Mill stocked"
-            : remaining > 0
-              ? "Ready in " + remaining + "s"
-              : "Awaiting crew") +
+          : cold(s)
+            ? "Closed for winter"
+            : s.stone >= stoneTarget
+              ? "Mill stocked"
+              : remaining > 0
+                ? "Ready in " + remaining + "s"
+                : "Awaiting crew") +
         " · " +
         h.output +
         " delivered";
@@ -4032,7 +4050,7 @@ function ui(now: number) {
       " · " +
       (h.schedule === "Hold"
         ? "On hold"
-        : h.request === "Stone" && !s.stone
+        : stoneNeeded(s, h) && !s.stone
           ? "Waiting for stone"
           : h.request + " queued");
   if (district && now >= until) {
@@ -4847,6 +4865,10 @@ function ui(now: number) {
             " grain per meal · " +
             crowns(h.output) +
             " from stall sales";
+    } else if (h?.kind === "quarry" && complete(h)) {
+      $("hint").textContent = cold(s)
+        ? "Quarry opens at thaw · Timber can brace walls to 2/3"
+        : "Stock stone before the first frost";
     } else if (
       h?.villageOven &&
       h.bakery === "ready" &&

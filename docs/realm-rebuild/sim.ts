@@ -120,6 +120,7 @@ export type Site = Plan & {
   schedule?: "Next" | "Hold";
   fittingGate?: boolean;
   masonry?: boolean;
+  bracing?: true;
   upgrade?: "reserved" | "carried" | "fitting";
   exporting?: boolean;
   receipt?: number;
@@ -1173,7 +1174,16 @@ export function wallTargets(s: State, parts: Site[], action: WallAction) {
       : action === "Repair" && h.hp < strength(h);
   });
 }
+// A winter repair reuses the ordinary stone haul. When a village has
+// run out, timber can restore a breach to the strength of a palisade.
+export function stoneNeeded(s: State, h: Site) {
+  return h.request === "Stone" || !!(s.frost && h.masonry && h.hp >= 2);
+}
 function beginWork(s: State, h: Site, stone: boolean) {
+  if (s.frost && h.masonry && !stone) {
+    if (s.stone) stone = true;
+    else h.bracing = true;
+  }
   if (stone) {
     s.stone--;
     h.upgrade = "reserved";
@@ -1764,6 +1774,8 @@ function command(s: State, c: Order) {
       if (h.hp === strength(h)) return "Already sound";
       if (s.workers.some((w) => w.job === h.id))
         return "Wait for the crossing to finish";
+      if (stoneNeeded(s, h) && !s.stone)
+        return "One stone needed for a full repair";
       beginWork(s, h, false);
       break;
     case "cross": {
@@ -2218,7 +2230,7 @@ function project(s: State, onlyNext = false) {
   for (const h of s.sites) {
     if (
       !projectDue(h) ||
-      (h.request === "Stone" && !s.stone) ||
+      (!!h.request && stoneNeeded(s, h) && !s.stone) ||
       h.schedule === "Hold" ||
       ((onlyNext || normal) && h.schedule !== "Next") ||
       claimed(s, h) ||
@@ -2305,7 +2317,7 @@ function service(s: State, kind?: Kind, post?: number) {
         (!kind ||
           h.kind === kind ||
           (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
-        ((h.kind === "quarry" && quarryRoom) ||
+        ((h.kind === "quarry" && quarryRoom && !cold(s)) ||
           (h.kind === "wood" && h.stock <= 1) ||
           (h.kind === "farm" && (harvest || ovenFor(s, h)) && canReap(s, h)) ||
           (h.kind === "market" &&
@@ -3020,7 +3032,8 @@ function update(s: State, w: Worker) {
           h.masonry = true;
           delete h.upgrade;
         }
-        h.hp = strength(h);
+        h.hp = h.bracing ? 2 : strength(h);
+        delete h.bracing;
         h.ready = s.tick + (h.kind === "farm" ? ripenTicks : 0);
         h.repair = false;
         s.revision++;
@@ -3538,9 +3551,21 @@ export function restore(raw: string): State {
     )
       throw Error("Invalid structure");
     if (
+      h.bracing !== undefined &&
+      (h.bracing !== true ||
+        !s.frost ||
+        !h.masonry ||
+        h.hp >= 2 ||
+        !h.repair ||
+        complete(h) ||
+        h.upgrade ||
+        h.fittingGate)
+    )
+      throw Error("Invalid timber brace");
+    if (
       h.upgrade &&
       (!["reserved", "carried", "fitting"].includes(h.upgrade) ||
-        h.masonry ||
+        (h.masonry && (!s.frost || h.hp >= strength(h))) ||
         complete(h) ||
         !h.repair ||
         Number(h.upgrade === "carried") !==

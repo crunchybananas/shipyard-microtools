@@ -8199,8 +8199,12 @@ await import("./soak.mjs");
             for (const h of F.winterFields(s)) {
               const wall = F.windbreak(s, h);
               if (!wall || !S.complete(wall) || wall.request) continue;
-              if (wall.hp < S.strength(wall)) issue("repair", { id: wall.id });
-              else if (!wall.masonry && stone > 0) {
+              if (wall.hp < S.strength(wall)) {
+                if (wall.hp <= F.blowsLeft(s,h) && (!wall.masonry||stone)){
+                  issue("repair", { id: wall.id });
+                  if(wall.masonry)stone--;
+                }
+              } else if (!wall.masonry && stone > 0) {
                 issue("masonry", { id: wall.id });
                 stone--;
               }
@@ -8240,7 +8244,7 @@ await import("./soak.mjs");
       assert.equal(F.fairCount(s.frost), i + 1);
     }
     if (playback) assert(restored > 500);
-    assert.equal(storms, 2);
+    assert.equal(storms,skip?1:2);
     return { s, orders };
   }
   const journey = campaign();
@@ -8353,7 +8357,7 @@ await import("./soak.mjs");
       const h = F.winterFields(s)[t % 100];
       const a = F.windbreak(s, h);
       if (a && S.complete(a) && !a.request) {
-        if (a.hp < S.strength(a)) return { type: "repair", id: a.id };
+        if (a.hp < S.strength(a) && a.hp<=F.blowsLeft(s,h) && (!a.masonry||s.stone)) return { type: "repair", id: a.id };
         if (!a.masonry && s.stone) return { type: "masonry", id: a.id };
       }
     }
@@ -8500,5 +8504,106 @@ await import("./soak.mjs");
     "Provisions matched arrival forecasts on unchanged routes before and after first snow",
     checks,
     "loads",
+  );
+}
+
+{
+  const F = await import("./build/frost.js"),
+    S = await import("./build/sim.js");
+  const play = (replay) => {
+    let s = F.frostTown(),
+      receipts = [],
+      loaded = 0;
+    const send = (c) => {
+      const order = c && { ...c, tick: s.tick };
+      const error = S.step(s, order);
+      if (order) receipts.push([order, error]);
+      if (
+        replay &&
+        (c ||
+          F.age(s) % 43 === 0 ||
+          s.sites.some((h) => h.upgrade || h.bracing))
+      ) {
+        const txt = JSON.stringify(s);
+        s = S.restore(txt);
+        assert.equal(JSON.stringify(s), txt);
+        loaded++;
+      }
+      return error;
+    };
+    const until = (t) => {
+      while (s.tick < t) assert.equal(send(), "");
+    };
+    const stone = () => s.sites.filter((h) => h.masonry);
+    const farms = F.winterFields(s);
+    const wall = F.windbreak(s, farms[0]);
+    assert.equal(
+      send({ type: "remove", id: s.sites.find((h) => h.kind === "quarry").id }),
+      "",
+    );
+    assert.equal(send({ type: "winterTrade", trade: "hold" }), "");
+    assert.equal(send({ type: "masonry", id: wall.id }), "");
+    assert.equal(
+      send({ type: "build", plans: farms.slice(1).map(F.wallCell) }),
+      "",
+    );
+    const near = () => F.windbreak(s, F.winterFields(s)[1]);
+    until(1200);
+    assert.equal(send({ type: "masonry", id: near().id }), "");
+    until(F.firstSnow);
+    assert.deepEqual(
+      stone().map((h) => h.hp),
+      [2, 2],
+    );
+    assert.equal(s.stone, 1);
+    assert.equal(send({ type: "repair", id: wall.id }), "");
+    assert.equal(s.stone, 0);
+    assert(stone()[0].upgrade);
+    assert.match(send({ type: "repair", id: near().id }), /stone/);
+    until(F.whiteout);
+    assert.deepEqual(
+      stone().map((h) => h.hp),
+      [2, 1],
+    );
+    assert.equal(send({ type: "repair", id: near().id }), "");
+    assert(near().bracing);
+    const forged = structuredClone(s);
+    forged.sites.find((h) => h.bracing).hp = 2;
+    assert.throws(() => S.restore(JSON.stringify(forged)));
+    until(5400);
+    assert(!near().bracing);
+    assert.equal(near().hp, 2);
+    if (replay) assert(loaded > 250);
+    return { s, receipts };
+  };
+  assert.deepEqual(play(true), play(false));
+  const s = F.frostTown();
+  const quarry = s.sites.find((h) => h.kind === "quarry");
+  const wall = F.windbreak(s, F.winterFields(s)[0]);
+  const act = (c) => S.step(s, c && { ...c, tick: s.tick });
+  assert.equal(act({ type: "winterTrade", trade: "hold" }), "");
+  const full = S.stoneTarget;
+  while (s.tick < F.firstSnow - 3) act();
+  assert.equal(s.stone, full);
+  assert.equal(
+    act({ type: "walls", id: wall.id, ids: [wall.id], action: "Stone" }),
+    "",
+  );
+  assert.equal(s.stone, full - 1);
+  const deliveries = quarry.output;
+  while (s.tick < F.firstSnow + 1000) act();
+  // A trip already dispatched at first snow may finish. The next one
+  // must wait until summer even if the mill has space for a new block.
+  assert.equal(quarry.output, deliveries + 1);
+  assert.equal(act({ type: "weather", id: wall.id }), "");
+  assert.equal(act({ type: "repair", id: wall.id }), "");
+  assert.equal(s.stone, full - 1);
+  while (!s.frost.outcome) act();
+  assert.equal(quarry.output, deliveries + 1);
+  assert.equal(act({ type: "summer" }), "");
+  for (let t = 0; t < 850; t++) act();
+  assert.equal(quarry.output, deliveries + 2);
+  console.log(
+    "Winter stone, stockpiling, timber braces and the quarry reopening passed",
   );
 }

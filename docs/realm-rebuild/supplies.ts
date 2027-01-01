@@ -1,4 +1,4 @@
-import { canReap } from "./frost.js";
+import { canReap, cold } from "./frost.js";
 import {
   arrivalGrain,
   arrivalTicks,
@@ -183,10 +183,15 @@ export class Supplies {
     const quarry = source(s, "quarry");
     const work =
       quarry &&
-      (status(s, quarry) || (s.stone >= stoneTarget ? "Store full" : "Ready"));
+      (cold(s)
+        ? "Closed until thaw"
+        : status(s, quarry) ||
+          (s.stone >= stoneTarget ? "Store full" : "Ready"));
     this.stone(
       `${s.stone} stone` + (work ? ` · ${work}` : ""),
-      `Quarry trips bring 1 stone until you have ${stoneTarget}.`,
+      s.frost
+        ? "1 stone per full masonry repair. Timber braces restore up to 2/3."
+        : `Quarry trips bring 1 stone until you have ${stoneTarget}.`,
       quarry ? `Quarry #${quarry.id}` : "Add quarry",
       quarry?.id ?? "quarry",
     );

@@ -56,6 +56,8 @@ import {
   restore,
   mill,
   strength,
+  stoneNeeded,
+  claimed,
   cartCost,
   ovenCost,
   type Order,
@@ -987,7 +989,7 @@ export class FrostView {
       }
     } else if (this.tab === "fields") {
       markup =
-        '<p class="tip">North walls shelter crofts. Frost and blizzard each deal one hit. Repair cracks or build in stone.</p>';
+        '<p class="tip">North walls take a hit at frost and blizzard. Quarries close at frost. One stone restores masonry to 3/3. Without stone, timber braces hold at 2/3.</p>';
       const wind = galeDistrict(s);
       if (wind !== undefined && t < crosswind)
         markup +=
@@ -999,6 +1001,56 @@ export class FrostView {
           ".</p>";
       const crops = winterFields(s);
       if (!crops.length) markup += "<p>Build a croft to grow grain.</p>";
+      // This batch is only a shortcut. Every selected repair uses the
+      // normal order stream and competes for an actual crew and block.
+      const risk = crops
+        .flatMap((h) => {
+          const wall = windbreak(s, h);
+          return wall &&
+            complete(wall) &&
+            !wall.request &&
+            !wall.closing &&
+            !claimed(s, wall) &&
+            reachable(s, wall) &&
+            wall.hp < strength(wall) &&
+            wall.hp <= blowsLeft(s, h)
+            ? [wall]
+            : [];
+        })
+        .sort((a, b) => a.hp - b.hp || a.id - b.id);
+      const needStone = risk.filter((w) => w.masonry).length;
+      if (risk.length > 1 && needStone <= s.stone)
+        markup +=
+          '<div class="stormCrew">' +
+          control(
+            "mendAtRisk",
+            "Repair " +
+              risk.length +
+              " at risk" +
+              (needStone ? " · " + needStone + " stone" : ""),
+            () => {
+              for (const wall of risk)
+                this.issue(
+                  { type: "repair", id: wall.id, tick: s.tick },
+                  "Repairs queued · " + risk.length + " windbreaks",
+                );
+            },
+          ) +
+          "</div>";
+      else if (
+        risk.length +
+          crops.filter((h) => {
+            const a = windbreak(s, h);
+            return a?.repair && a.hp < strength(a) && a.hp <= blowsLeft(s, h);
+          }).length >
+        1
+      )
+        markup +=
+          '<div class="stormCrew"><span>' +
+          (needStone > s.stone
+            ? "Low stone · Choose walls below"
+            : "Builders on the way") +
+          "</span></div>";
       for (const h of crops) {
         const wall = windbreak(s, h);
         const covered = sheltered(s, h);
@@ -1010,11 +1062,15 @@ export class FrostView {
               ? "Frozen · Needs a north wall"
               : "Exposed to frost"
             : !complete(wall)
-              ? wall.upgrade
-                ? "Facing in stone"
-                : wall.repair
-                  ? "Under repair"
-                  : "Building windbreak"
+              ? wall.bracing
+                ? "Bracing with timber"
+                : wall.upgrade
+                  ? wall.masonry
+                    ? "Rebuilding in stone"
+                    : "Facing in stone"
+                  : wall.repair
+                    ? "Under repair"
+                    : "Building windbreak"
               : !wall.hp
                 ? "Breached · No protection"
                 : !covered
@@ -1027,9 +1083,14 @@ export class FrostView {
                       ? " · Next hit breaks"
                       : wall.hp <= blowsLeft(s, h)
                         ? " · At risk"
-                        : " · Sheltered");
+                        : " · Safe to thaw");
         const proposal = wallCell(h);
-        const busy = !!wall && (!!wall.request || !complete(wall));
+        const busy =
+          !!wall &&
+          (!!wall.request ||
+            !complete(wall) ||
+            !!wall.closing ||
+            claimed(s, wall));
         const upgrade = wall?.hp === 2 && !wall.masonry;
         const cmd =
           wall && !busy && covered && upgrade && s.stone && reachable(s, wall)
@@ -1041,12 +1102,23 @@ export class FrostView {
           ? cmd
             ? control(
                 "protect" + h.id,
-                cmd === "masonry" ? "Stone · 1" : "Repair",
+                cmd === "masonry"
+                  ? "Stone · 1"
+                  : !wall.masonry
+                    ? "Repair"
+                    : s.stone
+                      ? "Fix · 1 stone"
+                      : wall.hp < 2
+                        ? "Brace · 2/3"
+                        : "Need stone",
                 () =>
                   this.issue(
                     { type: cmd, id: wall.id, tick: s.tick },
-                    "Order sent · A builder will visit the wall",
+                    cmd === "repair" && wall.masonry && !s.stone
+                      ? "Timber brace queued · Restores 2/3"
+                      : "Order sent · A builder will visit the wall",
                   ),
+                cmd === "repair" && stoneNeeded(s, wall) && !s.stone,
               )
             : ""
           : control(
@@ -1059,8 +1131,13 @@ export class FrostView {
                 ),
               !!reason(s, proposal),
             );
-        if (!act && covered && !busy && !h.cart)
-          act = control(
+        if (
+          (!act || (wall?.masonry && wall.hp > blowsLeft(s, h))) &&
+          covered &&
+          !busy &&
+          !h.cart
+        )
+          act += control(
             "fieldCart" + h.id,
             "Cart · " + cartCost,
             () =>
@@ -1081,7 +1158,7 @@ export class FrostView {
       markup +=
         '<p class="tip">' +
         s.stone +
-        " stone · Carts cost " +
+        (cold(s) ? " stone left · Carts cost " : " stone · Carts cost ") +
         cartCost +
         " crowns and bring 3 extra grain per harvest.</p>";
     } else {

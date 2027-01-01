@@ -1,4 +1,4 @@
-import { canReap } from "./frost.js";
+import { canReap, cold } from "./frost.js";
 import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, cartLoad, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, northernBonus, premium, reachable, marketGrain, stoneTarget, } from "./sim.js";
 import { banks, bridgeFee, bridgeStone, openBank, expanded, clearing, clearingWork, bankAt, plotCount, roadWork, spanLength, } from "./crossings.js";
 const seals = {
@@ -118,8 +118,13 @@ export class Supplies {
         this.crowns(`${s.coins} crowns · ${trade}`, `2 grain earns ${local} locally or ${abroad} on export.`, market ? `Market #${market.id}` : "Add market", market?.id ?? "market");
         const quarry = source(s, "quarry");
         const work = quarry &&
-            (status(s, quarry) || (s.stone >= stoneTarget ? "Store full" : "Ready"));
-        this.stone(`${s.stone} stone` + (work ? ` · ${work}` : ""), `Quarry trips bring 1 stone until you have ${stoneTarget}.`, quarry ? `Quarry #${quarry.id}` : "Add quarry", quarry?.id ?? "quarry");
+            (cold(s)
+                ? "Closed until thaw"
+                : status(s, quarry) ||
+                    (s.stone >= stoneTarget ? "Store full" : "Ready"));
+        this.stone(`${s.stone} stone` + (work ? ` · ${work}` : ""), s.frost
+            ? "1 stone per full masonry repair. Timber braces restore up to 2/3."
+            : `Quarry trips bring 1 stone until you have ${stoneTarget}.`, quarry ? `Quarry #${quarry.id}` : "Add quarry", quarry?.id ?? "quarry");
         const open = banks.filter((b) => openBank(s, b));
         const building = s.crossings?.some((c) => c.work < spanLength);
         const road = s.riverRoad && s.riverRoad.work < roadWork;

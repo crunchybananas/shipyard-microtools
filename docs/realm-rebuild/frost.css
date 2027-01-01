@@ -691,3 +691,17 @@
     font-size: 12px;
   }
 }
+
+.stormCrew {
+  grid-column: 1/-1;
+  display: grid;
+  min-height: 41px;
+  align-items: center;
+  text-align: center;
+  color: var(--ice);
+}
+#winterPlanner .stormCrew button {
+  color: var(--honey);
+  min-height: 40px;
+  background: #234640;
+}
