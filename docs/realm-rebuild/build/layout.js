@@ -1,3 +1,4 @@
+import { insidePlots, bankAt } from "./crossings.js";
 import { edge, linkError, outpost, paved, trackAt, enclosure, forecastTown, reachable, reason, same, snap, } from "./sim.js";
 export function withLink(s, link) {
     return link
@@ -125,10 +126,10 @@ export class Layout {
     // Resolve the batch to ordinary plans before it enters the command log.
     // Scan in map order so selecting the same corners backwards is identical.
     fill(s, a, b, kind, style) {
-        const inside = (p) => Math.abs(p.x) <= 18 && p.z >= -6 && p.z <= 18;
+        const inside = (p) => insidePlots(s, p);
         const first = snap(a, kind), last = snap(b, kind);
-        if (!inside(first) || !inside(last))
-            return "Pick two corners inside the meadow";
+        if (!inside(first) || !inside(last) || !!bankAt(first) !== !!bankAt(last))
+            return "Pick two corners on the same bank";
         const lots = this.draft.lots.slice();
         const existing = [...s.sites, ...lots];
         const centers = existing.filter((p) => p.kind === "hall" || p.kind === "market");
@@ -147,7 +148,7 @@ export class Layout {
                     continue;
                 if (kind === "home") {
                     const adjacent = [...s.sites, ...lots].filter((h) => h.kind === "home" && Math.abs(x - h.x) + Math.abs(z - h.z) === 6);
-                    const row = z / 6 + 1, col = x / 6 + 3;
+                    const row = z / 6 + (z < -10 ? 13 : 1), col = x / 6 + 3;
                     const preferred = (style +
                         col +
                         2 * row +

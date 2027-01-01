@@ -1,3 +1,4 @@
+import { insidePlots } from "./crossings.js";
 // Flood adjoining lots, treating *every* ordered section as a boundary.
 // This retains the outline during repairs and building. A missing section
 // leaks to the map edge. The edge of the playable meadow is never a wall.
@@ -26,7 +27,7 @@ export function ward(s, market) {
                 else
                     rim.add(h);
             }
-            else if (Math.abs(x) > 18 || z < -6 || z > 18)
+            else if (!insidePlots(s, { x, z }))
                 enclosed = false;
             else if (!inside.has(key(x, z))) {
                 inside.add(key(x, z));
@@ -45,7 +46,7 @@ export function adjoining(s, h) {
     const areas = [];
     for (const side of [-3, 3]) {
         const x = h.x + (h.vertical ? side : 0), z = h.z + (h.vertical ? 0 : side);
-        if (Math.abs(x) > 18 || z < -6 || z > 18)
+        if (!insidePlots(s, { x, z }))
             return;
         const area = ward(s, { x, z });
         if (!area.enclosed || !area.rim.includes(h))

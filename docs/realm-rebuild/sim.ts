@@ -1,3 +1,18 @@
+import {
+  banks,
+  bankAt,
+  bridgeFee,
+  bridgeStone,
+  spanLength,
+  northCell,
+  northernLand,
+  roadCell,
+  insidePlots,
+  plots,
+  openBank,
+  type Bank,
+  type Crossing,
+} from "./crossings.js";
 import { riverStep, docked } from "./tide.js";
 import { setAside } from "./provisions.js";
 import { assigned, callDriver, driveCart } from "./convoy.js";
@@ -82,6 +97,8 @@ export type Site = Plan & {
   exporting?: boolean;
   receipt?: number;
   premium?: true;
+  // Keep the last payment accurate even if the gate closes during the receipt.
+  eastmere?: true;
   banner?: Banner;
   charter?: number; // extra crowns earned under this market's charter
   bakery?: "ordered" | "building" | "ready";
@@ -181,7 +198,7 @@ export function site(id: number, p: Plan, paint = 0, work = duration): Site {
 export function initial(seed = 935) {
   return {
     version: 2,
-    ...({} as { siege?: Siege }),
+    ...({} as { siege?: Siege; crossings?: Crossing[] }),
     tick: 0,
     seed,
     next: 3,
@@ -226,6 +243,13 @@ export const schedules = ["Normal", "Next", "Hold"] as const;
 export type Schedule = (typeof schedules)[number];
 export type Order = (
   | SiegeOrder
+  | {
+      type: "crossing";
+      x: number;
+      part: "road" | "bridge";
+      revision: number;
+      next: number;
+    }
   | { type: "resettle"; worker: number; id: number }
   | { type: "banner"; id: number; banner: Banner }
   | { type: "grainTarget"; id: number; target: GrainTarget }
@@ -276,13 +300,12 @@ export function perimeter(a: Point, b: Point): Plan[] {
   const north = Math.min(a.z, b.z),
     south = Math.max(a.z, b.z);
   if (
+    !!bankAt(a) !== !!bankAt(b) ||
     [a, b].some(
       (p) =>
         !Number.isInteger(p.x / 6) ||
         !Number.isInteger(p.z / 6) ||
-        Math.abs(p.x) > 18 ||
-        p.z < -6 ||
-        p.z > 18,
+        !((Math.abs(p.x) <= 18 && p.z >= -6 && p.z <= 18) || bankAt(p)),
     )
   )
     return [];
@@ -344,8 +367,12 @@ export function outpost(h: Plan) {
 export function recoveryTicks(h: Plan) {
   return (h.kind === "wood" ? regrowTicks : ripenTicks) / (outpost(h) ? 2 : 1);
 }
-function onLand(p: Plan) {
-  return (Math.abs(p.x) <= 21 && p.z >= -9 && p.z <= 21) || !!outpost(p);
+function onLand(s: State, p: Plan) {
+  return (
+    (Math.abs(p.x) <= 21 && p.z >= -9 && p.z <= 21) ||
+    !!outpost(p) ||
+    northernLand(s, p)
+  );
 }
 export function reason(s: State, p: Plan) {
   if (
@@ -362,10 +389,14 @@ export function reason(s: State, p: Plan) {
     !same(p, snap(p, p.kind, p.vertical))
   )
     return "Invalid plan";
-  if (!onLand(p)) {
+  if (!onLand(s, p)) {
+    const bank = bankAt(p);
+    if (bank) return "Build the " + bank.name + " bridge first";
     if (same(p, hinterland.wood)) return "West grove · Woodyard only";
     if (same(p, hinterland.quarry)) return "North ridge · Quarry only";
-    return "Too far out · Stay on the meadow";
+    return s.crossings?.length
+      ? "Choose an open plot in town or a river village"
+      : "Too far out · Stay on the meadow";
   }
   if (p.kind === "hall" && s.sites.some((h) => h.kind === "hall"))
     return "A guildhall is already planned";
@@ -460,9 +491,10 @@ export function search(
         const a = { x: p.x + dx, z: p.z + dz },
           k = key(a.x, a.z);
         if (
-          Math.abs(a.x) > 22 ||
-          (a.z < -10 && (a.x !== toll.x || a.z < toll.z)) ||
-          a.z > 22 ||
+          !(
+            roadCell(s, a.x, a.z) ||
+            (a.x === toll.x && a.z >= toll.z && a.z < -10)
+          ) ||
           seen.has(k) ||
           blocked.has(k)
         )
@@ -532,6 +564,8 @@ const nearestCell = (w: Worker) => ({
   z: Math.round(w.z / 5),
 });
 export function isolated(s: State, w: Worker) {
+  if (w.phase === "Building bridge")
+    return !connected(s, { x: w.x / 5, z: -10 });
   return !connected(s, nearestCell(w));
 }
 function destinations(s: State, target: Destination): Point[] {
@@ -718,6 +752,12 @@ function lostRoutes(before: State, after: State) {
       const lot = site(0, { kind: "home", x, z, vertical: false });
       if (reachable(before, lot) && !reachable(after, lot)) lots++;
     }
+  for (const b of banks)
+    if (openBank(before, b))
+      for (const p of plots(b)) {
+        const lot = site(0, { kind: "home", ...p, vertical: false });
+        if (reachable(before, lot) && !reachable(after, lot)) lots++;
+      }
   return { lots, bridge: bridgeOpen(before) && !bridgeOpen(after) };
 }
 // Quote and commit the same route. Existing shared sections are free.
@@ -799,13 +839,9 @@ export function plazaCells(p: Point) {
       if (dx * dx + dz * dz <= 5) cells.push({ x: p.x + dx, z: p.z + dz });
   return cells;
 }
-function plotCenter(p: Point) {
+function plotCenter(s: State, p: Point) {
   return (
-    Number.isInteger(p.x / 6) &&
-    Number.isInteger(p.z / 6) &&
-    Math.abs(p.x) <= 18 &&
-    p.z >= -6 &&
-    p.z <= 18
+    Number.isInteger(p.x / 6) && Number.isInteger(p.z / 6) && insidePlots(s, p)
   );
 }
 export function activePlazas(s: State) {
@@ -861,10 +897,13 @@ export function streetPlan(s: State, pins: StreetPin[], wide = false) {
         !p ||
         !Number.isInteger(p.x) ||
         !Number.isInteger(p.z) ||
-        ((Math.abs(p.x) > 22 || p.z < -10 || p.z > 22) &&
+        (!roadCell(s, p.x, p.z) &&
           !town.sites.some((a) => same(p, a) && outpost(a)))
       ) {
-        error = "Choose a stop inside the meadow";
+        error =
+          p?.z < -10
+            ? "No passage here · Map → Cross river for new land"
+            : "Choose a stop on open land";
         break;
       }
       const site = town.sites.find(
@@ -872,7 +911,7 @@ export function streetPlan(s: State, pins: StreetPin[], wide = false) {
       );
       if (
         p.plaza !== undefined &&
-        (p.plaza !== true || !plotCenter(p) || site)
+        (p.plaza !== true || !plotCenter(s, p) || site)
       ) {
         error = "Choose an empty plot for the plaza";
         break;
@@ -958,7 +997,7 @@ export function streetPlan(s: State, pins: StreetPin[], wide = false) {
     for (const h of town.sites) for (const k of footprint(h)) blocked.add(k);
     function shoulder(x: number, z: number) {
       const k = key(x, z);
-      if (Math.abs(x) > 22 || z < -10 || z > 22 || blocked.has(k)) return false;
+      if (!roadCell(s, x, z) || blocked.has(k)) return false;
       if (!network.has(k)) {
         const p = { x, z };
         extra.push(p);
@@ -1089,6 +1128,106 @@ export function linkError(s: State, id: number) {
     return "Wait for the crossing to finish";
   return "";
 }
+export function crossingQuote(s: State, b: Bank) {
+  const end = { x: b.x, z: -10 };
+  const road = streetPlan(s, [end]);
+  const project = s.crossings?.find((c) => c.x === b.x);
+  const connectedEnd = connected(s, end);
+  return { road, project, connectedEnd };
+}
+// Each hamlet earns its speciality by housing a family. Count a bonus
+// only on delivery, so a broken supply line cannot credit phantom goods.
+export function residents(s: State, b: Bank) {
+  const homes = new Set(
+    s.sites
+      .filter(
+        (h) =>
+          h.kind === "home" &&
+          complete(h) &&
+          bankAt(h) === b &&
+          reachable(s, h),
+      )
+      .map((h) => h.id),
+  );
+  return s.workers.filter((w) => homes.has(w.home));
+}
+export function northernBonus(s: State, h: Site) {
+  const b = bankAt(h);
+  return b && b.trade === h.kind && residents(s, b).length && reachable(s, h)
+    ? 3
+    : 0;
+}
+export function receiptPrice(h: Site) {
+  return 3 + (h.premium ? 1 : 0) + (h.eastmere ? 3 : 0);
+}
+export function localPrice(s: State, h: Site) {
+  return (h.bakery === "ready" ? breadPrice : 3) + northernBonus(s, h);
+}
+function crossingOrder(s: State, c: Extract<Order, { type: "crossing" }>) {
+  const b = banks.find((b) => b.x === c.x);
+  if (s.siege || !b) return "Choose a crossing in free build";
+  if (s.next !== c.next || s.revision !== c.revision)
+    return "Route changed · Review the crossing";
+  const { road, project, connectedEnd } = crossingQuote(s, b);
+  if (project) return "Bridge already ordered";
+  if (road.error || !connectedEnd) return "Open a route from the mill";
+  if (c.part === "road") return buyRoad(s, road);
+  if (c.part !== "bridge" || road.cost) return "Pave the approach first";
+  if (s.coins < bridgeFee || s.stone < bridgeStone)
+    return "Bridge needs 12 crowns and 2 stone";
+  s.coins -= bridgeFee;
+  s.stone -= bridgeStone;
+  (s.crossings ??= []).push({ x: b.x, work: 0 });
+  s.revision++;
+  return "";
+}
+function assignBridges(s: State) {
+  for (const c of s.crossings ?? []) {
+    if (c.work === spanLength || c.builder || !connected(s, { x: c.x, z: -10 }))
+      continue;
+    const w = s.workers.find(
+      (w) =>
+        !w.job &&
+        available(w) &&
+        !w.cargo &&
+        !w.timber &&
+        !w.stone &&
+        !w.cart &&
+        !w.payment &&
+        !(w.x % 5 || w.z % 5) &&
+        connected(s, position(w)),
+    );
+    if (!w) continue;
+    // The mill commissions the crossing. Give its carpenter the ordinary
+    // collection job, then direct that load to the abutment.
+    c.builder = w.id;
+    w.job = 1;
+    phase(w, "To the mill");
+  }
+}
+function buildSpan(s: State, w: Worker, c: Crossing) {
+  if (w.phase === "Carrying timber") {
+    if (walk(s, w, [{ x: c.x, z: -10 }])) phase(w, "Delivering");
+  } else if (w.phase === "Delivering") {
+    if (++w.time >= 12) {
+      w.timber = 0;
+      phase(w, "Building bridge");
+    }
+  } else if (w.phase === "Building bridge") {
+    c.work++;
+    w.time++;
+    w.z--;
+    if (c.work === spanLength) {
+      for (let z = -10; z >= -44; z--) s.tracks[key(c.x, z)] = paved;
+      s.trackVersion++;
+      s.revision++;
+      delete c.builder;
+      phase(w, "Idle");
+    }
+  } else return false;
+  return true;
+}
+
 function command(s: State, c: Order) {
   if (c.tick !== s.tick) throw Error("Out of sequence");
   if (
@@ -1102,6 +1241,7 @@ function command(s: State, c: Order) {
     c.type === "convoy"
   )
     return actSiege(s, c);
+  if (c.type === "crossing") return crossingOrder(s, c);
   if (c.type === "reconnect") {
     if (!c.target || typeof c.target !== "object") return "Select a route";
     const plan = accessPlan(s, c.target);
@@ -1168,7 +1308,9 @@ function command(s: State, c: Order) {
         (p, i) => reason(s, p) || c.plans.slice(0, i).some((q) => same(q, p)),
       )
     )
-      return "Choose vacant plots inside the meadow";
+      return s.crossings?.length
+        ? "Choose vacant plots in town or a river village"
+        : "Choose vacant plots inside the meadow";
     if (c.link !== undefined) {
       const error = linkError(s, c.link);
       if (error) return error;
@@ -1646,7 +1788,7 @@ export function walk(s: State, w: Worker, goals: Point[]) {
     if (same(position(w), a)) {
       w.path.shift();
       if (w.cart) rollCart(s, w);
-      if (a.z >= -10 && (s.tracks[k] ?? 0) < 12) {
+      if ((a.z >= -10 || a.z <= -44) && (s.tracks[k] ?? 0) < 12) {
         s.tracks[k] = (s.tracks[k] ?? 0) + 1;
         s.trackVersion++;
       }
@@ -2221,6 +2363,8 @@ function deliverGrain(s: State, w: Worker) {
 }
 function update(s: State, w: Worker) {
   if (assigned(w)) return driveCart(s, w);
+  const span = s.crossings?.find((c) => c.builder === w.id);
+  if (span && buildSpan(s, w, span)) return;
   if (w.phase === "Returning") {
     // A cancelled trip can end between two nodes. Retreat to the nearest node.
     if (w.x % 5 || w.z % 5) {
@@ -2241,6 +2385,7 @@ function update(s: State, w: Worker) {
       w.phase === "Carrying timber")
   ) {
     // A closed gate must not reserve a job indefinitely.
+    if (span) delete span.builder;
     phase(w, "Idle");
   }
   if (
@@ -2406,8 +2551,9 @@ function update(s: State, w: Worker) {
       break;
     case "Hauling grain":
       if (deliverGrain(s, w)) {
-        s.grain += w.cargo;
-        h.output += w.cargo;
+        const harvest = w.cargo + northernBonus(s, h);
+        s.grain += harvest;
+        h.output += harvest;
         w.cargo = 0;
         delete w.cart;
         phase(w, "Idle");
@@ -2499,7 +2645,9 @@ function update(s: State, w: Worker) {
           h.charter!++;
           if (h.receipt !== undefined) h.premium = true;
         }
-        const amount = (w.bread ? breadPrice : 3) + extra;
+        const regional = northernBonus(s, h);
+        if (regional && h.receipt !== undefined) h.eastmere = true;
+        const amount = (w.bread ? breadPrice : 3) + extra + regional;
         h.output += amount;
         s.coins += amount;
         w.bread = false;
@@ -2633,6 +2781,7 @@ export function step(s: State, c?: Order) {
     if (h.receipt !== undefined && s.tick + marketRest - h.ready >= stowTicks) {
       delete h.receipt;
       delete h.premium;
+      delete h.eastmere;
     }
   advanceDoors(s);
   const tide = s.siege?.tide;
@@ -2653,6 +2802,7 @@ export function step(s: State, c?: Order) {
       )
         phase(w, "To the watch");
     }
+  if (s.crossings) assignBridges(s);
   dispatch(s);
   admitCourier(s);
   for (const w of s.workers) {
@@ -2706,6 +2856,7 @@ export function step(s: State, c?: Order) {
   return error;
 }
 const phases = new Set([
+  "Building bridge",
   "Fetching relief",
   "Winter convoy",
   "Returning from the pass",
@@ -2768,6 +2919,35 @@ export function onMap(p: Point, scale = 1) {
 }
 export function restore(raw: string): State {
   const s: State = JSON.parse(raw);
+  if (
+    s.crossings !== undefined &&
+    (s.siege ||
+      !Array.isArray(s.crossings) ||
+      s.crossings.length > 2 ||
+      s.crossings.some(
+        (c, i) =>
+          !c ||
+          !banks.some((b) => b.x === c.x) ||
+          s
+            .crossings!.slice(0, i)
+            .some(
+              (a) =>
+                a.x === c.x ||
+                (c.builder !== undefined && a.builder === c.builder),
+            ) ||
+          !count(c.work) ||
+          c.work > spanLength ||
+          (c.work === spanLength && c.builder !== undefined) ||
+          (c.work > 0 && c.work < spanLength && !c.builder) ||
+          (c.builder !== undefined && (!count(c.builder) || !c.builder)),
+      ))
+  )
+    throw Error("Invalid crossing");
+  const validPosition = (p: Point, k = 1) =>
+    onMap(p, k) ||
+    (Number.isSafeInteger(p.x) &&
+      Number.isSafeInteger(p.z) &&
+      northCell(s, p.x, p.z, k));
   // Pre-road version 2 settlements have no surface history.
   if (s.freight === undefined) s.freight = [];
   s.stone ??= 0;
@@ -2814,9 +2994,7 @@ export function restore(raw: string): State {
       const x = Number(k) - 64 * Math.round(Number(k) / 64);
       return (
         !Number.isSafeInteger(+k) ||
-        Math.abs(x) > 22 ||
-        +k < -662 ||
-        +k > 1430 ||
+        !roadCell(s, x, Math.round(+k / 64)) ||
         !Number.isInteger(v) ||
         (v !== paved && (v < 1 || v > 12))
       );
@@ -2841,20 +3019,20 @@ export function restore(raw: string): State {
         !phases.has(w.phase) ||
         !count(w.time) ||
         !count(w.job) ||
-        !onMap(w, 5) ||
+        (!validPosition(w, 5) && w.phase !== "Building bridge") ||
         !Array.isArray(w.path) ||
-        w.path.some((p) => !onMap(p)) ||
+        w.path.some((p) => !validPosition(p)) ||
         (w.job && !s.sites.some((h) => h.id === w.job)),
     )
   )
     throw Error("Unsupported save");
   if (
     !Array.isArray(s.plazas) ||
-    s.plazas.length > 35 ||
+    s.plazas.length > 47 ||
     s.plazas.some(
       (p, i) =>
         !p ||
-        !plotCenter(p) ||
+        !plotCenter(s, p) ||
         s.plazas.slice(0, i).some((a) => same(a, p)) ||
         plazaCells(p).some((a) => trackAt(s, a.x, a.z) !== paved),
     )
@@ -2880,7 +3058,7 @@ export function restore(raw: string): State {
           const q = a.trail[j + 1] ?? w;
           return (
             !p ||
-            !onMap(p, 5) ||
+            !validPosition(p, 5) ||
             Math.abs(p.x - q.x) + Math.abs(p.z - q.z) !== 1
           );
         })
@@ -2911,7 +3089,7 @@ export function restore(raw: string): State {
       (h.kind === "mill" && h.id !== 1) ||
       (h.kind === "hall" && ++halls > 1) ||
       !same(snap(h, h.kind, h.vertical), h) ||
-      !onLand(h) ||
+      !onLand(s, h) ||
       typeof h.vertical !== "boolean" ||
       typeof h.open !== "boolean" ||
       typeof h.repair !== "boolean" ||
@@ -2999,6 +3177,14 @@ export function restore(raw: string): State {
       (h.premium !== true || !h.charter || h.receipt === undefined)
     )
       throw Error("Invalid premium");
+    if (
+      h.eastmere !== undefined &&
+      (h.eastmere !== true ||
+        h.receipt === undefined ||
+        bankAt(h)?.trade !== "market" ||
+        h.output < receiptPrice(h))
+    )
+      throw Error("Invalid Eastmere receipt");
     if (!count(h.ready) || !count(h.output)) throw Error("Invalid production");
     if (
       h.receipt !== undefined &&
@@ -3144,6 +3330,42 @@ export function restore(raw: string): State {
     )
       throw Error("Invalid timber trip");
   }
+  for (const c of s.crossings ?? []) {
+    if (c.work === spanLength) {
+      for (let z = -10; z >= -44; z--)
+        if (trackAt(s, c.x, z) !== paved) throw Error("Invalid bridge deck");
+    }
+    if (c.builder !== undefined) {
+      const w = s.workers[c.builder - 1];
+      if (
+        !w ||
+        w.job !== 1 ||
+        ![
+          "To the mill",
+          "Gathering timber",
+          "Carrying timber",
+          "Delivering",
+          "Building bridge",
+        ].includes(w.phase) ||
+        (c.work > 0 && w.phase !== "Building bridge") ||
+        w.timber !==
+          Number(["Carrying timber", "Delivering"].includes(w.phase)) ||
+        w.cargo ||
+        w.stone ||
+        w.payment ||
+        w.cart ||
+        (["Building bridge", "Delivering"].includes(w.phase) &&
+          (w.x !== c.x * 5 || w.z !== -50 - c.work || w.path.length))
+      )
+        throw Error("Invalid bridge crew");
+    }
+  }
+  for (const w of s.workers)
+    if (
+      (w.phase === "Building bridge" || w.job === 1) &&
+      !s.crossings?.some((c) => c.builder === w.id)
+    )
+      throw Error("Missing bridge project");
   let migrate = false;
   for (const w of s.workers) {
     if (w.home === undefined) {

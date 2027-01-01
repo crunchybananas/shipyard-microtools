@@ -1,3 +1,4 @@
+import { banks, openBank } from "./crossings.js";
 import { same, accessLoss, complete, edge, center, } from "./sim.js";
 // The grid is the set of actual endpoints of legal wall sections. A trace
 // is a local draft. Only the final list of vacant sites goes into the log.
@@ -5,6 +6,18 @@ export const posts = Array.from({ length: 48 }, (_, i) => ({
     x: 6 * (i % 8) - 21,
     z: 6 * Math.floor(i / 8) - 9,
 }));
+export function surveyPosts(s) {
+    if (!s.crossings)
+        return posts;
+    const joined = posts.slice();
+    for (const b of banks)
+        if (openBank(s, b))
+            for (let x = b.center - 9; x <= b.center + 9; x += 6)
+                for (let z = -57; z <= -45; z += 6)
+                    if (!joined.some((p) => p.x === x && p.z === z))
+                        joined.push({ x, z });
+    return joined;
+}
 export const closed = (draft) => draft.nodes.length > 1 && same(draft.nodes[0], draft.nodes.at(-1));
 export function commission(draft) {
     // Gates first so builders retain a route as the walls close.
@@ -68,13 +81,17 @@ export class Trace {
             return "";
         }
         const post = { x: center(point.x - 3) + 3, z: center(point.z - 3) + 3 };
-        if (!posts.some((p) => same(p, post)))
-            return "Choose a post inside the meadow";
+        if (!surveyPosts(s).some((p) => same(p, post)))
+            return s.crossings?.length
+                ? "Choose a marked post on this bank"
+                : "Choose a post inside the meadow";
         const from = nodes.at(-1);
         if (!from) {
             this.history.push({ nodes: [post], sections });
             return "";
         }
+        if (post.z < -10 !== from.z < -10)
+            return "Trace within one bank";
         if (closed(this.draft))
             return "Loop complete · choose Gates or Undo";
         if (same(from, post))

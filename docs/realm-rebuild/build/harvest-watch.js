@@ -1,4 +1,5 @@
-import { cartLoad, complete, edge, grains, harvestOpen, hz, reachable, unloading, } from "./sim.js";
+import { bankAt } from "./crossings.js";
+import { cartLoad, northernBonus, complete, edge, grains, harvestOpen, hz, reachable, unloading, } from "./sim.js";
 export function harvestWait(s, h) {
     if (!complete(h))
         return "Waiting for construction";
@@ -17,6 +18,7 @@ export class Harvest {
     worker;
     farm;
     load;
+    bonus = 0;
     initial;
     crop;
     crossings = [];
@@ -67,8 +69,13 @@ export class Harvest {
         const h = s.sites.find((h) => h.id === this.farm);
         if (!h)
             return "lost";
-        if (h.output === this.initial + this.load)
+        const amount = h.output - this.initial;
+        if (amount === this.load ||
+            (bankAt(h)?.trade === "farm" && amount === this.load + 3)) {
+            this.bonus = amount - this.load;
             return "delivered";
+        }
+        this.bonus = northernBonus(s, h);
         const w = s.workers.find((w) => w.id === this.worker);
         return w?.job === this.farm &&
             !w.blocked &&
@@ -89,8 +96,14 @@ export class Harvest {
                     ? "Handcart to mill"
                     : "Basket to mill";
         return {
-            title: w.name + " · " + (done ? "+" + this.load + " grain at mill" : phase),
-            detail: (done ? "Delivered" : this.load + " grain") +
+            title: w.name +
+                " · " +
+                (done ? "+" + (this.load + this.bonus) + " grain at mill" : phase),
+            detail: (this.bonus
+                ? this.load + " grain + " + this.bonus + " Alderbank"
+                : done
+                    ? "Delivered"
+                    : this.load + " grain") +
                 " · Croft #" +
                 this.farm +
                 (route ? " → " + route : "") +
