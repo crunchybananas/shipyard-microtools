@@ -17,6 +17,7 @@ import {
   premium,
   reachable,
   marketGrain,
+  cutsLeft,
   stoneTarget,
   type Site,
   type State,
@@ -79,7 +80,12 @@ function source(s: State, kind: Source) {
   let fallback: Site | undefined;
   for (const h of s.sites) {
     if (h.kind !== kind) continue;
-    if (complete(h) && reachable(s, h)) return h;
+    if (
+      complete(h) &&
+      reachable(s, h) &&
+      (kind !== "quarry" || cutsLeft(s, h) > 0)
+    )
+      return h;
     fallback ??= h;
   }
   return fallback;
@@ -92,6 +98,8 @@ function status(s: State, h: Site) {
   if (w?.blocked) return "Worker blocked";
   if (w)
     return w.phase === "Bringing crowns" ? `${w.payment} on the way` : w.phase;
+  if (h.kind === "quarry" && !cutsLeft(s, h))
+    return "Worked out · Restocks at thaw";
   if (h.ready > s.tick) {
     const wait = Math.ceil((h.ready - s.tick) / hz);
     return h.kind === "farm" ? `Ripe in ${wait}s` : `Ready in ${wait}s`;
@@ -195,7 +203,9 @@ export class Supplies {
     this.stone(
       `${s.stone} stone` + (work ? ` · ${work}` : ""),
       s.frost
-        ? "1 stone per full masonry repair. Timber braces restore up to 2/3."
+        ? s.frost.summer === "rebuild"
+          ? "Quarries are unrestricted while rebuilding."
+          : "3 blocks on the ridge, 2 elsewhere per year. Summer and harvest use the same stone."
         : `Quarry trips bring 1 stone until you have ${stoneTarget}.`,
       quarry ? `Quarry #${quarry.id}` : "Add quarry",
       quarry?.id ?? "quarry",

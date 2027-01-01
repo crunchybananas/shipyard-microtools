@@ -232,6 +232,27 @@ export function outpost(h) {
     if (same(h, place) && h.vertical === place.vertical)
         return place;
 }
+// Each thaw exposes a new layer at a quarry. The limit belongs to the
+// stone beneath the lot, so changing owners or rebuilding cannot reset it.
+// A defeated settlement may rebuild without rationing stone.
+export const seasonalYield = (h) => (same(h, hinterland.quarry) ? 3 : 2);
+export function cutsLeft(s, h) {
+    const f = s.frost;
+    if (!f || f.summer === "rebuild")
+        return Infinity;
+    const seam = f.seams?.find((p) => same(p, h));
+    return seasonalYield(h) - (seam?.cuts ?? 0);
+}
+function takeStone(s, h) {
+    const f = s.frost;
+    if (!f || f.summer === "rebuild")
+        return;
+    const rock = (f.seams ??= []).find((q) => same(q, h));
+    if (rock)
+        rock.cuts++;
+    else
+        f.seams.push({ x: h.x, z: h.z, cuts: 1 });
+}
 export function recoveryTicks(h, s) {
     const wait = h.kind === "wood"
         ? regrowTicks
@@ -2118,7 +2139,10 @@ function service(s, kind, post) {
         (!kind ||
             h.kind === kind ||
             (kind === "farm" && (h.kind === "wood" || h.kind === "quarry"))) &&
-        ((h.kind === "quarry" && quarryRoom && !cold(s)) ||
+        ((h.kind === "quarry" &&
+            quarryRoom &&
+            !cold(s) &&
+            cutsLeft(s, h) > 0) ||
             (h.kind === "wood" && h.stock <= 1) ||
             (h.kind === "farm" && (harvest || ovenFor(s, h)) && canReap(s, h)) ||
             (h.kind === "market" &&
@@ -2539,6 +2563,7 @@ function update(s, w) {
             break;
         case "Cutting stone":
             if (++w.time >= 50) {
+                takeStone(s, h);
                 h.ready = s.tick + recoveryTicks(h, s);
                 w.stone = 1;
                 phase(w, "Hauling stone");
@@ -3476,6 +3501,35 @@ export function restore(raw) {
         house(s);
     checkSiege(s);
     checkWinter(s);
+    const cuts = s.frost?.seams;
+    if (cuts !== undefined) {
+        if (!Array.isArray(cuts) || s.frost?.summer === "rebuild" || !cuts.length)
+            throw Error("Invalid quarry seams");
+        const seen = new Set();
+        for (const lot of cuts) {
+            if (!lot ||
+                !Number.isSafeInteger(lot.x) ||
+                !Number.isSafeInteger(lot.z) ||
+                !Number.isSafeInteger(lot.cuts) ||
+                lot.cuts < 1 ||
+                lot.cuts > seasonalYield(lot))
+                throw Error("Invalid stone yield");
+            const h = snap(lot, "quarry");
+            const k = key(lot.x, lot.z);
+            if (seen.has(k) ||
+                !same(h, lot) ||
+                !onLand(s, h) ||
+                same(lot, hinterland.wood))
+                throw Error("Invalid quarry lot");
+            seen.add(k);
+        }
+        for (const w of s.workers)
+            if (w.phase === "To the quarry" || w.phase === "Cutting stone") {
+                const q = s.sites.find((h) => h.id === w.job);
+                if (!q || q.kind !== "quarry" || !cutsLeft(s, q))
+                    throw Error("No quarry cut left");
+            }
+    }
     return s;
 }
 export class LocalTransport {

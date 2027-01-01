@@ -9288,3 +9288,88 @@ await import("./soak.mjs");
     "loads during route changes and hoist conflicts.",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    Q = await import("./build/quarry.js");
+  let s = F.frostTown();
+  const send = (type, other = {}) => {
+    const c = type ? { ...other, type, tick: s.tick } : undefined;
+    const e = S.step(s, c);
+    assert.equal(e, "");
+  };
+  send("winterTrade", { trade: "hold" });
+  send("porters", { hands: 4 });
+  send("winterShare", { on: true });
+  send("villageOven", { id: 12, local: true });
+  send("build", {
+    plans: F.winterFields(s)
+      .filter((h) => !F.windbreak(s, h))
+      .map(F.wallCell),
+  });
+  while (!s.frost.outcome) {
+    if (s.tick === 1670) send("winterFair", { to: 2 });
+    else if (s.tick === 2450) {
+      for (const h of F.winterFields(s))
+        send("repair", { id: F.windbreak(s, h).id });
+    } else send();
+  }
+  assert.equal(s.frost.outcome, "spring");
+  const ridge = () => s.sites.find((h) => h.kind === "quarry" && S.outpost(h));
+  const seen = ridge().output,
+    before = s.stone;
+  send("summer");
+  assert.equal(S.cutsLeft(s, ridge()), 3);
+  while (s.tick < 8400) {
+    send();
+    if (s.tick % 95 === 33) s = S.restore(JSON.stringify(s));
+  }
+  assert.equal(s.stone, before + 3);
+  assert.equal(ridge().output, seen + 3);
+  assert.equal(S.cutsLeft(s, ridge()), 0);
+  assert.equal(Q.crane(s, ridge()).hasLoad, false);
+  // A new layer belongs to the land. Rebuilding on the same footprint
+  // does not produce extra stone, nor does switching to harvest.
+  const damaged = JSON.stringify(s);
+  for (const mutate of [
+    (a) => a.push({ ...a[0] }),
+    (a) => (a[0].cuts = 4),
+    (a) => (a[0].cuts = 0),
+    (a) => (a[0].x = 1),
+    (a) => (a[0].z = 100),
+    (a) => (a.length = 0),
+  ]) {
+    const bad = JSON.parse(damaged);
+    mutate(bad.frost.seams);
+    assert.throws(() => S.restore(JSON.stringify(bad)));
+  }
+  send("bridgeRoof", { x: 2 });
+  send("remove", { id: ridge().id });
+  send("build", {
+    plans: [
+      S.hinterland.quarry,
+      { kind: "quarry", x: -6, z: 0, vertical: false },
+    ],
+  });
+  const spent = s.stone;
+  assert.equal(S.cutsLeft(s, ridge()), 0);
+  const town = () => s.sites.find((h) => h.kind === "quarry" && !S.outpost(h));
+  assert.equal(S.cutsLeft(s, town()), 2);
+  for (let i = 0; i < 2100; i++) {
+    send();
+    if (s.tick % 109 === 3) s = S.restore(JSON.stringify(s));
+  }
+  assert.equal(ridge().output, 0);
+  assert.equal(town().output, 2);
+  assert.equal(s.stone, spent + 2);
+  send("anotherWinter");
+  const end = s.tick + 1500;
+  while (s.tick < end) send();
+  assert.equal(ridge().output, 0);
+  assert.equal(town().output, 2);
+  assert.deepEqual(S.restore(JSON.stringify(s)), s);
+  console.log(
+    "Thaw yielded three ridge blocks plus two from a second quarry. Summer, rebuilding, harvest and reload respected the same seams.",
+  );
+}

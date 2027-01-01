@@ -420,6 +420,7 @@ export function winterOrder(s, c) {
         s.revision++;
         f.delivered = 0;
         delete f.shared;
+        delete f.seams;
         for (const h of f.homes) {
             delete h.baked;
             delete h.shortage;

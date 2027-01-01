@@ -182,6 +182,7 @@ import {
   incomingGrain,
   harvestOpen,
   strength,
+  cutsLeft,
   stoneTarget,
   reserved,
   priorities,
@@ -3867,11 +3868,13 @@ function ui(now: number) {
             : courier.phase
           : cold(s)
             ? "Closed for winter"
-            : s.stone >= stoneTarget
-              ? "Mill stocked"
-              : remaining > 0
-                ? "Ready in " + remaining + "s"
-                : "Awaiting crew") +
+            : !cutsLeft(s, h)
+              ? "Worked out · Fresh stone at thaw"
+              : s.stone >= stoneTarget
+                ? "Mill stocked"
+                : remaining > 0
+                  ? "Ready in " + remaining + "s"
+                  : "Awaiting crew") +
         " · " +
         h.output +
         " delivered";
@@ -4497,7 +4500,11 @@ function ui(now: number) {
       (accessible
         ? ` · ${material} replenishes in ${seconds}s instead of ${seconds * 2}s`
         : " · Route blocked · Open a gate");
-    $("hint").textContent = "Longer haul · +2 crew limit with a guildhall";
+    $("hint").textContent =
+      s.frost && s.frost.summer !== "rebuild" && frontier.kind === "quarry"
+        ? cutsLeft(s, frontier) +
+          " blocks left here this year · 2 per year in town"
+        : "Longer haul · +2 crew limit with a guildhall";
   }
   const tag = $("plotTag");
   tag.hidden = !placing() || !list.length;
@@ -4937,10 +4944,15 @@ function ui(now: number) {
     } else if (h?.kind === "quarry" && complete(h)) {
       $("hint").textContent = cold(s)
         ? "Quarry opens at thaw · Timber can brace walls to 2/3"
-        : s.frost.summer
-          ? "Stock the mill before harvest"
-          : Math.ceil(recoveryTicks(h, s) / hz) +
-            "s between cuts · Closes at frost";
+        : s.frost.summer === "rebuild"
+          ? "Restock stone freely while rebuilding"
+          : !cutsLeft(s, h)
+            ? "Open another quarry or brace walls with timber"
+            : cutsLeft(s, h) +
+              (cutsLeft(s, h) === 1 ? " block left" : " blocks left") +
+              " this year · " +
+              Math.ceil(recoveryTicks(h, s) / hz) +
+              "s between cuts";
     } else if (
       h?.villageOven &&
       h.bakery === "ready" &&

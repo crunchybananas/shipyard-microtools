@@ -71,6 +71,7 @@ import {
   strength,
   stoneNeeded,
   claimed,
+  cutsLeft,
   outpost,
   cartCost,
   ovenCost,
@@ -244,6 +245,9 @@ function benefit(roads: Roads, index: number, closed: boolean, gale: boolean) {
   if (!cuts.length)
     return (closed ? "Backup route · " : "") + "No faster mill trip " + season;
   return cuts.join(" · ") + " " + season;
+}
+function porterCount(n: number) {
+  return n + (n === 1 ? " porter" : " porters");
 }
 function next(s: State) {
   const t = age(s);
@@ -725,7 +729,7 @@ export class FrostView {
     return [
       status,
       left
-        ? left + " rye to bring home · " + f.hands + " porters"
+        ? left + " rye to bring home · " + porterCount(f.hands)
         : t < lastTrade
           ? available
             ? f.inbound
@@ -759,7 +763,7 @@ export class FrostView {
     const farms = winterFields(s),
       ready = protectedFields(s);
     const activity = cargo
-      ? cargo + " grain in transit · " + f.runs.length + " porters at work"
+      ? cargo + " grain in transit · " + porterCount(f.runs.length) + " at work"
       : t <= 20
         ? "Porters take 3 grain from the mill per trip"
         : ready + " of " + farms.length + " crofts sheltered";
@@ -1044,7 +1048,10 @@ export class FrostView {
       const hint = !connectedRoad
         ? "Pave the road between villages to share supplies."
         : outbound
-          ? "A porter is on the way. " + (f.shared ?? 0) + " grain shared."
+          ? (s.workers[outbound.worker - 1].cargo
+              ? "3 grain on the way"
+              : "Collecting 3 grain") +
+            (f.shared ? " · " + f.shared + " shared so far" : "")
           : !f.hands
             ? "Assign a porter to deliver supplies."
             : !villageDoor(s, 1) || !villageDoor(s, 2)
@@ -1204,7 +1211,11 @@ export class FrostView {
     };
     if (summer && this.tab === "food") {
       markup =
-        '<p class="tip">Build at your pace. Porters finish their trips, sales follow your trade policy and all crofts grow. Start harvest when ready for year ' +
+        '<p class="tip">Build at your pace. ' +
+        (f.summer === "rebuild"
+          ? "Recovery crews can quarry without limit."
+          : "Each thaw exposes 3 blocks on the ridge and 2 per town quarry. Summer cuts count toward harvest.") +
+        " Start harvest when ready for year " +
         f.year +
         ". You’ll begin paused.</p>";
       for (const [id, name] of villageNames.entries()) {
@@ -1466,7 +1477,11 @@ export class FrostView {
       const quarries = s.sites.filter(
         (q) => q.kind === "quarry" && complete(q) && reachable(s, q),
       );
-      const ridge = quarries.find((h) => outpost(h)) ?? quarries[0];
+      const left = quarries.reduce((n, h) => n + cutsLeft(s, h), 0);
+      const ridge =
+        quarries.find((h) => outpost(h) && cutsLeft(s, h)) ??
+        quarries.find((h) => cutsLeft(s, h)) ??
+        quarries[0];
       const ready = ridge
         ? Math.max(0, Math.ceil((ridge.ready - s.tick) / 20))
         : 0;
@@ -1477,19 +1492,28 @@ export class FrostView {
         ? carrying + " on the way"
         : cold(s)
           ? "Closed for winter"
-          : ridge
-            ? ready
-              ? "Next cut in " + ready + "s"
-              : "Open"
-            : "Build a quarry to stock stone";
+          : ridge && !left
+            ? "Worked out until thaw"
+            : ridge
+              ? ready
+                ? "Next cut in " + ready + "s"
+                : "Open"
+              : "Build a quarry to stock stone";
       markup += row(
         s.stone + " stone · " + hint,
         ridge
-          ? summer
-            ? "Stock up in summer before the harvest slowdown."
+          ? f.summer === "rebuild"
+            ? "Restock stone freely while rebuilding."
             : cold(s)
-              ? "Quarries reopen at thaw."
-              : "Ridge cuts every 45s, others every 90s. All close at frost."
+              ? "Fresh stone after thaw · 3 on the ridge and 2 per town quarry."
+              : left === 0
+                ? "Open another quarry for 2 blocks or brace walls with timber."
+                : left +
+                  (left === 1 ? " cut" : " cuts") +
+                  " left this year · Ridge 3, other quarries 2. " +
+                  (summer
+                    ? "Summer cuts count toward harvest."
+                    : "45s between ridge cuts, 90s elsewhere. All close at frost.")
           : "The north ridge yields stone twice as fast.",
         ridge ? control("visitQuarry", "Quarry", () => this.locate(ridge)) : "",
       );
@@ -1918,8 +1942,8 @@ export class FrostView {
         : this.tab === "roads"
           ? summer
             ? s.stone + " stone stored · Roofs last every winter"
-            : f.runs.length +
-              " porters on the road · " +
+            : porterCount(f.runs.length) +
+              " on the road · " +
               f.delivered +
               " grain delivered north" +
               (f.shared ? " · " + f.shared + " shared" : "")

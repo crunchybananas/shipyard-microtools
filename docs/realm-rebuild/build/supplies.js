@@ -1,6 +1,6 @@
 import { cropRoute } from "./bread.js";
 import { canReap, cold } from "./frost.js";
-import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, premium, reachable, marketGrain, stoneTarget, } from "./sim.js";
+import { arrivalGrain, arrivalTicks, breadExport, bridgeOpen, capacity, complete, harvestOpen, guild, hz, incomingGrain, residents, edge, localPrice, premium, reachable, marketGrain, cutsLeft, stoneTarget, } from "./sim.js";
 import { banks, bridgeFee, bridgeStone, openBank, expanded, clearing, clearingWork, bankAt, plotCount, roadWork, spanLength, } from "./crossings.js";
 const seals = {
     grain: "M12 22V8Q7 5 12 1Q17 5 12 8M12 14Q4 14 4 6Q12 7 12 14Q20 14 20 6Q12 7 12 14M12 20Q4 20 4 13Q12 14 12 20Q20 20 20 13Q12 14 12 20",
@@ -38,7 +38,9 @@ function source(s, kind) {
     for (const h of s.sites) {
         if (h.kind !== kind)
             continue;
-        if (complete(h) && reachable(s, h))
+        if (complete(h) &&
+            reachable(s, h) &&
+            (kind !== "quarry" || cutsLeft(s, h) > 0))
             return h;
         fallback ??= h;
     }
@@ -54,6 +56,8 @@ function status(s, h) {
         return "Worker blocked";
     if (w)
         return w.phase === "Bringing crowns" ? `${w.payment} on the way` : w.phase;
+    if (h.kind === "quarry" && !cutsLeft(s, h))
+        return "Worked out · Restocks at thaw";
     if (h.ready > s.tick) {
         const wait = Math.ceil((h.ready - s.tick) / hz);
         return h.kind === "farm" ? `Ripe in ${wait}s` : `Ready in ${wait}s`;
@@ -131,7 +135,9 @@ export class Supplies {
                 : status(s, quarry) ||
                     (s.stone >= stoneTarget ? "Store full" : "Ready"));
         this.stone(`${s.stone} stone` + (work ? ` · ${work}` : ""), s.frost
-            ? "1 stone per full masonry repair. Timber braces restore up to 2/3."
+            ? s.frost.summer === "rebuild"
+                ? "Quarries are unrestricted while rebuilding."
+                : "3 blocks on the ridge, 2 elsewhere per year. Summer and harvest use the same stone."
             : `Quarry trips bring 1 stone until you have ${stoneTarget}.`, quarry ? `Quarry #${quarry.id}` : "Add quarry", quarry?.id ?? "quarry");
         const open = banks.filter((b) => openBank(s, b));
         const building = s.crossings?.some((c) => c.work < spanLength);

@@ -1,4 +1,5 @@
 import {
+  cutsLeft,
   recoveryTicks,
   yardPoint,
   type Plan,
@@ -44,5 +45,7 @@ export function crane(s: State, h: Site, subtick = 0) {
   );
   if (cutter) return cranePose(h, cutter.time + subtick);
   const elapsed = s.tick + subtick + recoveryTicks(h, s) - h.ready;
-  return elapsed < 41 ? cranePose(h, elapsed, true) : cranePose(h);
+  const pose = elapsed < 41 ? cranePose(h, elapsed, true) : cranePose(h);
+  if (!cutsLeft(s, h)) pose.hasLoad = false;
+  return pose;
 }
