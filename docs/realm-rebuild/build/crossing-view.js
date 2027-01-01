@@ -331,7 +331,7 @@ export class CrossingView {
                 ? (sale ?? s.sites.find((h) => h.kind === "market"))
                 : s.sites.find((h) => h.kind === "quarry");
             title = openBank(s, b)
-                ? b.name + " · A second way across if one route closes"
+                ? b.name + " · Direct bridge from Oakmoot"
                 : hasBridge(s, other)
                     ? "6 plots · Reach " + b.name + " without going through " + other.name
                     : "6 plots · " + b.benefit + " with a resident";

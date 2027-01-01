@@ -984,3 +984,23 @@ body:has(#winterPlanner[open][data-screen="tour"])
   background: repeating-linear-gradient(135deg,#9d5240 0 3px,#552e2b 3px 6px);
   border-color: #c97c65;
 }
+#winterRoutes {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill:none;
+}
+#landmarks.winter #alderPin {border-color:#6ff2ce}
+#landmarks.winter #alderPin small {color:#6ff2ce}
+#landmarks.winter #eastPin {border-color:#ffacb7;background:#482734f2}
+#landmarks.winter #eastPin small {color:#ffbac6}
+#landmarks #quayPin {background:#493621f2}
+#landmarks #quayPin small {color:#ffdb94}
+#landmarks #quayPin:hover {background:#725031}
+#landmarks.winter #eastPin:hover {background:#72364d}
+#frostStrip .hearth#hearth1:not(.short,.festival) b {color:#99ecd5}
+#frostStrip .hearth#hearth2:not(.short,.festival) b {color:#ffc0cd}

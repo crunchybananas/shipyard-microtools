@@ -399,9 +399,12 @@ void main(){
  if(mode==5&&(P.y<-.549||C.r<0.))discard;
  if(preview&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,5.)<1.)discard;
  if(mode==1){frag=vec4(1);return;}
+ // The hillside is a single surface. Cutting through its near face
+ // exposes sky at the feet of workers walking the raised north road.
+ bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
  // Give the entire tracked figure a clear window, from boots to headwear.
  // Only the rim is stippled. Elongate it along the projected vertical axis.
- if(mode==0&&watching.w>.5&&subject==0&&P.y>watching.y-.40){
+ if(mode==0&&watching.w>.5&&subject==0&&!isGround&&C.r>=0.&&P.y>watching.y-.40){
    // The chevron is the one unlit object that should stay in the window.
    bool chevron=C.r>1. && P.y>watching.y+1. && distance(P.xz,watching.xz)<.21;
    vec3 aim=watching.xyz-eye;
@@ -432,7 +435,6 @@ void main(){
  vec3 normalLit=normalize(N);
  float cleared=0.;
  float sheen=0.,occlusion=0.;
- bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
  // Terrain is a height field. Adding height to both noise axes pinches
  // the pattern into long lines where the bank slopes toward the river.
  float grain=noise(P.xz*14.+(isGround?vec2(0.):P.yy*18.));

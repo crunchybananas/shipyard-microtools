@@ -201,11 +201,7 @@ function roadTable(roads: Roads, gale: boolean) {
   const { now, winter } = roads;
   const future = now !== winter;
   const cell = (route: (typeof now)[number]) =>
-    !route
-      ? "Blocked"
-      : Math.round(route.ticks / 20) +
-        "s " +
-        (route.via === banks[0] ? "west" : "east");
+    !route ? "Blocked" : Math.round(route.ticks / 20) + "s " + route.via.name;
   const head = future
     ? "<th scope='col'>" + (gale ? "Gale" : "Frost") + "</th>"
     : "";
@@ -1163,7 +1159,7 @@ export class FrostView {
             ". Covered bridges stay clear.";
       let html =
         roadTable(routes, !!target) +
-        '<p class="tip">Estimated one-way trips. ' +
+        '<p class="tip">Time and bridge from mill to village. The toll bridge serves trade. ' +
         advice +
         "</p>";
       for (const b of banks) {
@@ -1178,7 +1174,6 @@ export class FrostView {
           : undefined;
         const title =
           b.name +
-          (b === banks[0] ? " · West" : " · East") +
           (closed ? " crossing" : " bridge") +
           (done
             ? " · Covered"
@@ -1531,12 +1526,12 @@ export class FrostView {
           );
         };
         const service =
-          "+" +
+          "Spend " +
           g.grain +
-          " guest grain · " +
+          " extra grain per meal" +
           (active && fair!.masons
-            ? "1 stone per 2 meals"
-            : g.reward + " crowns per meal");
+            ? " + 1 in each village"
+            : " · Earn " + g.reward + " crowns");
         const winter =
           first && active
             ? "First snow · " +
@@ -1858,7 +1853,7 @@ export class FrostView {
         markup += row(
           label + (h.cart ? " · Cart" : ""),
           why,
-          act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)),
+          act + control("see" + h.id, "Visit", () => this.locate(h)),
           !busy &&
             (!covered || (!!wall && wall.hp === 1 && blowsLeft(s, h) > 0)),
         );
@@ -2033,7 +2028,7 @@ export class FrostView {
       markup = rewardRow() + markup;
     if (this.tab === "food" || this.tab === "trade") {
       markup +=
-        '<div class="villageLoaves"><b>Village ovens</b><span>Local ovens bake one basket at a time. Carts only serve the mill. Surplus goes there when village stores fill.</span></div>';
+        '<div class="villageLoaves"><b>Village ovens</b><span>A local farmer takes the crop straight to the village oven. Carts and surplus harvests still go to the mill.</span></div>';
       for (const to of [1, 2] as const) {
         const oven = townOven(s, to);
         const crofts = winterFields(s).filter(
@@ -2081,7 +2076,7 @@ export class FrostView {
                           : buy
                             ? s.coins < ovenCost
                               ? "Need " + (ovenCost - s.coins) + " more crowns"
-                              : "Add a bakehouse to the market"
+                              : "Feed " + villageNames[to] + " first"
                             : "Market bread for sale";
         const toggle =
           oven && (!buy || complete(oven))
@@ -2116,8 +2111,8 @@ export class FrostView {
               ? " · " + (f.homes[to].baked ?? 0) + " baked"
               : ""),
           desc +
-            (crofts.length && live
-              ? " · " + batchSize(to) + " per basket"
+            (crofts.length && oven
+              ? " · " + batchSize(to) + " grain per basket"
               : ""),
           toggle + follow,
           active && (!hasCrop || !oven || !reachable(s, oven)),

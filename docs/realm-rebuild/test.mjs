@@ -9539,3 +9539,45 @@ await import("./soak.mjs");
     "Alderbank's arch, mixed rye and slate, gated pickup, mid-trip restores and summer wages passed",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js"),
+    C = await import("./build/crossings.js"),
+    H = await import("./build/haul.js"),
+    M = await import("./build/winter-map.js");
+  const s = F.frostTown();
+  const start = JSON.stringify(s);
+  const base = M.dispatchMap(s);
+  assert.equal(JSON.stringify(s), start);
+  assert.deepEqual(
+    base.village.map((h) => h.via.name),
+    ["Alderbank", "Alderbank"],
+  );
+  assert.deepEqual(base.paths[2].at(-1), { x: -16, z: -30 });
+  assert.equal(base.paths[2].find((p) => p.z === -18).x, -16);
+  assert(!base.paths[1].some((p) => p.z === -18 && p.x === -16));
+  const east = H.withSpan(s, C.banks[1]);
+  const calm = M.dispatchMap(east);
+  assert.equal(calm.village[1].via.name, "Alderbank");
+  // A new crossing can be insurance. Only the forecast drift makes
+  // the eastern trip faster via the direct bridge in this settlement.
+  const gale = {
+    ...east,
+    tick: F.crosswind,
+    frost: { ...east.frost, year: 2, windward: 2 },
+  };
+  const direct = M.dispatchMap(gale);
+  assert.equal(direct.village[1].via.name, "Eastmere");
+  assert.deepEqual(direct.paths[1].find((p) => p.z === -24).x, 16);
+  const gate = s.sites.find((h) => h.kind === "gate");
+  assert.equal(S.step(s, { type: "toggle", id: gate.id, tick: s.tick }), "");
+  const cut = M.dispatchMap(s);
+  assert.equal(cut.paths[0].length, 0);
+  assert.equal(cut.village[0], undefined);
+  assert.deepEqual(cut.paths[1], base.paths[1]);
+  assert.deepEqual(M.dispatchMap(S.restore(JSON.stringify(s))), cut);
+  console.log(
+    "Mill map separated the toll quay and both village routes, tracked the direct bridge and hid a blocked destination",
+  );
+}

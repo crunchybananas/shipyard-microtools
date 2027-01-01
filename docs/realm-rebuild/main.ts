@@ -1,4 +1,5 @@
 import { porterWay } from "./haul.js";
+import { WinterMap } from "./winter-map.js";
 import { ovenFor, cropRoute } from "./bread.js";
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
@@ -18,6 +19,9 @@ import {
   cold,
   frostEntry,
   sheltered,
+  blowsLeft,
+  windbreak,
+  winterFields,
 } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import {
@@ -210,6 +214,7 @@ import {
   labels,
   complete,
   same,
+  yardPoint,
   snap,
   type Kind,
   type Site,
@@ -619,6 +624,22 @@ function updateCrossings() {
 
 reset();
 let frameTown = false;
+window.addEventListener("resize", () => {
+  if (
+    s.frost &&
+    cam.pitch > 1.2 &&
+    !localBank() &&
+    !mode &&
+    !selected &&
+    !follow &&
+    !target &&
+    !crossings.bank &&
+    !street &&
+    !layout &&
+    !trace
+  )
+    frameTown = true;
+});
 function overview() {
   const northern = (mode || street || layout || trace) && localBank();
   if (northern) {
@@ -1282,6 +1303,7 @@ for (const { el, site } of landmarks)
     lot = { x: 0, z: 0 };
     $("resource").click();
   };
+const winterMap = new WinterMap(showTradeBridge);
 const northPins = banks.map((bank, index) => {
   const el = $(index ? "eastPin" : "alderPin");
   el.onclick = () => showCrossing(bank);
@@ -1300,6 +1322,8 @@ function showLandmarks(visible: boolean) {
   // Put each label on the outer edge of its village so the road
   // between the bridges and the jobs on both shores stay visible.
   const villageLabels: { left: number; right: number; bottom: number }[] = [];
+  panel.classList.toggle("winter", !!s.frost);
+  winterMap.update(s, project);
   for (const { el, bank } of northPins) {
     const span = s.crossings?.find((c) => c.x === bank.x);
     const reached = openBank(s, bank);
@@ -1312,9 +1336,11 @@ function showLandmarks(visible: boolean) {
     const label =
       span && span.work < spanLength
         ? "Bridge " + Math.floor((span.work * 100) / spanLength) + "%"
-        : free === 0
-          ? "Visit village"
-          : free + (free === 1 ? " plot free" : " plots free");
+        : s.frost
+          ? winterMap.label(bank)
+          : free === 0
+            ? "Visit village"
+            : free + (free === 1 ? " plot free" : " plots free");
     const desc = el.querySelector("small")!;
     if (desc.textContent !== label) desc.textContent = label;
     const p = project(bank.center + (west ? -6 : 6), -48);
@@ -1347,6 +1373,7 @@ function showLandmarks(visible: boolean) {
         bottom: y + el.offsetHeight,
       });
   }
+  winterMap.trade(project, top, base, villageLabels);
   for (const { el, site, material } of landmarks) {
     const h = s.sites.find((a) => same(a, site));
     const desc = el.querySelector("small")!;
@@ -2724,6 +2751,23 @@ function inspectSite(h: Site) {
   roster.close();
   clear();
   selected = h.id;
+  // A visit from a bridge or a rotated map must still show the front of
+  // the actual stall. Centre the guests in the lane outside the awning.
+  if (s.frost && complete(h) && h.kind === "market") {
+    const p = yardPoint(h, 0, 1.91);
+    const yaw = Math.atan2(p.x - h.x, p.z - h.z) - 0.13;
+    target = {
+      ...p,
+      yaw:
+        cam.yaw + Math.atan2(Math.sin(yaw - cam.yaw), Math.cos(yaw - cam.yaw)),
+      pitch: 0.48,
+      dist: Math.max(
+        innerHeight < 450 ? 16 : 12.2,
+        (8.2 * innerHeight) / innerWidth,
+      ),
+    };
+    return;
+  }
   target = {
     x: h.x,
     z: h.z,
@@ -3422,10 +3466,14 @@ function ui(now: number) {
     less: !trace && !district && mode === "wall",
     more: !trace && !district && mode === "wall",
     toggle: actions && h?.kind === "gate" && !!h.hp,
-    weather: !s.siege && actions && !!h?.hp,
+    weather:
+      !s.siege &&
+      actions &&
+      !!h?.hp &&
+      (!s.frost || s.workers.every((w) => isolated(s, w))),
     repair: actions && !h!.closing && !h!.request && h!.hp < strength(h!),
     masonry: actions && !h!.closing && !h!.request && !h!.masonry && stoneTrade,
-    cross: !s.siege && actions && !h!.closing,
+    cross: !s.siege && !s.frost && actions && !h!.closing,
     access: !!lostDestination(),
     orders: !!h && projectDue(h),
     crew: h?.kind === "hall" && complete(h),
@@ -3722,7 +3770,21 @@ function ui(now: number) {
         : passage.length > 3
           ? "Send a worker on the detour"
           : "Send a worker across";
-    $("hint").textContent = path + " · " + help;
+    if (s.frost) {
+      const field = winterFields(s).find((c) => windbreak(s, c) === h);
+      const hits = field ? blowsLeft(s, field) : 0;
+      $("hint").textContent = field
+        ? (bankAt(field)?.name ?? "Oakmoot") +
+          " croft · " +
+          (!sheltered(s, field)
+            ? "Exposed to frost"
+            : hits >= h.hp
+              ? "At risk from " +
+                hits +
+                (hits === 1 ? " more storm" : " more storms")
+              : "Safe to thaw")
+        : path;
+    } else $("hint").textContent = path + " · " + help;
     if (gateChange) {
       const { closing, sites, bridge, detour } = gateChange;
       const workers = gateChange.workers();
@@ -4820,6 +4882,10 @@ function ui(now: number) {
     flow.hidden = true;
     if (cue.action === "place") $("place").textContent = "Build gate & walls";
   }
+  if (s.frost)
+    winter.palette(
+      availableStart && !lesson && !crossings.bank && !priorView && !raising,
+    );
   if (frameTown) {
     frameTown = false;
     const top = Math.max(
@@ -4898,9 +4964,9 @@ function ui(now: number) {
         !fairMarket(s, fair.to) || !villageDoor(s, fair.to)
           ? "Fair interrupted · Reopen the road"
           : guestsHere.name +
-            " · +" +
+            " · Spend " +
             guestsHere.grain +
-            " grain per meal" +
+            " extra grain per meal" +
             (fair.masons ? " · +1 in each village for masons" : "") +
             " · " +
             crowns(h.output) +
@@ -5004,15 +5070,20 @@ function ui(now: number) {
       $("hint").textContent = report[1];
     }
   }
-  if (s.frost)
-    winter.palette(
-      availableStart &&
-        !lesson &&
-        !crossings.bank &&
-        !priorView &&
-        !raising &&
-        !flat,
-    );
+  if (
+    s.frost &&
+    h &&
+    !mode &&
+    !showing &&
+    !follow &&
+    now >= until &&
+    bankAt(h)
+  ) {
+    const title = $("status"),
+      name = bankAt(h)!.name;
+    if (title.textContent && !title.textContent.includes(name))
+      title.textContent = name + " · " + title.textContent;
+  }
   winter.draw();
   // Reserve the real control heights. In landscape the two plot rows
   // otherwise land under the palette when the enclosure editor opens.
@@ -5096,7 +5167,30 @@ function ui(now: number) {
           cam.dist < 29
         ? cutaway(s, h, pointerRay(innerWidth / 2, innerHeight / 2).eye)
         : undefined;
-  if (showing?.counter && tracking && cam.dist < 11) {
+  if (
+    s.frost &&
+    h?.kind === "market" &&
+    !follow &&
+    !priorView &&
+    cam.dist < 22 &&
+    Math.hypot(cam.x - h.x, cam.z - h.z) < 2.26
+  ) {
+    const eye = pointerRay(innerWidth / 2, innerHeight / 2).eye;
+    obstructions = new Set<number>();
+    // A single centre ray can miss a tower that covers a whole guest.
+    for (const side of [-1.19, 1.19]) {
+      const p = yardPoint(h, side, 2.16);
+      const d = [p.x - eye[0], 1.18 - eye[1], p.z - eye[2]];
+      for (const id of foreground(
+        s,
+        { x: h.x, z: h.z, dist: cam.dist },
+        eye,
+        true,
+        { eye, d },
+      ))
+        if (id !== h.id) obstructions.add(id);
+    }
+  } else if (showing?.counter && tracking && cam.dist < 11) {
     // Keep both sides of the exchange visible through the receipt.
     // The general lane cutaway can remove the entire destination stall.
     const { site } = showing.counter;
