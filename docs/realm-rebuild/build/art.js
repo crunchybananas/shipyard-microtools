@@ -108,7 +108,8 @@ export function landscape() {
                     passAt(u, 1) + top + y,
                     passAt(u) + lip + d,
                 ];
-                const p = x + 0.014, q = x + width - 0.014, shade = choose(rock);
+                // Damp, mossy lower courses where the road cuts into the bank.
+                const p = x + 0.014, q = x + width - 0.014, shade = choose(rock) - (row === 0 ? 0 : row === 1 ? 0x232019 : 0x343129);
                 const a = point(p, 0, 0), b = point(q, 0, 0), c = point(q, -0.268, 0.093), d = point(p, -0.268, 0.093);
                 const e = point(p + 0.035, -0.022, -0.55), f = point(q - 0.021, -0.022, -0.55);
                 quad(d, c, b, a, shade);
@@ -212,8 +213,8 @@ export function landscape() {
             continue;
         for (let j = 0; j < 6; j++) {
             const u = x + rand() * 1.45 - 0.72, v = z + rand() * 0.84 - 0.42;
-            const r = (0.3 + rand() * 0.52) / (1 + j * 0.63), tone = choose([0x77695d, 0x61605a, 0x706f6c, 0x988b7d]);
-            const h = height(u, v) - 0.07;
+            const r = (0.3 + rand() * 0.52) / (1 + j * 0.63), tone = choose([0x897562, 0x726964, 0x797d81, 0x9b907f]);
+            const h = groundAt(u, v) - 0.045;
             const rim = [], lip = [];
             for (let k = 0; k < 7; k++) {
                 const a = k * 0.8976 + 0.32 * j, dx = r * Math.sin(a) * (0.91 + rand() * 0.55), dz = r * Math.cos(a) * (0.64 + rand() * 0.27);
@@ -233,11 +234,11 @@ export function landscape() {
         if (i % 3 === 0)
             continue;
         for (let j = 0; j < 42; j++) {
-            const a = j * 2.4, u = x + rand() * 1.6 - 0.8, v = z + rand() * 0.8 - 0.4, h = height(u, v) - 0.11;
+            const a = j * 2.4, u = x + rand() * 1.6 - 0.8, v = z + rand() * 0.8 - 0.4, h = groundAt(u, v) - 0.07;
             const dx = Math.cos(a), dz = Math.sin(a), size = 0.46 + rand() * 0.67;
             const tip = [u + dx * 0.24, h + size, v + dz * 0.24];
             const mid = [u + dx * 0.07, h + size * 0.62, v + dz * 0.07];
-            const c = choose([0x797527, 0x949037, 0xafa24b, 0x879239]);
+            const c = choose([0x85732c, 0xaaa043, 0xcaba61, 0x98a343]);
             const left = [mid[0] - dz * 0.037, mid[1], mid[2] + dx * 0.037];
             const right = [mid[0] + dz * 0.037, mid[1], mid[2] - dx * 0.037];
             quad([u - dz * 0.03, h, v + dx * 0.03], [u + dz * 0.03, h, v - dx * 0.03], right, left, c);

@@ -16,7 +16,7 @@ export function ferryPose(elapsedSeconds) {
 }
 const tar = 0x35262a, rope = 0xbc935e, brass = 0xebb04d, cream = 0xffeac6, wine = 0xb03331, indigo = 0x155466;
 const vertices = [];
-let hull, rig, wake;
+let hull, rig;
 function tri(a, b, c, color) {
     const n = unit(cross(sub(b, a), sub(c, a)));
     for (const p of [a, b, c])
@@ -274,37 +274,10 @@ function sail(speed, t) {
     tri(flag(0.9, -1), flag(1.29, -1), flag(0.9, 0), wine);
     tri(flag(0.9, 0), flag(1.17, 1), flag(0.9, 1), wine);
 }
-function wash(speed, t) {
-    // Discontinuous bow waves and two feathered trails peeling off astern.
-    for (const side of [-1, 1]) {
-        const crest = (distance, offset) => {
-            const wobble = Math.sin(4.5 * distance - 5 * t);
-            const reach = distance < 3.7
-                ? 0.27 + 1.1 * Math.sin(distance * 0.4246)
-                : 1.37 + 0.198 * (distance - 3.7);
-            return [
-                -3.16 + distance,
-                0.026 + 0.012 * wobble,
-                side * (reach + 0.076 * wobble + offset),
-            ];
-        };
-        for (let j = 0; j < 38; j++) {
-            const u = j * 0.26;
-            const strength = (1 - j / 39) * speed * (0.079 + 0.051 * Math.sin(j * 0.84 - t * 3.14));
-            if (strength < 0.008)
-                continue;
-            const d = u + 0.239;
-            panel(crest(u, 0), crest(u, strength), crest(d, strength * 0.78), crest(d, 0), j % 3 === 1 ? 0x86d0d3 : 0x1ffddec);
-            if (j % 3 === 2)
-                tri(crest(u, 0.2), crest(d, 0.23), crest(u, 0.2 + strength), 0x1f3ffef);
-        }
-    }
-}
 export function drawFerry(elapsedSeconds, t, settled, next, kit, firstHead) {
     if (!hull) {
         hull = new Mesh();
         rig = new Mesh();
-        wake = new Mesh();
         hullMesh();
         flush(hull);
     }
@@ -317,14 +290,9 @@ export function drawFerry(elapsedSeconds, t, settled, next, kit, firstHead) {
         lift: waterLevel + 0.039 * Math.sin(2.12 * t),
         swing: 0.027 * Math.sin(1.784 * t) + 0.014 * Math.sin(3.21 * t),
     };
-    instances.push({ ...boat, mesh: hull });
+    instances.push({ ...boat, mesh: hull, wakeSpeed: speed });
     crew(boat, t, elapsedSeconds, settled, next, kit, firstHead);
     sail(speed, t);
     flush(rig);
     instances.push({ ...boat, mesh: rig });
-    if (speed > 0.01) {
-        wash(speed, t);
-        flush(wake);
-        instances.push({ x, z, angle, mesh: wake, lift: waterLevel, limit: 500 });
-    }
 }

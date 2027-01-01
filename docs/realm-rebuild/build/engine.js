@@ -53,6 +53,7 @@ uniform highp int floraKind;
 uniform vec3 L,weather;
 uniform vec2 shower;
 uniform vec3 storm;
+uniform vec4 ferry;
 uniform bool overflowBank;
 uniform float depths[14];
 float floodAt(ivec2 cell){
@@ -325,6 +326,8 @@ void main(){
    return;
  }
  if(mode==3){frag=vec4(C,1);return;}
+ // Derivatives must be evaluated before divergent material and cutout tests.
+ vec2 settFootprint=fwidth(P.xz)*vec2(2.6,4.2);
  if(P.y>cutoff)discard;
  float sprigLight=1.;
  if(twigUV.x>=0.){
@@ -368,11 +371,16 @@ void main(){
  vec3 albedo=C;
  vec3 normalLit=normalize(N);
  float sheen=0.,occlusion=0.;
- float grain=noise(P.xz*14.+P.yy*18.);
  bool isGround=distance(C,vec3(143.,165.,68.)/255.)<.001;
+ // Terrain is a height field. Adding height to both noise axes pinches
+ // the pattern into long lines where the bank slopes toward the river.
+ float grain=noise(P.xz*14.+(isGround?vec2(0.):P.yy*18.));
  if(isGround){
-  float pasture=noise(P.xz*.24)*.51+noise(P.xz*.83)*.26+noise(P.xz*3.7)*.15+grain*.08;
-  albedo=mix(vec3(.23,.36,.17),vec3(.76,.76,.31),smoothstep(.17,.86,pasture));
+  // Cool shaded turf, with larger patches of straw in the open meadow.
+  vec2 meadow=P.xz;
+  float pasture=noise(meadow*.21)*.54+noise(meadow*.83)*.26+noise(meadow*3.7)*.14+grain*.06;
+  albedo=mix(vec3(.20,.34,.169),vec3(.674,.69,.313),smoothstep(.07,.91,pasture));
+  albedo+=vec3(.054,.026,-.018)*smoothstep(.41,.74,pasture)*sh;
   vec4 traffic=surface(P.xz);
   float rough=noise(P.xz*4.)*.19+grain*.08;
   float wear=smoothstep(.08,.60,traffic.r*1.23-rough);
@@ -447,7 +455,7 @@ void main(){
   if(traffic.g>.19){
     // Uneven sandstone setts. Round the bevels in local tile space,
     // then fade the relief as individual joints become smaller than a pixel.
-    float nearSetts=1.-smoothstep(12.,39.,length(P-eye));
+    float nearSetts=1.-smoothstep(.16,.72,max(settFootprint.x,settFootprint.y));
     vec2 tiles=P.xz*vec2(2.6,4.2)+.064*(vec2(grain,noise(P.xz*9.))-.5);
     float row=floor(tiles.y);
     tiles.x+=mod(row,2.)*.5+.31*hash(vec2(row,.64));
@@ -464,7 +472,8 @@ void main(){
     stone+=vec3(-.043,.003,.069)*step(.77,hash(id+20.));
     stone*=.876+.226*noise(P.xz*26.);
     stone=mix(stone,grout,joint);
-    stone=mix(vec3(.49,.448,.378),stone,nearSetts);
+    vec3 distant=vec3(.503,.446,.367)*(.86+pasture*.27);
+    stone=mix(distant,stone,nearSetts);
     // A pale dressed kerb and inset slate gutter follow exposed edges
     // of a broad street. A cross street interrupts the trim automatically.
     ivec2 curbPos=clamp(ivec2(floor(P.xz+.5))+ivec2(23,11),ivec2(0),ivec2(47,35));
@@ -593,9 +602,11 @@ void main(){
     occlusion=max(occlusion,wild*grove.r*grove.r*.68);
   }
   // Sand and gravel in the tidal strip. Grass retreats from steep faces.
-  float bankNoise=noise(P.xz*1.31)*.19;
+  float bankNoise=noise(P.xz*1.31)*.19+(grain-.5)*.135;
   vec3 gravel=mix(vec3(.41,.37,.32),vec3(.79,.66,.46),grain*.47+.53*pasture);
-  albedo=mix(gravel,albedo,smoothstep(-.51,-.06,P.y-bankNoise));
+  float dampBank=1.-smoothstep(-.52,-.15,P.y-bankNoise);
+  gravel*=mix(vec3(1.),vec3(.62,.696,.719),dampBank);
+  albedo=mix(gravel,albedo,smoothstep(-.47,-.015,P.y-bankNoise));
   if(P.x>84. && P.x<99.){
     vec2 entrance=P.xz-vec2(93.,-32.46);
     float worn=1.-smoothstep(.62,1.,length(entrance/vec2(5.7,3.5))+.21*(grain-.5));
@@ -686,6 +697,8 @@ void main(){
    sheen=(.36+.64*day)*((warm?.15:.083)*bounce+.22*rim+.78*glint);
  }else if(floraKind!=0){
    albedo*=(.88+grain*.22)*sprigLight;
+   if(floraKind==1 && C.g>C.r && C.g>C.b)
+     albedo=mix(albedo,vec3(.39,.49,.19),.18);
    if(floraKind==2 && twigUV.x<0.){
      vec2 line=vec2(P.x*1.52+P.z,P.z*1.67-P.x);
      float grainBark=noise(line*7.4+vec2(.39,.17)*P.y);
@@ -703,6 +716,9 @@ void main(){
  direct=mix(direct,vec3(1.21,.535,.199),dusk);
  if(mode!=4 && C.r>=0. && floraKind==0 && !isGround)
    occlusion=.36*(1.-smoothstep(-.03,.47,P.y));
+ // Warm reflected light catches faces and coats under broad hats.
+ if(mode==0&&subject!=0)
+   ambient+=vec3(.135,.108,.067)*day*(1.-.78*max(0.,dot(normalLit,L))*sh);
  // Soft bounce in the shade keeps the tracked villager's dyes readable.
  if(mode==0&&subject==1)ambient+=mix(vec3(.07,.065,.05),vec3(.23,.185,.124),day)*(1.-.73*sh);
  if(mode!=4){
@@ -757,7 +773,13 @@ void main(){
  ripples=mix(ripples,.5,farWave*.73);
  crossWave=mix(crossWave,.5,farWave*.68);
  float depth=smoothstep(-.32,4.7,bank+eddy-.5);
- vec3 pool=mix(vec3(.4,.69,.56),vec3(.043,.31,.35),depth);
+ // Pebbled shallows follow the terrain, stationary beneath the ripples.
+ float gravel=noise(P.xz*6.3+grain*.5);
+ vec3 silt=mix(vec3(.155,.25,.202),vec3(.381,.439,.331),gravel);
+ float shoal=1.-smoothstep(.03,1.24,bank+gravel*.41);
+ silt+=vec3(.22,.216,.163)*smoothstep(.42,.83,gravel*.53+.47*noise(P.xz*.97));
+ vec3 pool=mix(vec3(.074,.396,.421),silt,shoal);
+ pool=mix(pool,vec3(.043,.31,.35),depth);
  float fresnel=pow(1.-abs(d.y),2.);
  vec2 wave=vec2(crossWave+.37*eddy-.685,ripples+.46*eddy-.73);
  vec2 uv=gl_FragCoord.xy/frameSize+wave*vec2(.012,.032)*mix(.52,1.,depth);
@@ -765,10 +787,28 @@ void main(){
  pool*=mix(vec3(.23,.31,.54),vec3(1.),day);
  pool+=dusk*vec3(.14,.062,.023);
  pool*=mix(vec3(.46,.62,.64),vec3(1.),sh);
- float mirror=.23+.54*fresnel+.11*depth;
+ float mirror=(.23+.54*fresnel+.11*depth)*(1.-.46*shoal);
  col=mix(pool,reflected*vec3(.92,.995,1.03),mirror);
- float lace=abs(bank+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
- float foam=(1.-smoothstep(.04,.21,lace))*(.33+ripples*.65);
+ float lace=abs(bank-.14+.45*(eddy-.5)+.16*sin(t*1.9+P.x));
+ float foam=(1.-smoothstep(.015,.184,lace))*smoothstep(.45,.84,eddy*.52+ripples*.48)*(.22+.46*sh);
+ // The wake lives in the reflected water. Travel along the keel and
+ // widen the two broken crests as they shear away from the stern.
+ vec2 offset=P.xz-ferry.xy;
+ if(ferry.w>0. && dot(offset,offset)<144.){
+   vec2 keel=vec2(cos(ferry.z),sin(ferry.z));
+   float u=dot(offset,keel)+3.18;
+   float beam=dot(offset,vec2(-keel.y,keel.x));
+   // Keep the trailing wash on the bend the ferry just travelled.
+   float across=abs(mix(beam,bend*keel.x,smoothstep(5.,11.,u)));
+   float reach=u<3.7?.19+1.1*sin(u*.42455):1.29+.185*(u-3.7);
+   float fade=smoothstep(-.04,.68,u)*(1.-smoothstep(3.,13.,u))*ferry.w;
+   float roll=noise(vec2(u*3.86-t*5.8,across*8.2));
+   float line=across-reach+.19*(roll-.5)+.12*(eddy-.5);
+   float froth=(1.-smoothstep(.012,.125+.01*max(0.,u),abs(line)))*smoothstep(.24,.71,roll);
+   float swell=(1.-smoothstep(.02,.24,abs(line-.31)))*smoothstep(.43,.74,ripples);
+   foam+=fade*(froth*1.17+swell*.47);
+   col=mix(col,vec3(.11,.35,.39),fade*.32*(1.-smoothstep(.04,.62,abs(line))));
+ }
  // Short wakes behind the two rows of stone piers.
  vec2 pier=vec2(abs(P.x+16.)-1.41,mod(P.z+12.,4.)-2.);
  float trail=abs(abs(pier.y)-(.34+.19*pier.x+.09*sin(14.*flow)));
@@ -816,6 +856,12 @@ void main(){
  if(mode!=4){
    haze=mix(haze,mix(vec3(.163,.212,.334),vec3(.549,.664,.748),day),shower.x);
    fog=mix(fog,1.,shower.x*(1.-storm.x)*.47*smoothstep(7.,71.,length(P-eye)-overhead));
+ }
+ // A blue-grey veil sits beyond the village, most visible at eye level.
+ float distanceFog=smoothstep(22.,64.,length(P-eye)-max(0.,eye.y-7.)*.96-overhead);
+ if(mode!=4) {
+   float veil=.27*distanceFog*day*(1.-storm.x*.68);
+   col=mix(col,vec3(.496,.644,.705),veil);
  }
  ${rainMist}
  frag=vec4(mix(col,haze,fog),1);
@@ -1173,7 +1219,8 @@ sky.upload([
     -1, -1, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0,
     0, 0,
 ]);
-export const cam = { x: 0, z: 0, yaw: 0.22, pitch: 0.343, dist: 22 };
+// Keep the approach to the bridge in view beside the mill sails.
+export const cam = { x: 0, z: 0, yaw: 0.084, pitch: 0.29, dist: 23.5 };
 function focusLevel() {
     return orbitLevel(cam.x, cam.z, cam.dist);
 }
@@ -1554,6 +1601,10 @@ export function setStorm(intensity, timeSeconds) {
     gl.uniform3f(loc("storm"), front, still.matches ? 140 : timeSeconds, clearing * 4 * front * (1 - front));
 }
 export function render(time, meshes, state, guide, look = 0, people = [], watch, draft = [], hidden, freeOrbit = false, preview, shower) {
+    const boat = state.siege?.tide?.launched
+        ? instances.find((m) => m.wakeSpeed !== undefined)
+        : undefined;
+    gl.uniform4f(loc("ferry"), boat?.x ?? 0, boat?.z ?? 0, boat?.angle ?? 0, boat?.wakeSpeed ?? 0);
     const pond = state.siege?.tide?.depth;
     const flooded = pond && pond.some((n) => n > 0);
     gl.uniform1i(loc("overflowBank"), flooded ? 1 : 0);
