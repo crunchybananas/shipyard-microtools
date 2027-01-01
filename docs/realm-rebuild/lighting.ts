@@ -1,3 +1,4 @@
+import { district, fairMarket, honored } from "./frost.js";
 import { occupied } from "./houses.js";
 import {
   activePlazas,
@@ -112,6 +113,17 @@ export function lamps(s: State) {
     }
     if (h.kind === "market")
       for (const k of [-1, 1]) put(k * 1.68, 2.06, 1.48, 3);
+    if (h.kind === "market" && s.frost) {
+      const to = district(h);
+      if (
+        (s.frost.fair?.to === to || honored(s.frost, to)) &&
+        fairMarket(s, to, false) === h
+      )
+        for (const n of [-1, 0, 1]) {
+          put(n * 1.44, n ? 3.29 : 3.7, 2.24, 2.7);
+          lights[lights.length - 1].hanging = false;
+        }
+    }
     if (h.kind === "hall")
       for (const k of [-1, 1])
         for (const j of [-1, 1]) put(k * 0.65, 1.92, j * 2.065, 3.4, j < 0);

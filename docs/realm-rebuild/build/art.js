@@ -3,7 +3,7 @@ import { drawWildwood } from "./wildwood.js";
 import { drawCrossing, constructionStage } from "./crossing-art.js";
 import { banks, openBank, villagePlots, linkedBanks, clearingWork, clearing, newPlots, roadFront, roadWork, roadStep, } from "./crossings.js";
 import { stormAt } from "./tide.js";
-import { age as winterAge, cold, canReap } from "./frost.js";
+import { age as winterAge, cold, canReap, district, fairMarket, honored } from "./frost.js";
 import { drawFerry, drawGrainTrader } from "./ferry.js";
 import { VillagerMotion, drawBow, grip, reachHand } from "./motion.js";
 import { colors, heraldry, crossbar, device } from "./banners.js";
@@ -145,6 +145,149 @@ function towerPennant(time, front) {
                 tri(edge, tip, pennant(a, notch(a)), color);
             else
                 quad(edge, tip, pennant(b, notch(b)), pennant(a, notch(a)), color);
+        }
+    }
+}
+// Each village keeps a painted arch after its first successful fair.
+// A hanging lamp for each supper lights up as the guests are fed.
+function lanternFair(s, h, t) {
+    const f = s.frost;
+    const i = district(h);
+    const open = f.fair?.to === i;
+    const won = honored(f, i);
+    if ((!open && !won) || fairMarket(s, i, false) !== h)
+        return;
+    const color = [0xbe3b31, 0x177067, 0x64418e][i];
+    const gold = 0xf3ba54;
+    const lamp = 0x1ffb844;
+    const at = (u, y, v = 2.14) => {
+        const p = yardPoint(h, u, v);
+        return [p.x, y, p.z];
+    };
+    for (const k of [-1, 1]) {
+        const x = k * 2.14;
+        const p = yardPoint(h, x, 2.14);
+        cone(p.x, .01, p.z, .243, .62, dark, 8, .197);
+        cone(p.x, .56, p.z, .148, 3.94, color, 8, .085);
+        for (const y of [.19, .54, 1.19, 2.92, 3.47, 4.35])
+            cone(p.x, y, p.z, y < .61 ? .24 : .153, .104, gold, 8, y < .61 ? .23 : .143);
+        beam(at(x, 2.48), at(x * .57, 3.52), .136, dark);
+        beam(at(x, 2.66), at(x * .57, 3.63), .074, gold);
+        cone(p.x, 4.44, p.z, .165, .45, gold, 8);
+        if (open) {
+            for (let j = 0; j < 9; j++) {
+                const cloth = (d, v) => at(x - k * d * 1.29, 4.34 - .24 * d - .63 * v * (1 - .94 * d), 2.12 + .18 * d * Math.sin(6 * d + t * 3.27 + .115 * v));
+                quad(cloth(j / 9, 0), cloth((j + 1) / 9, 0), cloth((j + 1) / 9, 1), cloth(j / 9, 1), j === 3 || j === 7 ? gold : color);
+            }
+        }
+    }
+    const rise = (u) => 3.51 + .78 * (1 - u * u / 5.65);
+    for (let q = -9; q < 9; q++) {
+        const a = q * .267, b = (q + 1) * .267;
+        beam(at(a, rise(a)), at(b, rise(b)), .22, color, .265);
+        beam(at(a, rise(a) + .13), at(b, rise(b) + .13), .045, gold, .31);
+        beam(at(a, rise(a) - .145), at(b, rise(b) - .145), .043, dark, .31);
+    }
+    for (let j = 0; j < 10; j++) {
+        const x = (j - 4.5) * .38;
+        const y = rise(x) - .51 - .134 * Math.cos(.7 * j + 1.5);
+        const point = at(x + .036 * Math.sin(2 * t + 3 * j), y, 2.21);
+        beam(at(x, rise(x) - .09), point, .018, wood);
+        const [u, , v] = point;
+        cone(u, y - .13, v, .071, .154, (open ? j < f.fair.served : won) ? lamp : 0xbc4823, 7, .146);
+        cone(u, y + .024, v, .146, .13, open && j >= f.fair.served ? color : 0x1ffdc64, 7, .077);
+        cone(u, y + .151, v, .109, .057, gold, 7, .051);
+        cone(u, y - .17, v, .083, .042, dark, 7, .082);
+    }
+    if (won) {
+        for (let j = 0; j < 8; j++) {
+            const ray = (k, r) => at(r * Math.cos(Math.PI * k / 4), 4.31 + r * Math.sin(Math.PI * k / 4), 2.39);
+            tri(ray(j - .62, .22), ray(j, j % 2 ? .38 : .56), ray(j + .62, .22), gold);
+            tri(ray(j - .62, .22), ray(j + .62, .22), at(0, 4.31, 2.47), lamp);
+        }
+    }
+}
+// Travellers at the fair face each other over bowls of broth. Their
+// hands share a moving target, so wrists stay on the rim as they sip.
+function winterGuests(s, h, t, angle) {
+    const fair = s.frost?.fair;
+    if (!fair || !cold(s) || fairMarket(s, fair.to, false) !== h)
+        return;
+    const lodgers = [
+        [12, 18],
+        [7, 15],
+        [21, 22],
+    ][fair.to];
+    for (const side of [-1, 1]) {
+        const face = lodgers[side < 0 ? 0 : 1];
+        const root = yardPoint(h, side * 1.18, 2.214);
+        const pulse = t * (1.16 + side * 0.085) + side * 2.1;
+        const liftCup = 0.5 + 0.5 * Math.cos(0.746 * t + side * 1.94);
+        const sip = liftCup * liftCup * liftCup;
+        const yaw = angle + side * 1.19 + 0.093 * Math.sin(pulse);
+        const c = Math.cos(yaw), d = Math.sin(yaw);
+        const lean = 0.045 + 0.085 * sip + 0.011 * Math.sin(2.27 * pulse);
+        const turn = 0.026 * Math.sin(1.37 * pulse);
+        const body = {
+            x: root.x + turn * c,
+            z: root.z + turn * d,
+            angle: yaw,
+            limit: 500,
+            actor: true,
+        };
+        const forward = (u, v) => ({
+            x: body.x + u * c - v * d,
+            z: body.z + u * d + v * c,
+        });
+        instances.push({
+            ...body,
+            mesh: kit.get("person" + face),
+            pivot: 0.648,
+            swing: lean,
+            coat: [
+                0,
+                0,
+                firstHead[face],
+                side * 0.26 + 0.128 * Math.sin(pulse + 0.5),
+                0.067 * Math.cos(1.74 * pulse) - 0.22 * sip,
+                -0.036 * Math.cos(pulse),
+            ],
+        });
+        const y = 0.844 + 0.285 * sip + 0.014 * Math.sin(pulse * 2.1);
+        const reach = 0.321 - 0.068 * sip + 0.011 * Math.cos(pulse);
+        const p = forward(0, reach);
+        cone(p.x, y - 0.077, p.z, 0.064, 0.114, side > 0 ? 0x276173 : 0x8b4334, 9, 0.146);
+        cone(p.x, y + 0.031, p.z, 0.152, 0.021, 0xffcf85, 9, 0.152);
+        cone(p.x, y + 0.052, p.z, 0.127, 0.009, 0xbd6621, 9, 0.127);
+        for (let j = 0; j < 3; j++) {
+            const drift = (t * 0.83 + j / 3 + side * 0.12 + 1) % 1;
+            const width = 0.019 * Math.sin(Math.PI * drift);
+            if (width > 0.006)
+                cone(p.x + drift * 0.082 + 0.032 * Math.cos(pulse + j * 2), y + 0.084 + 0.26 * drift, p.z + 0.04 * Math.sin(j * 3 + t), width, 0.055, 0xe4dfcc, 4, 0.005);
+        }
+        for (const k of [-1, 1]) {
+            const stride = 0.115 * k;
+            instances.push({
+                ...body,
+                ...forward(k * 0.113 - turn, 0),
+                mesh: kit.get("leg"),
+                pivot: 0.59,
+                swing: stride,
+                hinge: 0.324,
+                bend: 0.078,
+            });
+            const shoulder = 0.35 * Math.sin(lean);
+            const arm = grip(k, -k * 0.116, 0.648 + 0.35 * Math.cos(lean) - y, reach - shoulder);
+            instances.push({
+                ...body,
+                ...forward(k * 0.251, shoulder),
+                mesh: kit.get(k > 0 ? "mirror" : "arm"),
+                angle: yaw + arm.yaw,
+                pivot: 0.998,
+                hinge: 0.786,
+                swing: arm.swing,
+                bend: arm.elbow,
+            });
         }
     }
 }
@@ -1995,6 +2138,10 @@ export function animate(s, t, plans, valid, selected, paving, passage = null, li
             }
         }
         if (kind === "market" && complete(h)) {
+            if (s.frost) {
+                lanternFair(s, h, t);
+                winterGuests(s, h, t, angle);
+            }
             if (h.charter !== undefined) {
                 const mast = yardPoint(h, 1.83, 0.01);
                 model("charterstaff", mast.x, mast.z, angle);

@@ -52,6 +52,9 @@ export type Hearth = {
 };
 export type Frost = {
   year: number;
+  fair?: WinterFair;
+  lanterns?: number;
+  windSeed?: number;
   start: number;
   hands: number;
   trade: "hold" | "surplus" | "sell";
@@ -72,6 +75,7 @@ export type WinterOrder =
   | { type: "winterTrade"; trade: Frost["trade"] }
   | { type: "winterPriority"; to: Destination }
   | { type: "barge" }
+  | { type: "winterFair"; to: Destination | null }
   | { type: "anotherWinter" };
 type Worker = State["workers"][number];
 const hearth = (store: number): Hearth => ({
@@ -149,16 +153,83 @@ export function winterPopulation(s: State) {
   }
   return pop;
 }
+// Guests spend the winter at a market. The village must feed them once
+// the snow falls even if its gate is shut, but stalls only earn from an
+// open road. This gives a failed bridge or fire a recoverable cost.
+export const guests = [
+  { name: "Ferrymen", grain: 1, reward: 3 },
+  { name: "Timber fleet", grain: 2, reward: 7 },
+  { name: "Hill caravan", grain: 3, reward: 11 },
+] as const;
+export const fairMeals = (thaw - firstSnow) / bellEvery + 1;
+export const lanternTarget = fairMeals - 2;
+export type WinterFair = { to: Destination; served: number };
+export function district(h: Point): Destination {
+  const b = bankAt(h);
+  return b === banks[0] ? 1 : b === banks[1] ? 2 : 0;
+}
+export function fairMarket(s: State, to: Destination, connected = true) {
+  return s.sites.find(
+    (h) =>
+      h.kind === "market" &&
+      district(h) === to &&
+      complete(h) &&
+      (!connected || reachable(s, h)),
+  );
+}
+export function fairReason(s: State, to: Destination) {
+  if (age(s) < docksAt) return "Choose when the rye boat docks";
+  if (age(s) >= firstSnow) return "The fair opens at first snow";
+  if (!fairMarket(s, to, false)) return "Build a market here";
+  if (!fairMarket(s, to) || !villageDoor(s, to))
+    return "Open the road to the market";
+  return "";
+}
+export function fairCount(f: Frost) {
+  return guests.filter((_, i) => ((f.lanterns ?? 0) & (1 << i)) !== 0).length;
+}
+export function honored(f: Frost, to: number) {
+  return !!((f.lanterns ?? 0) & (1 << to));
+}
+export function fairAppeal(s: State) {
+  return (
+    !!s.frost &&
+    !s.frost.outcome &&
+    !s.frost.fair &&
+    age(s) >= docksAt &&
+    age(s) < firstSnow
+  );
+}
+// After a mild first year, a forecast crosswind hits a different district
+// between the main storms. It depends on the original year seed only.
+export const crosswind = 9 * bellEvery;
+export function galeDistrict(s: State): Destination | undefined {
+  const f = s.frost;
+  if (!f || f.year === 1) return;
+  return ((((f.windSeed ?? 0) % 3) + f.year - 2) % 3) as Destination;
+}
+export function blowsLeft(s: State, h: Point) {
+  const elapsed = age(s);
+  return (
+    Number(elapsed < firstSnow) +
+    Number(elapsed < whiteout) +
+    Number(elapsed < crosswind && galeDistrict(s) === district(h))
+  );
+}
 export function winterNeeds(
   s: State,
   at = age(s) + bellEvery - (age(s) % bellEvery),
 ) {
-  return winterPopulation(s).map(
-    (n) =>
+  const fair = s.frost?.fair;
+  return winterPopulation(s).map((n, i) =>
+    Math.min(
+      i ? hearthCapacity : Infinity,
       1 +
-      Math.floor(n / 2) +
-      Number(at >= whiteout && at < thaw) +
-      Math.min(2, Math.floor(((s.frost?.year ?? 1) - 1) / 2)),
+        (at >= firstSnow && fair?.to === i ? guests[fair.to].grain : 0) +
+        Math.floor(n / 2) +
+        Number(at >= whiteout && at < thaw) +
+        Math.min(2, Math.floor(((s.frost?.year ?? 1) - 1) / 2)),
+    ),
   );
 }
 export function villageDoor(s: State, to: Destination) {
@@ -270,6 +341,9 @@ export function winterOrder(s: State, c: WinterOrder) {
     const year = f.year + 1;
     f.start = s.tick;
     f.year = year;
+    f.windSeed ??= s.seed;
+    delete f.fair;
+    s.revision++;
     f.barges = 0;
     f.bought -= f.landed;
     f.landed = 0;
@@ -298,6 +372,20 @@ export function winterOrder(s: State, c: WinterOrder) {
       if (![0, 1, 2].includes(c.to)) return "Choose a village";
       f.priority = c.to;
       break;
+    case "winterFair": {
+      if (c.to === null) {
+        if (age(s) < docksAt || age(s) >= firstSnow)
+          return "The invitation window has closed";
+        delete f.fair;
+      } else {
+        if (![0, 1, 2].includes(c.to)) return "Choose a market";
+        const err = fairReason(s, c.to);
+        if (err) return err;
+        f.fair = { to: c.to, served: 0 };
+      }
+      s.revision++;
+      break;
+    }
     case "barge": {
       const err = ryeReason(s);
       if (err) return err;
@@ -449,9 +537,11 @@ export function winterBell(s: State) {
       delete f.hoistAt;
     }
   }
-  if (t === firstSnow || t === whiteout) {
+  const stormBank = t === crosswind ? galeDistrict(s) : undefined;
+  if (t === firstSnow || t === whiteout || stormBank !== undefined) {
     s.revision++;
     for (const h of winterFields(s)) {
+      if (stormBank !== undefined && district(h) !== stormBank) continue;
       const a = windbreak(s, h);
       if (!a || !complete(a) || !a.hp || a.request || a.upgrade) continue;
       if (!--a.hp) {
@@ -481,10 +571,25 @@ export function winterBell(s: State) {
     if (paid < portions[i] || !pop[i]) {
       hearth.fire--;
       hearth.misses++;
-    } else hearth.fire = Math.min(3, hearth.fire + 1);
+    } else {
+      hearth.fire = Math.min(3, hearth.fire + 1);
+      if (
+        t >= firstSnow &&
+        f.fair?.to === i &&
+        fairMarket(s, f.fair.to) &&
+        villageDoor(s, f.fair.to)
+      ) {
+        f.fair.served++;
+        s.coins += guests[f.fair.to].reward;
+      }
+    }
   }
   if (f.homes.some((h) => !h.fire)) f.outcome = "lost";
-  else if (t >= thaw) f.outcome = "spring";
+  else if (t >= thaw) {
+    f.outcome = "spring";
+    if (f.fair && f.fair.served >= lanternTarget)
+      f.lanterns = (f.lanterns ?? 0) | (1 << f.fair.to);
+  }
   if (f.outcome) f.ended = s.tick;
 }
 export function checkWinter(s: State) {
@@ -504,6 +609,19 @@ export function checkWinter(s: State) {
     age(s) > thaw ||
     !nat(f.year) ||
     !f.year ||
+    (f.windSeed !== undefined &&
+      (!nat(f.windSeed) || f.windSeed > 0xffffffff)) ||
+    (f.lanterns !== undefined &&
+      (!nat(f.lanterns) ||
+        f.lanterns > 7 ||
+        fairCount(f) > f.year - 1 + Number(f.outcome === "spring"))) ||
+    (f.fair !== undefined &&
+      (!f.fair ||
+        age(s) < docksAt ||
+        ![0, 1, 2].includes(f.fair.to) ||
+        !nat(f.fair.served) ||
+        f.fair.served >
+          Math.max(0, Math.floor((age(s) - firstSnow) / bellEvery) + 1))) ||
     !nat(f.hands) ||
     f.hands > maxPorters ||
     ![0, 1, 2].includes(f.priority) ||

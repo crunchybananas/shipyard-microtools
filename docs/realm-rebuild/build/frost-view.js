@@ -1,9 +1,9 @@
 import { docksAt, lastTrade, liftTicks, passageTicks, turnTicks, } from "./river-trade.js";
-import { frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, winterNeeds, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
-import { complete, reason, reachable, restore, phase, strength, } from "./sim.js";
+import { fairCount, fairMarket, fairMeals, fairAppeal, fairReason, honored, guests, lanternTarget, crosswind, galeDistrict, blowsLeft, frostTown, firstFrost, frostEntry, age, firstSnow, bellEvery, whiteout, thaw, villageNames, weatherName, windbreak, wallCell, winterFields, sheltered, winterPopulation, winterDue, winterNeeds, winterPrice, winterLot, maxPorters, villageDoor, ryeReason, ryeAshore, cold, } from "./frost.js";
+import { complete, reason, reachable, restore, phase, strength, cartCost, } from "./sim.js";
 import { bankAt, banks } from "./crossings.js";
 import { loadSave, currentKey } from "./saves.js";
-const pages = ["food", "fields", "roads", "trade"];
+const pages = ["food", "fields", "roads", "trade", "fair"];
 const el = (id) => document.getElementById(id);
 function say(id, msg) {
     const node = el(id);
@@ -105,12 +105,12 @@ export class FrostView {
  <p>Three villages share one mill. Get every hearth through the blizzard. A missed meal costs one flame. A full meal restores one. Lose all three at any hearth and the valley falls.</p>
  <div class="snowStories">
  <div><b>Raise windbreaks</b><span>Only crofts with a wall to the north grow through frost.</span></div>
- <div><b>Trade for rye</b><span>Sell grain before the snow and send porters to the toll bridge.</span></div>
+ <div><b>Trade for rye</b><span>Buy rye and send porters to the toll bridge before the blizzard.</span></div>
  </div>
- <p class="muted">Meals every 20s · Snow at 2 minutes · Thaw at 5 minutes. You start paused. This story has its own saves.</p>
+ <p class="muted">Meals every 20s · Frost at 2 minutes · Thaw at 5 minutes. You start paused with separate saves. When the boat docks, you can invite guests to a winter fair.</p>
  </div>
  <div id="snowAdvice"><div id="snowSummary"></div>
- <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button><button id="showtrade">Trade</button></div>
+ <div id="snowTabs" role="group" aria-label="Winter plans"><button id="showfood">Hearths</button><button id="showfields">Crofts</button><button id="showroads">Porters</button><button id="showtrade">Trade</button><button id="showfair">Fair</button></div>
  <section id="winterBody"></section>
  </div>
  <section id="winterEnd"></section>
@@ -122,7 +122,8 @@ export class FrostView {
             document.querySelector("#warRoom").close();
             this.brief();
         };
-        el("openWinter").onclick = el("winterPlan").onclick = () => this.council("food");
+        el("openWinter").onclick = () => this.council(fairAppeal(this.ui.world()) ? "fair" : "food");
+        el("winterPlan").onclick = () => this.council("food");
         for (const [i] of villageNames.entries())
             el("hearth" + i).onclick = () => {
                 this.council("food");
@@ -253,11 +254,20 @@ export class FrostView {
                         ? "Shelter more crofts or buy rye before the mill runs dry."
                         : "Stop market sales sooner or bring in rye.";
         const misses = f.homes.reduce((n, h) => n + h.misses, 0);
+        const fair = f.fair;
+        const earned = fair && ok && fair.served >= lanternTarget;
+        const finished = earned && fairCount(f) === 3;
         this.mode = "result";
-        this.display(ok ? "Spring in the vale" : "A hearth went dark", "Year " + f.year + "  /  " + clock(age(s)) + " elapsed");
+        this.display(ok
+            ? finished
+                ? "The Three Fires"
+                : "Spring in the vale"
+            : "A hearth went dark", "Year " + f.year + "  /  " + clock(age(s)) + " elapsed");
         el("winterEnd").innerHTML =
             `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
  <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span></div>`).join("")}</div>
+ <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fair.served * guests[fair.to].reward + " crowns earned. " + (earned ? "Lantern lit." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
+ ${ok ? '<div class="litMarkets">' + villageNames.map((name, i) => '<span class="' + (honored(f, i) ? "lit" : "") + '">' + (honored(f, i) ? "✦ " : "◇ ") + name + "</span>").join("") + "</div>" : ""}
  <p class="muted">${f.delivered} grain carried north · ${f.landed} rye brought home · ${s.coins} crowns left.</p>`;
         this.action("snowLoad", this.rolling.length && !ok ? "Rewind 40s" : "", () => this.retry(this.rolling[0]));
         this.action("snowAgain", "", () => { });
@@ -367,10 +377,38 @@ export class FrostView {
                 villageNames[warning] + " needs grain",
                 warning && !villageDoor(s, warning)
                     ? "Road blocked · Open the gate"
-                    : activity,
+                    : warning !== 0 &&
+                        s.grain >= need[0] + 3 &&
+                        winterDue(s, warning) < need[warning]
+                        ? "Grain waiting at the mill · Plan → Porters"
+                        : activity,
             ];
         if (t >= docksAt && t < docksAt + 128)
             return ["The rye boat has docked", this.dock()[1]];
+        if (fairAppeal(s))
+            return [
+                "Host a winter fair? · " + clock(firstSnow - t) + " to choose",
+                "Feed guests for crowns · Optional",
+            ];
+        const lee = galeDistrict(s);
+        if (lee !== undefined && t >= crosswind - 400 && t < crosswind + 140)
+            return [
+                villageNames[lee] +
+                    (t < crosswind
+                        ? " gale in " + clock(crosswind - t)
+                        : " gale · Check windbreaks"),
+                activity,
+            ];
+        if (f.fair && t >= firstSnow && t % bellEvery < 128) {
+            const { to, served } = f.fair;
+            const blocked = !fairMarket(s, to) || !villageDoor(s, to);
+            return [
+                villageNames[to] + " fair · " + served + " of " + fairMeals + " served",
+                blocked
+                    ? "Road blocked · Reconnect the market"
+                    : served * guests[to].reward + " crowns earned",
+            ];
+        }
         if (t < lastTrade && t >= lastTrade - 235 && f.barges < 3)
             return ["Last call for rye · Trade", this.dock()[0]];
         if (t >= whiteout)
@@ -426,12 +464,21 @@ export class FrostView {
         const now = weatherName(s);
         const first = t < firstSnow;
         this.strip.dataset.weather = now;
+        const invitation = fairAppeal(s);
+        say("openWinter", invitation ? "Fair" : "Plan");
+        el("openWinter").classList.toggle("invite", invitation);
+        el("showfair").classList.toggle("invite", invitation);
         say("winterClock", next(s));
         say("winterBell", "Meal in " + clock(due));
         const pop = winterPopulation(s);
         for (const [i, h] of f.homes.entries()) {
             const button = el("hearth" + i);
             const food = i ? h.store : s.grain;
+            const name = button.querySelector("b");
+            const title = (honored(f, i) ? "✦ " : "") + villageNames[i];
+            if (name.textContent !== title)
+                name.textContent = title;
+            button.classList.toggle("festival", f.fair?.to === i);
             const line = button.querySelector("em");
             const text = food + " / " + need[i];
             if (line.textContent !== text)
@@ -551,6 +598,64 @@ export class FrostView {
                     f.hands +
                     " porters. Use Trade for market sales and rye.</p>";
         }
+        else if (this.tab === "fair") {
+            const open = t >= docksAt && t < firstSnow;
+            const fair = f.fair;
+            const timing = t < docksAt
+                ? "The boat arrives in " + clock(docksAt - t) + "."
+                : open
+                    ? "Choose until frost in " + clock(firstSnow - t) + "."
+                    : "The invitations have closed.";
+            markup =
+                '<p class="tip">' +
+                    timing +
+                    " Host one crew for " +
+                    fairMeals +
+                    " winter meals. Feed the guests at a connected market to earn crowns. Serve " +
+                    lanternTarget +
+                    " meals and survive to light a lantern.</p>";
+            for (const [n, g] of guests.entries()) {
+                const i = n;
+                const active = fair?.to === i;
+                const market = fairMarket(s, i);
+                const reason = fairReason(s, i);
+                const canVisit = market ?? fairMarket(s, i, false);
+                const service = active && !first
+                    ? fair.served +
+                        " served · " +
+                        fair.served * g.reward +
+                        " crowns earned"
+                    : "+" +
+                        g.grain +
+                        " grain per meal · Earn " +
+                        g.reward +
+                        " crowns each";
+                const mark = honored(f, i) ? " ✦" : "";
+                markup += row(villageNames[i] + mark + " · " + g.name, service +
+                    (open && reason
+                        ? " · " + reason
+                        : active && (!market || !villageDoor(s, i))
+                            ? " · Reconnect market"
+                            : ""), (open
+                    ? control("invite" + i, active ? "Withdraw" : "Host", () => this.order({ type: "winterFair", to: active ? null : i }, active
+                        ? "Invitation withdrawn"
+                        : "Invited to " +
+                            villageNames[i] +
+                            " · Extra meals begin at first snow"), !active && !!reason, active)
+                    : "") +
+                    (canVisit
+                        ? control("marketVisit" + i, "Visit", () => this.locate(canVisit))
+                        : ""), active && (!market || !villageDoor(s, i)));
+            }
+            markup +=
+                '<p class="tip">' +
+                    fairCount(f) +
+                    " / 3 lanterns lit · " +
+                    (fairCount(f) === 3
+                        ? "The Three Fires are burning."
+                        : "Light all three over successive winters. Hosting is optional.") +
+                    "</p>";
+        }
         else if (this.tab === "trade") {
             markup =
                 '<p class="tip">Sell grain to earn crowns for rye. Keeping 12 limits market sales. Porters can still take grain north.</p>';
@@ -592,6 +697,14 @@ export class FrostView {
         else if (this.tab === "fields") {
             markup =
                 '<p class="tip">North walls shelter crofts. Frost and blizzard each deal one hit. Repair cracks or build in stone.</p>';
+            const wind = galeDistrict(s);
+            if (wind !== undefined && t < crosswind)
+                markup +=
+                    '<p class="windNote">' +
+                        villageNames[wind] +
+                        " faces another gale in " +
+                        clock(crosswind - t) +
+                        ".</p>";
             const crops = winterFields(s);
             if (!crops.length)
                 markup += "<p>Build a croft to grow grain.</p>";
@@ -619,9 +732,11 @@ export class FrostView {
                                         wall.hp +
                                         "/" +
                                         strength(wall) +
-                                        (wall.hp === 1 && t < whiteout
-                                            ? " · At risk"
-                                            : " · Sheltered");
+                                        (wall.hp === 1 && blowsLeft(s, h) > 0
+                                            ? " · Next hit breaks"
+                                            : wall.hp <= blowsLeft(s, h)
+                                                ? " · At risk"
+                                                : " · Sheltered");
                 const proposal = wallCell(h);
                 const busy = !!wall && (!!wall.request || !complete(wall));
                 const upgrade = wall?.hp === 2 && !wall.masonry;
@@ -630,17 +745,22 @@ export class FrostView {
                     : wall && !busy && wall.hp < strength(wall) && reachable(s, wall)
                         ? "repair"
                         : undefined;
-                const act = wall
+                let act = wall
                     ? cmd
                         ? control("protect" + h.id, cmd === "masonry" ? "Stone · 1" : "Repair", () => this.issue({ type: cmd, id: wall.id, tick: s.tick }, "Order sent · A builder will visit the wall"))
                         : ""
                     : control("protect" + h.id, "Build wall", () => this.issue({ type: "build", plans: [proposal], tick: s.tick }, "Windbreak queued north of croft #" + h.id), !!reason(s, proposal));
-                markup += row(label, why, act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)), !busy && (!covered || (!!wall && wall.hp === 1 && t < whiteout)));
+                if (!act && covered && !busy && !h.cart)
+                    act = control("fieldCart" + h.id, "Cart · " + cartCost, () => this.issue({ type: "cart", id: h.id, tick: s.tick }, "Handcart ready · +3 grain per harvest"), s.coins < cartCost);
+                markup += row(label + (h.cart ? " · Cart" : ""), why, act + control("see" + h.id, "Visit", () => this.locate(wall ?? h)), !busy &&
+                    (!covered || (!!wall && wall.hp === 1 && blowsLeft(s, h) > 0)));
             }
             markup +=
                 '<p class="tip">' +
                     s.stone +
-                    " stone at the mill. Timber walls need a builder. Crops ripen more slowly under snow.</p>";
+                    " stone · Carts cost " +
+                    cartCost +
+                    " crowns and bring 3 extra grain per harvest.</p>";
         }
         else {
             markup = row("Porters · " + f.hands + " of " + s.workers.length, "Finish current trips before changing crews.", control("lessWinter", "−", () => this.order({ type: "porters", hands: f.hands - 1 }, "Porter limit lowered"), !f.hands) +

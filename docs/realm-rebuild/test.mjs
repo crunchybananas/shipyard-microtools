@@ -8148,3 +8148,138 @@ await import("./soak.mjs");
     "Rye trader kept clear of land and piers, honored preorders after reload, delivered 45 grain and closed before the blizzard",
   );
 }
+
+{
+  const S = await import("./build/sim.js");
+  const F = await import("./build/frost.js");
+  function campaign(playback, skip = false) {
+    const bus = new S.LocalTransport(),
+      orders = [];
+    let s = F.frostTown(),
+      restored = 0;
+    const issue = (type, fields = {}) =>
+      bus.send({ type, ...fields, tick: s.tick });
+    const planned = [5, 11, 6, 15];
+    let storms = 0;
+    for (let i = 0; i < 3; i++) {
+      if (i) {
+        issue("anotherWinter");
+        orders.push(bus.pending);
+        assert.equal(bus.advance(s), "");
+      }
+      const opening = F.age(s);
+      while (!s.frost.outcome) {
+        const t = F.age(s);
+        if (playback) {
+          if (playback[orders.length]?.tick === s.tick)
+            bus.send(playback[orders.length]);
+        } else if (!bus.pending) {
+          if (t === opening) {
+            issue("winterTrade", { trade: "hold" });
+            if (!i)
+              issue("build", {
+                plans: F.winterFields(s)
+                  .filter((h) => !F.windbreak(s, h))
+                  .map(F.wallCell),
+              });
+            if (i) issue("porters", { hands: i + 2 });
+          } else if (t === 1700) issue("winterFair", { to: i });
+          else if ((!skip || !i) && t % 120 === 60) {
+            let money = s.coins,
+              stone = s.stone;
+            for (const id of planned) {
+              if (
+                !s.sites.find((h) => h.id === id).cart &&
+                money >= S.cartCost
+              ) {
+                issue("cart", { id });
+                money -= S.cartCost;
+              }
+            }
+            for (const h of F.winterFields(s)) {
+              const wall = F.windbreak(s, h);
+              if (!wall || !S.complete(wall) || wall.request) continue;
+              if (wall.hp < S.strength(wall)) issue("repair", { id: wall.id });
+              else if (!wall.masonry && stone > 0) {
+                issue("masonry", { id: wall.id });
+                stone--;
+              }
+            }
+          }
+        }
+        if (bus.pending) orders.push(bus.pending);
+        const target = F.galeDistrict(s);
+        const cross = target !== undefined && t === F.crosswind - 1;
+        const walls = cross
+          ? F.winterFields(s).map((h) => ({
+              zone: F.district(h),
+              wall: F.windbreak(s, h),
+              hp: F.windbreak(s, h).hp,
+            }))
+          : null;
+        assert.equal(bus.advance(s), "");
+        if (walls) {
+          storms++;
+          for (const { zone, wall, hp } of walls)
+            assert.equal(wall.hp, Math.max(0, hp - Number(zone === target)));
+        }
+        if (
+          playback &&
+          (s.tick % 37 === 0 ||
+            F.age(s) % 400 < 2 ||
+            orders.at(-1)?.tick === s.tick - 1)
+        ) {
+          const raw = JSON.stringify(s);
+          s = S.restore(raw);
+          assert.equal(JSON.stringify(s), raw);
+          restored++;
+        }
+      }
+      if (s.frost.outcome === "lost") break;
+      assert(F.honored(s.frost, i));
+      assert.equal(F.fairCount(s.frost), i + 1);
+    }
+    if (playback) assert(restored > 500);
+    assert.equal(storms, 2);
+    return { s, orders };
+  }
+  const journey = campaign();
+  assert.equal(journey.s.frost.outcome, "spring");
+  assert.equal(F.fairCount(journey.s.frost), 3);
+  assert.deepEqual(campaign(journey.orders), journey);
+  assert.equal(campaign(undefined, true).s.frost.outcome, "lost");
+  const s = F.frostTown();
+  const advance = (time) => {
+    while (s.tick < time) S.step(s);
+  };
+  const choose = (to) => S.step(s, { type: "winterFair", to, tick: s.tick });
+  assert(choose(0));
+  advance(1600);
+  assert(choose(4));
+  assert.equal(choose(1), "");
+  assert.equal(choose(null), "");
+  assert.equal(s.frost.fair, undefined);
+  assert.equal(choose(1), "");
+  assert(!!F.fairMarket(s, 1));
+  advance(F.firstSnow - 5);
+  const id = s.sites.find((h) => h.kind === "gate").id;
+  assert.equal(S.step(s, { type: "toggle", id, tick: s.tick }), "");
+  assert(!F.villageDoor(s, 1));
+  advance(F.firstSnow);
+  assert.equal(s.frost.fair.served, 0);
+  assert(choose(null));
+  assert.equal(S.step(s, { type: "toggle", id, tick: s.tick }), "");
+  advance(F.firstSnow + 400);
+  assert.equal(s.frost.fair.served, 1);
+  for (const [key, n] of [
+    ["served", 11],
+    ["to", 3],
+  ]) {
+    const t = structuredClone(s);
+    t.frost.fair[key] = n;
+    assert.throws(() => S.restore(JSON.stringify(t)));
+  }
+  console.log(
+    "Three Fires survived 18,000 ticks, 3 connected fairs, 2 regional gales and exact replay. Neglect lost and a shut gate stopped earnings.",
+  );
+}

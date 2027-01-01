@@ -1251,6 +1251,7 @@ function command(s, c) {
     if (c.tick !== s.tick)
         throw Error("Out of sequence");
     if (c.type === "barge" ||
+        c.type === "winterFair" ||
         c.type === "winterPriority" ||
         c.type === "porters" ||
         c.type === "winterTrade" ||

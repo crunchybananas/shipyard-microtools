@@ -1,6 +1,6 @@
 import { traderPose, wharf } from "./river-trade.js";
 import { FrostView, frostStore } from "./frost-view.js";
-import { age as winterAge, canReap, cold, frostEntry, sheltered, } from "./frost.js";
+import { age as winterAge, fairMarket, guests, fairMeals, villageNames, villageDoor, canReap, cold, frostEntry, sheltered, } from "./frost.js";
 import { Supplies } from "./supplies.js";
 import { banks, bankAt, openBank, villagePlots, expanded, plotCount, roadWork, clearingWork, hasBridge, insidePlots, roadCell, spanLength, } from "./crossings.js";
 import { CrossingView, proposedHamlet } from "./crossing-view.js";
@@ -2970,7 +2970,9 @@ function ui(now) {
             !mode &&
             !follow &&
             (queuedDelivery !== undefined ||
-                (h ? localStall(h) || h.kind === "farm" : !s.frost && firstMarket(s))),
+                (h
+                    ? (localStall(h) && s.frost?.trade !== "hold") || h.kind === "farm"
+                    : !s.frost && firstMarket(s))),
         found: (s.next === 3 || gateStart?.open) && availableStart,
         visitTown: s.next === 3 && availableStart,
         tour: (s.next === 3 || !!gateStart) && availableStart,
@@ -4338,7 +4340,35 @@ function ui(now) {
             $("status").textContent = "Rye boat · " + state;
             $("hint").textContent = details;
         }
-        if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
+        const fair = s.frost.fair;
+        if (h?.kind === "market" &&
+            fair &&
+            fairMarket(s, fair.to, false) === h &&
+            !showing &&
+            !priorView) {
+            const guestsHere = guests[fair.to];
+            $("status").textContent =
+                villageNames[fair.to] +
+                    " fair · " +
+                    (cold(s)
+                        ? fair.served +
+                            "/" +
+                            fairMeals +
+                            " meals · " +
+                            fair.served * guestsHere.reward +
+                            " crowns"
+                        : "Guests arrive at first snow");
+            $("hint").textContent =
+                !fairMarket(s, fair.to) || !villageDoor(s, fair.to)
+                    ? "Fair interrupted · Reopen the road"
+                    : guestsHere.name +
+                        " · +" +
+                        guestsHere.grain +
+                        " grain per meal · " +
+                        h.output +
+                        " crowns from sales";
+        }
+        else if (h?.kind === "farm" && complete(h) && reachable(s, h)) {
             $("hint").textContent = sheltered(s, h)
                 ? "North windbreak · Grows through frost"
                 : cold(s)
