@@ -8405,6 +8405,40 @@ await import("./soak.mjs");
       trace = [],
       checked = 0;
     let walking, baking;
+    const live = {};
+    let enroute = 0, oven = 0, late = 0, baked = 0, frozen = 0;
+    function checkBatch() {
+      for (const i of [1, 2]) {
+        const mark = live[i];
+        const h = s.frost.homes[i];
+        if (mark) {
+          if (s.revision !== mark.rev) delete live[i];
+          else if (h.baked !== mark.total) {
+            assert.equal(mark.at, s.tick);
+            assert.equal(h.baked - (mark.total ?? 0), mark.amount);
+            if (F.cold(s)) frozen++;
+            baked++;
+            delete live[i];
+          }
+        }
+        const due = F.onTheWay(s, i);
+        if (due.batch) {
+          const { ticks, amount } = due.batch;
+          const at = s.tick + ticks;
+          if (ticks > S.bakeTicks) enroute++;
+          else oven++;
+          if (ticks > F.bellEvery - (s.tick % F.bellEvery)) {
+            assert(due.late >= amount);
+            late++;
+          } else {
+            assert(due.soon >= amount);
+            assert(due.first <= ticks);
+          }
+          if (live[i]) assert.equal(at, live[i].at);
+          else live[i] = { rev: s.revision, at, amount, total: h.baked };
+        }
+      }
+    }
     while (!s.frost.outcome) {
       const c = orders
         ? orders[trace.length]?.tick === s.tick
@@ -8414,6 +8448,7 @@ await import("./soak.mjs");
       const order = c ? { ...c, tick: s.tick } : undefined;
       if (order) trace.push(order);
       assert.equal(S.step(s, order), "");
+      checkBatch();
       const baker = s.workers.find((w) => w.oven && w.cargo);
       if (baker?.time > 0 && !baking) baking = JSON.stringify(s);
       if (baker && (baker.x % 5 || baker.z % 5) && !walking)
@@ -8425,6 +8460,7 @@ await import("./soak.mjs");
         checked++;
       }
     }
+    assert(enroute && oven && late && baked >= 5 && frozen);
     if (orders) assert(checked > 600);
     return { s, trace, baking, walking };
   }
@@ -8643,5 +8679,70 @@ await import("./soak.mjs");
   assert.equal(quarry.output, deliveries + 2);
   console.log(
     "Winter stone, stockpiling, timber braces and the quarry reopening passed",
+  );
+}
+
+{
+  const F = await import("./build/frost.js"),
+    S = await import("./build/sim.js"),
+    V = await import("./build/frost-view.js");
+  let s = F.frostTown();
+  const next = (cmd) =>
+    assert.equal(S.step(s, cmd ? { ...cmd, tick: s.tick } : undefined), "");
+  function at(t) {
+    while (s.tick < t && !s.frost.outcome) next();
+    assert.equal(s.tick, t);
+    const raw = JSON.stringify(s);
+    s = S.restore(raw);
+    assert.equal(JSON.stringify(s), raw);
+    return s.frost.homes[2].shortage;
+  }
+  next({ type: "porters", hands: 0 });
+  next({ type: "winterTrade", trade: "hold" });
+  const initial = at(1600);
+  assert.equal(initial.cause, "unassigned");
+  assert.match(V.mealNote(initial), /24 at mill · No porters/);
+  next({ type: "porters", hands: 1 });
+  at(1650);
+  next({ type: "winterFair", to: 2 });
+  assert.deepEqual(at(1977).arrival, { at: 1977, by: "porter", amount: 3 });
+  assert.deepEqual(at(2400), {
+    at: 2400,
+    paid: 1,
+    need: 5,
+    mill: 27,
+    cause: "porter",
+  });
+  const late = at(2410);
+  assert.deepEqual(late.arrival, { at: 2410, amount: 3, by: "porter" });
+  assert.equal(
+    V.mealNote(late),
+    "Meal 6 · 1/5 eaten · 27 at mill · +3 delivered under 1s later",
+  );
+  assert.equal(at(2470).arrival.at, 2410);
+  for (const bad of [
+    { paid: 5 },
+    { mill: -1 },
+    { at: 2399 },
+    { at: 2800 },
+    { cause: "garbage" },
+    ...[{ by: "wagon" }, { amount: 6 }, { at: 2400 }, { at: 2471 }].map(
+      (x) => ({ arrival: { ...late.arrival, ...x } }),
+    ),
+  ]) {
+    const copy = structuredClone(s);
+    Object.assign(copy.frost.homes[2].shortage, bad);
+    assert.throws(() => S.restore(JSON.stringify(copy)), /winter/);
+  }
+  const old = structuredClone(s);
+  for (const h of old.frost.homes) delete h.shortage;
+  S.restore(JSON.stringify(old));
+  at(3410);
+  assert.equal(s.frost.homes[2].shortage.arrival.at, 3410);
+  while (!s.frost.outcome) next();
+  next({ type: "summer" });
+  assert(!s.frost.homes.some((h) => h.shortage));
+  console.log(
+    "Late delivery recorded after a missed fair meal, restored at the bell and cleared in summer",
   );
 }

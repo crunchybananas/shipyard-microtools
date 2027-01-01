@@ -2,7 +2,7 @@
 // carries one basket to the oven instead of fetching a cart from Oakmoot.
 // Existing jobs finish under their original contract after a policy change.
 import { approach, bakeTicks, claimed, complete, northernBonus, ovenCost, phase, reachable, walk, } from "./sim.js";
-import { district, hearthCapacity, villageDoor, winterDue, } from "./frost.js";
+import { district, provisionArrived, hearthCapacity, villageDoor, winterDue, } from "./frost.js";
 export function setOven(s, c) {
     if (!s.frost || typeof c.local !== "boolean")
         return "Choose a village oven";
@@ -39,11 +39,13 @@ export function townOven(s, to) {
 // Reserve the maximum yield, including the river bonus. This also keeps
 // incoming porters from filling the same shelf while a batch is in progress.
 export const batchSize = (to) => (to === 1 ? 6 : 3);
-export function breadDue(s, to) {
+export function bakerIn(s, to) {
     if (!to)
-        return 0;
-    const w = s.workers.find((w) => w.oven && s.sites.some((h) => h.id === w.oven && district(h) === to));
-    return w ? batchSize(to) : 0;
+        return;
+    return s.workers.find((w) => w.oven && s.sites.some((h) => h.id === w.oven && district(h) === to));
+}
+export function breadDue(s, to) {
+    return bakerIn(s, to) ? batchSize(to) : 0;
 }
 export function ovenFor(s, h) {
     if (!s.frost || h.kind !== "farm")
@@ -82,7 +84,7 @@ export function deliverBasket(s, w, farm) {
         return;
     const home = s.frost.homes[to];
     const harvest = w.cargo + northernBonus(s, farm);
-    home.store += harvest;
+    provisionArrived(s, to, "oven", harvest);
     home.baked = (home.baked ?? 0) + harvest;
     farm.output += harvest;
     w.cargo = 0;

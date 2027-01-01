@@ -16,6 +16,7 @@ import {
 } from "./sim.js";
 import {
   district,
+  provisionArrived,
   hearthCapacity,
   villageDoor,
   winterDue,
@@ -61,12 +62,14 @@ export function townOven(s: State, to: Destination) {
 // Reserve the maximum yield, including the river bonus. This also keeps
 // incoming porters from filling the same shelf while a batch is in progress.
 export const batchSize = (to: Destination) => (to === 1 ? 6 : 3);
-export function breadDue(s: State, to: Destination) {
-  if (!to) return 0;
-  const w = s.workers.find(
+export function bakerIn(s: State, to: Destination) {
+  if (!to) return;
+  return s.workers.find(
     (w) => w.oven && s.sites.some((h) => h.id === w.oven && district(h) === to),
   );
-  return w ? batchSize(to) : 0;
+}
+export function breadDue(s: State, to: Destination) {
+  return bakerIn(s, to) ? batchSize(to) : 0;
 }
 export function ovenFor(s: State, h: Site) {
   if (!s.frost || h.kind !== "farm") return;
@@ -103,7 +106,7 @@ export function deliverBasket(s: State, w: Worker, farm: Site) {
   if (++w.time < bakeTicks) return;
   const home = s.frost!.homes[to];
   const harvest = w.cargo + northernBonus(s, farm);
-  home.store += harvest;
+  provisionArrived(s, to, "oven", harvest);
   home.baked = (home.baked ?? 0) + harvest;
   farm.output += harvest;
   w.cargo = 0;

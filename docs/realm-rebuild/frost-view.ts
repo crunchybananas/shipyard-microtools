@@ -54,6 +54,7 @@ import {
   ryeAshore,
   cold,
   type Destination,
+  type Hearth,
   type WinterOrder,
 } from "./frost.js";
 import {
@@ -103,13 +104,59 @@ function clock(t: number) {
   const seconds = Math.ceil(Math.max(t, 0) / 20);
   return Math.floor(seconds / 60) + ":" + pad(seconds % 60);
 }
+type MealMiss = NonNullable<Hearth["shortage"]>;
+function arrivalText(q: MealMiss) {
+  const a = q.arrival;
+  if (!a) return "";
+  const dt = a.at - q.at;
+  const wait = dt < 20 ? "under 1s" : Math.ceil(dt / 20) + "s";
+  return (
+    "+" +
+    a.amount +
+    (a.by === "oven" ? " baked " : " delivered ") +
+    wait +
+    " later"
+  );
+}
+export function mealNote(q?: MealMiss) {
+  if (!q) return "";
+  const why = {
+    empty: "No residents",
+    cut: "Road blocked",
+    porter: "Porter en route",
+    oven: "Oven in progress",
+    mill: "Short at mill",
+    crew: "No porter en route",
+    unassigned: "No porters",
+  };
+  const what = q.paid + "/" + q.need + " eaten";
+  const delay = arrivalText(q);
+  return (
+    "Meal " +
+    q.at / bellEvery +
+    " · " +
+    what +
+    (q.cause === "empty"
+      ? " · No residents"
+      : " · " + q.mill + " at mill · " + (delay || why[q.cause]))
+  );
+}
+function history(h: Hearth) {
+  const note = mealNote(h.shortage);
+  return note ? '<small class="lastMiss">' + note + "</small>" : "";
+}
+
 function inTransit(s: State, to: Destination) {
-  const { soon, late, waiting, first } = onTheWay(s, to);
+  const { soon, late, waiting, first, batch } = onTheWay(s, to);
   return [
     soon ? soon + " before bell · Next in " + clock(first) : "",
     late ? late + " after bell" : "",
     waiting ? waiting + " collecting" : "",
-    breadDue(s, to) ? "Local batch in progress" : "",
+    batch
+      ? "Oven in " + clock(batch.ticks)
+      : breadDue(s, to)
+        ? "Local batch in progress"
+        : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -423,26 +470,39 @@ export class FrostView {
     const f = s.frost!,
       ok = f.outcome === "spring";
     const empty = f.homes.flatMap((h, i) => (h.fire ? [] : [villageNames[i]]));
-    const broken = winterFields(s).filter(
-      (h) => windbreak(s, h)?.hp === 0,
-    ).length;
+    const exposed = winterFields(s).filter((h) => !sheltered(s, h)).length;
+    const short = f.homes.find((h, i) => i && !h.fire)?.shortage;
     const cause = f.homes
       .slice(1)
       .findIndex((h, i) => !h.fire && !villageDoor(s, (i + 1) as Destination));
+    const deserted = f.homes.findIndex(
+      (h) => !h.fire && h.shortage?.cause === "empty",
+    );
     const advice =
-      cause >= 0
-        ? "Reopen a gate or clear the route to " + villageNames[cause + 1] + "."
-        : f.homes[0].fire && s.grain
-          ? "The mill still had grain. Check the roads and assign more porters."
-          : broken
-            ? broken +
-              (broken === 1
-                ? " windbreak broke. Repair it"
-                : " windbreaks broke. Repair them") +
-              " to bring frozen crofts back into production."
-            : f.trade === "hold"
-              ? "Shelter more crofts or buy rye before the mill runs dry."
-              : "Stop market sales sooner or bring in rye.";
+      deserted >= 0
+        ? "Settle a cottage in " +
+          villageNames[deserted] +
+          " before starting the next harvest."
+        : cause >= 0
+          ? "Reopen a gate or clear the route to " +
+            villageNames[cause + 1] +
+            "."
+          : f.homes[0].fire && short?.cause === "unassigned"
+            ? "No porters were assigned. Send a crew from the mill or bake locally."
+            : f.homes[0].fire &&
+                (short
+                  ? short.mill >= winterNeeds(s, age(s))[0] + 3
+                  : s.grain >= 3)
+              ? "The mill had grain to spare. Pave the route, bake locally or send more porters."
+              : exposed
+                ? exposed +
+                  (exposed === 1
+                    ? " croft lacked shelter. Protect it"
+                    : " crofts lacked shelter. Protect them") +
+                  " with north walls or buy rye before the blizzard."
+                : f.trade === "hold"
+                  ? "Shelter more crofts or buy rye before the mill runs dry."
+                  : "Stop market sales sooner or bring in rye.";
     const misses = f.homes.reduce((n, h) => n + h.misses, 0);
     const fair = f.fair;
     const earned = fair && ok && fair.served >= lanternTarget;
@@ -458,10 +518,10 @@ export class FrostView {
     );
     el("winterEnd").innerHTML =
       `<p>${ok ? (misses ? "Every hearth survived until the thaw." : "Every village ate at every bell.") : "No flame remains in " + empty.join(" and ") + ". " + advice}</p>
- <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span></div>`).join("")}</div>
+ <div class="snowStories">${f.homes.map((h, i) => `<div><b>${villageNames[i]}</b><span>${h.eaten} grain eaten · ${h.misses} ${h.misses === 1 ? "meal" : "meals"} missed</span>${history(h)}</div>`).join("")}</div>
  <p class="fairResult">${fair ? villageNames[fair.to] + " fair · " + fair.served + " meals served · " + fair.served * guests[fair.to].reward + " crowns earned. " + (earned ? "Lantern lit." : "") : ok ? "When the rye boat docks, host a fair for extra income." : ""}</p>
  ${ok ? book(f) : ""}
- <p class="muted">${f.delivered} grain carried north · ${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? "Summer build gives you time to expand before the next winter." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
+ <p class="muted">${f.delivered} grain carried north · ${f.homes.some((h) => h.baked) ? f.homes.reduce((n, h) => n + (h.baked ?? 0), 0) + " baked locally · " : ""}${f.landed} rye brought home · ${s.coins} crowns left.</p><p class="tip">${ok ? "Next winter starts with " + s.grain + " at the mill, " + f.homes[1].store + " in Alderbank and " + f.homes[2].store + " in Eastmere. Summer build lets you restock first." : "Rebuild in summer and face this winter again. Your land and damage stay."} Your valley saves are separate.</p>`;
     this.action(
       "snowLoad",
       finished && procession(s).length
@@ -491,6 +551,7 @@ export class FrostView {
     this.action("snowGo", ok ? "Next winter" : "Try again", () => {
       if (ok) {
         this.plan.close();
+        this.ui.home();
         this.order({ type: "anotherWinter" }, "");
         this.ui.pause(true);
       } else this.retry(this.beginning);
@@ -591,16 +652,33 @@ export class FrostView {
       : t <= 20
         ? "Porters take 3 grain from the mill per trip"
         : ready + " of " + farms.length + " crofts sheltered";
-    const last = f.homes.flatMap((h, i) =>
-      h.fire < 3 && h.last < winterNeeds(s, t - (t % bellEvery))[i]
-        ? [villageNames[i]]
-        : [],
-    );
-    if (t >= bellEvery && t % bellEvery < 106 && last.length)
+    const last = f.homes.flatMap((h, i) => {
+      const bell = t - (t % bellEvery);
+      const missed =
+        h.shortage?.at === bell ||
+        (!h.shortage && h.fire < 3 && h.last < winterNeeds(s, bell)[i]);
+      return missed ? [villageNames[i]] : [];
+    });
+    if (t >= bellEvery && t % bellEvery < 86 && last.length)
       return [
         "Missed meal · " + last.join(" & "),
         "A full meal restores one flame",
       ];
+    const late = f.homes.findIndex((h) => {
+      const q = h.shortage;
+      return (
+        q?.arrival &&
+        t - Math.max(q.arrival.at, q.at + 86) < 98 &&
+        t - q.at < bellEvery
+      );
+    });
+    if (late > 0 && warning === -1) {
+      const q = f.homes[late].shortage!;
+      return [
+        villageNames[late] + " · Missed meal " + q.at / bellEvery,
+        q.paid + "/" + q.need + " eaten · " + arrivalText(q),
+      ];
+    }
     if (warning !== -1)
       return [
         villageNames[warning] + " needs grain",
@@ -825,6 +903,7 @@ export class FrostView {
       description: string,
       button: string,
       risk = false,
+      foot = "",
     ) =>
       '<div class="snowRow' +
       (risk ? " scarce" : "") +
@@ -832,7 +911,9 @@ export class FrostView {
       label +
       "</b><span>" +
       description +
-      "</span></div>" +
+      "</span>" +
+      foot +
+      "</div>" +
       button +
       "</div>";
     if (summer && this.tab === "food") {
@@ -903,6 +984,7 @@ export class FrostView {
               }
             }),
             !home || !pop[i] || store + onTheWay(s, i).soon < need[i],
+            history(h),
           );
         })
         .join("");

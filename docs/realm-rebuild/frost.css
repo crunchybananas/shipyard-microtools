@@ -814,3 +814,13 @@ body:has(#winterPlanner[open][data-screen="tour"])
     bottom: 7px;
   }
 }
+#winterPlanner .lastMiss {
+  display: block;
+  letter-spacing: normal;
+  text-transform: none;
+  font:
+    520 12px/1.32 system-ui,
+    sans-serif;
+  margin: 4px 0 0;
+  color: #fcd296;
+}

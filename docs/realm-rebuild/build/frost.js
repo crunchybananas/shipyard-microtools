@@ -1,9 +1,9 @@
-import { setOven, breadDue, batchSize, validateOvens, } from "./bread.js";
+import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.js";
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
 import { banks, bankAt, openBank, roadWork, spanLength } from "./crossings.js";
-import { initial, worker, site, complete, edge, available, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
+import { initial, worker, site, complete, edge, available, bakeTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
 export const whiteout = lastTrade;
@@ -20,6 +20,79 @@ export const winterPhases = [
     "Meeting the barge",
     "Bringing rye",
 ];
+const causes = [
+    "empty",
+    "cut",
+    "porter",
+    "oven",
+    "mill",
+    "crew",
+    "unassigned",
+];
+// Keep just the latest missed bell per village. A later delivery is a
+// measured event, distinct from an estimate made while the cart travels.
+export function provisionArrived(s, to, by, amount) {
+    const h = s.frost.homes[to];
+    h.store += amount;
+    const miss = h.shortage;
+    if (!miss ||
+        miss.arrival ||
+        age(s) <= miss.at ||
+        age(s) > miss.at + bellEvery)
+        return;
+    miss.arrival = { at: age(s), amount, by };
+}
+function missed(s, to, paid, needs, mill, people) {
+    const f = s.frost;
+    const cause = !people
+        ? "empty"
+        : !to
+            ? "mill"
+            : !villageDoor(s, to)
+                ? "cut"
+                : f.runs.some((r) => r.to === to && s.workers[r.worker - 1].cargo)
+                    ? "porter"
+                    : breadDue(s, to)
+                        ? "oven"
+                        : mill < needs[0] + winterPack
+                            ? "mill"
+                            : !f.hands
+                                ? "unassigned"
+                                : "crew";
+    return { at: age(s), paid, need: needs[to], mill, cause };
+}
+function checkShortage(s, h, i) {
+    const q = h.shortage;
+    if (q === undefined)
+        return true;
+    const nat = (n) => Number.isSafeInteger(n) && n >= 0;
+    if (!q ||
+        !h.misses ||
+        !nat(q.at) ||
+        q.at < bellEvery ||
+        q.at % bellEvery ||
+        q.at > age(s) ||
+        !nat(q.paid) ||
+        !nat(q.need) ||
+        !q.need ||
+        q.paid > q.need ||
+        !nat(q.mill) ||
+        !causes.includes(q.cause) ||
+        (q.paid === q.need && q.cause !== "empty"))
+        return false;
+    const a = q.arrival;
+    return (a === undefined ||
+        !!(a &&
+            i &&
+            nat(a.at) &&
+            a.at > q.at &&
+            a.at <= age(s) &&
+            a.at - q.at <= bellEvery &&
+            (a.by === "porter"
+                ? a.amount === winterPack
+                : a.by === "oven" &&
+                    (a.amount === 3 || a.amount === batchSize(i)))));
+}
 const hearth = (store) => ({
     store,
     fire: 3,
@@ -299,6 +372,7 @@ export function winterOrder(s, c) {
         f.delivered = 0;
         for (const h of f.homes) {
             delete h.baked;
+            delete h.shortage;
             h.fire = 3;
             h.misses = h.last = h.eaten = 0;
         }
@@ -365,9 +439,17 @@ export function winterOrder(s, c) {
 // A changed gate or a fractional reroute is unconfirmed until walk replans.
 export function deliveryTime(s, r) {
     const w = s.workers[r.worker - 1];
+    const door = r.to ? s.sites.find((h) => h.id === r.site) : undefined;
+    const travel = loadedWalk(s, w, door);
+    if (travel !== undefined)
+        return travel + 1;
+}
+function loadedWalk(s, w, door) {
     if (!w.cargo || w.blocked || w.revision !== s.revision)
         return;
-    const door = r.to ? s.sites.find((h) => h.id === r.site) : undefined;
+    if (w.path.length &&
+        s.sites.some((h) => h.kind === "gate" && ((h.open && h.swing !== undefined) || h.closing)))
+        return;
     const end = w.path.at(-1) ?? { x: w.x / 5, z: w.z / 5 };
     if (!(door ? approach(door) : [mill]).some((p) => p.x === end.x && p.z === end.z))
         return;
@@ -387,7 +469,25 @@ export function deliveryTime(s, r) {
         x = p.x * 5;
         z = p.z * 5;
     }
-    return t + 1;
+    return t;
+}
+// Keep the maximum basket reserved until a crop is cut. Once underway,
+// its time to the meal includes the remaining bake as well as the walk.
+export function ovenDelivery(s, to) {
+    const w = bakerIn(s, to);
+    if (!w?.cargo)
+        return;
+    const oven = s.sites.find((h) => h.id === w.oven);
+    const farm = s.sites.find((h) => h.id === w.job);
+    if (!oven || !farm || !reachable(s, oven) || !villageDoor(s, to))
+        return;
+    const travel = w.time ? 0 : loadedWalk(s, w, oven);
+    if (travel === undefined)
+        return;
+    return {
+        amount: w.cargo + northernBonus(s, farm),
+        ticks: travel + bakeTicks - w.time,
+    };
 }
 export function onTheWay(s, to) {
     const left = bellEvery - (age(s) % bellEvery);
@@ -405,7 +505,16 @@ export function onTheWay(s, to) {
         else
             late += winterPack;
     }
-    return { soon, late, waiting, first };
+    const batch = ovenDelivery(s, to);
+    if (batch) {
+        if (batch.ticks <= left) {
+            soon += batch.amount;
+            first = Math.min(first, batch.ticks);
+        }
+        else
+            late += batch.amount;
+    }
+    return { soon, late, waiting, first, batch };
 }
 export function winterDue(s, to) {
     return s.frost.runs.reduce((n, r) => n + Number(r.to === to) * winterPack, breadDue(s, to));
@@ -523,8 +632,7 @@ export function provisionTrip(s, w) {
         }
     }
     else if (walk(s, w, h ? approach(h) : [mill])) {
-        const home = f.homes[r.to];
-        home.store += w.cargo;
+        provisionArrived(s, r.to, "porter", w.cargo);
         f.delivered += w.cargo;
         w.cargo = 0;
         release(s, w);
@@ -568,6 +676,7 @@ export function winterBell(s) {
     if (!t || t % bellEvery)
         return;
     const portions = winterNeeds(s, t);
+    const atMill = s.grain;
     const pop = winterPopulation(s);
     for (let i = 0; i < 3; i++) {
         const hearth = f.homes[i];
@@ -582,6 +691,7 @@ export function winterBell(s) {
         if (paid < portions[i] || !pop[i]) {
             hearth.fire--;
             hearth.misses++;
+            hearth.shortage = missed(s, i, paid, portions, atMill, pop[i]);
         }
         else {
             hearth.fire = Math.min(3, hearth.fire + 1);
@@ -672,6 +782,7 @@ export function checkWinter(s) {
         !Array.isArray(f.homes) ||
         f.homes.length !== 3 ||
         f.homes.some((h, i) => !h ||
+            !checkShortage(s, h, i) ||
             !nat(h.store) ||
             h.store > (i ? hearthCapacity : 0) ||
             !nat(h.fire) ||
