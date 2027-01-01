@@ -1007,3 +1007,22 @@ body:has(#winterPlanner[open][data-screen="tour"])
 #winterPlanner .loftOrder button {padding:4px 2px}
 #winterPlanner .loftOrder #fillTo48 {flex-grow:1.7}
 #winterPlanner .loftOrder {margin:5px 0 14px}
+
+#winterPlanner .mealAhead {
+  display:block;
+  font: 600 12px/1.4 system-ui;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #bfe1dd;
+  margin-top: 4px;
+}
+@media (max-width: 620px) {
+  .snowRow:has([id^="keepAhead"]) { flex-wrap:wrap; }
+  .snowRow:has([id^="keepAhead"]) > div { flex-basis:100%; }
+  #winterPlanner .snowRow:has([id^="keepAhead"]) button {
+    flex: 1;
+    min-width: 0;
+    padding: 6px;
+    line-height: 1.2;
+  }
+}

@@ -2959,8 +2959,9 @@ export function step(s, c) {
         winterBell(s);
     return error;
 }
+// Read seasonal phases at restore time. The simulator and winter orders
+// can each be the first module in a replay or save reader.
 const phases = new Set([
-    ...winterPhases,
     "To the woodland",
     "Clearing land",
     "Laying road",
@@ -3132,7 +3133,7 @@ export function restore(raw) {
         s.workers.length > names.length ||
         s.workers.some((w, index) => w.id !== index + 1 ||
             typeof w.name !== "string" ||
-            !phases.has(w.phase) ||
+            (!phases.has(w.phase) && !winterPhases.includes(w.phase)) ||
             !count(w.time) ||
             !count(w.job) ||
             (!validPosition(w, 5) &&

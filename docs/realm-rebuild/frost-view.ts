@@ -54,6 +54,10 @@ import {
   winterDue,
   deliveryTime,
   onTheWay,
+  plannedLoaf,
+  secondMeal,
+  pantryGoal,
+  porterRoom,
   neighborAid,
   district,
   villageCapacity,
@@ -1111,7 +1115,12 @@ export class FrostView {
                 : "When a village runs short, its neighbor can send 3 grain and keep its own next meal.";
       return row(
         lead + (f.sharing ? " · Sharing" : ""),
-        hint,
+        hint +
+          (f.reserve && !summer && connectedRoad && secondMeal(s, f.priority)
+            ? " " +
+              villageNames[f.priority] +
+              " keeps two meals before sharing."
+            : ""),
         connectedRoad
           ? control(
               "winterShare",
@@ -1136,6 +1145,72 @@ export class FrostView {
     };
     const shelf = (i: Destination, stock: number) =>
       stock + (i ? "/" + villageCapacity(s, i) : "") + " grain";
+    // Make the next two bells legible here, while everything is paused.
+    // Future harvests do not contribute to the estimate on the strip.
+    const supperAhead = (
+      i: Destination,
+      loads: ReturnType<typeof onTheWay>,
+      net: number,
+    ) => {
+      if (!i || summer) return "";
+      const next = secondMeal(s, i);
+      const bread = !loads.batch ? plannedLoaf(s, i) : undefined;
+      const hold = f.reserve && f.priority === i;
+      const target = pantryGoal(s, i, need[i]);
+      const parts = [
+        next && net >= 0
+          ? "After this meal · " + net + "/" + next + " for next"
+          : "",
+        bread
+          ? "Oven +" +
+            bread.amount +
+            " in ~" +
+            clock(bread.ticks) +
+            (next && bread.ticks > due + bellEvery
+              ? " · Late for both meals"
+              : bread.ticks > due
+                ? " · After bell"
+                : " · Uncut")
+          : "",
+        hold
+          ? "Porters aim for " +
+            target +
+            (target < need[i] + next
+              ? " · Storage full at " + target
+              : " grain")
+          : "",
+      ].filter(Boolean);
+      return parts.length
+        ? '<small class="mealAhead">' + parts.join(" · ") + "</small>"
+        : "";
+    };
+    const holdFood = (i: Destination) => {
+      if (
+        !i ||
+        summer ||
+        (!secondMeal(s, i) && !(f.reserve && f.priority === i))
+      )
+        return "";
+      const held = !!f.reserve && f.priority === i;
+      return control(
+        "keepAhead" + i,
+        held ? "Release hold" : "Hold 2 meals",
+        () =>
+          this.order(
+            held
+              ? { type: "winterPriority", to: 0 }
+              : { type: "winterPriority", to: i, reserve: true },
+            held
+              ? "Balancing deliveries"
+              : villageNames[i] +
+                  (f.hands
+                    ? " · Calling local hands and stocking ahead"
+                    : " · Assign a porter to stock up"),
+          ),
+        false,
+        held,
+      );
+    };
     const land = (i: Destination) => {
       if (!i || !villageDoor(s, i)) return "";
       const b = banks[i - 1];
@@ -1309,7 +1384,7 @@ export class FrostView {
         "</p>";
     } else if (this.tab === "food") {
       markup =
-        '<p class="tip">A full meal every 20s restores a flame. Missing one costs a flame. Estimates count loads due before the bell and subtract grain promised to porters.</p>';
+        '<p class="tip">A full meal every 20s restores a flame. Missing one costs a flame. Hold 2 meals calls local hands and sends grain early to one village. Fewer hands may be free elsewhere.</p>';
       markup += f.homes
         .map((h, id) => {
           const i = id as Destination;
@@ -1320,9 +1395,11 @@ export class FrostView {
           const balance =
             net < 0
               ? -net + " short"
-              : net > 0
-                ? net + " left after meal"
-                : "Just enough";
+              : i && secondMeal(s, i)
+                ? "Ready"
+                : net > 0
+                  ? net + " left after meal"
+                  : "Just enough";
           const home = villageDoor(s, i);
           const label =
             villageNames[i] +
@@ -1348,15 +1425,17 @@ export class FrostView {
               " " +
               (pop[i] && home ? balance + " · " : "") +
               cause,
-            control("hearthVisit" + i, home ? "Visit" : "Find route", () => {
-              if (home) this.locate(home);
-              else {
-                this.plan.close();
-                this.ui.preview({ x: banks[i - 1].center, z: -48 });
-              }
-            }) + land(i),
+            (home ? holdFood(i) : "") +
+              control("hearthVisit" + i, home ? "Visit" : "Find route", () => {
+                if (home) this.locate(home);
+                else {
+                  this.plan.close();
+                  this.ui.preview({ x: banks[i - 1].center, z: -48 });
+                }
+              }) +
+              land(i),
             !home || !pop[i] || net < 0,
-            history(h),
+            (home ? supperAhead(i, loads, net) : "") + history(h),
           );
         })
         .join("");
@@ -1504,15 +1583,19 @@ export class FrostView {
           markup += row(
             villageNames[i] + (active ? " · Host" : ""),
             stock + "/" + need[i] + " grain · " + line,
-            (short
-              ? control("routeFood" + i, i ? "Porters" : "Trade", () =>
-                  el(i ? "showroads" : "showtrade").click(),
-                )
-              : "") +
+            (door ? holdFood(i) : "") +
+              (short
+                ? control("routeFood" + i, i ? "Porters" : "Trade", () =>
+                    el(i ? "showroads" : "showtrade").click(),
+                  )
+                : "") +
               (place
                 ? control("marketVisit" + i, "Visit", () => this.locate(place))
                 : ""),
             short || road,
+            door
+              ? supperAhead(i, due, stock + due.soon - due.promised - need[i])
+              : "",
           );
           continue;
         }
@@ -1934,6 +2017,12 @@ export class FrostView {
             ),
         );
         markup +=
+          '<p class="tip">' +
+          (f.reserve
+            ? villageNames[f.priority] +
+              " · Aiming for two meals. Choose a delivery preference to end the hold."
+            : "Balance both villages or favor one by a meal.") +
+          "</p>" +
           '<div class="snowChoice">' +
           ["Balance", "Alderbank", "Eastmere"]
             .map((name, i) =>
@@ -1946,7 +2035,7 @@ export class FrostView {
                     i ? "Favoring " + name : "Balancing deliveries",
                   ),
                 false,
-                f.priority === i,
+                !f.reserve && f.priority === i,
               ),
             )
             .join("") +
@@ -1993,7 +2082,16 @@ export class FrostView {
                   ". Porters will meet the boat."
                 : s.grain < need[0] + 3
                   ? "Too little grain at the mill for another load."
-                  : "Porters help elsewhere between trips.") +
+                  : t <= 20
+                    ? "Porters leave the mill after the first second."
+                    : !villageDoor(s, 1) && !villageDoor(s, 2)
+                      ? "Both roads blocked · Check gates."
+                      : ([1, 2] as const).every(
+                            (i) =>
+                              !villageDoor(s, i) || !porterRoom(s, i, need[i]),
+                          )
+                        ? "No space for a sack. Porters keep room for local ovens."
+                        : "Next free worker will make the trip.") +
             "</p>";
         markup += bridges();
         markup += row(

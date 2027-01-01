@@ -2,8 +2,8 @@ import { setOven, bakerIn, breadDue, batchSize, validateOvens, } from "./bread.j
 import { docksAt, lastTrade, liftTicks, quay } from "./river-trade.js";
 // First Frost. All durations are simulation ticks. A porter is an ordinary
 // resident using the normal routing graph, not a separate courier animation.
-import { banks, bankAt, spring, uplandAt, linkedBanks, plotCount, openBank, roadWork, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
-import { initial, connected, worker, site, complete, edge, available, bakeTicks, bays, unloadTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
+import { banks, bankAt, spring, uplandAt, linkedBanks, plotCount, openBank, roadWork, riverRoadZ, spanLength, driftStart, driftLength, hasBridge, roofAt, roofCost, } from "./crossings.js";
+import { initial, connected, worker, site, complete, edge, available, bakeTicks, harvestTicks, crewRoute, bays, unloadTicks, northernBonus, isolated, approach, reachable, walk, bridgeOpen, mill, phase, key, paved, reason, perimeter, } from "./sim.js";
 export const bellEvery = 400;
 export const firstSnow = 6 * bellEvery;
 export const whiteout = lastTrade;
@@ -512,7 +512,13 @@ export function winterOrder(s, c) {
         case "winterPriority":
             if (![0, 1, 2].includes(c.to))
                 return "Choose a village";
+            if (c.reserve !== undefined && (!c.to || c.reserve !== true))
+                return "Choose a river store";
             f.priority = c.to;
+            if (c.reserve)
+                f.reserve = true;
+            else
+                delete f.reserve;
             break;
         case "winterFair": {
             if (c.masons !== undefined) {
@@ -577,7 +583,7 @@ function loadedWalk(s, w, goals) {
         return;
     return walkTicks(s, w);
 }
-export function walkTicks(s, w, steady = false) {
+export function walkTicks(s, w, steady = false, offset = 0) {
     let x = w.x, z = w.z, t = 0;
     const now = age(s);
     for (const p of w.path) {
@@ -590,10 +596,10 @@ export function walkTicks(s, w, steady = false) {
         else
             for (let n = 0; n < distance;) {
                 t++;
-                const at = steady ? now : now + t;
+                const at = steady ? now : now + offset + t;
                 if (road && !iceUnderfoot(s, p.x, p.z, at))
                     n += 2;
-                else if (at < firstSnow || (s.tick + t + w.id) % 3 !== 0)
+                else if (at < firstSnow || (s.tick + offset + t + w.id) % 3 !== 0)
                     n++;
             }
         x = p.x * 5;
@@ -618,6 +624,44 @@ export function ovenDelivery(s, to) {
         amount: w.cargo + northernBonus(s, farm),
         ticks: travel + bakeTicks - w.time,
     };
+}
+// For the paused council only. A croft can freeze or a gate can close,
+// so never count an uncut crop in food due before the bell.
+export function plannedLoaf(s, to) {
+    const w = bakerIn(s, to);
+    if (!w ||
+        w.blocked ||
+        w.cargo ||
+        (w.phase !== "To the croft" && w.phase !== "Harvesting"))
+        return;
+    const oven = s.sites.find((h) => h.id === w.oven), farm = s.sites.find((h) => h.id === w.job);
+    if (!oven || !farm || !reachable(s, oven) || !villageDoor(s, to))
+        return;
+    let from = { x: w.x / 5, z: w.z / 5 }, offset = harvestTicks - w.time;
+    if (w.phase === "To the croft") {
+        const goals = approach(farm);
+        const path = w.revision === s.revision && w.path.length
+            ? w.path
+            : Number.isInteger(from.x) && Number.isInteger(from.z)
+                ? crewRoute(s, from, goals)
+                : undefined;
+        if (!path)
+            return;
+        from = path.at(-1) ?? from;
+        if (!goals.some((p) => p.x === from.x && p.z === from.z))
+            return;
+        offset =
+            walkTicks(s, { x: w.x, z: w.z, id: w.id, path }) + 1 + harvestTicks;
+    }
+    const path = crewRoute(s, from, approach(oven));
+    if (!path)
+        return;
+    const ticks = offset +
+        walkTicks(s, { x: from.x * 5, z: from.z * 5, id: w.id, path }, false, offset) +
+        bakeTicks;
+    if (!s.frost?.summer && age(s) + ticks > thaw)
+        return;
+    return { amount: 3 + northernBonus(s, farm), ticks };
 }
 // Only count a cut basket or a loaded cart. A farmer who still has to
 // reach the field can lose a crop to a breach. A cart needs a free hoist.
@@ -696,10 +740,29 @@ function unloaded(w) {
         !w.stone &&
         !w.bread);
 }
-function porterRoom(s, to, need) {
+// A two-supper store is a delivery preference. The next bell may
+// bring guests or a blizzard. Avoid sending a year's last load for an
+// imaginary extra meal. It still takes grain, a real porter and shelf space.
+export function secondMeal(s, to) {
+    const later = age(s) - (age(s) % bellEvery) + 2 * bellEvery;
+    return later <= thaw ? winterNeeds(s, later)[to] : 0;
+}
+export function pantryGoal(s, to, need) {
+    const f = s.frost;
+    if (!f.reserve || f.priority !== to)
+        return need;
+    return Math.min(villageCapacity(s, to), need + secondMeal(s, to));
+}
+export function porterRoom(s, to, need) {
     // Leave space for the local baker. Extra porters can still cover an
     // emergency if the village already needs more for its next meal.
     const supply = s.frost.homes[to].store + winterDue(s, to);
+    // A village requesting early deliveries doesn't count a working
+    // oven as grain on its shelf. Keep physical room for the actual batch.
+    if (s.frost.reserve &&
+        s.frost.priority === to &&
+        supply - breadDue(s, to) < pantryGoal(s, to, need))
+        return supply + winterPack <= villageCapacity(s, to);
     const local = s.sites.find((h) => h.villageOven && district(h) === to && h.bakery === "ready");
     const cap = local && reachable(s, local) && supply >= need
         ? villageCapacity(s, to) - batchSize(to)
@@ -709,7 +772,7 @@ function porterRoom(s, to, need) {
 // Keep a full meal for the donor. A porter leaving to collect food
 // reserves a sack but only picks up the grain at a connected cottage.
 function spare(s, from, need) {
-    return s.frost.homes[from].store - need;
+    return s.frost.homes[from].store - pantryGoal(s, from, need);
 }
 export function neighborAid(s, need = winterNeeds(s)) {
     const f = s.frost;
@@ -804,10 +867,45 @@ export function staffLoft(s) {
         phase(w, "To the loft");
     }
 }
+// When a village asks for a buffer, let a local hand take a distant
+// baker's place. Neither worker may leave a step unfinished. Never
+// interrupt a post, a cut already underway or a loaded basket.
+function localRelief(s) {
+    const f = s.frost;
+    const w = bakerIn(s, f.priority);
+    if (!w ||
+        w.phase !== "To the croft" ||
+        w.x % 5 ||
+        w.z % 5 ||
+        w.z <= -30 * 5 ||
+        w.post === w.job)
+        return;
+    const farm = s.sites.find((h) => h.id === w.job);
+    if (!farm)
+        return;
+    const dist = (a) => Math.abs(a.x / 5 - farm.x) + Math.abs(a.z / 5 - farm.z);
+    const next = s.workers
+        .filter((a) => a.z <= riverRoadZ * 5 &&
+        !a.post &&
+        !(a.x % 5 || a.z % 5) &&
+        available(a) &&
+        unloaded(a) &&
+        dist(a) + 8 < dist(w) &&
+        !isolated(s, a))
+        .sort((a, b) => dist(a) - dist(b) || a.id - b.id)[0];
+    if (!next)
+        return;
+    next.oven = w.oven;
+    next.job = w.job;
+    phase(next, "To the croft");
+    phase(w, "Idle");
+}
 // Select a real idle villager at a whole cell. Reducing the crew never
 // destroys a load or changes the route of someone already on the road.
 export function sendPorters(s) {
     const f = s.frost;
+    if (f.reserve && !f.summer)
+        localRelief(s);
     // Muster at the start of each year before loading the first cart.
     // The first few planning orders should not appear to cost three grain.
     if ((!f.summer && age(s) <= 20) || f.runs.length >= f.hands)
@@ -829,8 +927,18 @@ export function sendPorters(s) {
             villageDoor(s, to));
         // Compare bells of food left, counting loads already committed to a
         // village. A priority is one bell of head start, never total starvation.
-        const score = (to) => (f.homes[to].store + winterDue(s, to)) / need[to] -
-            Number(f.priority === to);
+        const score = (to) => {
+            const total = f.homes[to].store + winterDue(s, to);
+            if (!f.reserve)
+                return total / need[to] - Number(f.priority === to);
+            // Keep an empty neighbor ahead of filling tomorrow's shelf.
+            const usable = total - breadDue(s, to);
+            if (usable < need[to])
+                return usable / need[to] - 2;
+            if (to === f.priority && usable < pantryGoal(s, to, need[to]))
+                return 0;
+            return total / need[to];
+        };
         choices.sort((a, b) => score(a) - score(b));
         const buy = !f.summer && ryeAshore(s) > winterDue(s, 0) && bridgeOpen(s);
         // Food comes first. Once the next meal is covered we can spare a
@@ -1128,6 +1236,7 @@ export function checkWinter(s) {
         !nat(f.hands) ||
         f.hands > maxPorters ||
         ![0, 1, 2].includes(f.priority) ||
+        (f.reserve !== undefined && (!f.priority || f.reserve !== true)) ||
         !["surplus", "sell", "hold"].includes(f.trade) ||
         (f.slate !== undefined &&
             (!nat(f.slate) ||

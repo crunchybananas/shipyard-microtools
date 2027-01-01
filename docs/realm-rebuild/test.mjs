@@ -9906,3 +9906,183 @@ await import("./soak.mjs");
     "mid-step releases",
   );
 }
+
+{
+  const S = await import("./build/sim.js"),
+    F = await import("./build/frost.js");
+  let raw,
+    samples = 0,
+    hits = 0,
+    late = 0,
+    exact = 0,
+    cold = 0;
+  const first = F.frostTown(184);
+  const orders = new Map([
+    [0, { type: "winterTrade", trade: "hold" }],
+    [1, { type: "porters", hands: 3 }],
+    [
+      2,
+      {
+        type: "build",
+        plans: F.winterFields(first)
+          .filter((h) => !F.windbreak(first, h))
+          .map(F.wallCell),
+      },
+    ],
+    [43, { type: "villageOven", id: 12, local: true }],
+    [45, { type: "winterShare", on: true }],
+    [1660, { type: "winterFair", to: 2 }],
+    [2443, { type: "villageOven", id: 14, local: true }],
+    [3243, { type: "cart", id: 5 }],
+    [3723, { type: "cart", id: 6 }],
+    [4523, { type: "barge" }],
+    [6000, { type: "summer" }],
+    [6001, { type: "winterTrade", trade: "surplus" }],
+    [6501, { type: "anotherWinter" }],
+    [6502, { type: "winterTrade", trade: "hold" }],
+    [6546, { type: "cart", id: 11 }],
+    [8161, { type: "winterFair", to: 1, masons: true }],
+    [8464, { type: "barge" }],
+    ...[44, 363, 1323, 2923].map((t, i) => [
+      t,
+      { type: "masonry", id: [16, 21, 22, 23][i] },
+    ]),
+    ...[2444, 6544, 6545, 6704, 9904, 11024, 11664].map((t, i) => [
+      t,
+      { type: "repair", id: [23, 16, 21, 22, 16, 21, 23][i] },
+    ]),
+  ]);
+  let shortage;
+  function run(policy, reload) {
+    let s = raw ? S.restore(raw) : F.frostTown(184);
+    const next = [[], [], []];
+    while (s.tick < 12501) {
+      const t = s.tick;
+      if (t === 8144) raw = JSON.stringify(s);
+      if (t === 10440 && !policy.to) shortage = JSON.stringify(s);
+      const c =
+        t === 8144 ? { type: "winterPriority", ...policy } : orders.get(t);
+      const baked = s.frost.homes.map((h) => h.baked ?? 0);
+      if (reload && !s.frost.summer && t % 17 === 0) {
+        for (const i of [1, 2]) {
+          const loaf = F.plannedLoaf(s, i);
+          if (!loaf) continue;
+          const due = F.onTheWay(s, i);
+          assert(!due.batch);
+          samples++;
+          if (F.cold(s)) cold++;
+          next[i].push([t, t + loaf.ticks, loaf.amount]);
+          if (loaf.ticks > 400 - (F.age(s) % 400)) late++;
+        }
+      }
+      const err = S.step(s, c && { ...c, tick: t });
+      if (t === 9904 && !policy.reserve) assert.match(err, /stone/);
+      else assert.equal(err, "");
+      assert(s.tick > t);
+      if (reload) {
+        for (const i of [1, 2]) {
+          const amount = (s.frost.homes[i].baked ?? 0) - baked[i];
+          if (amount > 0) {
+            for (const [when, eta, n] of next[i]) {
+              assert.equal(n, amount);
+              assert.equal(eta, s.tick);
+              hits++;
+            }
+            next[i] = [];
+          }
+        }
+        if (
+          c ||
+          s.tick % 73 === 0 ||
+          (!s.frost.summer && F.age(s) % 400 === 0)
+        ) {
+          const b = JSON.stringify(s);
+          s = S.restore(b);
+          assert.equal(JSON.stringify(s), b);
+          exact++;
+        }
+      }
+      if (t === 10900) {
+        assert.equal(s.frost.homes[1].misses, policy.reserve ? 0 : 1);
+        if (!policy.reserve) assert(s.grain >= 12);
+      }
+    }
+    assert.equal(s.frost.outcome, "spring");
+    assert.equal(s.frost.fair.served, policy.reserve ? 10 : 9);
+    assert.deepEqual(
+      s.frost.homes.map((h) => h.misses),
+      [0, policy.reserve ? 0 : 1, 0],
+    );
+    return JSON.stringify(s);
+  }
+  const reserve = { to: 1, reserve: true };
+  const keep = run(reserve, true);
+  assert.equal(keep, run(reserve, false));
+  run({ to: 0 }, false);
+  run({ to: 1 }, false);
+  assert.equal(samples, hits);
+  assert(samples >= 200 && late > 100 && cold > 100);
+  // Two bells to go. One grain left after the first meal, five needed
+  // at the next. A farmer in town is closer than the baker at the mill.
+  function takeOver(reload) {
+    let v = S.restore(shortage);
+    assert.equal(F.plannedLoaf(v, 1).ticks, 545);
+    const c = { type: "winterPriority", ...reserve, tick: v.tick };
+    let before, at;
+    while (v.tick < 10901) {
+      if (v.tick === 10440) before = v.workers[0].x;
+      assert.equal(S.step(v, v.tick === 10440 ? c : undefined), "");
+      if (v.tick === 10441) {
+        assert.notEqual(before, v.workers[0].x);
+        assert.equal(v.workers[0].oven, 12);
+      }
+      if (v.workers[5].oven && !at) {
+        at = v.tick;
+        assert(!v.workers[0].oven);
+        assert.equal(v.workers[5].oven, 12);
+        assert.equal(v.workers.filter((w) => w.oven === 12).length, 1);
+        assert(F.plannedLoaf(v, 1).ticks < 10901 - v.tick);
+      }
+      if (reload && (v.tick < 10455 || v.tick % 19 === 0))
+        v = S.restore(JSON.stringify(v));
+    }
+    assert(at > 10441 && at < 10450);
+    assert.equal(v.frost.homes[1].misses, 0);
+    assert.equal(v.frost.fair.served, 6);
+    return JSON.stringify(v);
+  }
+  assert.equal(takeOver(true), takeOver(false));
+  const w = S.restore(raw);
+  const change = (o) => F.winterOrder(w, { type: "winterPriority", ...o });
+  for (const c of [
+    { to: 0, reserve: true },
+    { to: 1, reserve: 2 },
+    { to: 2, reserve: false },
+  ]) {
+    assert.match(change(c), /river/);
+    assert.throws(() =>
+      S.restore(
+        JSON.stringify({
+          ...w,
+          frost: { ...w.frost, priority: c.to, reserve: c.reserve },
+        }),
+      ),
+    );
+  }
+  const need = F.winterNeeds(w);
+  assert.equal(change(reserve), "");
+  assert.equal(F.pantryGoal(w, 1, need[1]), need[1] + F.secondMeal(w, 1));
+  assert.equal(change({ to: 2, reserve: true }), "");
+  assert.equal(F.pantryGoal(w, 1, need[1]), need[1]);
+  assert.equal(change({ to: 0 }), "");
+  assert(!("reserve" in w.frost));
+  console.log(
+    "Keeping two meals in Alderbank fed all ten at the fair instead of nine.",
+    hits,
+    "oven forecasts,",
+    late,
+    "after the bell,",
+    exact,
+    "restores.",
+  );
+}
